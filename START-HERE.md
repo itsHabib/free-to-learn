@@ -150,4 +150,4 @@ cd courses/packet-analyser
 node examples/01-bytes.mjs
 ```
 
-Compare the four byte sequences, then open [lesson 1](courses/packet-analyser/lessons/01.md) and choose how to build the reader. All the traffic in these files was generated for the course.
+Compare the four byte sequences. Choose a project route in the [course README](courses/packet-analyser/README.md#start), then run `node lab.mjs lesson project 1`. The lab saves your prediction before it shows what happens. All the traffic in these files was generated for the course.
