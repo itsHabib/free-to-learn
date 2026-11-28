@@ -1,0 +1,91 @@
+{
+  "4a": {
+    "version": 1,
+    "lesson": "4",
+    "section": "The Internet checksum",
+    "retry": "4a2",
+    "question": "Three 16-bit words: 0x8000, 0x9000 and 0x7000. What is their folded Internet sum, before any complement?",
+    "format": "four hex digits, such as 0x1a2b",
+    "expected": "0x8001",
+    "accept": ["8001"],
+    "reason": "0x8000 + 0x9000 + 0x7000 = 0x18000, which passes 16 bits. The end-around carry takes the 1 above 16 bits and adds it at the bottom: 0x8000 + 1 = 0x8001.",
+    "wrong": [
+      { "answer": "0x8000", "feedback": "That drops the carry. The Internet checksum adds the part above 16 bits back at the bottom: 0x18000 folds to 0x8000 + 1 = 0x8001." },
+      { "answer": "0x18000", "feedback": "That is the sum before folding. Take the part above 16 bits, 1, off and add it at the bottom: 0x8001." },
+      { "answer": "0x7ffe", "feedback": "0x7ffe is the complement of the folded sum, what a sender would store in the field. The question asks for the sum before the complement: 0x8001." }
+    ]
+  },
+  "4a2": {
+    "version": 1,
+    "lesson": "4",
+    "section": "The Internet checksum",
+    "variantOf": "4a",
+    "question": "inetSum over three bytes, 01 02 03, from byte 0 to byte 3. What does it return?",
+    "format": "four hex digits, such as 0x1a2b",
+    "expected": "0x0402",
+    "accept": ["0x402", "0402"],
+    "reason": "01 02 is the word 0x0102. The odd byte 03 is the high half of a word whose low half is zero, 0x0300. 0x0102 + 0x0300 = 0x0402, with nothing to fold.",
+    "wrong": [
+      { "answer": "0x0105", "feedback": "That adds the last byte as the low half, 0x0003. An odd final byte is the high half of a word padded with a zero byte: 0x0300, so the sum is 0x0402." },
+      { "answer": "0x0102", "feedback": "The odd last byte still counts: it is the high half of a word padded with zero, 0x0300. 0x0102 + 0x0300 = 0x0402." }
+    ]
+  },
+  "4b": {
+    "version": 1,
+    "lesson": "4",
+    "section": "The pseudo-header",
+    "retry": "4b2",
+    "question": "Frame 24 of layers.pcapng is a TCP segment with no payload, in an Ethernet frame padded to 60 bytes. Its IPv4 header gives IHL 5 and total length 40. What TCP length goes into its pseudo-header?",
+    "format": "a whole number of bytes",
+    "expected": "20",
+    "reason": "The TCP length is the IPv4 total length less the IPv4 header: 40 - 5 × 4 = 20, the bare TCP header. Lesson 3's rule: lengths come from the header that states them. The frame's 60 bytes include 6 bytes of Ethernet padding, which belong to no segment.",
+    "wrong": [
+      { "answer": "26", "feedback": "26 is 60 - 14 - 20, which counts the 6 bytes of Ethernet padding as TCP. The segment ends where the IPv4 total length says: 40 - 20 = 20." },
+      { "answer": "40", "feedback": "40 is the IPv4 total length, which includes the 20-byte IPv4 header. The pseudo-header takes the TCP segment alone: 40 - 20 = 20." },
+      { "answer": "46", "feedback": "46 is the frame without its Ethernet header, padding included. The pseudo-header takes the TCP length from the IP header: 40 - 20 = 20." }
+    ]
+  },
+  "4b2": {
+    "version": 1,
+    "lesson": "4",
+    "section": "The pseudo-header",
+    "variantOf": "4b",
+    "question": "Frame 14 of layers.pcapng is a 48-byte Ethernet frame with a VLAN tag, carrying IPv4 (IHL 5, total length 30) and UDP. What UDP length goes into its pseudo-header?",
+    "format": "a whole number of bytes",
+    "expected": "10",
+    "reason": "From the IPv4 header: 30 - 5 × 4 = 10 bytes, the 8-byte UDP header and 2 bytes of payload. Counting from the frame length works only if every header in front is counted, the 4-byte tag included; the IP header says it directly.",
+    "wrong": [
+      { "answer": "14", "feedback": "14 is 48 - 14 - 20, which forgets the 4-byte VLAN tag. The IPv4 header says it directly: 30 - 20 = 10." },
+      { "answer": "30", "feedback": "30 is the IPv4 total length, IPv4 header included. UDP's length is 30 - 20 = 10." }
+    ]
+  },
+  "4c": {
+    "version": 1,
+    "lesson": "4",
+    "section": "Captured on the sender",
+    "retry": "4c2",
+    "question": "offload.pcapng models a client-side capture during an upload. Which TCP checksums in it does peek report bad?\n(a) none\n(b) every segment the client sent, none the server sent\n(c) every segment the server sent, none the client sent\n(d) about half in each direction",
+    "format": "one letter",
+    "expected": "b",
+    "reason": "All 33 segments the client sent read bad and all 18 the server sent read good (0 of 18 bad). The capture copied the client's segments before its network card filled in their checksums; the server's segments arrived through the network already correct. The server acknowledged every byte, so nothing was damaged.",
+    "wrong": [
+      { "answer": "a", "feedback": "The network did deliver every byte, but the capture was taken on the client, before its network card filled in the checksums of what it sent. All 33 of the client's segments read bad." },
+      { "answer": "c", "feedback": "The server's segments crossed the network with finished checksums, so they read good. It is the capturing computer's own outgoing segments that are copied before the card finishes them." },
+      { "answer": "d", "feedback": "Direction decides it completely: every segment the capturing client sent reads bad, every segment it received reads good." }
+    ]
+  },
+  "4c2": {
+    "version": 1,
+    "lesson": "4",
+    "section": "Captured on the sender",
+    "variantOf": "4c",
+    "question": "In offload.pcapng, the client's own segments read bad. Which of their checksums are bad?\n(a) both the IPv4 header checksum and the TCP checksum\n(b) the TCP checksum only\n(c) the IPv4 header checksum only",
+    "format": "one letter",
+    "expected": "b",
+    "reason": "Every ip.checksum.status on the client's frames is 1, good: the operating system computed the IPv4 header checksum itself and left only the TCP checksum, with its pseudo-header sum, for the network card.",
+    "wrong": [
+      { "answer": "a", "feedback": "The IPv4 header checksums of the client's frames are good: peek reports ip.checksum.status 1 on every one. Only the TCP checksum was left for the card." },
+      { "answer": "c", "feedback": "It is the other way round: the IPv4 header checksums are good, and the TCP checksums, left for the network card, read bad." }
+    ]
+  }
+}

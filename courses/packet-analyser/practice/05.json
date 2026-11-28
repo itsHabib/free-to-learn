@@ -1,0 +1,88 @@
+{
+  "5a": {
+    "version": 2,
+    "lesson": "5",
+    "section": "Keep a list of holes",
+    "retry": "5a2",
+    "question": "A fragment's IP header bytes 6 and 7 are 20 26. Is MF set, and at which byte of the payload does its data go?",
+    "format": "yes or no, then the byte, such as no 64",
+    "expected": "yes 304",
+    "accept": ["yes, 304"],
+    "reason": "0x2026 is 0010 0000 0010 0110. The flags are the top three bits, 001, so MF (0x2000) is set. The offset is the low 13 bits, 0x26 = 38, in 8-byte units: 38 × 8 = 304.",
+    "wrong": [
+      { "answer": "yes 38", "feedback": "38 is the offset field, but it counts 8-byte units: the data goes at 38 × 8 = 304." },
+      { "answer": "no 304", "feedback": "MF is bit 0x2000, the lowest of the three flag bits at the top of byte 6. 0x20 has it set, so more fragments follow." },
+      { "answer": "no 38", "feedback": "0x20 in byte 6 sets MF (0x2000), and the low 13 bits, 38, count 8-byte units: yes, at byte 304." }
+    ]
+  },
+  "5a2": {
+    "version": 1,
+    "lesson": "5",
+    "section": "Keep a list of holes",
+    "variantOf": "5a",
+    "question": "Another fragment's IP header bytes 6 and 7 are 00 cf. Is MF set, and at which byte of the payload does its data go?",
+    "format": "yes or no, then the byte, such as no 64",
+    "expected": "no 1656",
+    "accept": ["no, 1656"],
+    "reason": "0x00cf has no flag bits set, so this is the last fragment. The offset is 0xcf = 207 units of 8 bytes: 207 × 8 = 1656.",
+    "wrong": [
+      { "answer": "no 207", "feedback": "207 is the field, in 8-byte units: the data goes at 207 × 8 = 1656." },
+      { "answer": "yes 1656", "feedback": "MF is 0x2000, set only when byte 6 has its 0x20 bit; 0x00 has none, so this is the last fragment." }
+    ]
+  },
+  "5b": {
+    "version": 1,
+    "lesson": "5",
+    "section": "When copies disagree",
+    "retry": "5b2",
+    "question": "In datagram 0x2005 of fragments.pcapng, frame 19 carries bytes 800 to 999 a second time, with different contents. The sender's UDP checksum covers the bytes it sent first. Under policy last, what udp.checksum.status does peek give the datagram, on frame 21: 0, 1 or 2?",
+    "format": "one of 0, 1 or 2",
+    "expected": "0",
+    "reason": "Policy last keeps frame 19's bytes at 800 to 999. The rebuilt datagram therefore differs from what the sender summed. Lesson 4's check finds a sum other than 0xffff and reports status 0, bad. Under policy first, the datagram matches what the sender wrote and the status is 1.",
+    "wrong": [
+      { "answer": "1", "feedback": "That is policy first, which keeps the bytes the sender summed. Policy last keeps frame 19's different bytes, so the sum no longer verifies: 0, bad." },
+      { "answer": "2", "feedback": "Status 2, unverified, is for a checksum whose bytes are missing. Every byte of this datagram is present, so the checksum can be verified, and policy last's bytes fail it: 0." }
+    ]
+  },
+  "5b2": {
+    "version": 1,
+    "lesson": "5",
+    "section": "When copies disagree",
+    "variantOf": "5b",
+    "question": "In datagram 0x2004, two fragments overlap but carry the same bytes where they overlap. Under policy last, what udp.checksum.status does peek give it: 0, 1 or 2?",
+    "format": "one of 0, 1 or 2",
+    "expected": "1",
+    "reason": "Where the copies agree, keeping the last copy keeps the same bytes, so the datagram is what the sender wrote under either policy, no conflict is counted, and the checksum verifies: 1, good.",
+    "wrong": [
+      { "answer": "0", "feedback": "The overlapping copies are identical, so policy last replaces each byte with itself. The datagram is unchanged and its checksum is good: 1." }
+    ]
+  },
+  "5c": {
+    "version": 1,
+    "lesson": "5",
+    "section": "A thousand schedules",
+    "retry": "5c2",
+    "question": "Sort-and-join sorts a datagram's fragments by offset when the fragment without MF arrives, and joins their bytes. Over 1,000 seeded schedules (reordered, duplicated, overlapping, often the last fragment first), how many datagrams does it get wrong?\n(a) none\n(b) fewer than 100\n(c) 100 to 500\n(d) more than 500",
+    "format": "one letter",
+    "expected": "d",
+    "reason": "The wall counts 944 of 1,000 wrong. Sort-and-join joins before the datagram is whole whenever the last fragment arrives early, and it joins duplicates and overlapping bytes twice. Most schedules have at least one of these.",
+    "wrong": [
+      { "answer": "a", "feedback": "Sorting fixes order, but the schedules also repeat and overlap fragments, which sort-and-join joins twice, and often send the last fragment first, so it joins too early. 944 of 1,000 come out wrong." },
+      { "answer": "b", "feedback": "Far more: any schedule with a duplicate, an overlap or the last fragment early defeats it, and most have one. The wall counts 944." },
+      { "answer": "c", "feedback": "More than that: 944 of 1,000. Most schedules include a duplicate, an overlap or an early last fragment, and any one of them is enough." }
+    ]
+  },
+  "5c2": {
+    "version": 2,
+    "lesson": "5",
+    "section": "A thousand schedules",
+    "variantOf": "5c",
+    "question": "Datagram 0x2003 of fragments.pcapng is 1508 bytes, sent in order as three fragments, the second (552 bytes at offset 552) sent twice, four frames in all. Sort-and-join waits for the last fragment, sorts and joins. How many bytes does it return?",
+    "format": "a whole number of bytes",
+    "expected": "2060",
+    "reason": "It joins every fragment it saw, so the repeated 552 bytes go in twice: 1508 + 552 = 2060. The hole list writes each byte at its offset, so a repeat lands on itself and the datagram stays 1508 bytes.",
+    "wrong": [
+      { "answer": "1508", "feedback": "That is the right length, which the hole list gives. Sort-and-join joins the duplicate too: 1508 + 552 = 2060." }
+    ]
+  }
+}
