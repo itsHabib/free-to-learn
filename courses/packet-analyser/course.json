@@ -1,0 +1,834 @@
+{
+  "id": "packet-analyser",
+  "title": "Read the wire: build a packet analyser",
+  "status": "early edition: human learner trials pending",
+  "runtime": "Node 22 or newer for peek, the lab and its checks. No packages, account or network. tcpdump, where installed, is an optional second opinion; lesson 10's Lua step needs Wireshark 4.4 or later with tshark.",
+  "workFiles": [
+    "peek",
+    "transfer",
+    "briefs",
+    "answers.json",
+    "gauge.lua"
+  ],
+  "lessons": [
+    {
+      "id": "1",
+      "title": "The capture file",
+      "lesson": "lessons/01.md",
+      "writes": [
+        {
+          "file": "capture.mjs",
+          "name": "pcapHeader"
+        },
+        {
+          "file": "capture.mjs",
+          "name": "readPcap"
+        }
+      ],
+      "transfer": {
+        "file": "transfer/01-raw-ip.mjs",
+        "strips": []
+      },
+      "captures": [
+        "harbour-le-usec.pcap",
+        "harbour-le-nsec.pcap",
+        "harbour-be-usec.pcap",
+        "harbour-be-nsec.pcap",
+        "cut.pcap",
+        "snap.pcap",
+        "raw-ip.pcap"
+      ],
+      "sections": [
+        "Read the magic number",
+        "Times as BigInt nanoseconds",
+        "Walk the records",
+        "A file cut short",
+        "Use it on a new case"
+      ],
+      "brief": [
+        {
+          "name": "times are BigInt nanoseconds since 1970",
+          "pattern": "\\bBigInt\\b"
+        },
+        {
+          "name": "byte order and time unit come from the magic number",
+          "pattern": "\\bmagic\\b"
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "title": "Blocks that describe themselves",
+      "lesson": "lessons/02.md",
+      "writes": [
+        {
+          "file": "capture.mjs",
+          "name": "resolution"
+        },
+        {
+          "file": "capture.mjs",
+          "name": "readPcapng"
+        }
+      ],
+      "transfer": {
+        "file": "transfer/02-comments.mjs",
+        "strips": [
+          {
+            "file": "capture.mjs",
+            "how": "stub",
+            "name": "packetComment"
+          }
+        ]
+      },
+      "captures": [
+        "harbour.pcapng",
+        "two-ports.pcapng",
+        "layers.pcapng"
+      ],
+      "sections": [
+        "Walk the blocks",
+        "Interfaces and their time units",
+        "Skip what you do not know",
+        "A section in the other byte order",
+        "Use it on a new case"
+      ],
+      "brief": [
+        {
+          "name": "each interface has its own time unit (if_tsresol)",
+          "pattern": "tsresol|time unit|resolution"
+        },
+        {
+          "name": "unknown blocks and options are skipped by their length",
+          "pattern": "\\bunknown\\b"
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "title": "Layers",
+      "lesson": "lessons/03.md",
+      "writes": [
+        {
+          "file": "layers.mjs",
+          "name": "ipv4"
+        },
+        {
+          "file": "layers.mjs",
+          "name": "tcp"
+        }
+      ],
+      "transfer": {
+        "file": "transfer/03-arp.mjs",
+        "strips": [
+          {
+            "file": "layers.mjs",
+            "how": "stub",
+            "name": "arp"
+          }
+        ]
+      },
+      "captures": [
+        "harbour.pcapng",
+        "layers.pcapng"
+      ],
+      "sections": [
+        "Lengths come from the header",
+        "Tags, options and extension headers",
+        "A frame that ends early",
+        "Use it on a new case"
+      ],
+      "brief": [
+        {
+          "name": "every length is read from the header that states it",
+          "pattern": "\\blength"
+        },
+        {
+          "name": "a frame shorter than its header is marked malformed, never read past",
+          "pattern": "\\bmalformed\\b|\\bpast the (end|frame)"
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "title": "Checksums",
+      "lesson": "lessons/04.md",
+      "writes": [
+        {
+          "file": "checksum.mjs",
+          "name": "inetSum"
+        },
+        {
+          "file": "checksum.mjs",
+          "name": "transportStatus"
+        }
+      ],
+      "transfer": {
+        "file": "transfer/04-nat.mjs",
+        "strips": []
+      },
+      "captures": [
+        "harbour.pcapng",
+        "checksums.pcapng",
+        "offload.pcapng",
+        "nat.pcapng"
+      ],
+      "sections": [
+        "The Internet checksum",
+        "The pseudo-header",
+        "Good, bad or not present",
+        "Captured on the sender",
+        "Use it on a new case"
+      ],
+      "brief": [
+        {
+          "name": "status numbers follow Wireshark: 0 bad, 1 good, 2 unverified, 3 not present, 4 illegal",
+          "pattern": "\\bstatus"
+        },
+        {
+          "name": "a bad checksum is reported, never a reason to drop a packet",
+          "pattern": "\\b(never|not|no)\\b[^.]{0,40}\\bdrop"
+        }
+      ]
+    },
+    {
+      "id": "5",
+      "title": "Fragments",
+      "lesson": "lessons/05.md",
+      "writes": [
+        {
+          "file": "ipfrag.mjs",
+          "name": "fill"
+        }
+      ],
+      "transfer": {
+        "file": "transfer/05-frag-edge.mjs",
+        "strips": []
+      },
+      "captures": [
+        "fragments.pcapng",
+        "frag-edge.pcapng"
+      ],
+      "sections": [
+        "Keep a list of holes",
+        "When copies disagree",
+        "A datagram that never completes",
+        "A thousand schedules",
+        "Use it on a new case"
+      ],
+      "brief": [
+        {
+          "name": "offsets are counted in 8-byte units on the wire",
+          "pattern": "8-byte|eight-byte|units of 8"
+        },
+        {
+          "name": "the overlap policy first or last decides whose bytes win; every differing byte is counted",
+          "pattern": "\\bpolicy\\b"
+        }
+      ]
+    },
+    {
+      "id": "6",
+      "title": "The TCP byte stream",
+      "lesson": "lessons/06.md",
+      "writes": [
+        {
+          "file": "tcp.mjs",
+          "name": "push"
+        }
+      ],
+      "transfer": {
+        "file": "transfer/06-midstream.mjs",
+        "strips": []
+      },
+      "captures": [
+        "harbour.pcapng",
+        "streams.pcapng",
+        "midstream.pcapng"
+      ],
+      "sections": [
+        "Relative sequence numbers",
+        "Deliver what is contiguous",
+        "Overlaps and the policy",
+        "A thousand schedules",
+        "Use it on a new case"
+      ],
+      "brief": [
+        {
+          "name": "sequence numbers are 32 bits and wrap past 2^32",
+          "pattern": "2\\^32|\\bwrap"
+        },
+        {
+          "name": "push returns the bytes that became contiguous, at once",
+          "pattern": "\\bcontiguous\\b"
+        }
+      ]
+    },
+    {
+      "id": "7",
+      "title": "Connections and counting",
+      "lesson": "lessons/07.md",
+      "writes": [
+        {
+          "file": "conv.mjs",
+          "name": "streamFor"
+        },
+        {
+          "file": "conv.mjs",
+          "name": "classify"
+        }
+      ],
+      "transfer": {
+        "file": "transfer/07-zero-window.mjs",
+        "strips": []
+      },
+      "captures": [
+        "harbour.pcapng",
+        "streams.pcapng",
+        "midstream.pcapng",
+        "slow-reader.pcapng"
+      ],
+      "sections": [
+        "Which stream is this",
+        "Classing segments",
+        "Bytes on the wire and stream bytes",
+        "Use it on a new case"
+      ],
+      "brief": [
+        {
+          "name": "segments are classed by sequence space alone, never by timing",
+          "pattern": "sequence (space|numbers?)"
+        },
+        {
+          "name": "a new SYN after a closed connection on the same ports opens a new stream",
+          "pattern": "\\bSYN\\b"
+        }
+      ]
+    },
+    {
+      "id": "8",
+      "title": "Reading the applications",
+      "lesson": "lessons/08.md",
+      "writes": [
+        {
+          "file": "dns.mjs",
+          "name": "readName"
+        },
+        {
+          "file": "http.mjs",
+          "name": "bodyLength"
+        }
+      ],
+      "transfer": {
+        "file": "transfer/08-mx.mjs",
+        "strips": [
+          {
+            "file": "dns.mjs",
+            "how": "region",
+            "name": "mx"
+          },
+          {
+            "file": "dns.mjs",
+            "how": "line",
+            "prefix": "  15:"
+          }
+        ]
+      },
+      "captures": [
+        "web.pcapng",
+        "dns.pcapng",
+        "dns-loop.pcap",
+        "harbour.pcapng"
+      ],
+      "sections": [
+        "Names and compression pointers",
+        "DNS over TCP",
+        "Where an HTTP body ends",
+        "Use it on a new case"
+      ],
+      "brief": [
+        {
+          "name": "a compression pointer must point before the labels it was read from",
+          "pattern": "\\bpointer"
+        },
+        {
+          "name": "decoders read rebuilt streams, not single packets",
+          "pattern": "\\brebuilt\\b"
+        }
+      ]
+    },
+    {
+      "id": "9",
+      "title": "A filter language",
+      "lesson": "lessons/09.md",
+      "writes": [
+        {
+          "file": "filter.mjs",
+          "name": "parseExpr"
+        },
+        {
+          "file": "filter.mjs",
+          "name": "compare"
+        }
+      ],
+      "transfer": {
+        "file": "transfer/09-mac-in.mjs",
+        "strips": [
+          {
+            "file": "filter.mjs",
+            "how": "region",
+            "name": "ether"
+          },
+          {
+            "file": "filter.mjs",
+            "how": "line",
+            "prefix": "  ether:"
+          }
+        ]
+      },
+      "captures": [
+        "day.pcapng",
+        "harbour.pcapng"
+      ],
+      "sections": [
+        "Precedence climbing",
+        "Comparing typed values",
+        "Read only what the filter names",
+        "Errors with a column",
+        "The day capture",
+        "Use it on a new case"
+      ],
+      "brief": [
+        {
+          "name": "not binds tighter than and, and and tighter than or",
+          "pattern": "\\bprecedence\\b|\\btighter\\b"
+        },
+        {
+          "name": "!= holds when no occurrence is equal; a comparison on an absent field is false",
+          "pattern": "!=|\\babsent\\b"
+        }
+      ]
+    },
+    {
+      "id": "10",
+      "title": "Capstone: the tide gauge",
+      "lesson": "lessons/10.md",
+      "writes": [
+        {
+          "file": "infer.mjs",
+          "name": "crc"
+        }
+      ],
+      "decoder": {
+        "file": "gauge.mjs",
+        "lua": "gauge.lua",
+        "answers": "answers.json"
+      },
+      "transfer": null,
+      "captures": [
+        "bell.pcapng",
+        "gauge-a.pcapng",
+        "gauge-b.pcapng",
+        "gauge-c.pcapng"
+      ],
+      "sections": [
+        "A CRC from its parameters",
+        "Find the message boundaries",
+        "Decode the fields",
+        "Answer from your decoder",
+        "Ship it as a Lua dissector"
+      ],
+      "brief": [
+        {
+          "name": "the decoder works from the captures alone: no specification",
+          "pattern": "\\bcaptures?\\b"
+        },
+        {
+          "name": "field names start with gauge.",
+          "pattern": "gauge\\."
+        }
+      ]
+    }
+  ],
+  "checks": {
+    "1.magic": {
+      "lesson": "1",
+      "section": "Read the magic number"
+    },
+    "1.le-usec": {
+      "lesson": "1",
+      "section": "Walk the records"
+    },
+    "1.be-usec": {
+      "lesson": "1",
+      "section": "Read the magic number"
+    },
+    "1.le-nsec": {
+      "lesson": "1",
+      "section": "Times as BigInt nanoseconds"
+    },
+    "1.be-nsec": {
+      "lesson": "1",
+      "section": "Read the magic number"
+    },
+    "1.time-type": {
+      "lesson": "1",
+      "section": "Times as BigInt nanoseconds"
+    },
+    "1.cut": {
+      "lesson": "1",
+      "section": "A file cut short"
+    },
+    "1.snap": {
+      "lesson": "1",
+      "section": "Walk the records"
+    },
+    "1.raw-ip": {
+      "lesson": "1",
+      "section": "Walk the records"
+    },
+    "1.t.raw-ip": {
+      "lesson": "1",
+      "section": "Use it on a new case"
+    },
+    "2.resolution": {
+      "lesson": "2",
+      "section": "Interfaces and their time units"
+    },
+    "2.harbour": {
+      "lesson": "2",
+      "section": "Walk the blocks"
+    },
+    "2.skip-unknown": {
+      "lesson": "2",
+      "section": "Skip what you do not know"
+    },
+    "2.interfaces": {
+      "lesson": "2",
+      "section": "Interfaces and their time units"
+    },
+    "2.second-section": {
+      "lesson": "2",
+      "section": "A section in the other byte order"
+    },
+    "2.layers": {
+      "lesson": "2",
+      "section": "Walk the blocks"
+    },
+    "2.t.comments": {
+      "lesson": "2",
+      "section": "Use it on a new case"
+    },
+    "3.harbour-fields": {
+      "lesson": "3",
+      "section": "Lengths come from the header"
+    },
+    "3.lengths": {
+      "lesson": "3",
+      "section": "Lengths come from the header"
+    },
+    "3.layers-fields": {
+      "lesson": "3",
+      "section": "Tags, options and extension headers"
+    },
+    "3.malformed": {
+      "lesson": "3",
+      "section": "A frame that ends early"
+    },
+    "3.flags": {
+      "lesson": "3",
+      "section": "Lengths come from the header"
+    },
+    "3.fragments": {
+      "lesson": "3",
+      "section": "Lengths come from the header"
+    },
+    "3.t.arp": {
+      "lesson": "3",
+      "section": "Use it on a new case"
+    },
+    "4.inetSum": {
+      "lesson": "4",
+      "section": "The Internet checksum"
+    },
+    "4.crafted": {
+      "lesson": "4",
+      "section": "Good, bad or not present"
+    },
+    "4.padded": {
+      "lesson": "4",
+      "section": "The pseudo-header"
+    },
+    "4.harbour": {
+      "lesson": "4",
+      "section": "The pseudo-header"
+    },
+    "4.checksums": {
+      "lesson": "4",
+      "section": "Good, bad or not present"
+    },
+    "4.offload": {
+      "lesson": "4",
+      "section": "Captured on the sender"
+    },
+    "4.nat": {
+      "lesson": "4",
+      "section": "The pseudo-header"
+    },
+    "4.t.nat": {
+      "lesson": "4",
+      "section": "Use it on a new case"
+    },
+    "5.fields-first": {
+      "lesson": "5",
+      "section": "Keep a list of holes"
+    },
+    "5.fields-last": {
+      "lesson": "5",
+      "section": "When copies disagree"
+    },
+    "5.rebuilt": {
+      "lesson": "5",
+      "section": "Keep a list of holes"
+    },
+    "5.policy": {
+      "lesson": "5",
+      "section": "When copies disagree"
+    },
+    "5.incomplete": {
+      "lesson": "5",
+      "section": "A datagram that never completes"
+    },
+    "5.cut-final": {
+      "lesson": "5",
+      "section": "A datagram that never completes"
+    },
+    "5.schedules": {
+      "lesson": "5",
+      "section": "A thousand schedules"
+    },
+    "5.t.prediction": {
+      "lesson": "5",
+      "section": "Use it on a new case"
+    },
+    "5.t.frag-edge": {
+      "lesson": "5",
+      "section": "Use it on a new case"
+    },
+    "6.harbour": {
+      "lesson": "6",
+      "section": "Deliver what is contiguous"
+    },
+    "6.wrap": {
+      "lesson": "6",
+      "section": "Relative sequence numbers"
+    },
+    "6.overlap": {
+      "lesson": "6",
+      "section": "Overlaps and the policy"
+    },
+    "6.gap": {
+      "lesson": "6",
+      "section": "Deliver what is contiguous"
+    },
+    "6.streams": {
+      "lesson": "6",
+      "section": "Deliver what is contiguous"
+    },
+    "6.edges": {
+      "lesson": "6",
+      "section": "Deliver what is contiguous"
+    },
+    "6.deliveries": {
+      "lesson": "6",
+      "section": "Deliver what is contiguous"
+    },
+    "6.late-conflict": {
+      "lesson": "6",
+      "section": "Overlaps and the policy"
+    },
+    "6.midstream": {
+      "lesson": "6",
+      "section": "Deliver what is contiguous"
+    },
+    "6.fields": {
+      "lesson": "6",
+      "section": "Relative sequence numbers"
+    },
+    "6.schedules": {
+      "lesson": "6",
+      "section": "A thousand schedules"
+    },
+    "6.t.midstream": {
+      "lesson": "6",
+      "section": "Use it on a new case"
+    },
+    "7.stream-numbers": {
+      "lesson": "7",
+      "section": "Which stream is this"
+    },
+    "7.edges": {
+      "lesson": "7",
+      "section": "Which stream is this"
+    },
+    "7.classes": {
+      "lesson": "7",
+      "section": "Classing segments"
+    },
+    "7.relative-numbers": {
+      "lesson": "6",
+      "section": "Relative sequence numbers"
+    },
+    "7.conv-harbour": {
+      "lesson": "7",
+      "section": "Bytes on the wire and stream bytes"
+    },
+    "7.conv-streams": {
+      "lesson": "7",
+      "section": "Bytes on the wire and stream bytes"
+    },
+    "7.conv-midstream": {
+      "lesson": "7",
+      "section": "Bytes on the wire and stream bytes"
+    },
+    "7.conv-slow-reader": {
+      "lesson": "7",
+      "section": "Bytes on the wire and stream bytes"
+    },
+    "7.syn-data": {
+      "lesson": "7",
+      "section": "Classing segments"
+    },
+    "7.past-end": {
+      "lesson": "7",
+      "section": "Classing segments"
+    },
+    "7.follow": {
+      "lesson": "7",
+      "section": "Which stream is this"
+    },
+    "7.t.zero-window": {
+      "lesson": "7",
+      "section": "Use it on a new case"
+    },
+    "8.readName": {
+      "lesson": "8",
+      "section": "Names and compression pointers"
+    },
+    "8.dns-fields": {
+      "lesson": "8",
+      "section": "Names and compression pointers"
+    },
+    "8.dns-tcp": {
+      "lesson": "8",
+      "section": "DNS over TCP"
+    },
+    "8.dns-names": {
+      "lesson": "8",
+      "section": "Names and compression pointers"
+    },
+    "8.dns-loop": {
+      "lesson": "8",
+      "section": "Names and compression pointers"
+    },
+    "8.web-fields": {
+      "lesson": "8",
+      "section": "Where an HTTP body ends"
+    },
+    "8.bodies": {
+      "lesson": "8",
+      "section": "Where an HTTP body ends"
+    },
+    "8.chunked-wins": {
+      "lesson": "8",
+      "section": "Where an HTTP body ends"
+    },
+    "8.harbour-fields": {
+      "lesson": "8",
+      "section": "Where an HTTP body ends"
+    },
+    "8.t.mx-function": {
+      "lesson": "8",
+      "section": "Use it on a new case"
+    },
+    "8.t.mx-fields": {
+      "lesson": "8",
+      "section": "Use it on a new case"
+    },
+    "9.precedence": {
+      "lesson": "9",
+      "section": "Precedence climbing"
+    },
+    "9.compare": {
+      "lesson": "9",
+      "section": "Comparing typed values"
+    },
+    "9.errors": {
+      "lesson": "9",
+      "section": "Errors with a column"
+    },
+    "9.reads": {
+      "lesson": "9",
+      "section": "Read only what the filter names"
+    },
+    "9.day-fields": {
+      "lesson": "9",
+      "section": "The day capture"
+    },
+    "9.day-conv": {
+      "lesson": "9",
+      "section": "The day capture"
+    },
+    "9.t.mac": {
+      "lesson": "9",
+      "section": "Use it on a new case"
+    },
+    "9.t.arp-rows": {
+      "lesson": "3",
+      "section": "Use it on a new case"
+    },
+    "9.t.mx-rows": {
+      "lesson": "8",
+      "section": "Use it on a new case"
+    },
+    "10.crc": {
+      "lesson": "10",
+      "section": "A CRC from its parameters"
+    },
+    "10.bell-fields": {
+      "lesson": "10",
+      "section": "Find the message boundaries"
+    },
+    "10.gauge-streams": {
+      "lesson": "10",
+      "section": "Find the message boundaries"
+    },
+    "10.gauge-a-conv": {
+      "lesson": "10",
+      "section": "Find the message boundaries"
+    },
+    "10.framing": {
+      "lesson": "10",
+      "section": "Find the message boundaries"
+    },
+    "10.partial": {
+      "lesson": "10",
+      "section": "Find the message boundaries"
+    },
+    "10.fields": {
+      "lesson": "10",
+      "section": "Decode the fields"
+    },
+    "10.questions": {
+      "lesson": "10",
+      "section": "Answer from your decoder"
+    },
+    "10.lua": {
+      "lesson": "10",
+      "section": "Ship it as a Lua dissector"
+    },
+    "8.malformed-after": {
+      "lesson": "8",
+      "section": "Where an HTTP body ends"
+    }
+  }
+}

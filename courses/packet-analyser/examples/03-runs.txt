@@ -1,0 +1,87 @@
+// region: peek
+    1    0.000000 192.0.2.10 → 198.51.100.53 UDP 72 49153 → 53 Len=30
+    2    0.003106 198.51.100.53 → 192.0.2.10 UDP 106 53 → 49153 Len=64
+    3    0.005360 192.0.2.10 → 198.51.100.20 TCP 54 49152 → 80 [SYN] Seq=268447160 Win=65535 Len=0
+    4    0.008004 198.51.100.20 → 192.0.2.10 TCP 54 80 → 49152 [SYN, ACK] Seq=2147480070 Win=65535 Len=0
+    5    0.009663 192.0.2.10 → 198.51.100.20 TCP 54 49152 → 80 [ACK] Seq=268447161 Win=65535 Len=0
+    6    0.012498 192.0.2.10 → 198.51.100.20 TCP 114 49152 → 80 [PSH, ACK] Seq=268447161 Win=65535 Len=60
+    7    0.014930 198.51.100.20 → 192.0.2.10 TCP 1054 80 → 49152 [PSH, ACK] Seq=2147481071 Win=65535 Len=1000
+    8    0.018791 198.51.100.20 → 192.0.2.10 TCP 1054 80 → 49152 [PSH, ACK] Seq=2147481071 Win=65535 Len=1000
+    9    0.019860 198.51.100.20 → 192.0.2.10 TCP 721 80 → 49152 [PSH, ACK] Seq=2147482071 Win=65535 Len=667
+   10    0.020355 198.51.100.20 → 192.0.2.10 TCP 94 80 → 49152 [PSH, ACK] Seq=2147482071 Win=65535 Len=40
+   11    0.022021 198.51.100.20 → 192.0.2.10 TCP 1054 80 → 49152 [PSH, ACK] Seq=2147480071 Win=65535 Len=1000
+   12    0.025238 192.0.2.10 → 198.51.100.20 TCP 54 49152 → 80 [ACK] Seq=268447221 Win=65535 Len=0
+   13    0.026925 198.51.100.20 → 192.0.2.10 TCP 54 80 → 49152 [FIN, ACK] Seq=2147482738 Win=65535 Len=0
+   14    0.030451 192.0.2.10 → 198.51.100.20 TCP 54 49152 → 80 [FIN, ACK] Seq=268447221 Win=65535 Len=0
+   15    0.032460 198.51.100.20 → 192.0.2.10 TCP 54 80 → 49152 [ACK] Seq=2147482739 Win=65535 Len=0
+peek: skipped inetSum (lesson 4): not written yet
+peek: skipped streamFor (lesson 7): not written yet
+peek: skipped classify (lesson 7): not written yet
+peek: skipped push (lesson 6): not written yet
+peek: skipped readName (lesson 8): not written yet
+// endregion: peek
+
+// region: v6
+frame.number	ipv6.nxt	ipv6.plen	udp.srcport	udp.dstport	udp.length
+26	0	54	49192	53	38
+27	17	66	53	49192	66
+28	0	30	6100	6100	22
+// endregion: v6
+
+// region: check
+Lesson 3: Layers
+  PASS     3.harbour-fields  harbour.pcapng: Ethernet, IPv4, UDP and TCP fields (15 frames, 42 fields)
+  PASS     3.lengths  layers.pcapng: IPv4 options and TCP options (5 groups of frames)
+  PASS     3.layers-fields  layers.pcapng: every frame, VLAN tags and IPv6 included (39 frames, 42 fields)
+  PASS     3.malformed  a frame that ends inside its IP header is marked malformed (1 frame)
+  PASS     3.flags  tcp-edges.pcapng: all 12 flag bits, NS in byte 12 included (frame 28)
+  PASS     3.fragments  fragments.pcapng: a fragment stops the chain at IP (31 fragments)
+6 of 6 cases pass in lesson 3.
+// endregion: check
+
+// region: wall
+Lesson 3 wall: the obvious version beside yours. Counts, not seconds.
+
+layers.pcapng: fields read at fixed offsets (Ethernet 14, IPv4 20, TCP 20) against
+the expected file, 11 fields per frame, by kind of frame:
+
+frames    obvious   yours  kind
+1-2             8       0  ARP request and reply; the reply is padded to 60 bytes
+3-10           64       0  802.1Q VLAN 20: IPv4 TCP, SYN and SYN-ACK with options
+11-12           8       0  802.1Q VLAN 20: ARP request and reply
+13-14          14       0  802.1Q VLAN 30 priority 5: IPv4 UDP
+15-16           3       0  IPv4 UDP with a Router Alert option (IHL 6), then a reply without options
+17-25           5       0  IPv4 TCP: Record Route on the SYN (IHL 8), SYN options, the server's FIN padded to 60 bytes
+26-28          21       0  IPv6 UDP: DNS AAAA query with hop-by-hop then destination options, answer without, one UDP with hop-by-hop only
+29-38          80       0  IPv6 TCP with SYN options
+39-39           0       0  frame ends 12 bytes into its IPv4 header (caplen = origlen = 26)
+// endregion: wall
+
+// region: break
+  FAIL     3.lengths  layers.pcapng: IPv4 options and TCP options
+           layers.pcapng, frame 15: udp.srcport: expected 6100, got (absent) (and 12 more differences)
+           Reread lesson 3, "Lengths come from the header".
+  FAIL     3.layers-fields  layers.pcapng: every frame, VLAN tags and IPv6 included
+           layers.pcapng, frame 15: udp.srcport: expected 6100, got (absent) (and 12 more differences)
+           Reread lesson 3, "Tags, options and extension headers".
+// endregion: break
+
+// region: oracle-harbour
+tcpdump (tcpdump version 4.99.1 -- Apple version 158, libpcap version 1.10.1) on harbour.pcapng.
+15 frames compared, 274 values: 244 agree, 0 differ, 30 your peek leaves empty (not decoded yet, or a checksum it could not verify).
+Times are compared to the microsecond: asked for nanoseconds, this build prints wrong times.
+// endregion: oracle-harbour
+
+// region: oracle-layers
+tcpdump (tcpdump version 4.99.1 -- Apple version 158, libpcap version 1.10.1) on layers.pcapng.
+39 frames compared, 535 values: 468 agree, 0 differ, 67 your peek leaves empty (not decoded yet, or a checksum it could not verify).
+Times are compared to the microsecond: asked for nanoseconds, this build prints wrong times.
+// endregion: oracle-layers
+
+// region: transfer
+Lesson 3: Layers, the new case
+  FAIL     3.t.arp  arp: the ARP fields, from RFC 826
+           arp is not written yet: it still returns null.
+           Reread lesson 3, "Use it on a new case".
+0 of 1 cases pass in lesson 3's new case.
+// endregion: transfer

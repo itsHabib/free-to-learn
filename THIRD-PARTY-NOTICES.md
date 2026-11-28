@@ -68,3 +68,7 @@ These fonts are not covered by LICENSE.md.
 ## Build a tiny GPU
 
 Build a tiny GPU, its scenes, lessons, figures, shaders and bench page are original Free to Learn material under the split licenses in LICENSE.md. It includes no third-party files. Lessons 1 and 4 report measurements of two WebGL implementations, SwiftShader and an Apple M5 GPU through Metal, as observed results. Neither ships with the course, and the comparison page uses only the WebGL in the browser you already have.
+
+## Read the wire
+
+Packet Analyser ships synthetic capture files generated for the course, original diagrams, and JavaScript examples. Its credits name the CC0 Mulberry32 algorithm, the RFC 815 fragment-reassembly method, Greg Cook's CRC catalogue parameter sets, and the Wireshark field conventions. Wireshark and tshark are external tools. See the [course license and credits](courses/packet-analyser/LICENSE.md).

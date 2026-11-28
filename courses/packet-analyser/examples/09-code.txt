@@ -1,0 +1,103 @@
+// From stages/09/peek/filter.mjs.
+// region: PRECEDENCE
+// Binding power of the binary operators: a higher number binds
+// tighter. `not` binds tighter still; parseUnary handles it.
+const PRECEDENCE = { or: 1, and: 2 };
+// endregion: PRECEDENCE
+
+// From stages/09/peek/filter.mjs.
+// region: parseExpr
+  // Precedence climbing. Reads one operand, then keeps absorbing
+  // binary operators that bind at least as tightly as `minPrec`. The
+  // right operand is parsed with `prec + 1`, so an operator of the
+  // same strength is left for this loop: `a or b or c` groups as
+  // `(a or b) or c`, and `a or b and c` as `a or (b and c)`.
+  parseExpr(minPrec) {
+    let left = this.parseUnary();
+    // Your part, 8 lines in the stage: loop. Read the next token's
+    // kind, this.peek().kind, and its PRECEDENCE. If it has none, or it
+    // is below `minPrec`, return `left`. Otherwise take the token with
+    // this.next(), parse the right side with this.parseExpr(prec + 1),
+    // and make { kind: op, left, right } the new `left`.
+  }
+// endregion: parseExpr
+
+// From stages/09/peek/filter.mjs.
+// region: parseUnary
+  // `not` applies to the smallest thing after it: `not a and b` is
+  // `(not a) and b`, and `not tcp.port == 80` is
+  // `not (tcp.port == 80)`.
+  parseUnary() {
+    if (this.peek().kind === 'not') {
+      this.next();
+      return { kind: 'not', expr: this.parseUnary() };
+    }
+    if (this.peek().kind !== '(') return this.parseTest();
+    this.next();
+    const inner = this.parseExpr(1);
+    this.expect(')', '")"');
+    return inner;
+  }
+// endregion: parseUnary
+
+// From stages/09/peek/filter.mjs.
+// region: compare
+// Does a comparison hold for one field? `keys` holds every occurrence
+// of the field in the packet, already turned into keys; `literal` is
+// { key }, { key, bits, width } for a subnet, or { items } for `in`,
+// where each item is { lo } or a range { lo, hi }.
+export function compare(op, keys, literal) {
+  // The existence test: no occurrence, no comparison holds.
+  if (keys.length === 0) return false;
+  // != is the negation of ==: no occurrence is equal.
+  if (op === '!=') return !compare('==', keys, literal);
+  // Equal, or for a subnet: the first `bits` bits agree.
+  const equal = (key, lit) => {
+    if (lit.bits === undefined) return key === lit.key;
+    return (key ^ lit.key) >> BigInt(lit.width - lit.bits) === 0n;
+  };
+  const inSet = (key) => literal.items.some(({ lo, hi }) =>
+    hi ? lo.key <= key && key <= hi.key : equal(key, lo));
+  // Every other comparison holds if any occurrence satisfies it.
+  return keys.some((key) => {
+    switch (op) {
+      case '==': return equal(key, literal);
+      case '<': return key < literal.key;
+      case '<=': return key <= literal.key;
+      case '>': return key > literal.key;
+      case '>=': return key >= literal.key;
+      case 'contains': return key.includes(literal.key);
+      case 'in': return inSet(key);
+      default: throw new Error(`compare: unknown operator ${op}`);
+    }
+  });
+}
+// endregion: compare
+
+// From stages/09/peek/filter.mjs.
+// region: evaluate
+// JavaScript's || and && stop as soon as the answer is known, so a
+// field is read only when the filter needs it.
+function evaluate(node, packet) {
+  switch (node.kind) {
+    case 'or':
+      return evaluate(node.left, packet) ||
+        evaluate(node.right, packet);
+    case 'and':
+      return evaluate(node.left, packet) &&
+        evaluate(node.right, packet);
+    case 'not':
+      return !evaluate(node.expr, packet);
+    default:
+      return test(node, packet);
+  }
+}
+
+// The only place a packet's fields are read.
+function test(node, packet) {
+  const values = packet.fields[node.field] ?? [];
+  if (!node.op) return values.length > 0;
+  return compare(node.op, values.map(node.key), node.literal);
+}
+// endregion: evaluate
+

@@ -1,0 +1,64 @@
+{
+  "1a": {
+    "version": 1,
+    "lesson": "1",
+    "section": "Read the magic number",
+    "retry": "1a2",
+    "question": "A reader that assumes every pcap file is little-endian with microsecond times reads the first record of each of the four harbour files. Which of them does it give a wrong time for?\n(a) harbour-le-usec.pcap\n(b) harbour-le-nsec.pcap\n(c) harbour-be-usec.pcap\n(d) harbour-be-nsec.pcap",
+    "format": "the letters of the files, such as a,c, or none",
+    "expected": "b,c,d",
+    "reason": "Only harbour-le-usec.pcap matches both assumptions. In harbour-le-nsec.pcap the byte order is right but the fraction is in nanoseconds: 1,715,461 read as microseconds puts the packet at 1764000001.715461, 1.7 s late. In the two big-endian files every field is read backwards: the seconds come out as 8,463,465, a day in April 1970. The magic number gives both the byte order and the time unit, which is why pcapHeader reads it first.",
+    "wrong": [
+      { "answer": "c,d", "feedback": "The big-endian files are wrong, but so is harbour-le-nsec.pcap: its byte order is right, yet its fraction counts nanoseconds. 1,715,461 nanoseconds read as microseconds is 1.715461 s, so the time comes out 1.7 s late." },
+      { "answer": "b", "feedback": "The time unit is not the only assumption. Read little-endian, the big-endian files' first seconds field is 8,463,465 instead of 1,764,000,000: April 1970." },
+      { "answer": "d", "feedback": "harbour-be-usec.pcap is wrong too: microseconds match, but byte order does not, and read backwards its seconds field is 8,463,465, a day in April 1970. harbour-le-nsec.pcap is also wrong: right byte order, wrong time unit." },
+      { "answer": "a,b,c,d", "feedback": "harbour-le-usec.pcap is exactly what the reader assumes, little-endian with microseconds, so its time is right: 1764000000.001715." },
+      { "answer": "none", "feedback": "Three of the four files break an assumption. The big-endian files are read backwards, and harbour-le-nsec.pcap counts its fraction in nanoseconds, so it comes out 1.7 s late." }
+    ]
+  },
+  "1a2": {
+    "version": 1,
+    "lesson": "1",
+    "section": "Read the magic number",
+    "variantOf": "1a",
+    "question": "The same reader, little-endian and microseconds whatever the file says, reads the first record's caplen (bytes captured) in each harbour file. The true value is 72 in all four. In which files does it get a wrong caplen?\n(a) harbour-le-usec.pcap\n(b) harbour-le-nsec.pcap\n(c) harbour-be-usec.pcap\n(d) harbour-be-nsec.pcap",
+    "format": "the letters of the files, such as a,c, or none",
+    "expected": "c,d",
+    "reason": "caplen is a count of bytes, so the time unit does not touch it: both little-endian files give 72. Byte order does: 72 is 00 00 00 48 written big-endian, and read little-endian those bytes are 0x48000000, 1,207,959,552. A reader that trusts that number tries to take more than a gigabyte from a file of a few kilobytes.",
+    "wrong": [
+      { "answer": "b,c,d", "feedback": "harbour-le-nsec.pcap gives the right caplen. Its nanosecond times matter only to the time fields; a length is a count of bytes in the writer's byte order, which here is little-endian, as the reader assumes." },
+      { "answer": "c", "feedback": "harbour-be-nsec.pcap is big-endian too, so its caplen is read backwards in the same way: 1,207,959,552 instead of 72." },
+      { "answer": "d", "feedback": "harbour-be-usec.pcap is big-endian, so its caplen is read backwards too: 00 00 00 48 read little-endian is 1,207,959,552." }
+    ]
+  },
+  "1b": {
+    "version": 1,
+    "lesson": "1",
+    "section": "Times as BigInt nanoseconds",
+    "retry": "1b2",
+    "question": "harbour-le-nsec.pcap, record 1: seconds 1764000000, fraction 1715461 nanoseconds. A reader computes the time as a Number: seconds * 1e9 + fraction. Which value does it hold?\n(a) 1764000000001715461\n(b) 1764000000001715456\n(c) 1764000000001715500\n(d) 1764000001715461000",
+    "format": "one letter",
+    "expected": "b",
+    "reason": "A Number holds every integer exactly only up to 2^53, about 9.0 * 10^15. Between 2^60 and 2^61, where 1.764 * 10^18 lies, Numbers are 256 apart, so the sum is rounded to the nearest multiple of 256: 1764000000001715456, 5 ns early. A BigInt holds 1764000000001715461 exactly, which is why peek keeps times as BigInt nanoseconds.",
+    "wrong": [
+      { "answer": "a", "feedback": "That is the exact time, but a Number cannot hold it: above 2^53 Numbers are spaced apart, and at 1.764 * 10^18 they are 256 apart. The sum rounds to the nearest of them, 1764000000001715456." },
+      { "answer": "c", "feedback": "The rounding is to a power of two, not to a power of ten: at this size a Number steps by 256, and the nearest step to ...715461 is ...715456." },
+      { "answer": "d", "feedback": "That multiplies the fraction by 1,000 as if it were microseconds. The question already reads the fraction as nanoseconds; the loss comes from the Number, which steps by 256 at this size." }
+    ]
+  },
+  "1b2": {
+    "version": 1,
+    "lesson": "1",
+    "section": "Times as BigInt nanoseconds",
+    "variantOf": "1b",
+    "question": "harbour-le-nsec.pcap, record 2: seconds 1764000000, fraction 4821708 nanoseconds. Computed as a Number, seconds * 1e9 + fraction is rounded to the nearest value a Number can hold. How many nanoseconds is that from the exact time? Positive if the Number is later.",
+    "format": "a whole number of nanoseconds, such as -12 or 30",
+    "expected": "52",
+    "accept": ["+52"],
+    "reason": "At 1.764 * 10^18 a Number steps by 256. The exact time 1764000000004821708 lies between the steps ...821504 and ...821760; it is 52 below the upper one and 204 above the lower one, so it rounds up to 1764000000004821760: 52 ns late.",
+    "wrong": [
+      { "answer": "-204", "feedback": "The Number is the nearer step, not the one below: 1764000000004821708 is 204 above ...821504 but only 52 below ...821760, so it rounds up, 52 ns late." },
+      { "answer": "0", "feedback": "Above 2^53 a Number cannot hold every integer. At this size they are 256 apart, and 1764000000004821708 is not one of them: it rounds to ...821760, 52 ns late." }
+    ]
+  }
+}

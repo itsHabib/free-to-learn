@@ -1,0 +1,115 @@
+{
+  "8a": {
+    "version": 1,
+    "lesson": "8",
+    "section": "Names and compression pointers",
+    "retry": "8a2",
+    "question": "harbour.pcapng, frame 2, the DNS answer: the second answer record's name, at offset 48, is the two bytes c0 2a. At which offset of the DNS message does the rest of the name start?",
+    "format": "a whole number, the offset in decimal",
+    "expected": "42",
+    "reason": "c0 has its top two bits set, so the two bytes are a pointer. The other 14 bits are 0x00 and 0x2a: (0xc0 & 0x3f) << 8 | 0x2a = 42. The name continues at offset 42, counted from the first byte of the DNS message: www, then another pointer to harbour.test at 12.",
+    "wrong": [
+      { "answer": "49194", "feedback": "0xc02a is 49194, but the top two bits only mark a pointer. Mask them off with & 0x3f on the first byte: 0x002a, offset 42." },
+      { "answer": "2a", "feedback": "That is the offset in hexadecimal. In decimal 0x2a is 42." },
+      { "answer": "12", "feedback": "12 is where the question's name starts, and the name does end up there, but by a second jump. This pointer's 14 bits are 0x002a: offset 42, where www is spelled out." }
+    ]
+  },
+  "8a2": {
+    "version": 1,
+    "lesson": "8",
+    "section": "Names and compression pointers",
+    "variantOf": "8a",
+    "question": "In a long DNS message a name ends with the two bytes c1 05. At which offset of the message does the rest of the name start?",
+    "format": "a whole number, the offset in decimal",
+    "expected": "261",
+    "reason": "c1 = 1100 0001: the top two bits mark a pointer, the low six bits are 000001. With the second byte the 14-bit offset is 0x0105 = 256 + 5 = 261.",
+    "wrong": [
+      { "answer": "5", "feedback": "The offset has 14 bits: the low six bits of c1 as well as all of 05. c1 & 0x3f is 1, so the offset is 1 * 256 + 5 = 261." },
+      { "answer": "49413", "feedback": "That reads all 16 bits. The top two only mark a pointer: (0xc1 & 0x3f) << 8 | 0x05 = 261." }
+    ]
+  },
+  "8b": {
+    "version": 1,
+    "lesson": "8",
+    "section": "Names and compression pointers",
+    "retry": "8b2",
+    "question": "Each name is read with readName. Which must it refuse?\n(a) labels starting at offset 23, then a pointer at offset 27 to offset 12\n(b) labels starting at offset 12, then a pointer at offset 17 to offset 17\n(c) a pointer at offset 12 to offset 14",
+    "format": "the letters, such as a,c, or none",
+    "expected": "b,c",
+    "reason": "A pointer must point strictly before the start of the run of labels it was read from. (a) jumps from a run that began at 23 to 12: allowed. (b) began its run at 12 and points to 17, which is not before 12: a loop. (c) points forward from 12 to 14: refused, even though it might end, because the rule only lets the walk move back.",
+    "wrong": [
+      { "answer": "b", "feedback": "(c) must be refused too. Its pointer at 12 goes forward to 14, and a forward pointer is not before the run it was read from, which began at 12." },
+      { "answer": "c", "feedback": "(b) is the loop: its labels began at 12 and its pointer goes to 17, back inside its own run, then to 17 again for ever. 17 is not before 12, so readName refuses it." },
+      { "answer": "a,b,c", "feedback": "(a) is an ordinary compressed name: its run began at 23 and its pointer goes back to 12, which is before 23. Only (b) and (c) break the rule." }
+    ]
+  },
+  "8b2": {
+    "version": 1,
+    "lesson": "8",
+    "section": "Names and compression pointers",
+    "variantOf": "8b",
+    "question": "A message holds the labels tide and test from offset 12 to 22. Which of these names must readName refuse?\n(a) at offset 23, a name that is only a pointer, to offset 17\n(b) labels starting at offset 25, then a pointer at offset 30 to offset 27\n(c) labels starting at offset 25, then a pointer at offset 30 to offset 17",
+    "format": "the letters, such as a,c, or none",
+    "expected": "b",
+    "reason": "(a) and (c) point back before their runs, 23 and 25, to 17, where test is spelled out. (b) points backward too, but to 27, inside its own run, which began at 25. The rule is before the run, not merely before the pointer, so readName refuses (b).",
+    "wrong": [
+      { "answer": "none", "feedback": "(b)'s pointer goes back from 30 to 27, but its run began at 25, and 27 is not before 25. Pointing backward is not enough." },
+      { "answer": "b,c", "feedback": "(c) points from a run that began at 25 to 17, which is before 25: allowed. Only (b) points inside its own run." }
+    ]
+  },
+  "8c": {
+    "version": 1,
+    "lesson": "8",
+    "section": "Where an HTTP body ends",
+    "retry": "8c2",
+    "question": "A chunk's size line is 1a3, then CRLF. How many content bytes follow before the chunk's closing CRLF?",
+    "format": "a whole number of bytes",
+    "expected": "419",
+    "reason": "Chunk sizes are hexadecimal: 0x1a3 = 1 * 256 + 10 * 16 + 3 = 419.",
+    "wrong": [
+      { "answer": "1", "feedback": "Read as decimal, 1a3 stops at the a and gives 1. Chunk sizes are hexadecimal: 0x1a3 is 419." },
+      { "answer": "163", "feedback": "0xa3 alone is 163; the leading 1 is worth 256 in hexadecimal: 419." },
+      { "answer": "421", "feedback": "The size counts only the content, not the CRLF that closes the chunk: 0x1a3 = 419." }
+    ]
+  },
+  "8c2": {
+    "version": 1,
+    "lesson": "8",
+    "section": "Where an HTTP body ends",
+    "variantOf": "8c",
+    "question": "A chunk's size line is ff;src=quay, then CRLF. How many content bytes follow before the chunk's closing CRLF?",
+    "format": "a whole number of bytes",
+    "expected": "255",
+    "reason": "The size is the hexadecimal digits before the ;, which starts a chunk extension: 0xff = 255. The extension adds no content.",
+    "wrong": [
+      { "answer": "0", "feedback": "The size line starts with hex digits, ff, and the ; starts an extension after them. 0xff = 255 bytes; only a size of 0 ends the body." }
+    ]
+  },
+  "8r": {
+    "version": 1,
+    "lesson": "7",
+    "section": "Classing segments",
+    "retry": "8r2",
+    "question": "A direction's top is relative 501, and every stream offset up to 499 has arrived. A segment arrives with relative numbers 401 to 600. Which class does classify give it?\n(a) new\n(b) out-of-order\n(c) retransmission\n(d) partial\n(e) keep-alive",
+    "format": "one letter",
+    "expected": "d",
+    "reason": "The segment covers stream offsets 400-599. knownIn finds 400-499 already held, 100 of its 200 offsets: some seen, some not, so partial.",
+    "wrong": [
+      { "answer": "c", "feedback": "A retransmission carries only bytes seen before. Offsets 500-599 are new, so with 100 of 200 known it is partial." },
+      { "answer": "a", "feedback": "New starts at or past top. This segment starts at relative 401, below top, and half its bytes were seen: partial." }
+    ]
+  },
+  "8r2": {
+    "version": 1,
+    "lesson": "7",
+    "section": "Classing segments",
+    "variantOf": "8r",
+    "question": "The same direction: top is relative 501, every offset up to 499 has arrived. A segment arrives with relative numbers 501 to 600. Which class?\n(a) new\n(b) out-of-order\n(c) retransmission\n(d) partial\n(e) keep-alive",
+    "format": "one letter",
+    "expected": "a",
+    "reason": "It starts at relative 501, which is top, and none of its offsets has arrived: new. It carries more than one byte, so it can't be a keep-alive.",
+    "wrong": [
+      { "answer": "e", "feedback": "A keep-alive carries at most one byte at top - 1. This one carries 100 bytes starting at top: new." }
+    ]
+  }
+}

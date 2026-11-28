@@ -1,0 +1,93 @@
+{
+  "2a": {
+    "version": 1,
+    "lesson": "2",
+    "section": "Interfaces and their time units",
+    "retry": "2a2",
+    "question": "two-ports.pcapng has a second interface, tunnel0, whose if_tsresol byte is 0x94. How many of its time units make one second?",
+    "format": "a whole number, such as 1000",
+    "expected": "1048576",
+    "accept": ["1,048,576", "2^20"],
+    "reason": "0x94 is 1001 0100 in binary. The top bit is set, so the unit is a power of two, and the low 7 bits, 001 0100, are 20. The unit is 2^-20 s, so 2^20 = 1,048,576 units make a second. resolution() returns 1048576n for it.",
+    "wrong": [
+      { "answer": "100000000000000000000", "feedback": "That is 10^20: the low 7 bits are 20, but the top bit of 0x94 is set, and a set top bit means a power of two. The unit is 2^-20 s, so 1,048,576 units make a second." },
+      { "answer": "148", "feedback": "148 is the byte itself, 0x94, read as a number. The byte encodes an exponent: its top bit picks base 2 or base 10, and its low 7 bits, here 20, are the power. 2^20 is 1,048,576." },
+      { "answer": "20", "feedback": "20 is the exponent, the low 7 bits of 0x94. The top bit is set, so the unit is 2^-20 s, and a second holds 2^20 = 1,048,576 of them." },
+      { "answer": "1000000", "feedback": "1,000,000 is the default, microseconds, used when an interface has no if_tsresol option. tunnel0 has one, 0x94: top bit set, so base 2, power 20, and 2^20 = 1,048,576 units a second." }
+    ]
+  },
+  "2a2": {
+    "version": 1,
+    "lesson": "2",
+    "section": "Interfaces and their time units",
+    "variantOf": "2a",
+    "question": "An interface block's if_tsresol byte is 0x86. How many of its time units make one second?",
+    "format": "a whole number, such as 1000",
+    "expected": "64",
+    "accept": ["2^6"],
+    "reason": "0x86 is 1000 0110 in binary: the top bit is set, so the unit is a power of two, and the low 7 bits are 6. The unit is 2^-6 s, a sixty-fourth of a second, so 64 units make a second.",
+    "wrong": [
+      { "answer": "1000000", "feedback": "That reads the low 7 bits, 6, as a power of ten. The top bit of 0x86 is set, so the base is 2: 2^6 = 64 units a second." },
+      { "answer": "134", "feedback": "134 is the byte 0x86 read as a number. Its top bit picks the base, 2 here, and its low 7 bits, 6, are the power: 2^6 = 64." }
+    ]
+  },
+  "2b": {
+    "version": 2,
+    "lesson": "2",
+    "section": "Skip what you do not know",
+    "retry": "2b2",
+    "question": "The obvious pcapng reader assumes one interface counting microseconds, and stops at the first block type it does not know. two-ports.pcapng has 15 packets; the two interfaces of its first section count nanoseconds and 2^-20 seconds; a private block of type 0x80000a11 comes after packet 4. How many records does the obvious reader return, and how many of them have the right time?",
+    "format": "two whole numbers, records then right times, such as 15 15",
+    "expected": "4 0",
+    "reason": "It reads packets 1 to 4, then meets type 0x80000a11 and stops: 4 records. Each of the four is on interface 0 (nanoseconds) or interface 1 (2^-20 s), and the reader multiplies every count by 1,000 as if it were microseconds, so none of the four times is right. The wall counts 15 times wrong: 4 wrong and 11 never read.",
+    "wrong": [
+      { "answer": "15 0", "feedback": "It never reaches packets 5 to 15: the private block after packet 4 has a type it does not know, and it stops there. Of the 4 it read, none has the right time, since neither interface counts microseconds." },
+      { "answer": "4 4", "feedback": "The 4 records are right in number, but their times are wrong: the reader treats every count as microseconds, and these interfaces count nanoseconds and 2^-20 s." },
+      { "answer": "4 2", "feedback": "Interface 0 counts nanoseconds, not microseconds, so its times are wrong too: multiplied by 1,000, they land far in the future. None of the 4 is right." },
+      { "answer": "15 15", "feedback": "The obvious reader stops at the first block type it does not know, the private block after packet 4, and it reads every count as microseconds. It returns 4 records, none with the right time." }
+    ]
+  },
+  "2b2": {
+    "version": 2,
+    "lesson": "2",
+    "section": "Skip what you do not know",
+    "variantOf": "2b",
+    "question": "The same obvious reader assumes one interface counting microseconds and stops at any unknown block type. It reads harbour.pcapng, which has one section, one interface whose if_tsresol is 9, and 15 packet blocks, with no other block types. How many records does it return, and how many have the right time?",
+    "format": "two whole numbers, records then right times, such as 15 15",
+    "expected": "15 0",
+    "reason": "harbour.pcapng holds only a section header, an interface block and packet blocks, all types the reader knows, so it returns all 15 records. But if_tsresol 9 means nanoseconds, and the reader multiplies each count by 1,000 as if it were microseconds, so every time is wrong.",
+    "wrong": [
+      { "answer": "15 15", "feedback": "All 15 records are read, since there is no unknown block. The times are wrong, though: if_tsresol 9 means nanoseconds, and the reader scales every count as microseconds." },
+      { "answer": "0 0", "feedback": "The reader knows every block type in this file, section header, interface and enhanced packet, so it reads all 15. What it gets wrong is the time unit: nanoseconds read as microseconds." }
+    ]
+  },
+  "2c": {
+    "version": 1,
+    "lesson": "2",
+    "section": "A section in the other byte order",
+    "retry": "2c2",
+    "question": "A reader that keeps the first section's little-endian order reaches the second section header of two-ports.pcapng. Its total length, 28, is written big-endian: 00 00 00 1c. Read little-endian, what number does it give?",
+    "format": "a whole number",
+    "expected": "469762048",
+    "accept": ["469,762,048", "0x1c000000"],
+    "reason": "Little-endian puts the least significant byte first, so it reads 00 00 00 1c as 0x1c000000: 0x1c × 2^24 = 28 × 16,777,216 = 469,762,048. Lesson 1's rule again: the same bytes in the other order make a different number. Apple's tcpdump 4.99.1 stops on this file with exactly that size.",
+    "wrong": [
+      { "answer": "28", "feedback": "28 is what the bytes mean big-endian, as they were written. Read little-endian, the last byte, 0x1c, becomes the most significant: 0x1c000000, which is 469,762,048." },
+      { "answer": "1c", "feedback": "Answer as a whole number. Read little-endian, 00 00 00 1c is 0x1c000000, which is 469,762,048." }
+    ]
+  },
+  "2c2": {
+    "version": 1,
+    "lesson": "2",
+    "section": "A section in the other byte order",
+    "variantOf": "2c",
+    "question": "In the same big-endian section, the block after the section header is an interface block, type 1, written 00 00 00 01. A reader still using little-endian reads that type. What number does it get?",
+    "format": "a whole number",
+    "expected": "16777216",
+    "accept": ["16,777,216", "0x01000000", "0x1000000"],
+    "reason": "Read little-endian, the 01 written last becomes the most significant byte: 0x01000000 = 2^24 = 16,777,216. A reader that does not take each section's byte order from its own magic sees a block type no list defines.",
+    "wrong": [
+      { "answer": "1", "feedback": "1 is the big-endian reading, as written. Little-endian makes the last byte, 01, the most significant: 0x01000000, 16,777,216." }
+    ]
+  }
+}

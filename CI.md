@@ -97,3 +97,7 @@ The contract checks exact packaging, JavaScript syntax, `node lab.mjs start ./wo
 ## Build a tiny GPU
 
 The contract checks exact packaging, JavaScript syntax, `node lab.mjs start project`, the write route for unit 1, and that unit 1's untouched check exits 1 with "0 of 14 checks pass in unit 1". Units 2 to 8, the capstone, the browser comparison page and the bench page are not run. The course's self-test, its deliberately wrong versions that the checks must catch, and its reference GPU are author material and are not in this repository.
+
+## Read the wire
+
+The Packet Analyser contract compares the archive with the learner tree, checks JavaScript syntax, and runs the first capture example. It starts the write route and checks that the untouched project reports zero of nine cases passing. After loading the supplied lesson 1 checkpoint, it requires all nine cases to pass. The other lessons and the Wireshark Lua capstone are outside this CI contract. The capture and figure source notes name generators kept in the authoring repository alongside the reference analyser and self-test.

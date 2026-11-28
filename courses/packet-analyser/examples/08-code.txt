@@ -1,0 +1,125 @@
+// From stages/08/peek/dns.mjs.
+// region: readName
+// Reads the name that starts at `at` in the message `msg`.
+// Returns the dotted name and `next`, the offset just after the name
+// where it was written (after the first pointer, if there is one).
+//
+// The loop guard: a pointer must point strictly before the start of
+// the run of labels it was read from. Each jump therefore moves to a
+// smaller offset, so the loop ends after at most `at` jumps.
+export function readName(msg, at) {
+  const labels = [];
+  let pos = at; // the next length byte
+  let run = at; // where the current run of labels began
+  let next = -1; // where the record goes on after the name
+  let size = 1; // bytes the name takes when written out: the zero
+  for (;;) {
+    if (pos >= msg.length) throw nameError('runs past the end', pos);
+    const len = msg[pos];
+    if (len === 0) break;
+    // Your part, 8 lines in the stage: when `len` is 0xc0 or more, it
+    // starts a pointer. Throw nameError('is cut short', pos) if its
+    // second byte is past the end. Read the 14-bit target. Throw
+    // pointerError(pos, target, run) unless target < run. If this is
+    // the name's first pointer, set `next` to pos + 2. Move `pos` and
+    // `run` to the target, and continue.
+    if (len > 63) throw nameError(`has label type 0x${hex(len)}`, pos);
+    size += len + 1;
+    if (size > MAX_NAME) throw nameError('is over 255 bytes', pos);
+    labels.push(latin1(msg, pos + 1, pos + 1 + len));
+    pos += len + 1;
+  }
+  const name = labels.length ? labels.join('.') : '<Root>';
+  return { name, next: next < 0 ? pos + 1 : next };
+}
+// endregion: readName
+
+// From stages/08/peek/dns.mjs.
+// region: tcpMessages
+// DNS over TCP (RFC 1035 section 4.2.2): each message is preceded by
+// its length in two bytes. `bytes` is one direction's rebuilt stream.
+// A message that the stream has not finished yet is left for later.
+function tcpMessages(bytes) {
+  const out = [];
+  let at = 0;
+  while (at + 2 <= bytes.length) {
+    const end = at + 2 + u16(bytes, at);
+    if (end > bytes.length) break;
+    // The message starts after the prefix; its pointers count from
+    // there, not from the start of the TCP payload.
+    const fields = decodeDns(bytes.subarray(at + 2, end));
+    out.push({ start: at, end, fields });
+    at = end;
+  }
+  return out;
+}
+// endregion: tcpMessages
+
+// From stages/08/peek/http.mjs.
+// region: messages
+// Splits one direction of a connection into messages. Each entry
+// says which stream bytes [start, end) the message took and holds
+// its fields. A short framed message is left out. For a body
+// delimited by a close, the capture's tail is provisional.
+export function messages(bytes) {
+  const out = [];
+  let at = skipEmptyLines(bytes, 0);
+  while (at < bytes.length) {
+    const headEnd = blockEnd(bytes, at);
+    if (headEnd < 0) break; // the header block is not complete yet
+    const head = parseHead(bytes, at, headEnd);
+    const body = bodyLength(head, bytes, headEnd);
+    if (body === null) break; // nor is the body
+    const end = headEnd + body.length;
+    out.push({ start: at, end, fields: fieldsOf(head, bytes, body) });
+    at = skipEmptyLines(bytes, end);
+  }
+  return out;
+}
+// endregion: messages
+
+// From stages/08/peek/http.mjs.
+// region: bodyLength-length
+// Where the body of the message whose header block ends at `at` lies
+// (RFC 9112 section 6). Returns `length`, the bytes the body takes in
+// the stream, and `parts`, the [from, to) ranges holding its content
+// with any chunked framing left out. Returns null when the stream
+// so far ends inside an explicitly framed body.
+export function bodyLength(head, bytes, at) {
+  const { code, headers } = head;
+  // 1xx, 204 and 304 responses never have a body. (A request has no
+  // code, and `undefined < 200` is false.)
+  if (code < 200 || code === 204 || code === 304) {
+    return { length: 0, parts: [] };
+  }
+  if (!isChunked(headers)) {
+    let size = headers['content-length'];
+    // With no length a response runs until the connection closes,
+    // and a request has no body.
+    if (size === undefined) size = code ? bytes.length - at : 0;
+    if (at + size > bytes.length) return null;
+    return { length: size, parts: [[at, at + size]] };
+  }
+// endregion: bodyLength-length
+
+// region: bodyLength-chunked
+  // Chunked: a size line in hexadecimal, that many bytes and CRLF,
+  // until a chunk of size 0; then trailer fields and an empty line.
+  const parts = [];
+  let pos = at;
+  for (;;) {
+    const eol = lineEnd(bytes, pos);
+    if (eol < 0) return null;
+    const size = chunkSize(bytes, pos, eol);
+    pos = eol + 2;
+    if (size === 0) break;
+    if (pos + size + 2 > bytes.length) return null;
+    if (!isCrlf(bytes, pos + size)) throw chunkError(pos + size);
+    parts.push([pos, pos + size]);
+    pos += size + 2;
+  }
+  const end = blockEnd(bytes, pos);
+  return end < 0 ? null : { length: end - at, parts };
+}
+// endregion: bodyLength-chunked
+
