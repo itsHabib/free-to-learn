@@ -1,25 +1,50 @@
 // The toolkit: the finished version of work/tas.mjs.
 // Each region is one module's work. The lessons show these regions; the checks import the exports.
-import { newState, step, hash, ADDR, RAM_SIZE, INPUTS, L, R, J, TILE, W } from '../game/core.mjs';
+import {
+  newState,
+  step,
+  hash,
+  ADDR,
+  RAM_SIZE,
+  INPUTS,
+  L,
+  R,
+  J,
+  TILE,
+  W,
+} from '../game/core.mjs';
 
 // region: movie
 // One line per frame: | then L, R, J or a dot for each button, then |.
-const BUTTONS = [['L', L], ['R', R], ['J', J]];
+const BUTTONS = [
+  ['L', L],
+  ['R', R],
+  ['J', J],
+];
 
 // region: read-movie
 export function formatInput(input) {
-  return '|' + BUTTONS.map(([ch, bit]) => (input & bit ? ch : '.')).join('') + '|';
+  return (
+    '|' + BUTTONS.map(([ch, bit]) => (input & bit ? ch : '.')).join('') + '|'
+  );
 }
 
 export function parseInput(line, n) {
-  if (!/^\|[L.][R.][J.]\|$/.test(line)) throw new Error(`line ${n}: expected something like |.R.| but found "${line}"`);
-  return BUTTONS.reduce((input, [ch, bit], i) => (line[i + 1] === ch ? input | bit : input), 0);
+  if (!/^\|[L.][R.][J.]\|$/.test(line))
+    throw new Error(
+      `line ${n}: expected something like |.R.| but found "${line}"`,
+    );
+  return BUTTONS.reduce(
+    (input, [ch, bit], i) => (line[i + 1] === ch ? input | bit : input),
+    0,
+  );
 }
 
 export function readMovie(text) {
   const lines = text.replace(/\r/g, '').split('\n');
   const start = lines.indexOf('inputs:');
-  if (start < 0) throw new Error('a movie needs a line "inputs:" before its frames');
+  if (start < 0)
+    throw new Error('a movie needs a line "inputs:" before its frames');
   const header = {};
   lines.slice(0, start).forEach((line) => {
     const m = line.match(/^(\w+):\s*(.*)$/);
@@ -37,7 +62,13 @@ export function readMovie(text) {
 // region: write-movie
 export function writeMovie({ header, inputs }) {
   const head = Object.entries(header).map(([k, v]) => `${k}: ${v}`);
-  return ['# Frame Perfect movie', ...head, 'inputs:', ...inputs.map(formatInput), ''].join('\n');
+  return [
+    '# Frame Perfect movie',
+    ...head,
+    'inputs:',
+    ...inputs.map(formatInput),
+    '',
+  ].join('\n');
 }
 // endregion: write-movie
 
@@ -50,7 +81,13 @@ export function play(level, inputs, version = '1.0') {
     if (state.ram[ADDR.DEAD]) break;
     if (state.ram[ADDR.DONE]) frame = i + 1;
   }
-  return { finished: frame !== null, frame, dead: state.ram[ADDR.DEAD] === 1, hash: hash(state), state };
+  return {
+    finished: frame !== null,
+    frame,
+    dead: state.ram[ADDR.DEAD] === 1,
+    hash: hash(state),
+    state,
+  };
 }
 // endregion: play
 // endregion: movie
@@ -103,7 +140,8 @@ export class Session {
 // probe(k) is true when the two runs agree after k frames. They agree after 0 and disagree after n.
 // Returns the first frame after which they disagree.
 export function firstDivergence(probe, n) {
-  let lo = 0, hi = n; // agree after lo, disagree after hi
+  let lo = 0,
+    hi = n; // agree after lo, disagree after hi
   while (hi - lo > 1) {
     const mid = Math.floor((lo + hi) / 2);
     if (probe(mid)) lo = mid;
@@ -138,9 +176,16 @@ export function peek(state, addr, type = 'u8') {
 // One row per frame, frame 0 (before any input) included: { frame, NAME: value, ... }.
 export function watch(level, inputs, fields, version = '1.0') {
   const state = newState(level, version);
-  const row = (frame) => Object.fromEntries([['frame', frame], ...fields.map((f) => [f.name, peek(state, f.addr, f.type)])]);
+  const row = (frame) =>
+    Object.fromEntries([
+      ['frame', frame],
+      ...fields.map((f) => [f.name, peek(state, f.addr, f.type)]),
+    ]);
   const rows = [row(0)];
-  inputs.forEach((input, i) => { step(state, input); rows.push(row(i + 1)); });
+  inputs.forEach((input, i) => {
+    step(state, input);
+    rows.push(row(i + 1));
+  });
   return rows;
 }
 // endregion: watch-table
@@ -153,7 +198,9 @@ export function watch(level, inputs, fields, version = '1.0') {
 // region: predict-arc
 export function predictArc(start, inputs) {
   let { x, y, vx } = start;
-  let vy = 0, ground = true, held = false;
+  let vy = 0,
+    ground = true,
+    held = false;
   const out = [];
   for (const input of inputs) {
     const dir = (input & R ? 1 : 0) - (input & L ? 1 : 0);
@@ -172,7 +219,10 @@ export function predictArc(start, inputs) {
     x += vx;
     y += vy;
     ground = y > start.y; // level with the floor is still in the air: the game lands Kettle only below it
-    if (ground) { y = start.y; vy = 0; }
+    if (ground) {
+      y = start.y;
+      vy = 0;
+    }
     out.push({ x, y });
   }
   return out;
@@ -236,7 +286,14 @@ export const finished = (state) => state.ram[ADDR.DONE] !== 0;
 // still needed, or the movie found may not be the shortest.
 // region: search-loop
 export function search(level, opts = {}) {
-  const { goal = finished, heuristic = () => 0, budget = Infinity, version = '1.0', withRandom = false, from = null } = opts;
+  const {
+    goal = finished,
+    heuristic = () => 0,
+    budget = Infinity,
+    version = '1.0',
+    withRandom = false,
+    from = null,
+  } = opts;
   const root = from ? load(from) : newState(level, version);
   const nodes = [{ state: root, parent: -1, input: -1, depth: 0 }];
   const best = new Map([[stateKey(root, withRandom), 0]]);
@@ -247,13 +304,16 @@ export function search(level, opts = {}) {
     const id = queue.pop();
     const node = nodes[id];
     if (best.get(stateKey(node.state, withRandom)) < node.depth) continue; // a shorter way here was found later
-    if (goal(node.state)) return { inputs: pathTo(nodes, id), frames: node.depth, expanded };
-    if (expanded >= budget) return { inputs: null, frames: null, expanded, stopped: 'budget' };
+    if (goal(node.state))
+      return { inputs: pathTo(nodes, id), frames: node.depth, expanded };
+    if (expanded >= budget)
+      return { inputs: null, frames: null, expanded, stopped: 'budget' };
     expanded++;
     for (const input of INPUTS) {
       const state = step(load(node.state), input);
       if (state.ram[ADDR.DEAD]) continue;
-      const key = stateKey(state, withRandom), depth = node.depth + 1;
+      const key = stateKey(state, withRandom),
+        depth = node.depth + 1;
       if (best.has(key) && best.get(key) <= depth) continue;
       best.set(key, depth);
       nodes.push({ state, parent: id, input, depth });
@@ -265,7 +325,8 @@ export function search(level, opts = {}) {
 
 function pathTo(nodes, id) {
   const inputs = [];
-  for (let n = nodes[id]; n.parent >= 0; n = nodes[n.parent]) inputs.push(n.input);
+  for (let n = nodes[id]; n.parent >= 0; n = nodes[n.parent])
+    inputs.push(n.input);
   return inputs.reverse();
 }
 // endregion: search-loop
@@ -274,12 +335,19 @@ function pathTo(nodes, id) {
 // Lists of node ids by priority. A push below the current lowest moves the start back, so a heuristic
 // whose estimate drops by more than one frame in a step cannot lose nodes.
 class BucketQueue {
-  constructor() { this.buckets = []; this.low = 0; this.size = 0; }
+  constructor() {
+    this.buckets = [];
+    this.low = 0;
+    this.size = 0;
+  }
 
   // Frame counts are whole numbers, so a lower bound rounded up is still a lower bound: a fractional
   // heuristic gets the bucket of its next whole number.
   push(priority, id) {
-    if (!Number.isFinite(priority) || priority < 0) throw new Error(`a priority must be a number of frames, 0 or more; got ${priority}`);
+    if (!Number.isFinite(priority) || priority < 0)
+      throw new Error(
+        `a priority must be a number of frames, 0 or more; got ${priority}`,
+      );
     priority = Math.ceil(priority);
     (this.buckets[priority] ??= []).push(id);
     if (priority < this.low) this.low = priority;
@@ -302,12 +370,13 @@ export function countReachable(level, maxDepth) {
   const counts = [1];
   for (let d = 1; d <= maxDepth; d++) {
     const next = [];
-    for (const state of frontier) for (const input of INPUTS) {
-      const s = step(load(state), input);
-      if (s.ram[ADDR.DEAD] || seen.has(stateKey(s))) continue;
-      seen.add(stateKey(s));
-      next.push(s);
-    }
+    for (const state of frontier)
+      for (const input of INPUTS) {
+        const s = step(load(state), input);
+        if (s.ram[ADDR.DEAD] || seen.has(stateKey(s))) continue;
+        seen.add(stateKey(s));
+        next.push(s);
+      }
     counts.push(next.length);
     frontier = next;
   }
@@ -320,11 +389,14 @@ export function countReachable(level, maxDepth) {
 // moves Kettle faster than 24 sub-pixels a frame.
 export function walkingBound(level) {
   const flagX = flagColumn(level) * TILE;
-  return (state) => Math.ceil(Math.max(0, flagX - (peek(state, ADDR.X, 'u16') + W - 1)) / 24);
+  return (state) =>
+    Math.ceil(Math.max(0, flagX - (peek(state, ADDR.X, 'u16') + W - 1)) / 24);
 }
 
 export function flagColumn(level) {
-  for (let tx = 0; tx < level.w; tx++) for (let ty = 0; ty < level.h; ty++) if (level.tiles[ty][tx] === 'F') return tx;
+  for (let tx = 0; tx < level.w; tx++)
+    for (let ty = 0; ty < level.h; ty++)
+      if (level.tiles[ty][tx] === 'F') return tx;
   throw new Error('this level has no flag');
 }
 // endregion: walking-bound
@@ -334,19 +406,21 @@ export function flagColumn(level) {
 // Clears one button press at a time and keeps the change when stillShows(inputs) is still true.
 // Repeats until no single press can be cleared.
 export function minimise(inputs, stillShows) {
-  if (!stillShows(inputs)) throw new Error('the movie does not show the effect to begin with');
+  if (!stillShows(inputs))
+    throw new Error('the movie does not show the effect to begin with');
   let current = inputs.slice();
   let changed = true;
   while (changed) {
     changed = false;
-    for (let i = 0; i < current.length; i++) for (const bit of [L, R, J]) {
-      if (!(current[i] & bit)) continue;
-      const trial = current.slice();
-      trial[i] &= ~bit;
-      if (!stillShows(trial)) continue;
-      current = trial;
-      changed = true;
-    }
+    for (let i = 0; i < current.length; i++)
+      for (const bit of [L, R, J]) {
+        if (!(current[i] & bit)) continue;
+        const trial = current.slice();
+        trial[i] &= ~bit;
+        if (!stillShows(trial)) continue;
+        current = trial;
+        changed = true;
+      }
   }
   return current;
 }
@@ -359,7 +433,8 @@ export function steer(level, plan, want, maxIdle = 30) {
   for (let idle = 0; idle <= maxIdle; idle++) {
     const inputs = [...new Array(idle).fill(0), ...plan];
     const { state } = play(level, inputs);
-    if (state.ram[ADDR.BELL] && state.ram[ADDR.DROP] === want) return { idle, inputs };
+    if (state.ram[ADDR.BELL] && state.ram[ADDR.DROP] === want)
+      return { idle, inputs };
   }
   return null;
 }

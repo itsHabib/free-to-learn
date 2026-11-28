@@ -3,8 +3,8 @@
 // Section: a heading in lessons/04.md.
 import { learnerFile } from './transfer-common.mjs';
 
-export const title = 'A second GPU';
-const SECTION = 'A second GPU';
+export const title = 'Predict what moves on a finer grid';
+const SECTION = 'Predict what moves on a finer grid';
 
 export const cases = [
   {

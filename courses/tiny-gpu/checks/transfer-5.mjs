@@ -18,6 +18,7 @@ const r3 = (x) => +Number(x).toFixed(3);
 // runs it on a GPU.
 const COMPARE = 'node lab.mjs compare 5 project --shader project/transfer/toon.asm';
 const TEXT_ONLY = `This check reads the GLSL's text; it does not run it, so it cannot test the bands. Run ${COMPARE} and read its verdict.`;
+const FLOAT_LITERAL = /(?<![\w.])(?:(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+)(?![\w.])/g;
 const NUM = (n) => `(?<![\\d.])${n.replace('.', '\\.')}0*(?![\\d])`;
 const num = (n) => new RegExp(NUM(n));
 // d >= 0.3, 0.3 <= d, d < 0.3, step(0.3, d)
@@ -88,7 +89,8 @@ export const cases = [
     section: SECTION,
     run: async (gpu, ctx) => {
       const text = file(ctx, 'toon.glsl');
-      const body = resolveConstants(text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, ''));
+      const withoutComments = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+      const body = resolveConstants(withoutComments.replace(FLOAT_LITERAL, (literal) => String(Number(literal))));
       const sig = /vec3\s+shade\s*\(\s*vec3\s+color\s*,\s*vec2\s+uv\s*,\s*vec3\s+n\s*\)/.exec(body);
       if (!sig) {
         return { message: 'toon.glsl must define vec3 shade(vec3 color, vec2 uv, vec3 n), the function the comparison page calls, as scenes/shaders/lambert.glsl does.' };

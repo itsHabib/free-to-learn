@@ -12,9 +12,8 @@ const load = (f) => import(pathToFileURL(resolve(dir, 'gpu', f)).href);
 const { assemble, loadLane, runLane } = await load('shader.mjs');
 const { runWarp } = await load('warp.mjs');
 
-const program = assemble(
-  readFileSync('scenes/shaders/escape.asm', 'utf8'),
-);
+const source = readFileSync('scenes/shaders/escape.asm', 'utf8');
+const program = assemble(source);
 // r g b u v nx ny nz for each lane: seven points that escape after
 // 3 turns, and one inside the set that runs all 40.
 const at = (u, v) => [1, 1, 1, u, v, 0, 0, 1];

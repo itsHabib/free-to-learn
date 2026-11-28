@@ -14,17 +14,27 @@ const n = (x) => x.toLocaleString('en-US');
 
 if (process.argv[3] === 'astar') {
   const astar = tas.search(level, { heuristic: tas.walkingBound(level) });
-  console.log(`A*, walking bound: ${astar.frames} frames, ${n(astar.expanded)} states expanded`);
+  console.log(
+    `A*, walking bound: ${astar.frames} frames, ${n(astar.expanded)} states expanded`,
+  );
   process.exit(0);
 }
 const bfs = tas.search(level, {});
-console.log(`breadth-first:     ${bfs.frames} frames, ${n(bfs.expanded)} states expanded`);
+console.log(
+  `breadth-first:     ${bfs.frames} frames, ${n(bfs.expanded)} states expanded`,
+);
 
 const file = join(work, 'movies', 'level2.movie');
 if (existsSync(file)) {
   console.log(`${file} already exists, so it was left as it is.`);
 } else {
   mkdirSync(join(work, 'movies'), { recursive: true });
-  writeFileSync(file, tas.writeMovie({ header: { game: '1.0', level: 'level2', rerecords: 0 }, inputs: bfs.inputs }));
+  writeFileSync(
+    file,
+    tas.writeMovie({
+      header: { game: '1.0', level: 'level2', rerecords: 0 },
+      inputs: bfs.inputs,
+    }),
+  );
   console.log('Saved the breadth-first movie as movies/level2.movie.');
 }

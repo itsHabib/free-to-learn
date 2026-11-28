@@ -6,7 +6,9 @@ import { pathToFileURL } from 'node:url';
 import { loadLevel } from '../game/levels.mjs';
 import { newState, step, ADDR, INPUTS } from '../game/core.mjs';
 
-const tas = await import(pathToFileURL(join(resolve(process.argv[2] ?? './work'), 'tas.mjs')).href);
+const tas = await import(
+  pathToFileURL(join(resolve(process.argv[2] ?? './work'), 'tas.mjs')).href
+);
 
 function within(level, depth, key) {
   let frontier = [newState(level)];
@@ -33,5 +35,7 @@ const right = within(level, 12, (s) => tas.stateKey(s));
 const kept = within(level, 12, (s) => tas.stateKey(s, true));
 console.log('within  your key  random kept');
 for (let d = 0; d <= 12; d += 2) {
-  console.log(`${String(d).padStart(6)}  ${right[d].toLocaleString('en-US').padStart(8)}  ${kept[d].toLocaleString('en-US').padStart(11)}`);
+  console.log(
+    `${String(d).padStart(6)}  ${right[d].toLocaleString('en-US').padStart(8)}  ${kept[d].toLocaleString('en-US').padStart(11)}`,
+  );
 }
