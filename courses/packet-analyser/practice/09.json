@@ -1,0 +1,158 @@
+{
+  "9a": {
+    "version": 1,
+    "lesson": "9",
+    "section": "Precedence climbing",
+    "retry": "9a2",
+    "question": "harbour.pcapng: frames 1 and 2 are a DNS query and answer over UDP, the query from 192.0.2.10. Frames 3 to 15 are a TCP connection between 192.0.2.10 and port 80; frames 3, 5, 6, 12 and 14 come from 192.0.2.10. How many frames does udp or tcp.port == 80 and ip.src == 192.0.2.10 select?",
+    "format": "a whole number of frames",
+    "expected": "7",
+    "reason": "and binds tighter than or, so the filter is udp or (tcp.port == 80 and ip.src == 192.0.2.10): both UDP frames, 1 and 2, plus the five TCP frames from 192.0.2.10, 3, 5, 6, 12 and 14. Seven frames.",
+    "wrong": [
+      { "answer": "6", "feedback": "Six is (udp or tcp.port == 80) and ip.src == 192.0.2.10, with or grouped first: it drops frame 2, the answer, which comes from the name server. and binds tighter, so udp stands alone and both UDP frames count: seven." },
+      { "answer": "5", "feedback": "The udp on the left is its own side of the or: and binds tighter than or, so frames 1 and 2 are selected whoever sent them. 5 + 2 = 7." },
+      { "answer": "15", "feedback": "tcp.port == 80 and ip.src == 192.0.2.10 is one side of the or, and it holds only on the client's five TCP frames. With the two UDP frames, seven." }
+    ]
+  },
+  "9a2": {
+    "version": 1,
+    "lesson": "9",
+    "section": "Precedence climbing",
+    "variantOf": "9a",
+    "question": "harbour.pcapng again. Frames with TCP payload are 6 (from 192.0.2.10) and 7 to 11 (from the server). Frame 1, the DNS query over UDP, is from 192.0.2.10; frame 2, the answer, is not. How many frames does tcp.len > 0 or udp and ip.src == 192.0.2.10 select?",
+    "format": "a whole number of frames",
+    "expected": "7",
+    "reason": "The filter is tcp.len > 0 or (udp and ip.src == 192.0.2.10): the six frames with TCP payload, 6 to 11, plus frame 1. Seven.",
+    "wrong": [
+      { "answer": "2", "feedback": "Two is (tcp.len > 0 or udp) and ip.src == 192.0.2.10, with or grouped first. and binds tighter: tcp.len > 0 stands alone and selects all six payload frames, plus frame 1: seven." },
+      { "answer": "8", "feedback": "Frame 2 is UDP but comes from the name server, so udp and ip.src == 192.0.2.10 fails on it. Six payload frames plus frame 1: seven." }
+    ]
+  },
+  "9b": {
+    "version": 1,
+    "lesson": "9",
+    "section": "Comparing typed values",
+    "retry": "9b2",
+    "question": "harbour.pcapng: every one of its 15 frames is to or from 192.0.2.10. ip.addr holds both of a frame's addresses. How many frames does ip.addr != 192.0.2.10 select?",
+    "format": "a whole number of frames",
+    "expected": "0",
+    "accept": ["none"],
+    "reason": "!= is the negation of ==. ip.addr == 192.0.2.10 holds on every frame, because one of its two occurrences is 192.0.2.10, so ip.addr != 192.0.2.10 holds on none. That is the meaning documented in Wireshark 4.6's filter manual.",
+    "wrong": [
+      { "answer": "15", "feedback": "That reads != as 'some occurrence differs', true on every frame because the other address always differs. In Wireshark 4.6's filter manual, and in peek, != is the negation of ==, so it needs every occurrence to differ: no frame." },
+      { "answer": "7", "feedback": "Which side 192.0.2.10 is on doesn't matter: ip.addr holds both addresses, and != needs both to differ. Every frame has 192.0.2.10 as one of them, so none is selected." }
+    ]
+  },
+  "9b2": {
+    "version": 1,
+    "lesson": "9",
+    "section": "Comparing typed values",
+    "variantOf": "9b",
+    "question": "harbour.pcapng: frames 1 and 2 are UDP, with no tcp.port. Frames 3 to 15 are TCP between port 49152 and port 80, and tcp.port holds both ports. How many frames does tcp.port != 80 select?",
+    "format": "a whole number of frames",
+    "expected": "0",
+    "accept": ["none"],
+    "reason": "On the TCP frames one occurrence of tcp.port is 80, so == holds and != does not. On the UDP frames tcp.port is absent, and a comparison on an absent field is false, != included. None.",
+    "wrong": [
+      { "answer": "13", "feedback": "That reads != as 'some port differs', true because 49152 differs from 80. != is the negation of ==, and every TCP frame has port 80, so none of them is selected." },
+      { "answer": "2", "feedback": "The UDP frames have no tcp.port, and every comparison first tests that the field exists, so tcp.port != 80 is false there. not (tcp.port == 80) would select them." },
+      { "answer": "15", "feedback": "15 takes two misreadings: != needs every occurrence to differ, which no TCP frame has, and on the UDP frames the field is absent, so the comparison is false. None." }
+    ]
+  },
+  "9c": {
+    "version": 1,
+    "lesson": "9",
+    "section": "Errors with a column",
+    "retry": "9c2",
+    "question": "peek refuses the filter ip.src == 300.1.1.1 before reading any packet. At which column, counting the first character as 1, does it report the error?",
+    "format": "a whole number",
+    "expected": "11",
+    "reason": "The fault is the value: 300 is more than one byte can hold, so 300.1.1.1 is not an IPv4 address. Errors take the column of the token they blame; the value starts at column 11 (ip.src is 1-6, a space, == at 8-9, a space).",
+    "wrong": [
+      { "answer": "1", "feedback": "The field ip.src is fine. The value is what can't be an IPv4 address, and its token starts at column 11." },
+      { "answer": "8", "feedback": "== is a valid operator for an IPv4 field. The error is in the value, 300.1.1.1, at column 11." },
+      { "answer": "10", "feedback": "Column 10 is the space before the value; columns count from 1, and the value's first character is at 11." }
+    ]
+  },
+  "9c2": {
+    "version": 1,
+    "lesson": "9",
+    "section": "Errors with a column",
+    "variantOf": "9c",
+    "question": "dns.qry.name is a string field, and peek needs string values in quotes. At which column does it report the error in udp.port == 53 && dns.qry.name == tide?",
+    "format": "a whole number",
+    "expected": "35",
+    "reason": "The unquoted value tide is the fault; it starts at column 35: dns.qry.name begins at 19 and ends at 30, == is at 32-33, and the value follows a space.",
+    "wrong": [
+      { "answer": "19", "feedback": "dns.qry.name is a known field. The error blames the value, tide, which needs quotes, at column 35." },
+      { "answer": "32", "feedback": "== is fine for a string field. The value is at fault, at column 35." }
+    ]
+  },
+  "9r": {
+    "version": 1,
+    "lesson": "8",
+    "section": "DNS over TCP",
+    "retry": "9r2",
+    "question": "A DNS message arrives over TCP: the TCP payload starts with the two-byte length prefix, then the message. A name in it ends with the pointer c0 0c. Counting the TCP payload's first byte as 0, at which byte of the payload does the rest of the name start?",
+    "format": "a whole number",
+    "expected": "14",
+    "reason": "The pointer's offset, 0x0c = 12, counts from the first byte of the DNS message, which starts two bytes into the TCP payload, after the length prefix: 2 + 12 = 14.",
+    "wrong": [
+      { "answer": "12", "feedback": "12 is the offset in the DNS message. The message starts after the two-byte length prefix, so in the TCP payload it is byte 14." },
+      { "answer": "10", "feedback": "The prefix comes before the message, so offsets in the payload are larger, not smaller: 12 + 2 = 14." }
+    ]
+  },
+  "9r2": {
+    "version": 1,
+    "lesson": "8",
+    "section": "DNS over TCP",
+    "variantOf": "9r",
+    "question": "Same TCP payload layout. Another name ends with the pointer c0 2a. At which byte of the TCP payload does the rest of that name start?",
+    "format": "a whole number",
+    "expected": "44",
+    "reason": "0x2a = 42 counts from the DNS message, which starts at payload byte 2: 2 + 42 = 44.",
+    "wrong": [
+      { "answer": "42", "feedback": "42 is the offset in the DNS message, which begins two bytes into the payload: byte 44." }
+    ]
+  },
+  "9s": {
+    "version": 1,
+    "lesson": "8",
+    "section": "Where an HTTP body ends",
+    "retry": "9s2",
+    "question": "A response's header block has Content-Length: 10 and Transfer-Encoding: chunked. Its body is a chunk of size 5, then the chunk of size 0. How many content bytes does bodyLength find in the body?",
+    "format": "a whole number",
+    "expected": "5",
+    "reason": "With Transfer-Encoding chunked, chunked decides where the body ends, whatever Content-Length says (RFC 9112 section 6.3). The chunks hold 5 bytes of content; the size-0 chunk ends the body.",
+    "wrong": [
+      {
+        "answer": "10",
+        "feedback": "That is Content-Length winning. When a message is sent chunked, the chunks decide, so the body is its one 5-byte chunk."
+      },
+      {
+        "answer": "15",
+        "feedback": "The two headers do not add up. Chunked wins and Content-Length is ignored: 5 bytes."
+      }
+    ]
+  },
+  "9s2": {
+    "version": 1,
+    "lesson": "8",
+    "section": "Where an HTTP body ends",
+    "variantOf": "9s",
+    "question": "A request has Content-Length: 3 and Transfer-Encoding: chunked. Its body is chunks of size 4 and 2, then the chunk of size 0. How many content bytes does bodyLength find?",
+    "format": "a whole number",
+    "expected": "6",
+    "reason": "Chunked wins over Content-Length, so the content is the two chunks, 4 + 2 = 6 bytes.",
+    "wrong": [
+      {
+        "answer": "3",
+        "feedback": "Content-Length does not decide when the body is chunked. The chunks hold 4 + 2 = 6 bytes."
+      },
+      {
+        "answer": "4",
+        "feedback": "The body runs to the size-0 chunk, so both chunks count: 6 bytes."
+      }
+    ]
+  }
+}

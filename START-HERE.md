@@ -140,3 +140,14 @@ Install Node.js 22 or newer and enter `courses/frame-perfect`. Read lesson 01 wi
 ## Build a tiny GPU
 
 Install Node.js 22 or newer and enter `courses/tiny-gpu`. Run `node lab.mjs start project` to make your project, then read lesson 1 with `node lab.mjs lesson 1`. Each unit begins with a command that picks your route through it: `write` (type the functions yourself), `supplied` (start from working functions and study them) or `ai` (brief an AI agent), for example `node lab.mjs next project 1 write`. `node lab.mjs check 1` runs the unit's checks. On the untouched starter each check reports WAIT with "not written yet" until you write its function. Your work lives in `project/`; keep your own copy of that folder. From unit 4, `node lab.mjs compare 4` prints a local address. Open it in a browser with WebGL2 to draw the same scene with your browser's GPU. `bench/index.html` is a page of two short exercises run with lesson 1's rasterizer, the code that turns a triangle into pixels. Browsers won't load its modules straight from a file, so serve the course folder with any local web server, for example `python3 -m http.server`, and open the page through it.
+
+## Read the wire
+
+A capture file stores the packets that carried a conversation. Build the program that can put that conversation back together. With Node 22 or newer, open the course folder and inspect the first four bytes in four capture files:
+
+```sh
+cd courses/packet-analyser
+node examples/01-bytes.mjs
+```
+
+Compare the four byte sequences. Choose a project route in the [course README](courses/packet-analyser/README.md#start), then run `node lab.mjs lesson project 1`. The lab saves your prediction before it shows what happens. All the traffic in these files was generated for the course.

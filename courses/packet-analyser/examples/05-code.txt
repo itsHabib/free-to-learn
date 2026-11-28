@@ -1,0 +1,70 @@
+// From stages/05/peek/ipfrag.mjs.
+// region: fill
+export function fill(dg, offset, bytes, more, policy) {
+  const end = offset + bytes.length;
+  let conflicts = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    const at = offset + i;
+    if (inHole(dg.holes, at)) {
+      dg.bytes[at] = bytes[i];
+      continue;
+    }
+    if (dg.bytes[at] !== bytes[i]) conflicts += 1;
+    if (policy === 'last') dg.bytes[at] = bytes[i];
+  }
+  const holes = [];
+  for (const [from, to] of dg.holes) {
+    if (to <= offset || from >= end) {
+      holes.push([from, to]);
+      continue;
+    }
+    if (from < offset) holes.push([from, offset]);
+    if (end < to && more) holes.push([end, to]);
+  }
+  dg.holes = holes;
+  if (!more) dg.length = end;
+  return conflicts;
+}
+// endregion: fill
+
+// From stages/05/peek/ipfrag.mjs.
+// region: add
+  add(packet, rec) {
+    const { ip } = packet;
+    const key = fragmentKey(packet, rec.data);
+    const dg = this.open.get(key) ?? this.start(key);
+    const word = u16(rec.data, ip.start + 6);
+    const offset = (word & 0x1fff) * 8; // counted in 8-byte units
+    const more = (word & 0x2000) !== 0;
+    const end = Math.min(ip.end, rec.data.length);
+    const bytes = rec.data.subarray(ip.payloadStart, end);
+    const cut = end < ip.end; // the snap length cut this fragment
+    reserve(dg, offset + bytes.length);
+    const conflicts = fill(dg, offset, bytes, more || cut, this.policy);
+    if (cut && !more) {
+      // The header still says where the datagram ends: the bytes not
+      // captured stay a hole that a whole copy can fill later.
+      const last = offset + ip.end - ip.payloadStart;
+      dg.holes = dg.holes.filter(([from]) => from < last)
+        .map(([from, to]) => [from, Math.min(to, last)]);
+      dg.length = last;
+    }
+    dg.frames.push(packet.number);
+    dg.conflicts += conflicts;
+    const frames = [...dg.frames];
+    if (dg.holes.length > 0) {
+      return { datagram: null, key, conflicts, frames };
+    }
+    this.open.delete(key);
+    const datagram = dg.bytes.slice(0, dg.length);
+    return { datagram, key, conflicts, frames, total: dg.conflicts };
+  }
+// endregion: add
+
+// From stages/05/peek/ipfrag.mjs.
+// region: inHole
+function inHole(holes, at) {
+  return holes.some(([from, to]) => at >= from && at < to);
+}
+// endregion: inHole
+

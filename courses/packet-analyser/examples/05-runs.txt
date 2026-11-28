@@ -1,0 +1,70 @@
+// region: win
+frame.number	ip.id	ip.flags.mf	ip.frag_offset	ip.reassembled_in	udp.length	udp.checksum.status
+1	0x1001	True	0	3		
+2	0x1001	True	1480	3		
+3	0x1001	False	2960		4008	1
+// endregion: win
+
+// region: policy-first
+frame.number	ip.reassembled_in	peek.conflict_bytes	udp.checksum.status
+17	21		
+18	21		
+19	21	200	
+20	21		
+21			1
+// endregion: policy-first
+
+// region: policy-last
+frame.number	ip.reassembled_in	peek.conflict_bytes	udp.checksum.status
+17	21		
+18	21		
+19	21	200	
+20	21		
+21			0
+// endregion: policy-last
+
+// region: check
+Lesson 5: Fragments
+  PASS     5.fields-first  fragments.pcapng: fragment fields under policy first (31 frames, 14 fields)
+  PASS     5.fields-last  fragments.pcapng: fragment fields under policy last (31 frames, 14 fields)
+  PASS     5.rebuilt  every complete datagram equals what its sender wrote (8 datagrams)
+  PASS     5.policy  policy last keeps the last copy; conflicts are counted (8 datagrams)
+  PASS     5.incomplete  a datagram missing bytes is reported with its holes (1 datagram)
+  PASS     5.cut-final  a last fragment the snap length cut leaves its tail a hole (3 fragments)
+  PASS     5.schedules  1,000 seeded schedules, both policies (2000 rebuilds)
+7 of 7 cases pass in lesson 5.
+// endregion: check
+
+// region: wall
+Lesson 5 wall: the obvious version beside yours. Counts, not seconds.
+
+1,000 seeded schedules of fragments (reordered, duplicated, overlapping,
+often the last fragment first). Datagrams that differ from what was sent:
+
+sort by offset, join when the last fragment arrives: 944 of 1,000
+your fill, policy first: 0; policy last (against the last copies): 0
+// endregion: wall
+
+// region: break
+  FAIL     5.fields-first  fragments.pcapng: fragment fields under policy first
+           fragments.pcapng, frame 21: udp.checksum.status: expected 1, got 0
+           Reread lesson 5, "Keep a list of holes".
+  FAIL     5.rebuilt  every complete datagram equals what its sender wrote
+           fragments.pcapng, frame 21: datagram 0x2005 under policy first: expected byte 800 is 0x20, got byte 800 is 0x00
+           Reread lesson 5, "Keep a list of holes".
+  FAIL     5.policy  policy last keeps the last copy; conflicts are counted
+           fragments.pcapng, frame 21: datagram 0x2005 under policy first: expected byte 800 is 0x20, got byte 800 is 0x00
+           Reread lesson 5, "When copies disagree".
+  FAIL     5.schedules  1,000 seeded schedules, both policies
+           608 of 2000 rebuilds wrong. First: schedule 5: datagram under policy first: expected the sender's bytes, every conflict counted, got bytes differ from what the sender wrote (and 607 more differences)
+           Reread lesson 5, "A thousand schedules".
+// endregion: break
+
+// region: transfer
+Lesson 5: Fragments, the new case
+  FAIL     5.t.prediction  your prediction for frag-edge.pcapng
+           prediction is not written yet: conflictsFirst is still null.
+           Reread lesson 5, "Use it on a new case".
+  PASS     5.t.frag-edge  frag-edge.pcapng: your Defrag on both overlaps (both policies)
+1 of 2 cases pass in lesson 5's new case.
+// endregion: transfer

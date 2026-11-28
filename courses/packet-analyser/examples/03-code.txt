@@ -1,0 +1,139 @@
+// From stages/03/peek/layers.mjs.
+// region: dissect
+export function dissect(rec) {
+  const packet = framePacket(rec);
+  return resume(packet, rec.data, firstLayer(rec));
+}
+// endregion: dissect
+
+// From stages/03/peek/layers.mjs.
+// region: resume
+// Runs the chain from one step, `{ layer, at }`. The pipeline calls it
+// again on a rebuilt IP datagram to decode what the fragments carried.
+export function resume(packet, data, step) {
+  let next = step;
+  while (next && DECODERS[next.layer]) {
+    packet.layers.push(next.layer);
+    addField(packet, next.layer, true);
+    next = DECODERS[next.layer](packet, data, next.at);
+  }
+  return packet;
+}
+// endregion: resume
+
+// From stages/03/peek/layers.mjs.
+// region: ethernet
+function ethernet(packet, data, at) {
+  if (!fits(packet, data, at, 14, 'eth')) return null;
+  const type = u16(data, at + 12);
+  addField(packet, 'eth.dst', macText(data, at));
+  addField(packet, 'eth.src', macText(data, at + 6));
+  addField(packet, 'eth.type', type);
+  return { layer: ETHERTYPES[type], at: at + 14 };
+}
+// endregion: ethernet
+
+// From stages/03/peek/layers.mjs.
+// region: vlan
+// An 802.1Q tag: three bits of priority, one drop bit, twelve bits of
+// VLAN id, then the EtherType the untagged frame would have carried.
+function vlan(packet, data, at) {
+  if (!fits(packet, data, at, 4, 'vlan')) return null;
+  const tci = u16(data, at);
+  const type = u16(data, at + 2);
+  addField(packet, 'vlan.priority', tci >> 13);
+  addField(packet, 'vlan.id', tci & 0x0fff);
+  addField(packet, 'vlan.etype', type);
+  return { layer: ETHERTYPES[type], at: at + 4 };
+}
+// endregion: vlan
+
+// From stages/03/peek/layers.mjs.
+// region: ipv4
+function ipv4(packet, data, at) {
+  if (!fits(packet, data, at, 20, 'ip')) return null;
+  const hdrLen = (data[at] & 0x0f) * 4;
+  const total = u16(data, at + 2);
+  if (hdrLen < 20 || total < hdrLen) {
+    return malformed(packet, `ip lengths ${hdrLen} and ${total}`);
+  }
+  if (!fits(packet, data, at, hdrLen, 'ip')) return null;
+  const head = ipv4Fields(packet, data, at);
+  const payloadStart = at + hdrLen;
+  const end = at + total;
+  packet.ip = {
+    version: 4, src: head.src, dst: head.dst, proto: head.proto,
+    start: at, payloadStart, end,
+  };
+  packet.payload = captured(data, payloadStart, end);
+  if (head.more || head.offset > 0) return null; // a fragment: wait
+  return { layer: PROTOCOLS[head.proto], at: payloadStart };
+}
+// endregion: ipv4
+
+// From stages/03/peek/layers.mjs.
+// region: tcp
+function tcp(packet, data, at) {
+  if (!fits(packet, data, at, 20, 'tcp')) return null;
+  const hdrLen = (data[at + 12] >> 4) * 4;
+  const end = packet.ip.end;
+  const payloadStart = at + hdrLen;
+  if (hdrLen < 20 || payloadStart > end) {
+    return malformed(packet, `tcp header length ${hdrLen}`);
+  }
+  if (!fits(packet, data, at, hdrLen, 'tcp')) return null;
+  packet.transport = {
+    proto: 'tcp',
+    sport: u16(data, at),
+    dport: u16(data, at + 2),
+    start: at,
+    payloadStart,
+    end,
+    seq: u32(data, at + 4),
+    ack: u32(data, at + 8),
+    flags: u16(data, at + 12) & 0x0fff,
+    window: u16(data, at + 14),
+  };
+  packet.payload = captured(data, payloadStart, end);
+  tcpFields(packet, data, at);
+  return null; // applications are read later, from rebuilt streams
+}
+// endregion: tcp
+
+// From stages/03/peek/layers.mjs.
+// region: ipv6
+function ipv6(packet, data, at) {
+  if (!fits(packet, data, at, 40, 'ipv6')) return null;
+  const { src, dst } = ipv6Fields(packet, data, at);
+  const end = at + 40 + u16(data, at + 4);
+  let next = data[at + 6];
+  let from = at + 40;
+  while (EXTENSIONS.has(next)) {
+    if (!fits(packet, data, from, 8, 'ipv6')) return null;
+    if (next === FRAGMENT && isPartial(data, from)) return null;
+    const length = next === FRAGMENT ? 8 : (data[from + 1] + 1) * 8;
+    if (!fits(packet, data, from, length, 'ipv6')) return null;
+    next = data[from];
+    from += length;
+  }
+  packet.ip = {
+    version: 6, src, dst, proto: next,
+    start: at, payloadStart: from, end,
+  };
+  packet.payload = captured(data, from, end);
+  return { layer: PROTOCOLS[next], at: from };
+}
+// endregion: ipv6
+
+// From stages/03/peek/layers.mjs.
+// region: fits
+// True when `length` bytes from `at` were captured. Otherwise marks the
+// packet malformed, so no decoder reads past the end of the frame.
+function fits(packet, data, at, length, layer) {
+  if (at + length <= data.length) return true;
+  const where = `inside the ${layer} header`;
+  packet.malformed = `frame ends at byte ${data.length} ${where}`;
+  return false;
+}
+// endregion: fits
+

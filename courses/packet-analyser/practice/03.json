@@ -1,0 +1,93 @@
+{
+  "3a": {
+    "version": 1,
+    "lesson": "3",
+    "section": "Lengths come from the header",
+    "retry": "3a2",
+    "question": "Frame 17 of layers.pcapng is Ethernet, and its IPv4 header's first byte is 0x48. At which byte of the frame does its TCP header start?",
+    "format": "a whole number, counting from 0",
+    "expected": "46",
+    "reason": "The IPv4 header starts at byte 14, after Ethernet. 0x48 & 0x0f is 8, the IHL, in 4-byte words: 32 header bytes, of which 12 are options (Record Route). So TCP starts at 14 + 32 = 46.",
+    "wrong": [
+      { "answer": "34", "feedback": "34 is 14 + 20, the start when IHL is 5. Here the low four bits of 0x48 are 8, so the header is 8 × 4 = 32 bytes and TCP starts at 14 + 32 = 46." },
+      { "answer": "22", "feedback": "IHL counts 4-byte words, not bytes: 8 words is 32 bytes, so TCP starts at 14 + 32 = 46." },
+      { "answer": "32", "feedback": "32 is the IPv4 header's length, but it starts at byte 14, after the Ethernet header: TCP starts at 14 + 32 = 46." },
+      { "answer": "18", "feedback": "18 is 14 + 4, which takes the version, the high four bits of 0x48, as the length. The header length is the low four bits, 8 words, 32 bytes, so TCP starts at 14 + 32 = 46." }
+    ]
+  },
+  "3a2": {
+    "version": 1,
+    "lesson": "3",
+    "section": "Lengths come from the header",
+    "variantOf": "3a",
+    "question": "Frame 15 of layers.pcapng is Ethernet, IPv4 and UDP, and its IPv4 header's first byte is 0x46. At which byte of the frame does its UDP header start?",
+    "format": "a whole number, counting from 0",
+    "expected": "38",
+    "reason": "0x46 & 0x0f is 6 words, 24 bytes: the 20 fixed bytes and a 4-byte Router Alert option. The IPv4 header starts at byte 14, so UDP starts at 14 + 24 = 38.",
+    "wrong": [
+      { "answer": "34", "feedback": "34 assumes a 20-byte header. The low four bits of 0x46 are 6 words, 24 bytes, so UDP starts at 14 + 24 = 38." },
+      { "answer": "20", "feedback": "6 is in 4-byte words, and the header starts after 14 bytes of Ethernet: 14 + 6 × 4 = 38." },
+      { "answer": "24", "feedback": "24 bytes is the IPv4 header's length, but it starts at byte 14: UDP starts at 14 + 24 = 38." }
+    ]
+  },
+  "3b": {
+    "version": 1,
+    "lesson": "3",
+    "section": "Tags, options and extension headers",
+    "retry": "3b2",
+    "question": "The obvious decoder reads every frame at fixed offsets (Ethernet 14 bytes, IPv4 20, TCP 20), so it takes ip.src from bytes 26 to 29. For which kinds of frame in layers.pcapng is its ip.src wrong?\n(a) IPv4 with a VLAN tag\n(b) IPv4 with options and no tag\n(c) IPv6\n(d) IPv4 with neither",
+    "format": "the letters, such as a,c, or none",
+    "expected": "a,c",
+    "reason": "A VLAN tag adds 4 bytes before the IPv4 header, so bytes 26 to 29 are IPv4 header bytes 8 to 11: the TTL, the protocol and the header checksum. IPv6 has no ip.src at all, yet the decoder invents one. IPv4 options come after the destination address, so they move the ports and lengths, never the addresses, so the decoder's ip.src is correct for (b) and (d).",
+    "wrong": [
+      { "answer": "a,b,c", "feedback": "Options sit at the end of the IPv4 header, after both addresses, so the source address is still at bytes 26 to 29. What options move is the transport header: ports and lengths." },
+      { "answer": "a", "feedback": "IPv6 frames have no IPv4 source at all, yet the fixed-offset decoder reads bytes 26 to 29 of them as one. That is wrong too." },
+      { "answer": "a,b", "feedback": "Options come after the addresses, so the decoder's ip.src is correct in (b). IPv6 is wrong: it has no IPv4 source, and the decoder invents one from bytes 26 to 29." },
+      { "answer": "c", "feedback": "A VLAN tag shifts everything after the Ethernet addresses by 4 bytes, so on tagged frames bytes 26 to 29 hold the TTL, protocol and header checksum, not the source." },
+      { "answer": "none", "feedback": "Two kinds break it: a VLAN tag shifts the IPv4 address 4 bytes later, and an IPv6 frame has no IPv4 address at all." }
+    ]
+  },
+  "3b2": {
+    "version": 1,
+    "lesson": "3",
+    "section": "Tags, options and extension headers",
+    "variantOf": "3b",
+    "question": "Frame 15 of layers.pcapng is untagged IPv4 UDP with a 4-byte Router Alert option (IHL 6). The fixed-offset decoder reads it as Ethernet 14, IPv4 20, UDP at byte 34. Which of these fields does it get wrong?\n(a) ip.src\n(b) ip.ttl\n(c) udp.srcport\n(d) udp.length",
+    "format": "the letters, such as a,c, or none",
+    "expected": "c,d",
+    "reason": "Everything in the first 20 bytes of the IPv4 header is where the fixed offsets expect it, so ip.src and ip.ttl are right. The option pushes UDP to byte 38, so reading UDP at 34 lands in the option: every UDP field is wrong.",
+    "wrong": [
+      { "answer": "a,b,c,d", "feedback": "The option comes after the fixed 20 bytes, so the source address and TTL are where the decoder looks. Only the UDP fields, read 4 bytes early, are wrong." },
+      { "answer": "c", "feedback": "udp.length is wrong too: the whole UDP header is read 4 bytes early, inside the option." },
+      { "answer": "d", "feedback": "udp.srcport is wrong too: the whole UDP header is read at 34 instead of 38." }
+    ]
+  },
+  "3c": {
+    "version": 1,
+    "lesson": "3",
+    "section": "A frame that ends early",
+    "retry": "3c2",
+    "question": "In lesson 1's snap.pcap, record 7 has caplen 96 and origlen 1054. It is TCP over IPv4 in Ethernet, with 20-byte IP and TCP headers. What tcp.len does peek report for it?",
+    "format": "a whole number, or none",
+    "expected": "1000",
+    "reason": "tcp.len comes from the IP header's total length, which was captured: 1054 - 14 = 1040, and 1040 - 20 - 20 = 1000. caplen says only 96 bytes of the frame were kept (lesson 1), so 42 payload bytes are in the file, but the packet on the wire carried 1000.",
+    "wrong": [
+      { "answer": "42", "feedback": "42 is the payload bytes the file holds: 96 - 14 - 20 - 20. tcp.len is the length on the wire, from the IPv4 total length the snap length did not cut: 1000." },
+      { "answer": "none", "feedback": "The headers were all captured; only the payload is short. peek reads the lengths from the headers and reports tcp.len 1000, though the checksum cannot be verified." },
+      { "answer": "0", "feedback": "The segment carried 1000 bytes on the wire, as the IPv4 total length says. The file holds fewer, 42, which caplen accounts for; tcp.len reports what was sent." }
+    ]
+  },
+  "3c2": {
+    "version": 1,
+    "lesson": "3",
+    "section": "A frame that ends early",
+    "variantOf": "3c",
+    "question": "snap.pcap, record 9: caplen 96, origlen 721, TCP over IPv4 in Ethernet with 20-byte IP and TCP headers. What tcp.len does peek report?",
+    "format": "a whole number, or none",
+    "expected": "667",
+    "reason": "The captured IPv4 total-length field says 707, which is 721 - 14. Subtract the two 20-byte headers: 707 - 20 - 20 = 667 payload bytes on the wire. caplen does not change that length.",
+    "wrong": [
+      { "answer": "42", "feedback": "42 is what the file holds after the headers: 96 - 54. The headers say 667 bytes were sent, and tcp.len reports what was sent." }
+    ]
+  }
+}
