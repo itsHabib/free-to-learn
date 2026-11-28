@@ -1,0 +1,118 @@
+{
+  "6a": {
+    "version": 1,
+    "lesson": "6",
+    "section": "Relative sequence numbers",
+    "retry": "6a2",
+    "question": "streams.pcapng, stream 0: the client's ISN is 4294966596. Frame 4 starts at sequence number 4294966597 and carries 1,448 bytes; frame 5 starts at sequence number 749. What is frame 5's relative sequence number?",
+    "format": "a whole number, such as 1200",
+    "expected": "1449",
+    "reason": "749 - 4294966596 is -4294965847; a 32-bit sequence number wraps, so the difference wraps too: add 2^32 (which is what >>> 0 does) and it is 1449. Frame 4 is relative 1 to 1448, so frame 5 follows it with no gap. Its first byte is stream offset 1448. Relative 1 is the first data byte because the SYN took the ISN itself, relative 0.",
+    "wrong": [
+      { "answer": "-4294965847", "feedback": "That is the plain subtraction. The sequence numbers passed 2^32 inside frame 4, so the difference must wrap the same way: (749 - 4294966596) >>> 0 adds 2^32 and gives 1449." },
+      { "answer": "1448", "feedback": "1448 is frame 5's stream offset, the relative number minus one. The relative number counts the SYN's number as 0 and the first data byte as 1, so frame 5 is relative 1449." },
+      { "answer": "749", "feedback": "749 is the absolute sequence number in frame 5's header. Relative means minus the ISN, wrapped to 32 bits: (749 - 4294966596) >>> 0 is 1449." }
+    ]
+  },
+  "6a2": {
+    "version": 1,
+    "lesson": "6",
+    "section": "Relative sequence numbers",
+    "variantOf": "6a",
+    "question": "The same upload: ISN 4294966596. Frame 6 starts at sequence number 2197. What is frame 6's relative sequence number?",
+    "format": "a whole number, such as 1200",
+    "expected": "2897",
+    "reason": "(2197 - 4294966596) >>> 0 = 2197 - 4294966596 + 4294967296 = 2897. Frames 4 and 5 carry 1,448 bytes each, relative 1 to 2896, so frame 6 starts right after them.",
+    "wrong": [
+      { "answer": "-4294964399", "feedback": "That is the plain subtraction, which goes negative after the wrap. Wrapped to 32 bits it is 2897." },
+      { "answer": "2896", "feedback": "2896 is frame 6's stream offset. Its relative number is one more, 2897, because relative 1 is stream offset 0." }
+    ]
+  },
+  "6b": {
+    "version": 1,
+    "lesson": "6",
+    "section": "Deliver what is contiguous",
+    "retry": "6b2",
+    "question": "harbour.pcapng, the server's response, in arrival order: frame 7 is bytes 1000-1999, frame 8 the same bytes again, frame 9 bytes 2000-2666, frame 10 forty different bytes at offset 2000, frame 11 bytes 0-999. Which frame's push is the first to return bytes, and how many bytes does it return?",
+    "format": "the frame number, a space, the number of bytes, such as 9 667",
+    "expected": "11 2667",
+    "accept": ["11, 2667", "11,2667", "11 2,667"],
+    "reason": "Frames 7 to 10 all land after offset 0, which is still missing, so push holds them and returns nothing. Frame 11 fills offsets 0-999; next then walks over everything held, 1000-2666, and push returns all 2,667 bytes at once.",
+    "wrong": [
+      { "answer": "7 1000", "feedback": "Frame 7 starts at offset 1000 while offset 0 has not arrived, so its bytes are held, not delivered. Nothing is contiguous until frame 11 brings bytes 0-999, and then 2,667 bytes come out at once." },
+      { "answer": "11 1000", "feedback": "Frame 11 brings 1,000 bytes, but it also closes the hole in front of everything held. The while loop walks next past offsets 1000-2666 too, so push returns 2,667 bytes." },
+      { "answer": "11 2707", "feedback": "The forty bytes of frame 10 are not extra stream bytes: they lie at offsets 2000-2039, which frame 9 already filled. The stream is 2,667 bytes, and frame 11 delivers all of it." }
+    ]
+  },
+  "6b2": {
+    "version": 2,
+    "lesson": "6",
+    "section": "Deliver what is contiguous",
+    "variantOf": "6b",
+    "question": "In streams.pcapng, stream 1's server response arrives in this order:\n- Frame 17: offsets 1000-1999.\n- Frame 19: offsets 0-999.\n- Frame 20: offsets 1000-1999 again.\n- Frame 22: offsets 3000-3999.\n- Frame 23: 300 bytes at offset 3200.\n- Frame 24: offsets 4000-4999.\n- Frame 25: offsets 3500-4499.\n- Frame 27: offsets 2000-2999.\nHow many bytes does frame 27's push return?",
+    "format": "a whole number of bytes, such as 1000",
+    "expected": "3000",
+    "reason": "Frame 19 filled offset 0 and push returned 0-1999 then. Bytes at offsets 3000-4999 wait for the missing bytes at 2000-2999. Frame 27 brings those, and next walks on over 3000-4999, which frames 22 to 25 left held: 1,000 + 2,000 = 3,000 bytes.",
+    "wrong": [
+      { "answer": "1000", "feedback": "Frame 27's own 1,000 bytes close the hole in front of offsets 3000-4999, which are held, so push returns those too: 3,000 bytes." },
+      { "answer": "5000", "feedback": "Offsets 0-1999 were returned already, by frame 19's push. push returns each byte once, so frame 27 returns 2000-4999: 3,000 bytes." }
+    ]
+  },
+  "6c": {
+    "version": 1,
+    "lesson": "6",
+    "section": "Overlaps and the policy",
+    "retry": "6c2",
+    "question": "streams.pcapng, stream 1, server to client: frame 23 sends 300 bytes at offset 3200 whose contents differ from the bytes already held there; frame 25 sends offsets 3500-4499 again with the same bytes as before. How many conflicting bytes does the direction count?",
+    "format": "a whole number of bytes, such as 40",
+    "expected": "300",
+    "reason": "place counts a conflict only where an arriving byte differs from the byte already at that offset. Frame 23's 300 bytes all differ; frame 25 overlaps 1,000 held bytes with identical values, which is a retransmission, not a conflict. Total 300.",
+    "wrong": [
+      { "answer": "1300", "feedback": "Frame 25 overlaps 1,000 held bytes, but with the same values. A conflict is a byte that differs, so only frame 23's 300 count." },
+      { "answer": "0", "feedback": "Frame 23's 300 bytes differ from what the direction holds at 3200-3499, so each counts as a conflict, whichever copy the policy keeps." }
+    ]
+  },
+  "6c2": {
+    "version": 1,
+    "lesson": "6",
+    "section": "Overlaps and the policy",
+    "variantOf": "6c",
+    "question": "A Direction holds offsets 100-199 behind a hole. A segment arrives covering offsets 150-249; of its first 50 bytes, the ones that overlap, 12 differ from the bytes held there. How many conflicts does push add?",
+    "format": "a whole number of bytes",
+    "expected": "12",
+    "reason": "Only overlapping bytes with different values are conflicts. 50 bytes overlap and 12 of them differ, so 12; offsets 200-249 are new bytes, held behind the same hole.",
+    "wrong": [
+      { "answer": "50", "feedback": "50 bytes overlap, but a byte sent again with the same value is a retransmission, not a conflict. Only the 12 that differ count." },
+      { "answer": "100", "feedback": "The second half of the segment, offsets 200-249, lands where nothing was held: those are new bytes. Of the 50 that overlap, 12 differ, so 12." }
+    ]
+  },
+  "6r": {
+    "version": 2,
+    "lesson": "5",
+    "section": "Keep a list of holes",
+    "retry": "6r2",
+    "question": "An IPv4 header's bytes 6 and 7 read 21 2c. At which byte of the datagram's payload does this fragment's data start?",
+    "format": "a whole number of bytes, such as 800",
+    "expected": "2400",
+    "reason": "0x212c: the top three bits are flags (0x2000 is more fragments), the low 13 bits are the offset, 0x12c = 300. The offset counts 8-byte units, so the data starts at byte 300 * 8 = 2400.",
+    "wrong": [
+      { "answer": "300", "feedback": "300 is the offset field, which counts 8-byte units: the data starts at byte 300 * 8 = 2400." },
+      { "answer": "8492", "feedback": "0x212c is 8492, but its top three bits are flags. Mask them off (& 0x1fff) to get 300, then multiply by 8: 2400." },
+      { "answer": "67936", "feedback": "That multiplies the whole 16-bit value by 8, flags included. The offset is the low 13 bits, 300, so 2400." }
+    ]
+  },
+  "6r2": {
+    "version": 1,
+    "lesson": "5",
+    "section": "Keep a list of holes",
+    "variantOf": "6r",
+    "question": "An IPv4 header's bytes 6 and 7 read 20 0c. At which byte of the datagram's payload does this fragment's data start?",
+    "format": "a whole number of bytes",
+    "expected": "96",
+    "reason": "0x200c & 0x1fff = 12, in 8-byte units: 12 * 8 = 96. The 0x2000 bit says more fragments follow.",
+    "wrong": [
+      { "answer": "12", "feedback": "12 is the offset field in 8-byte units: the data starts at byte 96." },
+      { "answer": "65632", "feedback": "That multiplies the whole value by 8, flags included. Mask with 0x1fff first: 12, then 12 * 8 = 96." }
+    ]
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "10a": {
+    "version": 2,
+    "lesson": "10",
+    "section": "Find the message boundaries",
+    "retry": "10a2",
+    "question": "The bell buoy's first six messages: five of 8 bytes, each starting 01 xx 03 00, and a sixth of 28 bytes starting 02 f6 17 00. Message 29, the longest, is 332 bytes and starts 02 0d 47 01. Which offset starts the length field, and in which encoding: u8 (one byte), u16le (two bytes, low byte first) or u16be (two bytes, high byte first)?",
+    "format": "the offset, a space, the encoding, such as 5 u16be",
+    "expected": "2 u16le",
+    "accept": ["2, u16le", "2,u16le"],
+    "reason": "Bytes 2 and 3 read 03 00 in the 8-byte messages, 17 00 in the 28-byte one and 47 01 in the 332-byte one. Low byte first, they are 3, 23 and 327 (0x0147), and each message is 4 + value + 1 bytes: 8 = 4 + 3 + 1, 28 = 4 + 23 + 1, 332 = 4 + 327 + 1. The same extra byte in every message is the trailer. lengthFields finds u16le at offset 2 with extra 1 in all 46 messages.",
+    "wrong": [
+      { "answer": "2 u8", "feedback": "One byte at offset 2 fits the first six, but message 29 is 332 bytes and its byte 2 is 0x47, 71. One byte can't count past 255, and byte 3, 01, is the high byte of the same field. Two bytes, low first: u16le." },
+      { "answer": "2 u16be", "feedback": "High byte first, 03 00 is 768, far more than the 8 bytes of the message. Low byte first it is 3, and 4 + 3 + 1 = 8: u16le." },
+      { "answer": "3 u8", "feedback": "Offset 3 is 00 in the first six, whatever their length, and 01 in the 332-byte message. It is the high byte of the field that starts at offset 2, low byte first: u16le." }
+    ]
+  },
+  "10a2": {
+    "version": 1,
+    "lesson": "10",
+    "section": "Find the message boundaries",
+    "variantOf": "10a",
+    "question": "Three messages of another protocol are 11, 14 and 306 bytes long. Bytes 0 and 1 are aa 01 in all three; bytes 2 and 3 read 00 05, 00 08 and 01 2c. Which offset starts the length field, and in which encoding: u8, u16le or u16be?",
+    "format": "the offset, a space, the encoding, such as 5 u16be",
+    "expected": "2 u16be",
+    "accept": ["2, u16be", "2,u16be"],
+    "reason": "High byte first, bytes 2-3 are 5, 8 and 300 (0x012c). Each message is 4 + value + 2 bytes: 11, 14, 306. The same extra, 2, in every message: a 2-byte trailer. Low byte first they would be 1280, 2048 and 11265, longer than the messages.",
+    "wrong": [
+      { "answer": "3 u8", "feedback": "Byte 3 alone gives 5, 8 and 44, and 4 + 44 + 2 is 50, not 306: it misses the long message. Bytes 2 and 3 together, high byte first, give 300: u16be." },
+      { "answer": "2 u16le", "feedback": "Low byte first, 00 05 is 1280, longer than the 11-byte message. High byte first it is 5, and 4 + 5 + 2 = 11." }
+    ]
+  },
+  "10b": {
+    "version": 1,
+    "lesson": "10",
+    "section": "A CRC from its parameters",
+    "retry": "10b2",
+    "question": "reflect(value, width) reverses the low width bits of value. What does reflect(0x06, 8) return, in decimal?",
+    "format": "a whole number in decimal",
+    "expected": "96",
+    "reason": "0x06 in 8 bits is 0000 0110. Reversed it is 0110 0000, which is 0x60, 96.",
+    "wrong": [
+      { "answer": "6", "feedback": "That leaves the bits as they were. Reversed in 8 bits, 0000 0110 becomes 0110 0000: 96." },
+      { "answer": "3", "feedback": "That shifts right by one. Reversing moves bit 1 to bit 6 and bit 2 to bit 5: 0110 0000, 96." },
+      { "answer": "60", "feedback": "0x60 is right as a hexadecimal value; in decimal it is 96." }
+    ]
+  },
+  "10b2": {
+    "version": 1,
+    "lesson": "10",
+    "section": "A CRC from its parameters",
+    "variantOf": "10b",
+    "question": "What does reflect(0x1021, 16) return, in decimal?",
+    "format": "a whole number in decimal",
+    "expected": "33800",
+    "accept": ["0x8408"],
+    "reason": "0x1021 is 0001 0000 0010 0001. Reversed in 16 bits: 1000 0100 0000 1000, which is 0x8408, 33800.",
+    "wrong": [
+      { "answer": "4129", "feedback": "4129 is 0x1021 unchanged. Reverse all 16 bits: 1000 0100 0000 1000, 0x8408, 33800." },
+      { "answer": "2180", "feedback": "That reverses each byte on its own (0x10 to 0x08, 0x21 to 0x84) and keeps their order, 0x0884. Reflecting 16 bits also swaps the bytes: 0x8408, 33800." }
+    ]
+  },
+  "10c": {
+    "version": 1,
+    "lesson": "10",
+    "section": "Decode the fields",
+    "retry": "10c2",
+    "question": "The bell's second and third RING messages have the bytes 74 00 and 7b 00 at offsets 5 and 6. Read big-endian, how much does that number change from the second RING to the third?",
+    "format": "a whole number",
+    "expected": "1792",
+    "accept": ["1,792"],
+    "reason": "Big-endian, 74 00 is 0x7400 = 29696 and 7b 00 is 0x7b00 = 31488: a step of 1792, seven times 256. Little-endian the same bytes are 116 and 123, a step of 7. A swell changes a little at a time, so byteOrder's smaller mean step, little-endian, is the right reading.",
+    "wrong": [
+      { "answer": "7", "feedback": "7 is the little-endian step, 116 to 123. Big-endian, the varying byte is the high byte, so each unit is worth 256: 7 * 256 = 1792." },
+      { "answer": "0", "feedback": "The second byte is 00 in both, but big-endian the first byte is the high one, and it changes from 0x74 to 0x7b: 7 * 256 = 1792." }
+    ]
+  },
+  "10c2": {
+    "version": 1,
+    "lesson": "10",
+    "section": "Decode the fields",
+    "variantOf": "10c",
+    "question": "The third and fourth RINGs have 7b 00 and 7e 00 at offsets 5 and 6. Read big-endian, how much does the number change from the third to the fourth?",
+    "format": "a whole number",
+    "expected": "768",
+    "reason": "0x7e00 - 0x7b00 = 3 * 256 = 768. Little-endian the step is 3, from 123 to 126 cm.",
+    "wrong": [
+      { "answer": "3", "feedback": "3 is the little-endian step. Big-endian the changing byte is worth 256 each: 768." }
+    ]
+  },
+  "10r": {
+    "version": 1,
+    "lesson": "9",
+    "section": "Comparing typed values",
+    "retry": "10r2",
+    "question": "A frame's tcp.port occurs twice, 7400 and 50214, and the frame has no udp. Which of these filters select it?\n(a) tcp.port != 7400\n(b) udp or tcp.port != 50000 and tcp\n(c) not tcp.port == 7400",
+    "format": "the letters, such as a,c, or none",
+    "expected": "b",
+    "reason": "!= holds only when every occurrence differs, so (a) fails on 7400, and in (c), tcp.port == 7400 holds, so not makes it false. In (b), and binds tighter than or: udp or (tcp.port != 50000 and tcp). Both ports differ from 50000 and tcp is present, so it holds.",
+    "wrong": [
+      {
+        "answer": "a,b",
+        "feedback": "Selecting (a) treats != as \"some occurrence differs\", which is not the meaning documented in Wireshark 4.6. != is the negation of ==, and 7400 equals 7400, so (a) is false."
+      },
+      {
+        "answer": "none",
+        "feedback": "In (b), and binds tighter than or, so it is udp or (tcp.port != 50000 and tcp). Neither port is 50000 and tcp is present, so (b) holds."
+      },
+      {
+        "answer": "b,c",
+        "feedback": "(c) is not (tcp.port == 7400). One occurrence is 7400, so the comparison holds and not makes it false."
+      }
+    ]
+  },
+  "10r2": {
+    "version": 1,
+    "lesson": "9",
+    "section": "Comparing typed values",
+    "variantOf": "10r",
+    "question": "A frame's ip.addr occurs twice, 192.0.2.10 and 203.0.113.41, and the frame has no udp. Which of these filters select it?\n(a) ip.addr != 192.0.2.10\n(b) not ip.addr == 10.0.0.1 and udp or ip\n(c) ip.addr != 10.0.0.1",
+    "format": "the letters, such as a,c, or none",
+    "expected": "b,c",
+    "reason": "(a) fails: one occurrence equals 192.0.2.10, and != holds only when none does. (b) groups as ((not ip.addr == 10.0.0.1) and udp) or ip, and ip is present. (c) holds: neither address is 10.0.0.1.",
+    "wrong": [
+      {
+        "answer": "a,b,c",
+        "feedback": "(a) is false: != is the negation of ==, and 192.0.2.10 is one of the occurrences."
+      },
+      {
+        "answer": "c",
+        "feedback": "(b) groups as ((not ...) and udp) or ip, since and binds tighter than or, and the frame has ip, so it holds."
+      }
+    ]
+  }
+}

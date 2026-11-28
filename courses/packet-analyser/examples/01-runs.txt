@@ -1,0 +1,89 @@
+// region: write-peek
+peek: readPcap: not written yet (lesson 1)
+// endregion: write-peek
+
+// region: peek
+1	1764000000.001715000	72	72	0
+2	1764000000.004821000	106	106	0
+3	1764000000.007076000	54	54	0
+4	1764000000.009719000	54	54	0
+5	1764000000.011378000	54	54	0
+6	1764000000.014213000	114	114	0
+7	1764000000.016646000	1054	1054	0
+8	1764000000.020506000	1054	1054	0
+9	1764000000.021575000	721	721	0
+10	1764000000.022070000	94	94	0
+11	1764000000.023736000	1054	1054	0
+12	1764000000.026954000	54	54	0
+13	1764000000.028641000	54	54	0
+14	1764000000.032167000	54	54	0
+15	1764000000.034175000	54	54	0
+peek: skipped ipv4 (lesson 3): not written yet
+// endregion: peek
+
+// region: check
+Lesson 1: The capture file
+  PASS     1.magic  pcapHeader reads byte order, time unit, snaplen and link type (4 files and one that is not pcap)
+  PASS     1.le-usec  little-endian, microseconds: every record (15 records)
+  PASS     1.be-usec  big-endian, microseconds: every record (15 records)
+  PASS     1.le-nsec  little-endian, nanoseconds: every record (15 records)
+  PASS     1.be-nsec  big-endian, nanoseconds: every record (15 records)
+  PASS     1.time-type  times are BigInt nanoseconds, exact past 2^53 (15 times)
+  PASS     1.cut  a file cut inside a record (6 records)
+  PASS     1.snap  snaplen 96: caplen below origlen (15 records)
+  PASS     1.raw-ip  link type 101 records (11 records)
+9 of 9 cases pass in lesson 1.
+// endregion: check
+
+// region: wall
+Lesson 1 wall: the obvious version beside yours. Counts, not seconds.
+
+The same 15 packets, written four ways. Fields wrong (time, caplen and
+origlen of 15 records: 45 fields):
+
+file                      obvious reader   your readPcap
+harbour-le-usec.pcap                   0               0
+harbour-le-nsec.pcap                  15               0
+harbour-be-usec.pcap                  45               0
+harbour-be-nsec.pcap                  45               0
+
+Times as a Number (seconds * 1e9 + fraction) on harbour-le-nsec.pcap: 15 of 15
+are rounded. Above 2^53 a Number steps by 256 ns at this date.
+// endregion: wall
+
+// region: cut
+1	1764000000.001715000	72	72	0
+2	1764000000.004821000	106	106	0
+3	1764000000.007076000	54	54	0
+4	1764000000.009719000	54	54	0
+5	1764000000.011378000	54	54	0
+6	1764000000.014213000	114	114	0
+peek: record 7 cut short at byte 574
+peek: skipped ipv4 (lesson 3): not written yet
+// endregion: cut
+
+// region: break
+  FAIL     1.magic  pcapHeader reads byte order, time unit, snaplen and link type
+           harbour-be-usec.pcap: little: expected false, got true
+           Reread lesson 1, "Read the magic number".
+  FAIL     1.be-usec  big-endian, microseconds: every record
+           harbour-be-usec.pcap: records: expected 15 records, got 0 records
+           Reread lesson 1, "Read the magic number".
+  FAIL     1.be-nsec  big-endian, nanoseconds: every record
+           harbour-be-nsec.pcap: records: expected 15 records, got 0 records
+           Reread lesson 1, "Read the magic number".
+// endregion: break
+
+// region: oracle
+tcpdump (tcpdump version 4.99.1 -- Apple version 158, libpcap version 1.10.1) on harbour-le-usec.pcap.
+15 frames compared, 274 values: 30 agree, 0 differ, 244 your peek leaves empty (not decoded yet, or a checksum it could not verify).
+Times are compared to the microsecond: asked for nanoseconds, this build prints wrong times.
+// endregion: oracle
+
+// region: transfer
+Lesson 1: The capture file, the new case
+  FAIL     1.t.raw-ip  ipStart: where the IP header starts, raw IP and Ethernet
+           ipStart is not written yet.
+           Reread lesson 1, "Use it on a new case".
+0 of 1 cases pass in lesson 1's new case.
+// endregion: transfer

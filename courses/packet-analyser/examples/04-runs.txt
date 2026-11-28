@@ -1,0 +1,95 @@
+// region: harbour
+frame.number	ip.checksum.status	tcp.checksum.status	udp.checksum	udp.checksum.status
+1	1		0x0834	1
+2	1		0xa078	1
+3	1	1		
+4	1	1		
+5	1	1		
+6	1	1		
+7	1	1		
+8	1	1		
+9	1	1		
+10	1	1		
+11	1	1		
+12	1	1		
+13	1	1		
+14	1	1		
+15	1	1		
+// endregion: harbour
+
+// region: crafted
+frame.number	ip.checksum.status	tcp.checksum.status	udp.checksum	udp.checksum.status
+1	1		0x413b	1
+2	1	1		
+3	1		0x0000	3
+4			0x0000	4
+5		1		
+6	0		0xc052	1
+7	1		0xffff	1
+8	1		0x0fb0	0
+// endregion: crafted
+
+// region: check
+Lesson 4: Checksums
+  PASS     4.inetSum  inetSum: odd lengths, starting values, two carry folds (10 sums)
+  PASS     4.crafted  checksums.pcapng: each crafted case has its stated status (8 cases)
+  PASS     4.padded  layers.pcapng: a padded frame's checksum covers the segment only (34 checksums)
+  PASS     4.harbour  harbour.pcapng: every checksum good (15 frames, 15 fields)
+  PASS     4.checksums  checksums.pcapng: every status (8 frames, 15 fields)
+  PASS     4.offload  offload.pcapng: every status (51 frames, 15 fields)
+  PASS     4.nat  nat.pcapng: every status (12 frames, 15 fields)
+7 of 7 cases pass in lesson 4.
+// endregion: check
+
+// region: wall
+Lesson 4 wall: the obvious version beside yours. Counts, not seconds.
+
+offload.pcapng, captured on the client. Your TCP checksum statuses, by direction:
+
+client to server: 33 bad of 33 segments
+server to client: 0 bad of 18 segments
+
+An analyser that drops every bad segment drops 33 and loses 40,077
+payload bytes; the server acknowledged 40,077 data bytes from the client: every one.
+// endregion: wall
+
+// region: break
+  FAIL     4.crafted  checksums.pcapng: each crafted case has its stated status
+           checksums.pcapng, frame 8: udp.checksum.status: expected 0 (bad): UDP over IPv4 with a wrong non-zero checksum, bad, got 1 (good)
+           Reread lesson 4, "Good, bad or not present".
+  FAIL     4.checksums  checksums.pcapng: every status
+           checksums.pcapng, frame 8: udp.checksum.status: expected 0, got 1
+           Reread lesson 4, "Good, bad or not present".
+  FAIL     4.offload  offload.pcapng: every status
+           offload.pcapng, frame 1: tcp.checksum.status: expected 0, got 1 (and 32 more differences)
+           Reread lesson 4, "Captured on the sender".
+  FAIL     4.nat  nat.pcapng: every status
+           nat.pcapng, frame 4: tcp.checksum.status: expected 0, got 1 (and 1 more difference)
+           Reread lesson 4, "The pseudo-header".
+// endregion: break
+
+// region: oracle-harbour
+tcpdump (tcpdump version 4.99.1 -- Apple version 158, libpcap version 1.10.1) on harbour.pcapng.
+15 frames compared, 274 values: 274 agree, 0 differ, 0 your peek leaves empty (not decoded yet, or a checksum it could not verify).
+Times are compared to the microsecond: asked for nanoseconds, this build prints wrong times.
+// endregion: oracle-harbour
+
+// region: oracle-offload
+tcpdump (tcpdump version 4.99.1 -- Apple version 158, libpcap version 1.10.1) on offload.pcapng.
+51 frames compared, 968 values: 968 agree, 0 differ, 0 your peek leaves empty (not decoded yet, or a checksum it could not verify).
+Times are compared to the microsecond: asked for nanoseconds, this build prints wrong times.
+// endregion: oracle-offload
+
+// region: oracle-checksums
+tcpdump (tcpdump version 4.99.1 -- Apple version 158, libpcap version 1.10.1) on checksums.pcapng.
+8 frames compared, 103 values: 103 agree, 0 differ, 0 your peek leaves empty (not decoded yet, or a checksum it could not verify).
+Times are compared to the microsecond: asked for nanoseconds, this build prints wrong times.
+// endregion: oracle-checksums
+
+// region: transfer
+Lesson 4: Checksums, the new case
+  FAIL     4.t.nat  nat.pcapng: the packets changed in flight, the field, the address
+           changedInFlight is not written yet.
+           Reread lesson 4, "Use it on a new case".
+0 of 1 cases pass in lesson 4's new case.
+// endregion: transfer

@@ -1,0 +1,165 @@
+{
+  "7a": {
+    "version": 1,
+    "lesson": "7",
+    "section": "Which stream is this",
+    "retry": "7a2",
+    "question": "streams.pcapng holds seven TCP connections. Two of them, frames 64-71 and 72-79, use the same four-tuple: the first closes with a FIN from each side, then a new SYN opens the second. A table keyed by the four-tuple alone, with no SYN rule, numbers the capture's connections. How many tcp.stream numbers does it give?",
+    "format": "a whole number",
+    "expected": "6",
+    "reason": "Six different four-tuples appear, so a four-tuple table gives six numbers and merges the two connections on port 50005 into one stream. streamFor opens a new stream when a lone SYN arrives on a key whose last stream is closed, so it gives seven.",
+    "wrong": [
+      {
+        "answer": "7",
+        "feedback": "Seven is what streamFor gives. Keyed by the four-tuple alone, frames 72-79 find the same key as frames 64-71 and get the same number: six streams."
+      },
+      {
+        "answer": "8",
+        "feedback": "Two connections share one four-tuple, so a four-tuple table merges them: seven connections become six numbers."
+      }
+    ]
+  },
+  "7a2": {
+    "version": 1,
+    "lesson": "7",
+    "section": "Which stream is this",
+    "variantOf": "7a",
+    "question": "On one four-tuple: SYN, SYN-ACK, ACK, data both ways, then a FIN from the client only. The server sends no FIN. Then the client sends a new SYN, with no ACK, on the same four-tuple. How many tcp.stream numbers does streamFor give these segments?",
+    "format": "a whole number",
+    "expected": "1",
+    "reason": "A stream closes when both endpoints have sent a FIN, or on a RST. Only the client sent a FIN, so the stream is still open when the SYN arrives, and streamFor keeps it: one stream.",
+    "wrong": [
+      {
+        "answer": "2",
+        "feedback": "The new SYN opens a new stream only if the last one is closed. Closed means a FIN from each side, or a RST; here only the client sent a FIN, so it stays one stream."
+      }
+    ]
+  },
+  "7b": {
+    "version": 1,
+    "lesson": "7",
+    "section": "Classing segments",
+    "retry": "7b2",
+    "question": "streams.pcapng, stream 1, server to client: frame 22 has brought offsets 3000-3999, held behind a hole. Frame 23 arrives next, with 300 bytes at offset 3200, and its contents differ from the bytes held there. Which class does classify give frame 23?\n(a) new\n(b) out-of-order\n(c) retransmission\n(d) partial\n(e) keep-alive",
+    "format": "one letter",
+    "expected": "c",
+    "reason": "classify looks only at which offsets the direction has seen. All 300 of frame 23's offsets already hold a byte, so knownIn returns 300, the whole payload: retransmission. The differing bytes are conflicts: place counts them whatever the policy, and they play no part in the class.",
+    "wrong": [
+      {
+        "answer": "d",
+        "feedback": "Partial means some of the segment's offsets were new. Frame 23's 300 offsets, 3200-3499, all lie inside 3000-3999, which frame 22 already brought, so every one is known: retransmission."
+      },
+      {
+        "answer": "b",
+        "feedback": "Out-of-order is for bytes below top that nothing has carried yet. Frame 22 already carried 3200-3499, so frame 23 is a retransmission; its different contents are counted as conflicts."
+      },
+      {
+        "answer": "a",
+        "feedback": "New means starting at or past top. Frame 22 already pushed top past offset 3999, and all of frame 23's offsets were seen: retransmission."
+      }
+    ]
+  },
+  "7b2": {
+    "version": 1,
+    "lesson": "7",
+    "section": "Classing segments",
+    "variantOf": "7b",
+    "question": "Same direction, later: offsets 0-1999 and 3000-4999 have arrived, 2000-2999 have not, and top is past 4999. Frame 27 carries offsets 2000-2999. Which class does classify give it?\n(a) new\n(b) out-of-order\n(c) retransmission\n(d) partial\n(e) keep-alive",
+    "format": "one letter",
+    "expected": "b",
+    "reason": "knownIn(2000, 3000) is 0: none of its offsets has arrived. Its first byte is below top, which frame 24 pushed past 4999, so it fills a hole behind data already seen: out-of-order.",
+    "wrong": [
+      {
+        "answer": "c",
+        "feedback": "A retransmission carries offsets that have all arrived before. Nothing had carried 2000-2999, so none is known; below top, that makes it out-of-order."
+      },
+      {
+        "answer": "a",
+        "feedback": "New starts at or past top, the highest number seen. Frame 24 already pushed top past 4999, so 2000 is below top: out-of-order."
+      }
+    ]
+  },
+  "7c": {
+    "version": 1,
+    "lesson": "7",
+    "section": "Bytes on the wire and stream bytes",
+    "retry": "7c2",
+    "question": "streams.pcapng, stream 2, server to client: data segments of 1,000, 1,000, 1,000 and 67 bytes, at offsets 0, 1000, 3000 and 4000. The capture missed the 1,000 bytes at offset 2000. How many more bytes does adding up each segment's payload give than the stream bytes peek counts for this direction?",
+    "format": "a whole number of bytes",
+    "expected": "1067",
+    "accept": [
+      "1,067"
+    ],
+    "reason": "The payloads add up to 3,067. push delivers only 0-1999, 2,000 bytes, because 3000-4066 wait behind the gap at 2000 to the end. 3,067 - 2,000 = 1,067 bytes, held behind the gap, that push never delivered as stream data.",
+    "wrong": [
+      {
+        "answer": "1000",
+        "feedback": "1,000 is the size of the gap, bytes that never appear at all, so neither count includes them. The difference is the 1,067 bytes after the gap: they were on the wire, but push never delivered them."
+      },
+      {
+        "answer": "0",
+        "feedback": "No segment repeats, but stream bytes count only what push delivered. 3000-4066 stay held behind the missing 2000-2999, so the payload count is 1,067 higher."
+      }
+    ]
+  },
+  "7c2": {
+    "version": 2,
+    "lesson": "7",
+    "section": "Bytes on the wire and stream bytes",
+    "variantOf": "7c",
+    "question": "streams.pcapng, stream 3, client to server: besides its data, the client sends three keep-alives, each one byte at the number just below top, resending the last byte it sent. Nothing is lost. How many more bytes does adding up each segment's payload give than the stream bytes for this direction?",
+    "format": "a whole number of bytes",
+    "expected": "3",
+    "reason": "Each keep-alive carries one byte that was delivered before, so push delivers nothing new for it: three payload bytes, zero stream bytes. Everything else is delivered once, so the difference is 3.",
+    "wrong": [
+      {
+        "answer": "0",
+        "feedback": "A keep-alive carries a real byte on the wire, a copy of one already delivered. push returns nothing for it, so each adds 1 to the payload count and 0 to stream bytes: 3."
+      }
+    ]
+  },
+  "7r": {
+    "version": 1,
+    "lesson": "6",
+    "section": "Deliver what is contiguous",
+    "retry": "7r2",
+    "question": "A Direction has delivered relative numbers 1 to 100, so next is 101. A segment arrives with relative numbers 201 to 300, then one with relative numbers 101 to 200. How many bytes does the second push return?",
+    "format": "a whole number of bytes",
+    "expected": "200",
+    "reason": "The first segment lands past a hole at 101-200, so push holds it and returns nothing. The second fills 101-200; next walks over those and on over 201-300, which were held, and push returns all 200 bytes.",
+    "wrong": [
+      {
+        "answer": "100",
+        "feedback": "The second segment's 100 bytes close the hole in front of 201-300, which were held, so push returns those too: 200 bytes."
+      },
+      {
+        "answer": "300",
+        "feedback": "Relative 1 to 100 were returned already, by an earlier push. Each byte comes out once, so this push returns 101 to 300: 200 bytes."
+      }
+    ]
+  },
+  "7r2": {
+    "version": 1,
+    "lesson": "6",
+    "section": "Deliver what is contiguous",
+    "variantOf": "7r",
+    "question": "A Direction's next is 1. Segments arrive with relative numbers 501 to 600, 1 to 200, then 201 to 500. How many bytes does each push return? Give the three counts in order.",
+    "format": "three whole numbers separated by spaces, such as 0 10 20",
+    "expected": "0 200 400",
+    "accept": [
+      "0,200,400",
+      "0, 200, 400"
+    ],
+    "reason": "501-600 lands past a hole: held, 0 bytes. 1-200 starts at next: 200 bytes. 201-500 fills the last hole, and next walks over it and on over 501-600: 400 bytes.",
+    "wrong": [
+      {
+        "answer": "0 200 300",
+        "feedback": "The third push also releases 501-600, held since the first push: 300 + 100 = 400 bytes."
+      },
+      {
+        "answer": "100 200 300",
+        "feedback": "The first segment can't be returned: relative 1 to 500 haven't arrived, so it's held. It comes out with the third push."
+      }
+    ]
+  }
+}

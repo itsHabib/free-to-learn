@@ -1,0 +1,71 @@
+{
+  "capture": "checksums.pcapng",
+  "frames": [
+    {
+      "number": 1,
+      "case": "odd-length UDP payload (13 bytes), good",
+      "ip": 1,
+      "udp": 1
+    },
+    {
+      "number": 2,
+      "case": "TCP whose sum needs two carry folds, good",
+      "ip": 1,
+      "tcp": 1,
+      "fold": {
+        "together": {
+          "unfolded": 20053711,
+          "afterOneFold": 65536,
+          "needsTwo": true
+        },
+        "pseudoFirst": {
+          "unfolded": 19988176,
+          "afterOneFold": 65536,
+          "needsTwo": true
+        }
+      }
+    },
+    {
+      "number": 3,
+      "case": "UDP over IPv4 with checksum 0: none sent",
+      "ip": 1,
+      "udp": 3
+    },
+    {
+      "number": 4,
+      "case": "UDP over IPv6 with checksum 0: illegal, the checksum is mandatory",
+      "ip": null,
+      "udp": 4
+    },
+    {
+      "number": 5,
+      "case": "TCP over IPv6, good",
+      "ip": null,
+      "tcp": 1
+    },
+    {
+      "number": 6,
+      "case": "bad IPv4 header checksum; the UDP checksum is good",
+      "ip": 0,
+      "udp": 1
+    },
+    {
+      "number": 7,
+      "case": "UDP whose computed checksum is 0, sent as 0xffff, good",
+      "ip": 1,
+      "udp": 1
+    },
+    {
+      "number": 8,
+      "case": "UDP over IPv4 with a wrong non-zero checksum, bad",
+      "ip": 1,
+      "udp": 0
+    }
+  ],
+  "notes": [
+    "`frames` gives each case and the expected status, in Wireshark's numbering: 0 bad, 1 good, 2 unverified, 3 not present, 4 illegal; `ip` is null for IPv6 (no header checksum).",
+    "Frame 2: the sum of pseudo-header plus segment with the checksum field at zero needs two carry folds (`fold`), whether the pseudo-header is added word by word or folded first. Verifying by summing the whole segment with its checksum never needs a second fold, so test the zero-field sum.",
+    "Frame 3: UDP checksum 0 over IPv4 means none was sent (not present). Frame 4: UDP checksum 0 over IPv6 is illegal: the checksum is mandatory there.",
+    "Frame 6: the IPv4 header checksum is wrong; the UDP checksum is still good. Frame 7: the computed UDP checksum is 0, so the sender wrote 0xffff (good). Frame 8: a wrong non-zero UDP checksum (bad)."
+  ]
+}

@@ -1,0 +1,80 @@
+// From stages/06/peek/tcp.mjs.
+// region: Direction
+  constructor({ policy = 'first' } = {}) {
+    this.policy = policy;
+    this.isn = null; // absolute sequence number just before byte 0
+    this.next = 1; // relative number of the first byte not delivered
+    this.top = 0; // relative number just past the highest one seen
+    this.fin = null; // relative number the FIN took
+    this.conflicts = 0;
+    this.deliveries = []; // { frame, from, to } in stream offsets
+    this.buffer = new Uint8Array(0); // the stream, by offset
+    this.known = new Uint8Array(0); // 1 where a byte has arrived
+  }
+// endregion: Direction
+
+// From stages/06/peek/tcp.mjs.
+// region: push
+  push({ frame, seq, flags, payload }) {
+    if (this.isn === null) {
+      this.isn = flags & FLAG.SYN ? seq : (seq - 1) >>> 0;
+    }
+    let rel = (seq - this.isn) >>> 0;
+    if (flags & FLAG.SYN) rel += 1; // the SYN takes one number
+    if (rel < 1 || rel >= BEFORE_START) {
+      return { delivered: EMPTY, conflicts: 0 };
+    }
+    const control = flags & FLAG.FIN ? 1 : 0; // and so does the FIN
+    if (control) this.fin = rel + payload.length;
+    this.top = Math.max(this.top, rel + payload.length + control);
+    const before = this.conflicts;
+    this.reserve(rel - 1 + payload.length);
+    for (let i = 0; i < payload.length; i++) {
+      this.place(rel - 1 + i, payload[i]);
+    }
+    // Your part, 5 lines in the stage: walk `this.next` forward over
+    // every offset that `known` marks as arrived (offset = relative
+    // number - 1). If it moved, push { frame, from, to } onto
+    // `this.deliveries`, `from` and `to` being `this.next - 1` before
+    // and after the walk, and set `delivered` to those bytes of
+    // `buffer`.
+    return { delivered, conflicts: this.conflicts - before };
+  }
+// endregion: push
+
+// From stages/06/peek/tcp.mjs.
+// region: place
+  // One byte at its stream offset. A copy of a byte already here is a
+  // retransmission; if it differs, it is a conflict, and the policy
+  // says which copy the stream keeps, until the byte is delivered.
+  place(at, byte) {
+    if (this.known[at] === 0) {
+      this.buffer[at] = byte;
+      this.known[at] = 1;
+      return;
+    }
+    if (this.buffer[at] !== byte) this.conflicts += 1;
+    if (at < this.next - 1) return; // delivered: it can't be taken back
+    if (this.policy === 'last') this.buffer[at] = byte;
+  }
+// endregion: place
+
+// From stages/06/peek/tcp.mjs.
+// region: finish
+  finish() {
+    const held = [];
+    const gaps = [];
+    const end = this.fin === null ? this.top - 1 : this.fin - 1;
+    let at = this.next - 1;
+    while (at < end) {
+      const known = this.known[at] === 1;
+      let to = at + 1;
+      while (to < end && (this.known[to] === 1) === known) to += 1;
+      if (known) held.push({ at, bytes: this.buffer.slice(at, to) });
+      else gaps.push({ at, length: to - at });
+      at = to;
+    }
+    return { held, gaps };
+  }
+// endregion: finish
+

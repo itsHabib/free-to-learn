@@ -1,0 +1,96 @@
+// From stages/01/peek/capture.mjs.
+// region: MAGICS
+// The pcap magic number is written in the writer's byte order, so
+// reading it big-endian tells the byte order and the time unit at once.
+const MAGICS = new Map([
+  [0xa1b2c3d4, { little: false, nano: false }],
+  [0xd4c3b2a1, { little: true, nano: false }],
+  [0xa1b23c4d, { little: false, nano: true }],
+  [0x4d3cb2a1, { little: true, nano: true }],
+]);
+// endregion: MAGICS
+
+// From stages/01/peek/capture.mjs.
+// region: pcapHeader
+export function pcapHeader(view) {
+  if (view.byteLength < PCAP_HEADER) {
+    throw new Error(`not a pcap file: only ${view.byteLength} bytes`);
+  }
+  const magic = view.getUint32(0);
+  const kind = MAGICS.get(magic);
+  if (!kind) {
+    throw new Error(`not a pcap file: magic 0x${hex32(magic)}`);
+  }
+  const snaplen = view.getUint32(16, kind.little);
+  const link = view.getUint32(20, kind.little);
+  return { little: kind.little, nano: kind.nano, snaplen, link };
+}
+// endregion: pcapHeader
+
+// From stages/01/peek/capture.mjs.
+// region: readPcap
+export function readPcap(bytes) {
+  const view = viewOf(bytes);
+  const head = pcapHeader(view);
+  const unitNs = head.nano ? 1n : 1000n;
+  const iface = pcapInterface(head, NS / unitNs);
+  const capture = newCapture('pcap', [iface]);
+  let at = PCAP_HEADER;
+  while (at < bytes.length) {
+    if (at + RECORD_HEADER > bytes.length) return cutShort(capture, at);
+    const seconds = view.getUint32(at, head.little);
+    const fraction = view.getUint32(at + 4, head.little);
+    const caplen = view.getUint32(at + 8, head.little);
+    const origlen = view.getUint32(at + 12, head.little);
+    const start = at + RECORD_HEADER;
+    if (start + caplen > bytes.length) return cutShort(capture, at);
+    const time = BigInt(seconds) * NS + BigInt(fraction) * unitNs;
+    const data = bytes.subarray(start, start + caplen);
+    addRecord(capture, { time, caplen, origlen, iface: 0, data });
+    at = start + caplen;
+  }
+  return capture;
+}
+// endregion: readPcap
+
+// From stages/01/peek/capture.mjs.
+// region: readCapture
+export function readCapture(bytes) {
+  const view = viewOf(bytes);
+  if (bytes.length >= 4 && view.getUint32(0) === SECTION_HEADER) {
+    return readPcapng(bytes);
+  }
+  return readPcap(bytes);
+}
+// endregion: readCapture
+
+// From stages/01/peek/capture.mjs.
+// region: addRecord
+function addRecord(capture, rec) {
+  const number = capture.records.length + 1;
+  const { time, caplen, origlen, iface, data } = rec;
+  const { link } = capture.interfaces[iface];
+  const comment = rec.comment ?? null;
+  if (caplen < origlen) {
+    capture.problems.push(
+      `record ${number}: caplen ${caplen} < origlen ${origlen}`,
+    );
+  }
+  capture.records.push({
+    number, time, caplen, origlen, iface, link, data, comment,
+  });
+}
+// endregion: addRecord
+
+// From stages/01/peek/capture.mjs.
+// region: cutShort
+// A record whose header or data runs past the end of the file. `at`
+// is the byte where that record starts (B in the problem text); the
+// records before it are kept.
+function cutShort(capture, at) {
+  const number = capture.records.length + 1;
+  capture.problems.push(`record ${number} cut short at byte ${at}`);
+  return capture;
+}
+// endregion: cutShort
+
