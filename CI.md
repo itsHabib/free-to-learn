@@ -100,4 +100,4 @@ The contract checks exact packaging, JavaScript syntax, `node lab.mjs start proj
 
 ## Read the wire
 
-The Packet Analyser contract compares the archive with the learner tree, checks JavaScript syntax, and runs the first capture example. It starts the write route and checks that the untouched project reports zero of nine cases passing. After loading the supplied lesson 1 checkpoint, it requires all nine cases to pass. The other lessons and the Wireshark Lua capstone are outside this CI contract.
+The Packet Analyser contract compares the archive with the learner tree, checks JavaScript syntax, and runs the first capture example. It starts the write route and checks that the untouched project reports zero of nine cases passing. After loading the supplied lesson 1 checkpoint, it requires all nine cases to pass. The other lessons and the Wireshark Lua capstone are outside this CI contract. The capture and figure source notes name generators kept in the authoring repository alongside the reference analyser and self-test.
