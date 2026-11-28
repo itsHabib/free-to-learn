@@ -7,10 +7,13 @@ import { pathToFileURL } from 'node:url';
 import { ADDR, TILE, W } from '../game/core.mjs';
 import { loadLevel } from '../game/levels.mjs';
 
-const tas = await import(pathToFileURL(join(resolve(process.argv[2] ?? './work'), 'tas.mjs')).href);
+const tas = await import(
+  pathToFileURL(join(resolve(process.argv[2] ?? './work'), 'tas.mjs')).href
+);
 const level = loadLevel('level1');
 const flagX = tas.flagColumn(level) * TILE;
-const tooHigh = (s) => Math.ceil(Math.max(0, flagX - (tas.peek(s, ADDR.X, 'u16') + W - 1)) / 12);
+const tooHigh = (s) =>
+  Math.ceil(Math.max(0, flagX - (tas.peek(s, ADDR.X, 'u16') + W - 1)) / 12);
 
 const astar = process.argv[3] === 'astar';
 const runs = astar
@@ -21,5 +24,7 @@ const runs = astar
   : [['breadth-first', {}]];
 for (const [name, opts] of runs) {
   const r = tas.search(level, opts);
-  console.log(`${name.padEnd(18)} ${r.frames} frames, ${r.expanded.toLocaleString('en-US')} states expanded`);
+  console.log(
+    `${name.padEnd(18)} ${r.frames} frames, ${r.expanded.toLocaleString('en-US')} states expanded`,
+  );
 }
