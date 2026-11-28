@@ -20,12 +20,21 @@ for (const want of [0, 1, 2, 3]) {
 const { inputs } = tas.steer(bell, plan, 3);
 const rest = tas.search(bell, { from: tas.save(tas.play(bell, inputs).state) });
 const route = [...inputs, ...rest.inputs];
-console.log(`steered start ${inputs.length} frames + search ${rest.frames} frames = ${route.length} frames`);
+console.log(
+  `steered start ${inputs.length} frames + search ${rest.frames} frames = ${route.length} frames`,
+);
 
 const file = join(work, 'movies', 'bell.movie');
-if (existsSync(file)) console.log(`${file} already exists, so it was left as it is.`);
+if (existsSync(file))
+  console.log(`${file} already exists, so it was left as it is.`);
 else {
   mkdirSync(join(work, 'movies'), { recursive: true });
-  writeFileSync(file, tas.writeMovie({ header: { game: '1.0', level: 'bell', rerecords: 0 }, inputs: route }));
+  writeFileSync(
+    file,
+    tas.writeMovie({
+      header: { game: '1.0', level: 'bell', rerecords: 0 },
+      inputs: route,
+    }),
+  );
   console.log('Saved it as movies/bell.movie.');
 }

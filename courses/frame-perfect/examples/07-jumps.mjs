@@ -15,19 +15,34 @@ const bell = loadLevel('bell');
 const n = (x) => x.toLocaleString('en-US');
 
 const rung = (s) => s.ram[ADDR.BELL] === 1 && s.ram[ADDR.DROP] === 3;
-const first = tas.search(bell, { goal: rung, withRandom: true, budget: 1_000_000 });
-console.log(`bell rung with drop 3: ${first.frames} frames, ${n(first.expanded)} states expanded`);
+const first = tas.search(bell, {
+  goal: rung,
+  withRandom: true,
+  budget: 1_000_000,
+});
+console.log(
+  `bell rung with drop 3: ${first.frames} frames, ${n(first.expanded)} states expanded`,
+);
 console.log(`  ${first.inputs.map(tas.formatInput).join(' ')}`);
 const after = tas.play(bell, first.inputs).state;
 const rest = tas.search(bell, { from: tas.save(after) });
-console.log(`the rest: ${rest.frames} frames, ${n(rest.expanded)} states expanded`);
+console.log(
+  `the rest: ${rest.frames} frames, ${n(rest.expanded)} states expanded`,
+);
 console.log(`whole route: ${first.frames + rest.frames} frames`);
 
 const file = join(work, 'movies', 'bell-jumps.movie');
-if (existsSync(file)) console.log(`${file} already exists, so it was left as it is.`);
+if (existsSync(file))
+  console.log(`${file} already exists, so it was left as it is.`);
 else {
   mkdirSync(join(work, 'movies'), { recursive: true });
   const inputs = [...first.inputs, ...rest.inputs];
-  writeFileSync(file, tas.writeMovie({ header: { game: '1.0', level: 'bell', rerecords: 0 }, inputs }));
+  writeFileSync(
+    file,
+    tas.writeMovie({
+      header: { game: '1.0', level: 'bell', rerecords: 0 },
+      inputs,
+    }),
+  );
   console.log('Saved it as movies/bell-jumps.movie.');
 }

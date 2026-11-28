@@ -18,7 +18,11 @@ function tryJump(session, k) {
   while (session.inputs.length < k - 1) session.advance(R);
   for (let i = 0; i < 12; i++) session.advance(R | J);
   while (!standing(session.state)) session.advance(R);
-  return { k, landed: session.inputs.length, onStep: y(session.state) === ON_STEP };
+  return {
+    k,
+    landed: session.inputs.length,
+    onStep: y(session.state) === ON_STEP,
+  };
 }
 
 const session = new Session(loadLevel('level1'));
@@ -32,10 +36,16 @@ for (const k of [3, 4, 5]) {
   if (tries.length > 0) session.loadSlot(1);
   const t = tryJump(session, k);
   tries.push(t);
-  console.log(`jump on frame ${k}: lands on frame ${t.landed}, ${t.onStep ? 'on top of the step' : 'on the floor in front of the step'}`);
+  console.log(
+    `jump on frame ${k}: lands on frame ${t.landed}, ${t.onStep ? 'on top of the step' : 'on the floor in front of the step'}`,
+  );
 }
 
-const best = tries.filter((t) => t.onStep).sort((a, b) => a.landed - b.landed)[0];
+const best = tries
+  .filter((t) => t.onStep)
+  .sort((a, b) => a.landed - b.landed)[0];
 session.loadSlot(1);
 tryJump(session, best.k);
-console.log(`kept the jump on frame ${best.k}: the movie is ${session.inputs.length} frames long, rerecords ${session.rerecords}`);
+console.log(
+  `kept the jump on frame ${best.k}: the movie is ${session.inputs.length} frames long, rerecords ${session.rerecords}`,
+);
