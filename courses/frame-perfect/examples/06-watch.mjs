@@ -17,7 +17,11 @@ const fields = [
   { name: 'vx', addr: ADDR.VX, type: 's16' },
 ];
 console.log('frame  input      x px  vx px');
-for (const row of tas.watch(loadLevel('level2'), inputs, fields).slice(first, last + 1)) {
+for (const row of tas
+  .watch(loadLevel('level2'), inputs, fields)
+  .slice(first, last + 1)) {
   const input = row.frame ? tas.formatInput(inputs[row.frame - 1]) : '';
-  console.log(`${String(row.frame).padStart(5)}  ${input.padEnd(5)}  ${(row.x / 16).toFixed(1).padStart(8)}  ${(row.vx / 16).toFixed(1).padStart(5)}`);
+  console.log(
+    `${String(row.frame).padStart(5)}  ${input.padEnd(5)}  ${(row.x / 16).toFixed(1).padStart(8)}  ${(row.vx / 16).toFixed(1).padStart(5)}`,
+  );
 }

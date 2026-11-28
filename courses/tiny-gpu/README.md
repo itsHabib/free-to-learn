@@ -1,16 +1,18 @@
 # Build a tiny GPU
 
-Early edition · nine units, the last a capstone. AI agents have taken it from a learner copy; no human learner has yet.
-
-You write a GPU in JavaScript. It takes a scene of triangles and makes a picture: it moves
+You write a small software GPU in JavaScript. It takes a scene of triangles and makes a picture. It moves
 the corners into place on the screen, decides exactly which pixels each triangle covers,
 blends colours across the triangle, keeps the nearest surface in front, and runs shaders,
 small programs that decide each pixel's colour, eight pixels at a time. Then you count how
-much memory it reads and writes, and how many instructions it issues, and you make those
-numbers smaller.
+much memory it reads and writes, and how many instructions it issues. You can use those
+counts to explain why one design draws the same picture with less work. Start with Node.js
+22 or newer and the command under [Start](#start).
+
+Early edition · nine units, the last a capstone. AI agents have taken the course.
+Human difficulty and timing remain untested.
 
 From unit 4 on, your pictures are also compared with the same scenes drawn by your own
-browser's GPU through WebGL. Where WebGL's rules fix the answer, such as a pixel with no
+browser's GPU through WebGL, the browser interface that draws the comparison picture. Where WebGL's rules fix the answer, such as a pixel with no
 edge near it, the two pictures should agree pixel for pixel. The lab shows you where they
 differ.
 
@@ -81,6 +83,9 @@ node lab.mjs view 1
 a check fails, it names the lesson section to read again. `view` writes a PNG into
 `project/out/`.
 
+Each stage uses the pipeline steps built through the unit with the same number. Stage 3
+includes the depth test added in unit 3.
+
 From unit 4 on, compare your picture with your browser's (the command also works for unit 3):
 
 ```sh
@@ -89,6 +94,11 @@ node lab.mjs compare 4
 
 It prints an address on `127.0.0.1`. Open it in your browser. The page draws the same
 scene with WebGL, sends the pixels back, and the lab prints where the two pictures differ.
+
+If you have Python 3 and want to explore the fill rule and shader warps in your browser,
+run `python3 -m http.server 8000 --bind 127.0.0.1 --directory bench` from this folder and
+open `http://127.0.0.1:8000/`. Predict the result before changing each sketch. The bench
+is optional. The terminal lessons use Node.js only.
 
 `node lab.mjs help` lists every command. `node lab.mjs status` shows your routes, what you
 have written and your saved attempts.
