@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zero-Day Lab: Signed Headers, arm64 Flags, and Memory Maps</title>
+<meta name="description" content="Predict what happens when wire bytes fc ff (-4) hit a signed length check, then inspect little-endian bits, arm64 NZCV flags, and struct bounds live.">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="stylesheet" href="bench.css">
+</head>
+<body>
+<main>
+  <header>
+    <div class="header-top">
+      <p class="kicker">Zero-Day Lab · Interactive Workbench</p>
+      <a class="btn-link" href="../public/index.html">Read the 5 Lessons -&gt;</a>
+    </div>
+    <h1>From signed header <code>fc ff</code> to bounded guards</h1>
+    <p>Every number on this page is computed by <code>model.mjs</code>, the same logic verified against the Apple Silicon C11 binaries in <code>native-lab/</code>.</p>
+  </header>
+
+  <section class="card predict" aria-labelledby="predict-title">
+    <h2 id="predict-title">1. Predict first: wire bytes <code>fc ff</code> (<code>len = -4</code>)</h2>
+    <p>A 2-byte little-endian packet header decodes as signed <code>int16_t len = -4</code>. It reaches <code>if (len &gt; 64) return 0; return (uint16_t)len;</code>. What does the function return?</p>
+    <form id="predict-form">
+      <fieldset>
+        <legend>Choose the return value of <code>buggy_plan_copy(-4)</code></legend>
+        <label><input type="radio" name="guess" value="0"> <code>0</code> bytes (blocked by the guard)</label>
+        <label><input type="radio" name="guess" value="-4"> <code>-4</code> bytes (signed error code)</label>
+        <label><input type="radio" name="guess" value="65532"> <code>65,532</code> bytes (passes guard, wraps to unsigned)</label>
+      </fieldset>
+      <button type="submit" class="primary" id="predict-btn">Lock in prediction</button>
+    </form>
+    <div id="predict-feedback" class="feedback" aria-live="polite" hidden></div>
+  </section>
+
+  <section class="card" aria-labelledby="controls-title">
+    <div class="controls-top">
+      <div>
+        <h2 id="controls-title">2. Inspect any 16-bit header value</h2>
+      </div>
+      <div class="mode-toggle" role="group" aria-label="Guard implementation">
+        <button type="button" class="mode-btn" id="mode-buggy" aria-pressed="true">Buggy: <code>len &gt; 64</code></button>
+        <button type="button" class="mode-btn" id="mode-fixed" aria-pressed="false">Patched: <code>(uint16_t)len &gt; 64</code></button>
+      </div>
+    </div>
+
+    <div class="input-group">
+      <label for="len-input">Integer or hex (<code>-32768..65535</code>):</label>
+      <input type="text" id="len-input" value="-4" inputmode="text" spellcheck="false">
+      <button type="button" id="apply-input">Apply</button>
+    </div>
+
+    <div class="slider-row">
+      <label for="len-slider">Signed <code>int16_t</code> slider (<span id="slider-readout">-4</span>)</label>
+      <input type="range" id="len-slider" min="-32768" max="32767" value="-4">
+    </div>
+
+    <div class="chips" role="group" aria-label="Preset header values">
+      <button type="button" class="chip" data-val="-4">-4 (fc ff)</button>
+      <button type="button" class="chip" data-val="-1">len = -1</button>
+      <button type="button" class="chip" data-val="0">0</button>
+      <button type="button" class="chip" data-val="8">8</button>
+      <button type="button" class="chip" data-val="12">12</button>
+      <button type="button" class="chip" data-val="64">64</button>
+      <button type="button" class="chip" data-val="65">65</button>
+      <button type="button" class="chip" data-val="-32768">len = -32768</button>
+    </div>
+    <p class="error-note" id="input-error" aria-live="polite"></p>
+  </section>
+
+  <section class="card scrub-card" id="scrub-section" tabindex="0" aria-labelledby="scrub-title">
+    <div class="scrub-head">
+      <div>
+        <h2 id="scrub-title">3. Recorded <code>lldb</code> Instruction Scrub Bar</h2>
+        <p class="scrub-sub" id="scrub-source">Loading recorded Apple Silicon <code>arm64</code> trace…</p>
+      </div>
+      <div class="step-controls" role="group" aria-label="Instruction step controls">
+        <button type="button" id="step-prev">&lt;- Prev</button>
+        <span class="step-badge" id="step-badge">Step 4 of 4</span>
+        <button type="button" id="step-next">Next -&gt;</button>
+        <span class="kbd-hint" title="Focus the scrub bar and press Left or Right arrow keys">Keys: &larr; / &rarr;</span>
+      </div>
+    </div>
+
+    <div class="scrub-slider-wrap">
+      <label for="step-slider" id="step-caption">Step 4: Bounded diagnostic sink writes <code>0xaa</code> up to <code>min(planned, 32)</code> bytes inside <code>diag_arena_t</code>.</label>
+      <input type="range" id="step-slider" min="0" max="4" step="1" value="4">
+      <div class="step-ticks" id="step-ticks" role="group" aria-label="Jump to execution step">
+        <button type="button" class="step-tick" data-step="0" aria-pressed="false">0 · Entry</button>
+        <button type="button" class="step-tick" data-step="1" aria-pressed="false">1 · cmp</button>
+        <button type="button" class="step-tick" data-step="2" aria-pressed="false">2 · csel</button>
+        <button type="button" class="step-tick" data-step="3" aria-pressed="false">3 · and</button>
+        <button type="button" class="step-tick" data-step="4" aria-pressed="true">4 · Arena</button>
+      </div>
+    </div>
+
+    <div class="step-callout" id="step-callout" aria-live="polite">
+      <span class="callout-label">What happened on this instruction</span>
+      <span class="callout-text" id="step-callout-text"></span>
+    </div>
+
+    <div class="disasm-grid">
+      <div class="disasm-col" id="disasm-buggy-col">
+        <div class="disasm-title bad">Buggy: <code>buggy_trace_gate</code> (<code>csel ... gt</code>)</div>
+        <div class="disasm-list" id="disasm-buggy"></div>
+        <div class="reg-badges" id="regs-buggy" aria-label="Buggy registers at active step"></div>
+      </div>
+      <div class="disasm-col" id="disasm-fixed-col">
+        <div class="disasm-title ok">Patched: <code>fixed_trace_gate</code> (<code>csel ... hi</code>)</div>
+        <div class="disasm-list" id="disasm-fixed"></div>
+        <div class="reg-badges" id="regs-fixed" aria-label="Patched registers at active step"></div>
+      </div>
+    </div>
+    <p class="machine-word-note">32-bit <code>arm64</code> machine words at <code>+4</code>: <code>0x1a80c3e8</code> encodes <code>csel w8, wzr, w0, gt</code> while <code>0x1a8083e8</code> encodes <code>csel w8, wzr, w0, hi</code> (one hex nibble flip: <code>c</code> vs <code>8</code>).</p>
+
+    <div class="arena-diff-wrap">
+      <div class="arena-diff-head">
+        <div class="arena-diff-title-row">
+          <h3>32-Byte Stack Arena Diff (<code>diag_arena_t</code>, DWARF <code>sizeof = 32</code>)</h3>
+          <span class="arena-ruler" aria-label="Hex byte offset range">+0x00 .. +0x1f (32 bytes)</span>
+        </div>
+        <p class="arena-note" id="arena-diff-summary"></p>
+      </div>
+      <div class="arena-legend">
+        <span class="leg-item"><span class="leg-swatch buf"></span><span><code>+0x00..+0x07</code> payload[8]</span></span>
+        <span class="leg-item"><span class="leg-swatch ctrl"></span><span><code>+0x08..+0x09</code> role_tag (<code>0x1001</code>)</span></span>
+        <span class="leg-item"><span class="leg-swatch ctrl"></span><span><code>+0x0a..+0x0b</code> status (<code>0x0001</code>)</span></span>
+        <span class="leg-item"><span class="leg-swatch pad"></span><span><code>+0x0c..+0x0f</code> pad</span></span>
+        <span class="leg-item"><span class="leg-swatch frame"></span><span><code>+0x10..+0x17</code> saved_fp_slot (<code>x29</code>)</span></span>
+        <span class="leg-item"><span class="leg-swatch frame"></span><span><code>+0x18..+0x1f</code> saved_lr_slot (<code>x30</code>)</span></span>
+        <span class="leg-item"><span class="leg-swatch smash"></span><span><code>0xaa</code> overwritten past <code>+0x08</code></span></span>
+      </div>
+      <div class="arena-compare">
+        <div class="arena-panel">
+          <div class="arena-panel-head">
+            <strong>Buggy Stack Arena</strong>
+            <span class="arena-status" id="arena-buggy-status"></span>
+          </div>
+          <div class="arena-groups" id="arena-buggy-cells"></div>
+        </div>
+        <div class="arena-panel">
+          <div class="arena-panel-head">
+            <strong>Patched Stack Arena</strong>
+            <span class="arena-status" id="arena-fixed-status"></span>
+          </div>
+          <div class="arena-groups" id="arena-fixed-cells"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid-panels">
+    <section class="card" aria-labelledby="hex-title">
+      <h2 id="hex-title">4. Little-Endian Wire Bytes &amp; Bits</h2>
+      <div class="wire-row" aria-label="Wire bytes">
+        <div class="byte-box">
+          <div class="byte-hex" id="byte-lo">fc</div>
+          <div class="byte-lbl">byte 0 (low)</div>
+        </div>
+        <div class="byte-box">
+          <div class="byte-hex" id="byte-hi">ff</div>
+          <div class="byte-lbl">byte 1 (high)</div>
+        </div>
+      </div>
+      <div class="bits-grid" id="bits-grid" aria-label="16-bit binary layout"></div>
+      <div class="kv-grid">
+        <div class="kv"><div class="k">Signed <code>int16_t</code></div><div class="v" id="val-i16">-4</div></div>
+        <div class="kv"><div class="k">Unsigned <code>uint16_t</code></div><div class="v" id="val-u16">65532 (0xfffc)</div></div>
+        <div class="kv" id="kv-buggy"><div class="k">Buggy plan</div><div class="v" id="val-buggy">65,532 bytes</div></div>
+        <div class="kv" id="kv-fixed"><div class="k">Patched plan</div><div class="v" id="val-fixed">0 bytes</div></div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="nzcv-title">
+      <h2 id="nzcv-title">5. Apple Silicon <code>arm64</code> <code>NZCV</code> Flags</h2>
+      <p id="cmp-summary"><code>cmp w0, #0x40</code> on <code id="w0-hex">0xfffffffc</code> yields <code id="res-hex">0xffffffbc</code>.</p>
+      <div class="nzcv-row" id="nzcv-row">
+        <div class="flag-box" id="flag-n"><div class="flag-name">N = 1</div><div class="flag-desc">Negative</div></div>
+        <div class="flag-box" id="flag-z"><div class="flag-name">Z = 0</div><div class="flag-desc">Zero</div></div>
+        <div class="flag-box" id="flag-c"><div class="flag-name">C = 1</div><div class="flag-desc">No borrow</div></div>
+        <div class="flag-box" id="flag-v"><div class="flag-name">V = 0</div><div class="flag-desc">Overflow</div></div>
+      </div>
+      <div class="cond-cards">
+        <div class="cond-card" id="card-gt">
+          <strong>Buggy: <code>csel w8, wzr, w0, gt</code></strong> (<code>Z == 0 &amp;&amp; N == V</code>)
+          <div id="gt-explain"></div>
+        </div>
+        <div class="cond-card" id="card-hi">
+          <strong>Patched: <code>csel w8, wzr, w0, hi</code></strong> (<code>C == 1 &amp;&amp; Z == 0</code>)
+          <div id="hi-explain"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="mem-title">
+    <h2 id="mem-title">6. Struct &amp; <code>arm64</code> Stack Frame Memory Map</h2>
+    <p id="mem-summary" aria-live="polite"></p>
+    <div class="memory-cells" id="memory-cells" aria-label="Byte offsets 0 through 31"></div>
+    <div class="kv-grid">
+      <div class="kv"><div class="k"><code>payload[0..7]</code> inside capacity</div><div class="v" id="aud-payload">8/8</div></div>
+      <div class="kv"><div class="k"><code>role_tag[8..9]</code> / <code>status[10..11]</code></div><div class="v" id="aud-fields">2/2 and 2/2</div></div>
+      <div class="kv"><div class="k">Bytes past <code>payload[8]</code></div><div class="v" id="aud-past-payload">65,524</div></div>
+      <div class="kv"><div class="k">Bytes past 12B struct toward <code>x29/x30</code></div><div class="v" id="aud-past-frame">65,520</div></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="native-title">
+    <h2 id="native-title">7. Run the Native Apple Silicon C11 + <code>lldb</code> Lab</h2>
+    <div class="download-bar">
+      <a class="btn-link primary" href="../public/zero-day-native-lab.tar.gz" download="zero-day-native-lab.tar.gz">Download zero-day-native-lab.tar.gz</a>
+      <div class="cmd-copy">
+        <pre id="verify-cmd">tar -xzf zero-day-native-lab.tar.gz &amp;&amp; sh zero-day-native-lab/verify.sh</pre>
+        <button type="button" id="copy-cmd">Copy command</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script type="module" src="bench.mjs"></script>
+</body>
+</html>
