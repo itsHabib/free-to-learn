@@ -151,3 +151,18 @@ node examples/01-bytes.mjs
 ```
 
 Compare the four byte sequences. Choose a project route in the [course README](courses/packet-analyser/README.md#start), then run `node lab.mjs lesson project 1`. The lab saves your prediction before it shows what happens. All the traffic in these files was generated for the course.
+
+## Specialist Cascade Lab
+
+Install Node.js 22 or newer and enter `courses/specialist-cascade-lab`. Run the constraint guard, counterfactual repair, spatial patch comparison, edge compiler, and milestone checks offline (`workspace/starter.mjs` starts with TODOs for Milestones M1–M5):
+
+```sh
+cd courses/specialist-cascade-lab
+node check.mjs m1
+node lab.mjs guard b-104
+node lab.mjs patch-compare
+node lab.mjs compile-edge --verify
+```
+
+Serve `courses/specialist-cascade-lab/` with a local HTTP server (for example `python3 -m http.server`) and open `public/index.html` for the 4-lesson reader or `bench/index.html` for the interactive `16x16` grid simulator.
+
