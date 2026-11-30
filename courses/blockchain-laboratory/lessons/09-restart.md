@@ -1,32 +1,47 @@
-# 09 · Remember your vote after a crash
+# 09 · Remember a vote after a crash
 
-The node restarts. Its signing key still works. Does it remember what it promised?
+Keep one approval after a process stops and starts again.
 
-Module 07's uniqueness argument assumes that honest validators never vote for two different values at one height. A perfectly valid signature does not enforce that rule. In this extension you build the missing vote guard, crash it between effects, and connect one forgotten decision to two conflicting certificates.
+A voter starts with an empty **journal** (saved vote log) and receives a request for block `X` at height `7`. Speed-first intuition sends `X` to **peers** (other voters) right away, then saves it. The checker rejects that order and requires `persist` before `send`, because a **crash** (abrupt stop) after sending erases `X` and lets a restart approve a different block `Y` at height `7`.
 
-This is an optional 60–90 minute project after module 07; the estimate has not been calibrated with learners. Keep your existing work/protocol.mjs. Your new artifact is work/vote-guard.mjs plus a short restart report. Only your own trusted local code belongs in this runner.
+Run `node restart.mjs check` in Node.js (the supplied `restart.mjs` checker tests this ordering):
 
-## One forgotten vote is enough to change the fault bound
+```sh
+node restart.mjs check
+```
 
-Four validators are a, b, c and d; three distinct votes certify a target. Validator a deliberately signs both X and Y. Validator b sends a vote for X, crashes before remembering it durably, and then signs Y. Validator c signs only X; d signs only Y.
+![Persist saves X before send exposes it; after crash and restart, the journal still remembers X.](figures/09-crash-restart.svg)
 
-X now has a/b/c. Y has a/b/d. Both sets have three authentic votes. Their intersection is a/b: one malicious signer and one signer whose restart broke its promise. The original “at most one equivocator” assumption is false. The certificate checker is correct to recognize both sets; it cannot repair the history of signing.
+## One forgotten vote changes the fault count
 
-Write those two voter sets before you code. Identify which participant's behavior you can prevent with a local journal and which behavior you cannot prevent if a participant deliberately bypasses it.
+A **block** is a parent-linked batch of accepted transactions. Its **height** is its numbered position. A **certificate** is a saved set of three different matching votes for one block. Voter `a` approves X and Y on purpose. Voter `b` sends X, crashes before saving that choice, and approves Y after restart. Voter `c` approves only X. Voter `d` approves only Y.
 
-## Save the decision before it can leave
+| Block | Voters | Certificate? |
+| --- | --- | --- |
+| X | `a`, `b`, `c` | yes |
+| Y | `a`, `b`, `d` | yes |
 
-The supplied model executes an ordered list of effects. A persist effect atomically appends one record to durable history before the next effect runs. A send effect signs the record and makes the vote observable. A crash discards the remaining effects, but keeps committed history. A failed persist aborts the rest of the list. Only one request runs at a time.
+The groups overlap at `a` and `b`. One is malicious. The other forgot an observed vote. The earlier assumption of at most one **equivocator**, a voter that approves competing blocks at one height, is now false. The certificate checker should accept both certificates because both contain authentic votes.
 
-Worked example: the journal is empty and the request is X at height 7. If you send first, a crash between sending and persistence leaves peers holding X while your recovered journal is empty. A later request for Y looks new. If you persist first, the same crash leaves X remembered but unsent. After recovery, resending X is safe; changing the decision to Y is not.
+Write both voter groups before coding. The function you build can prevent `b` from forgetting. It cannot stop `a` from bypassing that function.
 
-A stored but unsent vote may delay progress. That cost is real. Do not delete the record just because you cannot find a receipt from a peer: absence of an acknowledgement does not establish that a vote was never observed.
+## Save before sending
+
+An **effect** is one requested action. A `persist` effect appends a vote to committed history. A `send` effect signs the vote and exposes it to peers. The model runs effects in order. A crash drops the remaining effects but keeps committed history. A failed `persist` stops the list. Only one request runs at a time.
+
+| Order | Crash point | Recovered journal | Risk |
+| --- | --- | --- | --- |
+| `send`, `persist` | after `send` | empty | Y looks new after restart. |
+| `persist`, `send` | after `persist` | X saved | Y conflicts and must fail. |
+| `persist`, `send` | after both | X saved | Retrying X is safe. |
+
+A saved but unsent vote can delay progress. Keep it. Missing peer acknowledgment does not prove that no peer observed the vote.
 
 {{practice:09a}}
 
 ## Implement the planner
 
-Run these commands from the course directory:
+Keep `work/protocol.mjs`. Start the separate vote guard:
 
 ```sh
 node lab.mjs lesson 09
@@ -34,50 +49,91 @@ node restart.mjs start
 node restart.mjs check
 ```
 
-The first check must fail with NOT_IMPLEMENTED. Edit work/vote-guard.mjs. The starter is separate so you do not have to replace or extend your earlier protocol implementation. Starting again refuses to overwrite it.
+The first check must report `NOT_IMPLEMENTED`. Edit `work/vote-guard.mjs`. Running `start` again refuses to overwrite it.
 
-Implement planVote(journal, request), a pure function. Every vote record has exactly height and blockId. Height is a nonnegative safe integer; blockId is 64 lowercase hexadecimal characters. The journal is an array of these records for one fixed validator key on classroom-v1. It contains every committed decision; nothing is pruned in this model. Requests are assumed to name already validated blocks. You do not implement signatures or block validity again.
+Implement `planVote(journal, request)` as a **pure function**, code whose result depends only on its inputs and that does not change them. Each vote record has exactly `height` and `blockId`.
 
-First validate the complete journal. Malformed history, or two different block IDs at one height, returns exactly {ok:false,code:'JOURNAL'}. Identical duplicate records are permitted, including when they are not adjacent. Inspect the whole history even if an earlier entry matches the request. Next validate the request; malformed requests return {ok:false,code:'REQUEST'}. Then apply the decision rule.
+| Field | Valid value |
+| --- | --- |
+| `height` | A nonnegative safe integer |
+| `blockId` | Exactly 64 lowercase hexadecimal characters |
+| `journal` | An array of vote records for one voter key |
 
-For a previously unseen height, return {ok:true,effects:[...]} with exactly two effects: persist the requested vote, then send it. Each effect is {type:'persist'|'send',vote:{height,blockId}}. For the same height and same block ID already recorded, return only the send effect; retries must not grow the journal. For the same height with a different block ID, return {ok:false,code:'CONFLICT'} with no effects. Never mutate the journal or request.
+Validate the entire journal first. Malformed history or two different block IDs at one height returns exactly `{ok:false,code:'JOURNAL'}`. Identical duplicate records are allowed, even when separated. Do not return early when one record matches the request.
 
-This is a map of decisions by height, not just a highest-height watermark. A new lower height is allowed if absent from the journal; an old recorded height remains protected after higher decisions. Real protocols can impose other height/round/step rules. Do not import those rules into this interface.
+Next validate the request. Malformed input returns `{ok:false,code:'REQUEST'}`. Then apply this decision table:
 
-Start by answering three implementation questions: what data structure makes conflict lookup clear, why must journal validation finish before returning a retry, and which effect can safely occur first? The source supplies validVote and sameVote helpers in lib/restart-model.mjs if useful; using them is optional.
+| History at requested height | Result |
+| --- | --- |
+| No vote | `{ok:true,effects:[persist,send]}` for the requested vote |
+| Same block ID | `{ok:true,effects:[send]}` |
+| Different block ID | `{ok:false,code:'CONFLICT'}` |
 
-Run node restart.mjs check after each repair. The checks include retries, malformed recovery, write failure and all 729 three-request schedules built from three requests and three crash cuts. That is a bounded exploration, not a proof for arbitrary inputs. Receipts preserve your source before execution under work/restart-attempts/.
+Each effect has `{type:'persist'|'send',vote:{height,blockId}}`. Never change the journal or request. Retries must not add journal records.
+
+The journal is a map of choices by height, not a highest-height marker. An unseen lower height is allowed. A recorded lower height remains protected after later votes. This small interface adds no rule for rounds or vote phases.
+
+Before coding, answer three questions:
+
+1. Which data structure makes one choice per height clear?
+2. Why must journal validation finish before a retry returns?
+3. Which effect can safely happen first?
+
+The supplied `validVote` and `sameVote` helpers in `lib/restart-model.mjs` are optional.
+
+Run `node restart.mjs check` after each repair. Checks cover retries, malformed recovery, write failure, and 729 three-request schedules. Each schedule combines three requests with three crash cuts. This is bounded exploration, not a proof for all inputs. Receipts save source in `work/restart-attempts/` before execution.
 
 ## Predict, crash, compare
 
-Before running the experiment, create work/restart-report.md. Predict these three cases for X followed, after restart, by conflicting Y: crash before effect 0; crash after effect 0; finish both effects and restart. For each, write the recovered journal, emitted votes and possible certificates. Then repeat your prediction for the deliberately wrong send-before-persist planner.
+Create `work/restart-report.md`. Predict X followed by conflicting Y for each row:
+
+| Run | Stop point |
+| --- | --- |
+| 1 | Crash before effect 0 |
+| 2 | Crash after effect 0 |
+| 3 | Finish both effects, then restart |
+
+Record the recovered journal, emitted votes, and possible certificates. Repeat the prediction for the unsafe send-before-persist order.
 
 ```sh
 node restart.mjs simulate crash
 ```
 
-This uses your earlier verifyCertificate and first runs module 07's checks, including the accepted eligibility-before-dedup repair. If that prerequisite fails, the experiment stops. Inspect learner.rows and sendBeforePersistControl.rows in the receipt. With a correct guard, no crash-only row should contain two certificates. The unsafe control should expose the gap after its first effect. Explain why “allSignaturesAuthentic: true” can coexist with conflicting certificates.
+The experiment first runs module 07 checks. If those fail, certificate results are blocked. Inspect `learner.rows` and `sendBeforePersistControl.rows` in the receipt. A correct guard produces no crash-only row with two certificates. The unsafe control exposes the gap after its first effect.
 
-The two block IDs are synthetic names. The certificate experiment does not execute their transactions or choose a head. Its evidence concerns signing discipline only. Unlike simulate transfer from module 08, this experiment is deterministic at the decision level, but each run has new ephemeral keys and signatures. Its receipt includes public keys and signed votes; it does not export private keys. Compare decisions and memberships, not signature bytes between runs.
+All signatures can be authentic while the certificates conflict. Signatures prove who approved bytes. They do not enforce one approval per height.
 
-## Changed case: the disk lies about the past
+The block IDs are synthetic names. This experiment does not execute their transactions or choose a branch. Each run creates new in-memory keys, so compare decisions and voter sets instead of signature bytes.
 
-Now change one assumption: after a crash, the storage layer restores an empty old snapshot, erasing even a committed vote. The validator identities rotate to d as the malicious signer, c as the restarted signer, b voting only X and a voting only Y; the height is 19. Predict the outcome with your correct guard before running:
+## Changed case: storage forgets committed history
+
+Now allow a **rollback**, recovery from an older saved snapshot that erases a committed vote. Voter `d` is malicious. Restarted voter `c` forgets. Voter `b` approves only X, and `a` approves only Y. The height is 19.
+
+Predict the result, then run:
 
 ```sh
 node restart.mjs simulate rollback
 ```
 
-Find a row in which X was persisted and sent before the snapshot rollback, yet Y is later sent too. Name both quorums and their intersection. Why can't a pure function distinguish an erased empty journal from a genuinely fresh one? What assumption must a stronger system provide outside this function? Discuss a trusted non-rollbackable record or exclusive signer as an assumption to investigate, not as a security feature implemented here.
+Find a row where X was saved and sent before rollback, yet Y was later sent. Name both three-voter groups and their overlap. An empty erased journal looks identical to a fresh journal when both are passed as `[]`. A pure function cannot recover missing history.
+
+A stronger system needs an external assumption, such as a record that cannot roll back or one exclusive signer. This model does not implement either feature.
 
 {{practice:09b}}
 
 ## Deliver evidence and state the boundary
 
-Your report should contain the saved predictions, the source hashes and receipt paths, a concrete unsafe crash trace, a concrete safe trace, and the changed-case counterexample. Explain the difference between a duplicate retransmission and a conflicting vote. Explain why rejecting every request would satisfy silence but fail the project's progress requirements. Include one additional threat outside the model, such as two concurrent processes sharing a signing key with separate journals.
+Your report needs the saved predictions, source hashes, receipt paths, one unsafe trace, one safe trace, and the rollback counterexample. Explain duplicate resending versus a conflicting vote. Explain why rejecting every request preserves silence but fails progress. Add one threat outside the model, such as two processes sharing one signing key with separate journals.
 
-A reviewer awards 0 (missing or incorrect), 1 (partly supported), or 2 (correct with a concrete trace) for each: effect ordering and retry behavior; derivation of the two certificate sets; explanation of the rollback indistinguishability; honest distinction between modeled crashes and real persistence. The project target is passing executable checks and 2 in each reasoning dimension. It is not a validated mastery threshold.
+| Reasoning dimension | Full-credit evidence |
+| --- | --- |
+| Effect order and retry | A concrete trace |
+| Two certificate sets | Named voters and overlap |
+| Rollback limit | Why erased and fresh journals look the same |
+| Model boundary | Crash model versus real storage |
 
-The journal is an in-memory model, not a filesystem implementation. The fixture holds one key pair per identity across simulated crashes inside a single process, then discards it at process exit. We do not test fsync, torn writes, real power loss, key migration, concurrent signers, adversarial storage or network transport. Modules 01–08 retain their original assumptions. This extension supplies no locking across consensus rounds, proof of finality or guaranteed progress after split votes.
+Each dimension receives 0, 1, or 2. The target is passing checks and 2 in every dimension. It is not a validated mastery threshold.
 
-For context, Tendermint's documentation describes flushing its consensus write-ahead log before processing its validator's own messages to support deterministic recovery. Our much smaller decision journal isolates one ordering lesson; it is not Tendermint's WAL or signing protocol. See SOURCES.md for the reference.
+The journal is an in-memory model. Keys survive simulated crashes inside one process, then disappear when it exits. The lab does not test `fsync`, torn writes, real power loss, key migration, concurrent signers, hostile storage, or network transport. It provides no round locking, finality proof, or guaranteed progress after split votes.
+
+Tendermint documents flushing its consensus **write-ahead log**, a record saved before later actions, before processing its own messages. This lab isolates that ordering lesson. It does not implement Tendermint's log or signing protocol. See `SOURCES.md` for the reference.

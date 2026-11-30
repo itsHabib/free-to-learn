@@ -609,7 +609,7 @@ function wrap(id, height, opts, kind, rows, end, body) {
     `<title id="${id}-t">${escape(title)}</title>`,
     `<desc id="${id}-d">${escape(desc)}</desc>`,
     defs,
-    `<rect width="${W}" height="${height}" fill="#ffffff"/>`,
+    `<rect width="${W}" height="${height}" fill="#FAF8F4"/>`,
     ...body.map((s) => s.replaceAll('#ID-', `#${id}-`)),
     '</svg>',
     '',

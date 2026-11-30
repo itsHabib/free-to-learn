@@ -1,33 +1,68 @@
 # 01 · One message, one meaning
 
-A transaction arrives with a familiar account name and a plausible amount. Decide whether its exact meaning was authorized before looking at anyone's balance.
+Keep one signature valid across reordered JSON fields.
 
-Your artifact is `validateEnvelope` in `work/protocol.mjs`. The supplied signing helper creates ephemeral classroom signatures; your code decides which envelopes the protocol accepts. You do not implement Ed25519.
+Two JSON text objects `{"a":1,"b":2}` and `{"b":2,"a":1}` hold the same meaning with reversed field order. Intuition predicts one approval fits both. Converting each text string to **UTF-8 bytes** (the numbered byte sequence for text characters) gives `[123,34,97,...]` vs `[123,34,98,...]`. A **digital signature** (proof over exact bytes with a sender's private secret key) for the first fails on the second. Our protocol builds **canonical bytes** (one fixed field order agreed in advance) before signing or checking.
 
-## The signature is about bytes
+`Node.js` runs `lab.mjs`; `practice 01b` shows question `01b`:
 
-An object is not a unique byte sequence. These objects have the same fields but different textual order: `{"from":"a","to":"b"}` and `{"to":"b","from":"a"}`. If one implementation signs incidental JSON formatting and another reconstructs different formatting, they disagree about authentication before they even reach state.
+```sh
+node lab.mjs practice 01b
+```
 
-The lab defines one byte representation. `txBytes` encodes the fixed array `["LAB:TX:1",network,from,to,amount,nonce]` as UTF-8 JSON. The prefix separates this type of signed message from a vote. The network name makes the same authorization unusable in another classroom network. The amount and nonce are integers, not numeric-looking strings. This is a small application-specific encoding, not a claim that arbitrary JSON is canonical.
+![Two text records use different raw bytes; the course orders their fields before checking approval.](figures/01-canonical-bytes.svg)
 
-Worked example: a signs a→b amount 6, nonce 0 in `classroom-v1`. The verifier reconstructs that same fixed-order array, asks the supplied cryptographic primitive to check a's public key, and gets true. If a relay changes the amount to 7, the reconstructed bytes differ. The old signature no longer authenticates them. If the relay merely changes object property order, the canonical array stays the same.
+## Sign the defined bytes
 
-Commit a response before looking at feedback: `node lab.mjs practice 01a`, then `node lab.mjs practice 01a OPTION_NUMBER`, replacing `OPTION_NUMBER` with your chosen option number.
+Here a **transaction** (also called an **envelope**) moves valueless whole-number units called **counters**. Each message holds three routing fields: `network` (classroom network name, such as `"classroom-v1"`), `from` (sender account name), and `to` (recipient account name). Three more fields carry the payload and proof: `amount` (counters moved), `nonce` (sender's next unused sequence number starting at `0`), and `signature` (a 128-character lowercase base-16 hex string holding an **Ed25519** signature, a standard signature format verified with a public value called a **public key**).
+
+The supplied function `txBytes(tx)` builds canonical bytes from the incoming message object `tx` by encoding this fixed array as UTF-8 JSON:
+
+```js
+["LAB:TX:1", network, from, to, amount, nonce]
+```
+
+`"LAB:TX:1"` marks these bytes as a transaction rather than a vote. The `network` name stops approval in one classroom network from working in another. Amount and nonce must be integers, meaning number-like strings fail. This fixed array is the lab's **canonical form** (its one allowed byte order), without claiming that arbitrary JSON has one universal order.
+
+| Change | Rebuilt signed bytes | Result |
+| --- | --- | --- |
+| Object properties reorder | unchanged | signature passes |
+| Amount changes from 6 to 7 | changed | signature fails |
+| Network changes | changed and wrong network | message fails |
+
+`validateEnvelope(tx, ctx)` checks the incoming envelope. Here `ctx` is `{network, publicKeys}`, holding the expected network name and a map from the four fixed account names (`a`, `b`, `c`, `d`) to each account's public key (which checks a signature without revealing the secret key). For `a` sending `6` counters to `b` at nonce `0`, `validateEnvelope` runs **shape checks** (verifying field names and value types) before rebuilding `txBytes(tx)` and checking the signature against `a`'s public key.
+
+Run `node lab.mjs practice 01a` to print question `01a`, then run `node lab.mjs practice 01a 1` (replacing `OPTION_NUMBER` with `1`, `2`, or `3`) to check your chosen option:
+
+```sh
+node lab.mjs practice 01a
+node lab.mjs practice 01a OPTION_NUMBER
+```
 
 {{practice:01a}}
 
-## Reject ambiguity before authentication
+## Reject unclear messages first
 
-An otherwise valid signature does not excuse malformed fields. If one node interprets `"6"` as 6 and another rejects it, the network may split over the same message. If one ignores an extra `memo` while another treats it as meaningful, the signed meaning is unclear. Our exact-field rule chooses rejection. This is a protocol design decision; many other protocols make different explicit choices.
+A valid signature never repairs malformed fields. One **node** (an independent program checking messages) might convert `"6"` to `6` while another rejects it, so their recorded account balances (**state**) would disagree. An extra `memo` field creates the same ambiguity because this protocol defines no meaning for it.
 
-Use guard clauses in this order: exact field set, correct network, known sender/recipient, positive safe integer amount, nonnegative safe integer nonce, then signature shape and verification. The public contract lists the returned error codes. Do not use truthiness to validate nonce 0. Do not parse, round or coerce an amount into something the sender did not sign.
+Run `node lab.mjs start` first to create `work/protocol.mjs` from `starter/protocol.mjs`, then edit `validateEnvelope(tx, ctx)` to check fields early in this order:
 
-A completion problem: after field and type checks have passed, the last step is `verifyTx(tx, ctx)`. Complete the two return paths: success `{ok:true}` and failure with `SIGNATURE`. Then implement all earlier guards. Run `node lab.mjs check 01`; diagnose one failure at a time using its requirement and observed output.
+1. Require an object with exactly the six envelope fields (`"SHAPE"`).
+2. Require the expected `network` (`"NETWORK"`) and known `from` and `to` accounts (`"ACCOUNT"`).
+3. Require a positive safe-integer `amount` (`"AMOUNT"`).
+4. Require a nonnegative safe-integer `nonce` (`"NONCE"`).
+5. Require a 128-character lowercase hex `signature`, then verify it (`"SIGNATURE"`).
+
+A **safe integer** is a JavaScript integer represented without rounding. Test nonce `0` explicitly (`Number.isSafeInteger`), because JavaScript treats `0` as false. Never parse, round, or convert values into something the sender never approved. Use `verifyTx(tx, ctx)` from `lib/support.mjs` (it rebuilds `txBytes(tx)` and returns `true` when `tx.signature` matches `from`'s public key in `ctx`, or `false` otherwise). Return `{ok: true}` when all checks and `verifyTx(tx, ctx)` pass, or `{ok: false, code: ...}` (such as `{ok: false, code: "SIGNATURE"}`) on the first failing rule.
+
+```sh
+node lab.mjs check 01
+```
 
 {{practice:01b}}
 
 ## Checkpoint and changed case
 
-Implement the whole validator and rerun module 01. Explain why a correctly signed amount 500 might pass this envelope layer and still fail the next layer. Authentication answers “did this key authorize these bytes?” It does not answer “can this state afford the action?”
+Explain why a correctly signed amount `500` can pass this layer yet fail later. **Authentication** asks whether this key approved these bytes. It does not ask whether the current balance can afford them.
 
-For your changed case, consider a signed transaction whose destination account is unknown. Do not silently create that account: the lab has fixed membership. Predict the error category, test it by adapting a public fixture, and keep the original prediction in your notes. Module 02 will turn the accepted envelope into a state transition.
+Now sign a transaction whose destination is unknown. The lab has four fixed accounts, so do not create a fifth account. Predict the error, adapt a supplied test input, and keep your original prediction. Lesson 02 will apply accepted envelopes to state.

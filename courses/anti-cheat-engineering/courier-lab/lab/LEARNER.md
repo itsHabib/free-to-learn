@@ -1,102 +1,79 @@
-# Repair a real server rule
+# Repair a server-owned pickup rule
 
-Implementation reference for **M1: spatial authority**. Start with [the guided learning route at `/learn`](/learn) on the reference server, then return here for the exact source contract. This Markdown file does not submit answers or certify mastery. Use the [support and attempt workflow](../learning-support/README.md) for worked siblings, gradual guidance and help recording. A prepared source workspace need not serve `/learn`; keep the reference server open for that route.
+You will restore one server distance check and prove that legal delivery still works.
 
-Your task: restore one server-side proximity check and prove that it blocks a remote pickup while a legitimate delivery still works.
-
-You need Node 22 or newer and a terminal. No extra packages, accounts, drivers or operating-system changes. Use only your local copy of this owned game. The software is a teaching project, not production anti-cheat.
-
-## Prepare your working copy
-
-From the reference project's directory, run `npm run lab:prepare`. It creates `artifacts/workspace` and prints its exact path. Change into that directory and open `predictions.json` and `lab/response.md`. Do not run the checker or consult the worked reference until you have recorded the first predictions below. Those predictions must precede the first revealed checker feedback, not only your first code edit.
-
-`npm start` runs this working game; use its printed local URL. The workspace contains the game, one incomplete source file, the client helper and a submission bootstrap. Trusted tests, the complete guard and reference manifests remain outside it. The original project is a worked comparison and counts as assistance if you consult it.
+A client sends `{seq:1, move:'idle', interact:true}` while its courier is 1,500 mm from the core. `seq` orders inputs; `interact` asks for pickup. You may expect the distant request to fail. The starter server outputs `cargo:true` because its range guard is missing. Run `npm run lab:prepare`, enter the printed workspace, and record why the client request cannot decide cargo.
 
 ## Trace and predict the decision
 
-The client sends `{v, seq, move, interact}`. A **sequence** is a monotonically increasing input number, used to avoid repeating old input. It is not a timestamp. The server stages a direction and, if requested, one interaction. On its next **tick** (a 50 ms simulation step), it moves the courier and evaluates the interaction against server-owned positions.
+The server keeps courier and core positions. A **tick** is one 50 ms game step. On the next tick, the server evaluates the staged interaction.
 
-A pickup changes **cargo**, the server's record that the courier carries the core. A delivery changes **score**. Neither property appears in the accepted request schema: the allowed field names and value types. A modified client can still send `interact:true` from far away. The missing guard must reject that attempt before either server property changes.
+The allowed pickup radius is 250 mm, including its edge. Compare squared distance on both axes:
 
-The legal radius is 250 millimetres, inclusive. Compare squared distance with the squared radius and use both coordinates. This avoids a square root and keeps integer boundary arithmetic exact. A cooldown is the waiting period after a successful interaction. The existing cooldown decision must remain in place, so the range repair cannot grant another interaction during that wait.
+```text
+distanceSquared = (courier.x - core.x)^2 + (courier.y - core.y)^2
+allowedSquared  = 250^2
+```
 
-Record the required first answers in `predictions.json` now, before running the checker. Use `lab/response.md` for the calculations and reasons. The cases below identify the boundary to reason about:
+The server also owns `cargo`, `score`, and `nextInteractTick`. The last field is the first tick when another interaction may run. A request contains none of those values.
 
-| Courier relative to target | Your decision and reason |
-| --- | --- |
-| 250 mm east, 0 north | |
-| 251 mm east, 0 north | |
-| 150 mm east, 200 mm north | |
-| 200 mm east, 200 mm north | |
+| Offset from target | Squared distance | Decision |
+| --- | ---: | --- |
+| `(250, 0)` | `62,500` | permit |
+| `(251, 0)` | `63,001` | refuse |
+| `(150, 200)` | `62,500` | permit |
+| `(200, 200)` | `80,000` | refuse |
 
-Also predict what a remote pickup would do with the guard missing. Save the required answer or explicit skip reason and your separate explanation. Keep these original predictions when feedback later changes your answer; append the correction and its evidence.
+Write these predictions in `predictions.json`. Keep the first answers after later feedback. Put calculations and revisions in `lab/response.md`.
 
-## Observe the starter and repair it
+## Policy contract
 
-The next steps connect the geometry to one source change and its real HTTP evidence.
+Open `defense.mjs`. The function `interactionDenial(actor, target, tick)` returns a refusal reason or `null`. Find `LAB_PROXIMITY_GUARD`.
 
-## Work from a sibling to your own guard
+The existing cooldown decision must remain first. Add the two-axis range decision before pickup can change cargo or score. Use server positions, not request values.
 
-A sibling circular zone has radius 5 units. An offset of `(3,4)` has squared distance `3²+4²=25`, equal to `5²`, so it is inside the inclusive zone. `(4,4)` gives 32 and is outside. Checking each coordinate against 5 would incorrectly accept the second point: a square bounding box is larger than the circle.
+```text
+request asks -> server reads positions -> server checks cooldown and range -> state may change
+```
 
-Completion: a different zone has radius 10 and offset `(6,8)`. Fill in the two squared terms, their sum, the squared radius and the inclusive decision. Then choose an offset whose individual coordinates are each below 10 but whose distance is outside. Complete the corresponding check in `/learn` before producing your source guard with this project's own radius.
+Check a sibling circle before editing. A radius of 5 permits `(3,4)` because `3^2 + 4^2 = 25`. It refuses `(4,4)` because `32 > 25`. A square check on each coordinate would accept the wrong shape.
 
-| Milestone | Evidence to inspect |
-| --- | --- |
-| Predict geometry | Save the original `predictions.json` answers, then work the separate sibling calculation above. Keep the first predictions unchanged. |
-| Locate the decision | Find `interactionDenial` and identify which values come from the owner. Identify the existing cooldown check that must survive. |
-| Implement one guard | Build the squared two-coordinate comparison at the marked gap. No request-provided position or cargo may supply the decision. |
-| Check both behaviors | In `lab:check`, read expected/actual cargo for the remote attempt and the legal delivery. A remote refusal alone could hide a guard that rejects everything. |
+## Run the owner check
 
-<details><summary>Hint 1 — identify the protected transition</summary>
-
-The client requests interaction; the owner decides whether cargo or score changes. Place the range decision before that state transition so a distant request cannot receive its benefit.
-
-</details>
-
-<details><summary>Hint 2 — preserve the existing rule</summary>
-
-Use the actor-to-target difference on both axes, and compare quantities with the same squared units. Keep the cooldown decision rather than replacing it with a distance-only rule.
-
-</details>
-
-<details><summary>Hint 3 — worked sibling, after a saved attempt</summary>
-
-The radius-5 sibling accepts `(3,4)` because both sides equal 25 and refuses `(4,4)` because 32 is greater than 25. Equality is legal. Record this viewed hint as assistance, then use the project's own values and preserve its existing decisions.
-
-</details>
-
-## Run and inspect a source check
-
-After saving your predictions, run:
+After saving the first prediction, run:
 
 ```sh
 npm run lab:check -- --assistance none
 ```
 
-Record whatever help you actually used instead of `none`. The starter is supposed to fail the remote-pickup test. A separate honest-delivery test should pass. Read the expected and actual cargo, not just the process exit code. The checker reveals boundary explanations after saving the submission, so later runs are attempts made with that feedback available.
+Replace `none` with the help used. The check starts separate servers and sends real HTTP requests. It must show both outcomes:
 
-The checker saves your submitted `defense.mjs`, exact question, response, help declaration and result in a new `artifacts/attempts` directory. It never replaces earlier submissions. If saving fails, it refuses to run. Owner-side execution uses the captured source and trusted tests outside your workspace; the saved metadata identifies that execution and its hashes.
+| Case | Expected server state |
+| --- | --- |
+| remote pickup | `cargo:false` |
+| legal pickup and delivery | cargo changes once, then score changes once |
 
-Open `defense.mjs`. The `interactionDenial` function returns a reason or `null`. Restore the guard at `LAB_PROXIMITY_GUARD`, preserving the other decisions. Run the same checker with an accurate help declaration. Append the first failed criterion, its expected and actual values, the reason for your repair and the new evidence path to `lab/response.md`.
+A refusal alone is weak evidence. A guard that rejects every request also refuses the remote case. Read the expected and actual state for both cases.
 
-The prepared package offers `npm start` and `npm run lab:check`. It does not contain a local answer-bearing test suite or a `ci` shortcut. Each authoritative check starts separate Node servers, sends real HTTP requests and asserts server-owned state.
+The checker stores captured `defense.mjs`, your response, help record, and result under `artifacts/attempts`. It keeps earlier attempts. Append the first failed field and the reason for your repair to `lab/response.md`.
 
-## Explain and transfer
+## Test transfer
 
-Write your own answers in `lab/response.md`. Each checker run preserves its current text alongside the exact code:
+Answer these in `lab/response.md`:
 
-1. Why would a browser-only distance check leave the server vulnerable to remote pickup?
-2. A valid request arrives twice after a connection interruption. Why should the retry be a no-op without becoming a cheating finding?
-3. A modified client sends exactly the same legal messages as an ordinary client. What does this server observe? What does it fail to establish?
-4. Transfer: a repair station has a radius of 400 mm and a resource cost. Outline a server-owned predicate and one legal boundary test, one invalid-state test and one retry test. Do not merely rename the pickup test: account for charging the resource at most once.
+1. Why can a browser distance check not protect server cargo?
+2. Why must a repeated legal request become a no-op instead of a cheating claim?
+3. What can the server infer when a modified client sends the same legal messages?
+4. A repair station has a 400 mm radius and charges one resource once. Name one edge test, one invalid-state test, and one retry test.
 
-A pass covers these fixtures. It does not prove you can design every server rule. The explanation and new mechanic expose what still needs reasoning. Worked reference code is assistance if consulted; record that honestly. These expectations implement prediction before reveal (`practice-08`) and preserved, actionable project feedback (`feedback-07`).
+For the last case, include request identity. A retry after a lost response must not charge again.
 
-## Capture, compare and try a fresh case
+## Compare and try a fresh case
 
-In a newly prepared workspace, put the required first answers in `predictions.json`; use `lab/response.md` for explanations and later repairs. Keep each question ID and its wording unchanged. Fill an `answer` or an explicit `skipReason` for every question before the first source check. A blank row refuses feedback rather than silently recording an empty attempt. The guide's additional trace questions are practice notes, not extra required JSON fields.
+After a captured check, open `prediction-feedback.json`. Append a correction without deleting the first answer. Then complete `fresh-practice.json` and run:
 
-After a check accepts and captures the submission, inspect its `prediction-feedback.json` beside the result. Compare your first answer with the answer and governing reason, then append a correction without erasing the original. Complete the new `fresh-practice.json` answers or skip reasons and run `npm run lab:practice -- --assistance "none"` from that workspace, replacing `none` with actual help. The practice command records your response before revealing its feedback. These prose responses are preserved and ungraded; they are separate from source-check results and `/learn` mastery.
+```sh
+npm run lab:practice -- --assistance "none"
+```
 
-Use the scripts generated in your workspace. Older prepared workspaces may retain the earlier response-only format; do not replace their original records with new templates. Record any worked-example views, final hints, reference code or AI help in your assistance declaration.
+Record actual hints, reference views, or AI help. A blank required answer blocks feedback. Older workspaces keep their original format; do not replace their records.

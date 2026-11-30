@@ -1,31 +1,78 @@
 # 06 · Two honest histories
 
-Two nodes accept different valid branches during a partition. Implement a shared ordering rule and state exactly what agreement after delivery does—and does not—establish.
+Make two programs select the same history from the same records.
 
-Your artifact is `chooseHead`. It receives validated records only. You do not validate advertised headers inside a sorting function; module 05 establishes the precondition.
+Two **nodes** (programs tracking account history), X and Y, receive the same two checked blocks at height `3`, with text names `f` and `a`. X sees `f` first; Y sees `a` first. First-arrival intuition predicts X picks `f` and Y picks `a` as their **head** (the tip block of their chosen branch). Course code picks `a` for both.
 
-## Agreement needs a shared total order
+Run `practice 06a 1` with `node` (`Node.js` running `lab.mjs`) to submit option 1 for question `06a`:
 
-Consider two observations. Node X receives valid height-2 branch F, then valid height-2 branch A. Node Y receives A, then F. If each keeps the first arrival, they remain split despite possessing identical evidence. If each chooses the smaller ID on equal height, they converge after both messages arrive.
+```sh
+node lab.mjs practice 06a 1
+```
 
-Our order is greatest height, then lexicographically smallest ID. Worked example: candidates (height 2, ID c), (height 3, ID f), (height 3, ID a) select a. Height dominates ID; the tie rule only applies at equal height. The input list must not be sorted in place because other code may retain its order.
+The result marks option 1 wrong. At equal height, `a` sorts before `f`.
 
-Complete the comparator: when heights differ, prefer the larger. When they match, use explicit string comparison. Neither current wall-clock time nor local arrival position belongs in this protocol order.
+![Two arrival orders select record a by greatest height and then dictionary-smaller ID.](figures/06-fork-choice.svg)
+
+**Fork choice** is this head-selection rule. Each **record** pairs a checked block with its balances and a unique **ID** string. `chooseHead` receives checked records only.
+
+## Agreement needs one complete order
+
+Suppose two nodes hold the same records:
+
+| Record | Height | ID |
+| --- | ---: | --- |
+| F | 2 | `c` |
+| G | 3 | `f` |
+| A | 3 | `a` |
+
+The rule is greatest height, then smallest ID. Record A wins. Height is compared first. The ID tie rule applies only when heights match.
+
+Complete the comparison without changing the input list:
+
+1. Prefer the record with greater height.
+2. If heights match, prefer the smaller ID by explicit string comparison.
+3. Return `null` for an empty list.
+
+Do not use wall-clock time or arrival position. Those values differ between nodes and are not part of the shared record.
 
 {{practice:06a}}
 
-## Convergence is conditional; finality is stronger
+## Convergence depends on delivered evidence
 
-Now compare two more observations. A finite set of valid records eventually reaches every honest node: all compute the same maximum, so they converge. A sender keeps generating longer valid branches, or some messages are delayed forever: the assumptions of that convergence argument no longer hold. A shared sorting rule does not cause missing information to arrive or limit an adversary's proposals.
+If every honest node eventually receives the same finite set, each computes the same maximum. They converge on one head.
 
-Even when all nodes select one head now, a longer competing branch can arrive later. This rule permits reorganization. It supplies no irreversible finality and no economic or computational cost for building length. Calling it “longest chain” must not smuggle in assumptions from proof-of-work systems. The lab has no mining or stake, and is not a security design for an open network.
+That statement has limits:
 
-Safety means a prohibited outcome never occurs under declared assumptions. Liveness means a required outcome eventually occurs under declared assumptions. “All nodes eventually select the same tip after this finite schedule is fully delivered” is a modest convergence property. “A certified value at a fixed height cannot conflict with another certified value” will be a different safety property in the next module.
+| Changed condition | Consequence |
+| --- | --- |
+| some messages never arrive | nodes may compare different sets |
+| valid longer branches keep arriving | the maximum can keep changing |
+| a later longer branch appears | the selected history can reorganize |
+
+A **reorganization** replaces the selected branch with another branch. This rule permits it. The rule provides no irreversible **finality**, meaning a result that later valid evidence cannot replace.
+
+The phrase "longest chain" carries no extra protection here. The lab has no mining, stake, or cost for producing length. It is not an open-network security design.
+
+**Safety** means a forbidden outcome never occurs under stated assumptions. **Liveness** means a required outcome eventually occurs under stated assumptions. Finite full delivery supports eventual agreement on one tip. Lesson 07 studies a different rule about conflicting certified values at one height.
 
 {{practice:06b}}
 
 ## Checkpoint and changed case
 
-Implement and run `node lab.mjs check 06`. Keep a written counterexample to the statement “the selected transaction is final.” You need only a valid later branch that wins the ordering rule.
+Implement the order, then run:
 
-For a changed case, two nodes have identical validated records but different local mempools. Predict whether head selection differs. Then let one node miss a single height-4 record. Explain why a temporary disagreement no longer demonstrates a comparator bug. Distinguish different computations over the same input from the same computation over different input.
+```sh
+LAB_ASSISTANCE="AI help with implementation; my own review" node lab.mjs check 06
+```
+
+Write a counterexample to "the selected transaction is final." One valid later branch that wins the order is enough.
+
+Now compare two cases:
+
+| Evidence | Expected selection |
+| --- | --- |
+| same validated records, different local mempools | same head |
+| one node lacks a height-4 record | heads may differ |
+
+The first case runs the same calculation on the same input. The second runs it on different input. Temporary disagreement in the second case does not prove the comparison rule is broken.
