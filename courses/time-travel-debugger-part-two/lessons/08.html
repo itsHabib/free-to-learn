@@ -23,10 +23,10 @@
 <li><a href="#the-wall">The wall</a></li>
 <li><a href="#optional-your-own-decoder">Optional: your own decoder</a></li></ol></details></nav>
   <main id="chapter"><h1 id="08-a-machine-worth-debugging">08 · A machine worth debugging</h1>
-<p>Part one&#39;s machine had 7 instructions and 8 memory cells, so its hardest bug could be found by reading the program. Lob, the artillery game this part debugs, is 2,806 instructions in 25 functions over 131,072 bytes of memory, and one game frame of it, one call to <code>game_tick</code> with no shell in the air, runs 827 of them. By the end of this lesson your <code>machine.mjs</code> will run Lob and a second game, Lob II, one instruction at a time and agree with Node&#39;s own WebAssembly engine after every call, and you will have measured what part one&#39;s debugger costs on it.</p>
-<p>Part two assumes part one&#39;s ideas: a tick is one instruction, a trace is a list of events, a checkpoint is a saved state you can replay from, running the program again from that moment. If you skipped part one, read its lessons 01 to 06, which build its debugger (it&#39;s a separate course, not part of this copy). You can use the supplied <code>fallback/part-one-debugger.mjs</code> wherever this course asks for your part-one debugger.</p>
+<p>Build a <strong>debugger</strong> that pauses and inspects Lob, an artillery game, while an <strong>interpreter</strong>, code that performs one numbered operation called an <strong>instruction</strong> per step, runs it.</p>
+<p>Before <code>game_init</code> starts Lob, call <code>r_px</code>, which reads the shell projectile&#39;s horizontal position. You might expect untouched <strong>memory</strong>, the program&#39;s stored bytes, to make that read fail. The interpreter returns <code>0</code> after four instructions.</p>
 <h2 id="start">Start</h2>
-<p>Run these commands from this course&#39;s directory, with Node 22 or later. No packages or network access are needed. First borrow the finished interpreter for one minute:</p>
+<p>Node 22 is the JavaScript runner. A <strong>value stack</strong> holds temporary numbers. <code>i32.const</code> pushes a 32-bit integer; <code>i32.load</code> reads one; <code>f32.load</code> reads a 32-bit decimal. <code>begin</code> requests one function run; <code>tick</code> counts finished instructions; <code>running</code> marks an active request; <code>returned</code> holds its result.</p>
 <figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node examples/step-getter.mjs</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
 <p>It executes the real game&#39;s <code>r_px</code> getter one instruction at a time. The game has not been initialized: its pointer and the bytes read through that pointer are zero. This is a probe of the interpreter, not a moving shell yet.</p>
 <figure class="code-example"><figcaption><strong>Four instructions through cold memory</strong><span class="cex-location">examples/getter-output.txt</span></figcaption><pre tabindex="0" aria-label="Four instructions through cold memory; code scrolls horizontally when needed"><code><span class="cex-line">begin: tick=0, running=true</span>
@@ -35,32 +35,38 @@
 <span class="cex-line">3 f32.load stack=[0]</span>
 <span class="cex-line">4 end stack=[]</span>
 <span class="cex-line">returned=0; this is cold memory, before game_init</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
-<p>Notice that <code>begin</code> leaves the tick at zero. The final <code>end</code> is an instruction too; it returns the value and empties the stack. You will build those boundaries below, then use the same interpreter to run the whole game.</p>
-<p><strong>Code scope:</strong> walk through six marked changes, about 125 lines including blank lines, in <code>project/machine.mjs</code>. The roughly 650-line end checkpoint supplies the remaining opcode cases, program loading and format/opcode checks; you will tour those parts where their behavior matters. It implements this unit&#39;s Machine only, not the later recorder, debugger, query engine or capstone answers.</p>
-<p><strong>Time:</strong> allow about 25–35 minutes to read and 2–4 hours to implement, diagnose and try the new application. These are planning estimates, not measured learner times. You can stop after any section; save the file and keep the same project next time.</p>
-<p>Choose a route. Each command below refuses an existing path, including an empty folder; use a new name if you already have <code>project/</code>.</p>
-<ul>
-<li><strong>Type in the important parts:</strong> <code>node examples/start-chapter.mjs project write</code>. This copies <code>starter/machine-build.mjs</code>, with six deliberate holes and the supporting implementation supplied. Type or paste each located listing below.</li>
-<li><strong>Start with working code:</strong> <code>node examples/start-chapter.mjs project supplied</code>. This copies <code>examples/machine-checkpoint.mjs</code>. Follow each trace and inspect each marked region instead of transcribing it, then do the failure/repair and new application. This is supplied implementation, not your own from-scratch work.</li>
-<li><strong>Use AI for the changes:</strong> start with the type-in route (<code>write</code>). Give it <code>API.md</code>, this lesson and your file, one region at a time. Ask it to explain each state change; test and inspect what it writes. Record the actual assistance you used.</li>
-</ul>
-<p>On the type-in route every hole is filled from a listing printed in full in the lesson. The code you design yourself is each unit&#39;s new application (in this unit, the budgeted runner near the end) and, in unit 13, the investigations of builds 2 to 6.</p>
-<p>Prefer a completely blank implementation? The original <code>node lab.mjs start project</code> route remains available. It creates method stubs without the supporting opcode implementation; filling those from the API is extra work beyond this walkthrough.</p>
-<p>Run the initial check with the description matching your starting code:</p>
+<p><code>begin</code> leaves the instruction count, called a <strong>tick</strong>, at zero. The final <code>end</code> returns the value and empties the stack.</p>
+<p>Choose one starting point. Each command refuses an existing <code>project/</code> path.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Route</th><th>Command</th><th>What you receive</th></tr></thead><tbody>
+<tr><td>Type in six marked regions</td><td><code>node examples/start-chapter.mjs project write</code></td><td><code>starter/machine-build.mjs</code> with supporting instruction cases</td></tr>
+<tr><td>Inspect working regions</td><td><code>node examples/start-chapter.mjs project supplied</code></td><td><code>examples/machine-checkpoint.mjs</code></td></tr>
+<tr><td>Start from method stubs</td><td><code>node lab.mjs start project</code></td><td>A blank implementation guided by <code>API.md</code></td></tr>
+</tbody></table></div>
+<p>If you use AI, begin with <code>write</code>. Share one marked region at a time, inspect its state changes, and record the help used.</p>
+<p>Now run the matching baseline check:</p>
 <figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line"># Type-in route (write), including AI users before requesting changes:</span>
 <span class="cex-line">node lab.mjs check project 08 --help-used &quot;chapter write starter; six regions unfinished&quot;</span>
 <span class="cex-line"># Supplied route:</span>
 <span class="cex-line">node lab.mjs check project 08 --help-used &quot;supplied Machine checkpoint; initial baseline&quot;</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
-<p>The helper records the initial <code>write</code> or <code>supplied</code> route in <code>PROJECT.json</code>. That describes where you began, not who wrote your current code. Keep using <code>--help-used</code> to record the actual assistance for each attempt.</p>
-<p>The type-in route initially fails all checks with <code>not written yet</code>. The supplied route should pass them. Either result is a baseline, not evidence of understanding. The lab retains this attempt and your code under <code>project/attempts/</code>.</p>
-<p>Edit only your project. Keep the <code>// region: NAME</code> and <code>// endregion: NAME</code> markers. A listing replaces <strong>everything between its matching pair</strong>, including any unfinished method there; it does not add a second copy of the method. The six replacements are <code>initial-state</code>, <code>call-entry</code>, <code>step-start</code>, <code>return-frame</code>, <code>branch</code> and <code>memory</code>, in that order. The listings omit those marker lines. <code>API.md</code> remains the complete Machine contract.</p>
-<p>To recover later without losing edits, create <code>project-recovery</code> with the supplied route and compare its file with yours. Do not copy a checkpoint over your attempt.</p>
+<p>The type-in route fails with <code>not written yet</code>; the supplied route passes. Both are useful baselines. Later attempts remain under <code>project/attempts/</code>.</p>
+<p>Keep every <code>// region: NAME</code> marker. Replace only the text between a matching pair. The six regions appear in this order:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr></thead><tbody>
+<tr><td><code>initial-state</code></td><td><code>call-entry</code></td><td><code>step-start</code></td><td><code>return-frame</code></td><td><code>branch</code></td><td><code>memory</code></td></tr>
+</tbody></table></div>
+<p>For recovery, create a separate supplied project and compare files. Do not overwrite your attempt.</p>
 <h2 id="what-you-are-given">What you are given</h2>
 <p>Lob was written in C and compiled to WebAssembly, a machine code that runs in browsers and in Node. You get the compiled file, <code>targets/lob.wasm</code>, and the same file decoded into a JSON listing, <code>programs/lob.json</code>. Decoding is taught in the Sightline course. Here you start from the listing. <code>API.md</code> ends with a table of all 62 instructions Lob and Lob II use.</p>
 <p>The game is played through calls from outside: <code>game_init(seed, mode)</code> starts it, <code>game_key(code)</code> presses a key, and each call to <code>game_tick()</code> is one <strong>game frame</strong>, 1/60 of a second. The mode adds up the game&#39;s defences, switches worth 1, 2, 4 and 8 that <code>API.md</code> describes under &quot;public/sessions.mjs&quot;, and mode 0 has none. Between calls, exported functions called <strong>getters</strong>, such as <code>r_px</code> below, each return one value of the game.</p>
+<p>A WebAssembly <strong>global</strong> is a module-wide mutable or constant variable; global 0 holds the C stack pointer, starting at byte 65,536.</p>
 <figure><img src="figures/memory-map.svg" alt="Lob&#39;s memory after game_init(5, 1), not to scale: the C stack below 65,536, the 281-byte data segment at 65,536, then the 12,288 bytes game_init clears, holding the state at g = 65,904 and the three texts, and at 78,112 the pointer that holds g."></figure>
 <p>Address 78,112 holds a pointer, <code>g</code>, the address of the game&#39;s state, which sits with the three texts in a stretch <code>game_init</code> clears to zero. The <strong>C stack</strong>, below 65,536, is where compiled C keeps some variables of its own, and the <strong>data segment</strong> is text the listing gives the machine to copy in before anything runs. The addresses of <code>g</code> and the texts depend on the seed.</p>
-<p>The game shows three pieces of text, each in a buffer of its own: the <strong>status line</strong> (angle, power, wind and score), the <strong>message line</strong> (ROUND 1, HIT!, SHORT BY 10) and the <strong>help text</strong>. The help text says the angle runs from 5 to 85, the power from 10 to 100, a shell landing within 12 paces of the flag scores, and the N key starts a new <strong>round</strong>, with a new flag position and new wind.</p>
+<p>The game keeps three text buffers:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Buffer</th><th>Example or purpose</th></tr></thead><tbody>
+<tr><td><strong>Status line</strong></td><td>Angle, power, wind and score</td></tr>
+<tr><td><strong>Message line</strong></td><td><code>ROUND 1</code>, <code>HIT!</code>, <code>SHORT BY 10</code></td></tr>
+<tr><td><strong>Help text</strong></td><td>Control rules and scoring distance</td></tr>
+</tbody></table></div>
+<p>Angle runs from 5 through 85, power from 10 through 100, and a shell within 12 paces scores. The N key starts a new <strong>round</strong> with a new flag and wind.</p>
 <p>Lob II, the second game, was written separately and compiled the same way. Its file is <code>targets/lob2.wasm</code>, and its listing <code>programs/lob2.json</code>. It takes the same calls and keys and keeps the same three texts in memory, and its help text gives the same rules. Its eight getters, <code>g0</code> to <code>g7</code>, are deliberately named so they don&#39;t say what they hold, because Sightline asks its learners to work that out, and none of them returns the help text&#39;s address. Your machine runs both games, and one build in lesson 13 is a build of Lob II.</p>
 <p>The listing has one entry per function. Here is the whole of function 14, the getter <code>r_px</code>, which returns the shell&#39;s horizontal position:</p>
 <figure class="code-example"><figcaption><strong>WebAssembly instructions and stack trace</strong></figcaption><pre tabindex="0" aria-label="WebAssembly instructions and stack trace; code scrolls horizontally when needed"><code><span class="cex-line">0  [&quot;i32.const&quot;, 0]</span>
@@ -74,7 +80,7 @@
 <span class="cex-line">2  f32.load offset 40    [px]         reads 4 bytes at g + 40</span>
 <span class="cex-line">3  end                   the function returns px</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
 <p><code>i32.load</code> pops an address, adds its offset, and pushes the 32-bit integer stored there: the pointer <code>g</code> from the figure. <code>f32.load</code> pops that pointer, adds 40 and pushes the 32-bit float stored there, the shell&#39;s position. At <code>end</code> the function returns what is left on the stack.</p>
-<p>Function 12, <code>r_target_x</code>, returns the flag&#39;s position. The game keeps that position combined by exclusive or (<code>i32.xor</code>, below) with a key at <code>g + 92</code>, and the key is 0 unless mode 4 is on. It has one local variable, local 0:</p>
+<p>Function 12, <code>r_target_x</code>, returns the flag&#39;s position. The game keeps that position combined by exclusive or (<code>i32.xor</code>, below) with a key at <code>g + 92</code>, and the key is 0 unless mode 4 is on. Then <code>f32.reinterpret_i32</code> reinterprets a 32-bit integer&#39;s raw bits as a 32-bit float without numeric conversion. It has one local variable, local 0:</p>
 <figure class="code-example"><figcaption><strong>WebAssembly instructions and stack trace</strong></figcaption><pre tabindex="0" aria-label="WebAssembly instructions and stack trace; code scrolls horizontally when needed"><code><span class="cex-line">0  [&quot;i32.const&quot;, 0]</span>
 <span class="cex-line">1  [&quot;i32.load&quot;, 2, 78112]</span>
 <span class="cex-line">2  [&quot;local.tee&quot;, 0]</span>
@@ -88,12 +94,20 @@
 <p>Question 08a: how many values are on the stack after instruction 4 of <code>r_target_x</code> has run? Commit your answer before reading on:</p>
 <figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 08a YOUR_ANSWER</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
 <h2 id="one-plain-object">One plain object</h2>
-<p>Your machine keeps everything it knows in one object, <code>machine.state</code>: the memory, the globals (the program&#39;s global variables, which start at values the listing gives), the value stack, the frames, the tick count and the count of calls begun. A <strong>frame</strong> is one function call in progress. It holds which function is running, <code>func</code>, the index of its next instruction in that function&#39;s code, <code>at</code>, its locals and whatever your machine needs to return from it.</p>
-<p>Everything has to be in that one object, because every later lesson copies or compares the machine&#39;s state. Lesson 09 hashes it, lesson 10 saves pieces of it and restores them, and the last section of this lesson runs part one&#39;s debugger on it unchanged. <code>structuredClone(machine.state)</code> has to make a complete copy, and <code>machine.state = copy</code> has to put the machine back at that exact moment. State kept anywhere else, in a closure or a field outside <code>state</code>, is state those copies miss.</p>
+<p>Your machine keeps all changing data in <code>machine.state</code>.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>memory</code></td><td>Guest bytes</td></tr>
+<tr><td><code>globals</code></td><td>Program-wide variables initialized from the listing</td></tr>
+<tr><td><code>stack</code></td><td>Temporary values</td></tr>
+<tr><td><code>frames</code></td><td>Function calls in progress</td></tr>
+<tr><td><code>tick</code>, <code>calls</code></td><td>Completed instructions and calls begun</td></tr>
+</tbody></table></div>
+<p>A <strong>frame</strong> holds the running function in <code>func</code>, its next instruction in <code>at</code>, its local values and its return data.</p>
+<p>Later lessons copy, hash and restore this object. <code>structuredClone(machine.state)</code> must capture the whole moment, and <code>machine.state = copy</code> must restore it. State kept in a closure or another field would be missed.</p>
 <p>What isn&#39;t state stays outside: the program, and anything you compute once from it, such as where each block (next section) ends.</p>
-<p>A run starts with <code>begin(name, args)</code>, which pushes the first frame and runs nothing. <code>step()</code> runs exactly one instruction and returns its event, <code>{ tick, func, at, op, writes }</code>, which holds its tick, which instruction ran, that instruction&#39;s name and the writes it made, as part one&#39;s events did. <code>invoke(name, args)</code> begins a call and steps until the call returns. Checks <code>08.memory-starts</code> and <code>08.one-step</code> look at a new machine and at its first step.</p>
+<p>A run starts with <code>begin(name, args)</code>, which pushes the first frame and runs nothing. <code>step()</code> runs one instruction. Its <strong>event</strong> reports <code>{ tick, func, at, op, writes }</code>: when it ran, where it ran, the instruction name and its memory writes. <code>invoke(name, args)</code> begins a call and steps until it returns. Checks <code>08.memory-starts</code> and <code>08.one-step</code> inspect a new machine and its first step.</p>
 <h3 id="allocate-the-state-you-will-later-restore">Allocate the state you will later restore</h3>
-<p>In <code>project/machine.mjs</code>, replace the <code>initial-state</code> region inside the constructor:</p>
+<p>In <code>project/machine.mjs</code>, replace the <code>initial-state</code> region inside the constructor. The supplied starter prefix defines <code>PAGE</code> as <code>65,536</code> bytes, one WebAssembly 64 KiB memory page:</p>
 <figure class="code-example"><figcaption><strong>Initialize mutable state</strong><span class="cex-location">examples/machine-checkpoint.mjs · initial-state</span></figcaption><p class="cex-change">Replace initial-state inside the constructor.</p><pre tabindex="0" aria-label="Initialize mutable state; code scrolls horizontally when needed"><code><span class="cex-line">    <span class="cex-keyword">const</span> memory = <span class="cex-keyword">new</span> Uint8Array(this.program.memory.min * PAGE);</span>
 <span class="cex-line">    <span class="cex-keyword">for</span> (<span class="cex-keyword">const</span> d <span class="cex-keyword">of</span> this.program.data) memory.set(d.bytes, d.offset);</span>
 <span class="cex-line">    this.state = {</span>
@@ -107,7 +121,7 @@
 <span class="cex-line">    };</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
 <p>A new typed array starts filled with zero. The data segments then install the compiled program&#39;s text at exact byte addresses. Globals copy their initial values; the stacks and counters start empty. The constructor&#39;s supplied prefix loads the program, matches each block with its end and binds imports. Those facts do not change while the guest runs, so they sit outside <code>state</code>.</p>
 <h3 id="separate-starting-a-call-from-executing-it">Separate starting a call from executing it</h3>
-<p>Replace the whole <code>call-entry</code> region. It contains the <code>running</code> getter and three methods, not just <code>begin</code>:</p>
+<p>Replace the whole <code>call-entry</code> region. It contains the <code>running</code> getter and three methods, including <code>begin</code>. The constructor also builds <code>this.prepared</code>, a <code>Map</code> caching each decoded function entry <code>fn</code> by function index, with <code>fn.locals</code> listing extra local types. Two supplied helpers normalize values at the boundary: <code>coerce(type, v)</code> converts a JavaScript number to the target WebAssembly type (such as <code>v | 0</code> for <code>i32</code> or <code>Math.fround(v)</code> for <code>f32</code>), and <code>zeroOf(type)</code> returns <code>0</code> or <code>0n</code> for a local&#39;s WebAssembly type; inside <code>enter</code>, <code>labels</code> starts as <code>[]</code>, an empty branch-target stack used by blocks and loops:</p>
 <figure class="code-example"><figcaption><strong>Start, enter and finish a call</strong><span class="cex-location">examples/machine-checkpoint.mjs · call-entry</span></figcaption><p class="cex-change">Replace the complete call-entry region.</p><pre tabindex="0" aria-label="Start, enter and finish a call; code scrolls horizontally when needed"><code><span class="cex-line">  get running() {</span>
 <span class="cex-line">    <span class="cex-keyword">return</span> this.state.frames.length &gt; <span class="cex-number">0</span>;</span>
 <span class="cex-line">  }</span>
@@ -154,7 +168,7 @@
 <p><code>begin</code> checks the export and argument count before entering the call. <code>enter</code> appends a frame whose <code>base</code> remembers the caller&#39;s stack height. Arguments lead the locals; declared locals follow, initialized to zero. No instruction has executed yet. <code>invoke</code> is only a convenience loop over the same <code>step</code> that the debugger will use.</p>
 <p>Trace <code>begin(&#39;r_px&#39;)</code>: one frame is added, its next instruction is zero, <code>calls</code> increases once and <code>tick</code> stays unchanged. A nested guest <code>call</code> uses <code>enter</code>, not <code>begin</code>: it must not look like a new call from outside.</p>
 <h3 id="execute-exactly-one-instruction">Execute exactly one instruction</h3>
-<p>Replace the <code>step-start</code> region at the opening of <code>step</code>. The supplied <code>switch</code> starts immediately after its closing region marker; leave it in place.</p>
+<p>Replace the <code>step-start</code> region at the opening of <code>step</code>. In <code>fn</code>, <code>fn.ops</code> is the flat array of decoded numeric instruction codes matching <code>fn.code</code> for dispatch. The supplied <code>switch</code> starts immediately after its closing region marker; leave it in place.</p>
 <figure class="code-example"><figcaption><strong>Capture an instruction boundary</strong><span class="cex-location">examples/machine-checkpoint.mjs · step-start</span></figcaption><p class="cex-change">Replace step-start; retain the following switch.</p><pre tabindex="0" aria-label="Capture an instruction boundary; code scrolls horizontally when needed"><code><span class="cex-line">  step() {</span>
 <span class="cex-line cex-focus">    <span class="cex-keyword">const</span> s = this.state;</span>
 <span class="cex-line cex-focus">    <span class="cex-keyword">const</span> frame = s.frames[s.frames.length - <span class="cex-number">1</span>];</span>
@@ -192,12 +206,13 @@
 <figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs check project 08 --help-used &quot;followed state and call listings&quot;</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
 <h2 id="blocks-loops-and-branches">Blocks, loops and branches</h2>
 <p>WebAssembly has no jump to an arbitrary position. Code is nested in blocks, and a branch names a block by its <strong>depth</strong>, where 0 is the innermost block around the branch and 1 the one around that.</p>
-<ul>
-<li><code>block</code> opens a block. A branch to it goes forward to just after its <code>end</code>.</li>
-<li><code>loop</code> opens a loop. A branch to it goes backward to just after the <code>loop</code> instruction, so the loop runs again.</li>
-<li><code>br N</code> always branches to the block N levels out. <code>br_if N</code> pops an integer and branches only if it isn&#39;t zero.</li>
-<li><code>end</code> closes the innermost block. The last <code>end</code> of a function returns from it, and so does <code>return</code>.</li>
-</ul>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Instruction</th><th>Effect</th></tr></thead><tbody>
+<tr><td><code>block</code></td><td>Opens a block; a branch lands after its <code>end</code></td></tr>
+<tr><td><code>loop</code></td><td>Opens a loop; a branch lands after <code>loop</code> so it repeats</td></tr>
+<tr><td><code>br N</code></td><td>Branches to depth <code>N</code></td></tr>
+<tr><td><code>br_if N</code></td><td>Pops an integer and branches when it is nonzero</td></tr>
+<tr><td><code>end</code></td><td>Closes the inner block; the function&#39;s last <code>end</code> returns</td></tr>
+</tbody></table></div>
 <p>Your machine needs, for each frame, a stack of open blocks: for each one, where a branch to it goes and how tall the value stack was when it opened. A branch cuts the value stack back to that height. A block that leaves a value, written <code>[&quot;block&quot;, &quot;i32&quot;]</code>, keeps its top value across the cut. Lob&#39;s blocks never do, but the checks test it, so here is one traced, top of the stack on the right:</p>
 <figure class="code-example"><figcaption><strong>WebAssembly instructions and stack trace</strong></figcaption><pre tabindex="0" aria-label="WebAssembly instructions and stack trace; code scrolls horizontally when needed"><code><span class="cex-line">0  i32.const 7           [7]</span>
 <span class="cex-line">1  block i32             [7]        the block opens at height 1</span>
@@ -208,7 +223,7 @@
 <span class="cex-line">6  end                              skipped too</span>
 <span class="cex-line">7  ...                   [7, 2]     the block left 2</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
 <p>The branch kept one value because the block leaves one. A plain <code>block</code> keeps none, and a branch to a <code>loop</code> keeps none either.</p>
-<p>Here is the loop that starts <code>game_init</code>, function 4, shortened. It clears 12,288 bytes of memory, 8 bytes each time round:</p>
+<p>Here is the loop that starts <code>game_init</code>, function 4, shortened. It clears 12,288 bytes of memory, 8 bytes each time round, using <code>i32.store8</code> to write one byte to memory. <code>local.get</code>, <code>local.set</code>, and <code>local.tee</code> read a local, write a local, or write a local while keeping the value on the stack:</p>
 <figure class="code-example"><figcaption><strong>WebAssembly instructions and stack trace</strong></figcaption><pre tabindex="0" aria-label="WebAssembly instructions and stack trace; code scrolls horizontally when needed"><code><span class="cex-line">0   [&quot;i32.const&quot;, -12288]</span>
 <span class="cex-line">1   [&quot;local.set&quot;, 2]</span>
 <span class="cex-line">2   [&quot;loop&quot;, null]</span>
@@ -229,7 +244,7 @@
 <figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 08b YOUR_ANSWER</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
 <p>This loop is why <code>game_init</code> alone runs more than 70,000 instructions before the game draws anything. Check <code>08.control</code> runs small programs with nested blocks, loops, branches out of several levels and blocks that leave a value.</p>
 <h3 id="implement-the-branch-destination">Implement the branch destination</h3>
-<p>Replace <code>branch</code> in <code>project/machine.mjs</code>:</p>
+<p>Replace <code>branch</code> in <code>project/machine.mjs</code>. Each runtime label records <code>label.height</code> (the value-stack length when the block or loop began), <code>label.loop</code> (<code>true</code> for a loop, <code>false</code> for a block), and <code>label.arity</code> (the count of values, <code>0</code> or <code>1</code>, carried across the branch). For both <code>block</code> and <code>loop</code>, <code>label.end</code> stores the branch-target base index (<code>fn.ends[at]</code> for a <code>block</code>, or <code>at</code> for the <code>loop</code> instruction itself), so <code>label.end + 1</code> lands just after the closing <code>end</code> of a block or back on the first instruction inside a loop:</p>
 <figure class="code-example"><figcaption><strong>Jump without losing the enclosing state</strong><span class="cex-location">examples/machine-checkpoint.mjs · branch</span></figcaption><p class="cex-change">Replace the branch region.</p><pre tabindex="0" aria-label="Jump without losing the enclosing state; code scrolls horizontally when needed"><code><span class="cex-line">  branch(frame, depth) {</span>
 <span class="cex-line">    <span class="cex-keyword">const</span> st = this.state.stack;</span>
 <span class="cex-line">    <span class="cex-comment">// A branch past every open block targets the function body itself: it returns.</span></span>
@@ -249,25 +264,30 @@
 <span class="cex-line">      frame.at = label.end + <span class="cex-number">1</span>; <span class="cex-comment">// just past the block&#39;s end</span></span>
 <span class="cex-line">    }</span>
 <span class="cex-line">  }</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
-<p>The label records both the instruction destination and the stack height to restore. Save a result before shortening the stack, as you did when returning. A loop keeps its own label so the next iteration can branch to it again; a block removes its label because execution has left it. Branching beyond all open labels returns from the function body itself.</p>
-<p>Tour <code>prepare</code> near the bottom of the supplied file. It pairs each opening <code>block</code> or <code>loop</code> with an <code>end</code> using a temporary stack. The dispatch cases install that precomputed position in a runtime label. Preparation handles code nesting; <code>frame.labels</code> handles the particular nesting active during execution.</p>
+<p>Each label records a destination and the stack height to restore. Save a result before shortening the stack.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Target</th><th>Label after branching</th></tr></thead><tbody>
+<tr><td>Loop</td><td>Kept for the next iteration</td></tr>
+<tr><td>Block</td><td>Removed after execution leaves it</td></tr>
+<tr><td>Beyond every open label</td><td>Return from the function</td></tr>
+</tbody></table></div>
+<p>Tour <code>prepare</code> near the bottom of the supplied file. It pairs each <code>block</code> or <code>loop</code> with an <code>end</code>, and dispatch sets <code>label.end</code> to that <code>end</code> for a block or to the <code>loop</code> itself. <code>prepare</code> handles code nesting; <code>frame.labels</code> tracks the nesting active now.</p>
 <h2 id="memory-widths-order-and-writes">Memory: widths, order and writes</h2>
 <p>Memory is a <code>Uint8Array</code> of 131,072 bytes, because the listing&#39;s <code>memory.min</code> is 2 pages of 65,536. It starts as zeros, with each data segment copied in at its offset: Lob&#39;s one segment, 281 bytes, at 65,536.</p>
 <p>A load or store adds its offset to an address popped from the stack. The address is unsigned. The 32 bits of <code>-4</code> mean 4,294,967,292, far outside memory, and an access that reaches past the last byte is a <strong>trap</strong>. A trap stops the program. Throw an <code>Error</code> whose message starts with <code>trap:</code>.</p>
-<p>Values are stored <strong>little-endian</strong>, lowest byte first. <code>i32.store</code> of 300 writes the bytes <code>2C 01 00 00</code>, because 300 is <code>0x0000012C</code>. Use a <code>DataView</code> with its little-endian flag set rather than shifting bytes by hand, and make it from <code>state.memory</code> when you use it. A view made once in the constructor keeps writing to the old memory after <code>machine.state = copy</code>. Lob uses these widths:</p>
-<ul>
-<li><code>i32.load</code> and <code>i32.store</code>, 4 bytes</li>
-<li><code>f32.load</code> and <code>f32.store</code>, 4 bytes as a float</li>
-<li><code>i32.load8_u</code>, 1 byte read as 0 to 255</li>
-<li><code>i32.store8</code> and <code>i32.store16</code>, the low 1 or 2 bytes of an integer</li>
-<li><code>i64.store</code>, 8 bytes of an <code>i64.const</code> value, which <code>loadProgram</code> (supplied in <code>public/program.mjs</code>) gives you as a BigInt.</li>
-</ul>
+<p>Values are stored <strong>little-endian</strong>, lowest byte first. <code>i32.store</code> of 300 writes <code>2C 01 00 00</code>, since 300 is <code>0x0000012C</code>. Create a <code>DataView</code> from <code>state.memory</code> when you use it. A view made in the constructor keeps pointing at old memory after <code>machine.state = copy</code>.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Operation</th><th>Bytes</th><th>Value</th></tr></thead><tbody>
+<tr><td><code>i32.load</code>, <code>i32.store</code></td><td>4</td><td>32-bit integer</td></tr>
+<tr><td><code>f32.load</code>, <code>f32.store</code></td><td>4</td><td>32-bit float</td></tr>
+<tr><td><code>i32.load8_u</code></td><td>1</td><td>Integer from 0 through 255</td></tr>
+<tr><td><code>i32.store8</code>, <code>i32.store16</code></td><td>1 or 2</td><td>Low bytes of an integer</td></tr>
+<tr><td><code>i64.store</code></td><td>8</td><td><code>i64.const</code> value supplied as a <code>BigInt</code></td></tr>
+</tbody></table></div>
 <p>Every store reports a write in its event, <code>{ address, size, before, after }</code>, with <code>before</code> and <code>after</code> as arrays of byte values. Read <code>before</code> from memory before you store. Lesson 10 builds watchpoints, which stop when a watched byte changes, and &quot;who last wrote this address&quot; on these writes, so a store that writes the same value it found still reports a write.</p>
 <p>Question 08c: an <code>i32.store</code> with offset 0 pops the value 1,000 and then the address 70,000. What is the byte at address 70,001 afterwards? Commit:</p>
 <figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 08c YOUR_ANSWER</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
 <p>Check <code>08.memory</code> runs loads and stores of every width, offsets, byte order and out-of-bounds traps. <code>08.writes</code> checks that every store in a run of Lob reports the bytes it wrote, and that nothing else reports a write.</p>
 <h3 id="read-the-current-memory-then-report-the-write">Read the current memory, then report the write</h3>
-<p>Replace <code>memory</code>, containing both <code>view</code> and <code>store</code>:</p>
+<p>Replace <code>memory</code>, containing both <code>view</code> and <code>store</code>. If an access goes out of bounds, <code>view</code> throws the error returned by the supplied helper <code>trap(message)</code>, which halts execution with a WebAssembly runtime error:</p>
 <figure class="code-example"><figcaption><strong>Address the restored memory</strong><span class="cex-location">examples/machine-checkpoint.mjs · memory</span></figcaption><p class="cex-change">Replace the complete memory region.</p><pre tabindex="0" aria-label="Address the restored memory; code scrolls horizontally when needed"><code><span class="cex-line">  view(base, offset, size) {</span>
 <span class="cex-line">    <span class="cex-keyword">const</span> address = (base &gt;&gt;&gt; <span class="cex-number">0</span>) + offset;</span>
 <span class="cex-line cex-focus">    <span class="cex-keyword">const</span> memory = this.state.memory;</span>
@@ -299,17 +319,17 @@
 <span class="cex-line"># After following the supplied route:</span>
 <span class="cex-line">node lab.mjs check project 08 --help-used &quot;supplied Machine checkpoint; followed traces and code tour&quot;</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
 <p>Choose the check command matching your route and revise its description to match what you actually did. For AI-assisted changes, identify that assistance rather than claiming you filled the regions from the listings yourself.</p>
-<p>The probe should print the earlier four-step trace. All 11 unit checks should pass, including the actual games. If not, follow the named check&#39;s first mismatch back to its section; preserve the failure and your explanation before editing. The next sections explain the supplied number and import cases you just exercised.</p>
-<p>What each of the unit&#39;s checks runs, and what it compares:</p>
-<ul>
-<li><code>08.memory-starts</code> looks at a new machine that has run nothing, and <code>08.one-step</code> begins <code>game_init</code> and compares its first steps with the listing.</li>
-<li><code>08.frames</code> follows the calls <code>game_init</code> makes and compares the frames after each call instruction.</li>
-<li><code>08.control</code>, <code>08.memory</code> and <code>08.numbers</code> run small programs and compare results, loads, stores and traps with Node&#39;s engine.</li>
-<li><code>08.writes</code> runs Lob and compares the writes every store reports with Node&#39;s memory.</li>
-<li><code>08.lob-agrees</code> and <code>08.lob2-agrees</code> run whole sessions of Lob and Lob II from the start, and after every call compare the result, every getter and all of memory with Node&#39;s engine.</li>
-<li><code>08.plain-state</code> copies your machine&#39;s state in the middle of a call and between calls, puts the copy back with <code>machine.state = copy</code>, on the same machine and on a new one, and compares what runs next with what ran the first time.</li>
-<li><code>08.speed</code> times a long run of Lob and compares its memory at the end with Node&#39;s engine.</li>
-</ul>
+<p>The probe should print the earlier four-step trace. All 11 unit checks should pass, including the actual games. If not, follow the named check&#39;s first mismatch back to its section; preserve the failure and your explanation before editing. The next sections explain the supplied number and import cases exercised here.</p>
+<p>Each check compares one boundary:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Check</th><th>Boundary</th></tr></thead><tbody>
+<tr><td><code>08.memory-starts</code>, <code>08.one-step</code></td><td>New memory and the first <code>game_init</code> steps</td></tr>
+<tr><td><code>08.frames</code></td><td>Frames after each call instruction</td></tr>
+<tr><td><code>08.control</code>, <code>08.memory</code>, <code>08.numbers</code></td><td>Small programs against Node&#39;s engine</td></tr>
+<tr><td><code>08.writes</code></td><td>Every reported store against Node&#39;s memory</td></tr>
+<tr><td><code>08.lob-agrees</code>, <code>08.lob2-agrees</code></td><td>Results, getters and memory after every call</td></tr>
+<tr><td><code>08.plain-state</code></td><td>Execution after copied state is restored, including on a new machine</td></tr>
+<tr><td><code>08.speed</code></td><td>A long Lob run and its ending memory</td></tr>
+</tbody></table></div>
 <p>Only <code>08.plain-state</code> assigns <code>machine.state</code>. Every other check runs each machine on from its constructor without replacing its state.</p>
 <h3 id="break-a-restoration-boundary-then-repair-it">Break a restoration boundary, then repair it</h3>
 <p>In your project only, make <code>view</code> reuse a memory reference captured during construction. Inside the <code>initial-state</code> region, after the <code>this.state = { ... };</code> statement and before the <code>// endregion: initial-state</code> line, add <code>this.cachedMemory = this.state.memory;</code>. In <code>view</code>, change <code>const memory = this.state.memory;</code> to <code>const memory = this.cachedMemory;</code>. Leave <code>store</code> as it is.</p>
@@ -319,9 +339,15 @@
 <p>Keep the resulting attempt, and compare the checks that failed with what the lab said after your prediction.</p>
 <p>Compare the cached array and <code>machine.state.memory</code> after assigning a <code>structuredClone</code> of the state. They contain equal bytes initially, but are they the same object? Explain why an interpreter can agree with the native engine on an ordinary run yet fail after restoration. Remove the cache, restore the memory lookup and rerun. The repair must preserve the checks, not special-case them. This mutation is guided practice; the new application below asks you to design behavior the walkthrough has not implemented.</p>
 <h2 id="integers-and-floats">Integers and floats</h2>
-<p>An <code>i32</code> is 32 bits. JavaScript numbers are 64-bit floats, so keep every <code>i32</code> result in range yourself. <code>(a + b) | 0</code> wraps the way the machine does, and <code>Math.imul(a, b)</code> multiplies with wrapping. Some instructions read the same 32 bits as unsigned: <code>i32.lt_u</code>, <code>i32.gt_u</code>, <code>i32.div_u</code>, <code>i32.rem_u</code> and <code>i32.shr_u</code>. In JavaScript <code>x &gt;&gt;&gt; 0</code> gives the unsigned reading of <code>x</code>. Division by zero traps, and so does <code>i32.div_s</code> of -2,147,483,648 by -1, whose answer doesn&#39;t fit. Shift counts use only their low 5 bits, so shifting by 33 shifts by 1.</p>
-<p>An <code>f32</code> is a 32-bit float. JavaScript computes in 64 bits, so round every <code>f32</code> result with <code>Math.fround</code>. <code>f32.add</code> of 0.1 and 0.2 is <code>Math.fround(Math.fround(0.1) + Math.fround(0.2))</code>. Rounding once after each operation gives exactly the 32-bit answer for add, subtract, multiply, divide and square root.</p>
-<p>Lob uses 64-bit floats only on the way to and from <code>sin</code> and <code>cos</code>. <code>f64.promote_f32</code> turns an f32 into an f64, which in JavaScript is the same number, and <code>f32.demote_f64</code> rounds an f64 back with <code>Math.fround</code>.</p>
+<p>JavaScript stores numbers as 64-bit floats, so the machine must preserve narrower rules.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Guest value</th><th>JavaScript rule</th></tr></thead><tbody>
+<tr><td><code>i32</code>, a 32-bit integer</td><td>Wrap addition with `</td><td>0<code>; multiply with </code>Math.imul<code>; read unsigned with </code>&gt;&gt;&gt; 0`</td></tr>
+<tr><td>Signed division</td><td>Trap on zero and on -2,147,483,648 divided by -1</td></tr>
+<tr><td>Shift count</td><td>Use the low 5 bits, so 33 becomes 1</td></tr>
+<tr><td><code>f32</code>, a 32-bit float</td><td>Round every result with <code>Math.fround</code></td></tr>
+<tr><td><code>f64</code> used by <code>sin</code> and <code>cos</code></td><td>Promote unchanged; demote with <code>Math.fround</code></td></tr>
+</tbody></table></div>
+<p>For example, <code>f32.add</code> of 0.1 and 0.2 is <code>Math.fround(Math.fround(0.1) + Math.fround(0.2))</code>.</p>
 <p>These conversions are easy to get wrong:</p>
 <ul>
 <li><code>f32.convert_i32_u</code> reads the integer as unsigned before converting.</li>
@@ -332,39 +358,65 @@
 <figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 08d YOUR_ANSWER</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
 <p>Check <code>08.numbers</code> runs these instructions on the cases most likely to go wrong.</p>
 <h2 id="calls-and-the-outside-world">Calls and the outside world</h2>
-<p><code>call N</code> calls function N. Imports come first in the numbering, so Lob&#39;s functions 0 to 3 are <code>server_round</code>, <code>cos</code>, <code>sin</code> and <code>server_wind</code>, and its own functions start at 4. A call to a defined function pops its arguments, which become the first locals of a new frame. Its other locals start at 0. The caller&#39;s frame now names, as its <code>at</code>, the instruction after the call, which is where it carries on. When the callee returns, its result is pushed on the caller&#39;s stack. Check <code>08.frames</code> follows the calls <code>game_init</code> makes.</p>
-<p>A call to an import pops the arguments, calls the JavaScript function your machine was given for that name, and pushes the result, rounded with <code>Math.fround</code> when the import returns an <code>f32</code>. Lob asks <code>cos</code> and <code>sin</code> when a shot is fired. With the server defences on (mode 1, where the game gets its wind from a server, so its exact value never enters memory) it asks <code>server_round</code> at each new round and <code>server_wind</code> on every game frame a shell is in the air. Those answers come from outside the program, and lesson 09 is about them.</p>
-<p>The C stack in the memory figure is that stack of its own, beside your machine&#39;s frames. A C variable whose address is taken, such as a small array, can&#39;t live in a WebAssembly local, so the compiled code keeps it there. Global 0, which starts at 65,536, is the pointer to its top. Function 6, which writes the status line, keeps the digits of a number there while it prints them, so every game frame writes a few bytes just below 65,536. Lesson 10 counts on this.</p>
+<p><code>call N</code> calls function N. Imports come first, so Lob&#39;s functions 0 through 3 are <code>server_round</code>, <code>cos</code>, <code>sin</code> and <code>server_wind</code>. Its own functions start at 4.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Call target</th><th>Before the call</th><th>After the call</th></tr></thead><tbody>
+<tr><td>Defined function</td><td>Pop arguments into a new frame&#39;s locals</td><td>Push its result on the caller&#39;s stack</td></tr>
+<tr><td>Imported function</td><td>Pop arguments into the matching JavaScript function</td><td>Push its result; round an <code>f32</code> with <code>Math.fround</code></td></tr>
+</tbody></table></div>
+<p>The caller&#39;s <code>at</code> field points after <code>call</code>, where it resumes. Check <code>08.frames</code> follows <code>game_init</code> calls. Lob asks <code>cos</code> and <code>sin</code> when a shot fires. In mode 1, it asks <code>server_round</code> for each round and <code>server_wind</code> for each airborne game frame. Lesson 09 records those outside answers.</p>
+<p>The C stack in the memory figure is that stack of its own, beside your machine&#39;s frames. A C variable whose address is taken, such as a small array, can&#39;t live in a WebAssembly local, so the compiled code keeps it there. Global 0, which starts at 65,536, is the pointer to its top. Function 6, which writes the status line, keeps number digits there while printing, so every game frame writes a few bytes below 65,536. Lesson 10 counts on this.</p>
 <h2 id="the-answer-key">The answer key</h2>
-<p>There is no list of expected values for Lob. The answer key is Node&#39;s own WebAssembly engine, running <code>targets/lob.wasm</code> beside your machine with the same calls and the same answers, the values the game&#39;s imports return. Each gets its answers from its own copy of one world, <code>makeWorld(seed)</code> in <code>public/world.mjs</code>, whose <code>sin</code> and <code>cos</code> are JavaScript&#39;s and whose two server functions answer from a seed of its own, not the game&#39;s (lesson 09 covers worlds). After every call the checks compare the call&#39;s result, every getter&#39;s value and a hash of all 131,072 bytes of memory. Try it yourself:</p>
+<p>Node&#39;s WebAssembly engine is the answer key. It runs <code>targets/lob.wasm</code> beside your machine with the same calls and outside answers.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>After every call</th><th>Compared evidence</th></tr></thead><tbody>
+<tr><td>Return value</td><td>Exact value</td></tr>
+<tr><td>Every getter</td><td>Exact value</td></tr>
+<tr><td>131,072 memory bytes</td><td>One hash</td></tr>
+</tbody></table></div>
+<p>Each machine gets its own <code>makeWorld(seed)</code> from <code>public/world.mjs</code>. Its <code>sin</code> and <code>cos</code> use JavaScript; its server functions use a seed separate from the game&#39;s. Try the comparison:</p>
 <figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs agree project</span>
 <span class="cex-line">node lab.mjs agree project --game lob2 --mode 7</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
 <p>A difference names the first call after which the two disagree. Checks <code>08.lob-agrees</code> and <code>08.lob2-agrees</code> run several seeds and modes. <code>08.plain-state</code> copies and restores your state in the middle of a call, and <code>08.speed</code> times a run of about 900,000 instructions.</p>
 <h2 id="keep-the-host-responsive">Keep the host responsive</h2>
 <p>Your debugger must eventually let a person pause a guest that takes too long or never returns. Add a <strong>budgeted runner</strong> in <code>project/run-slice.mjs</code>, which both chapter routes created as a stub. If you chose the original blank-start command, copy <code>starter/run-slice.mjs</code> to that new file first, preserving any file you already wrote. This is required new application: the Machine listings above do not contain the runner, and no finished runner is supplied.</p>
-<p>Export <code>runSlice(machine, budget)</code>. It is synchronous and does not start a call; the caller already used <code>machine.begin</code>. Its contract is:</p>
-<ul>
-<li>Accept only a positive safe integer budget. Reject any other value before changing the machine, even when it is idle.</li>
-<li>Execute at most that many calls to <code>machine.step()</code>. Never use <code>invoke</code>, call <code>begin</code> again or replace the state to resume.</li>
-<li>Return <code>{ executed, stopped }</code>. <code>executed</code> counts instructions completed by this invocation. <code>stopped</code> is <code>&#39;returned&#39;</code> if the machine has finished, including when its final instruction exactly exhausts the budget; otherwise it is <code>&#39;budget&#39;</code>. An already idle machine returns zero executed and <code>&#39;returned&#39;</code>.</li>
-<li>Let a guest trap remain an exception. A trap is not a successful pause.</li>
-</ul>
+<p>Export synchronous <code>runSlice(machine, budget)</code>. The caller has already used <code>machine.begin</code>.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Case</th><th>Required result</th></tr></thead><tbody>
+<tr><td>Budget is not a positive safe integer</td><td>Reject it before changing the machine</td></tr>
+<tr><td>Machine is running</td><td>Call <code>step()</code> at most <code>budget</code> times; never call <code>invoke</code> or <code>begin</code></td></tr>
+<tr><td>Final instruction uses the last budget slot</td><td>Return <code>{ executed, stopped: &#39;returned&#39; }</code></td></tr>
+<tr><td>Machine is already idle</td><td>Return <code>{ executed: 0, stopped: &#39;returned&#39; }</code></td></tr>
+<tr><td>Budget ends first</td><td>Return <code>{ executed, stopped: &#39;budget&#39; }</code></td></tr>
+<tr><td>Guest traps</td><td>Preserve the exception</td></tr>
+</tbody></table></div>
 <p>Before coding, sketch the order of validation, the idle test, stepping and the final status decision in <code>project/report.md</code>. Work out the exact-boundary case: if the last permitted instruction is <code>end</code>, which status tells the truth? Keep that initial reasoning. Run the unfinished file once, then implement and run again; describe assistance honestly for each attempt:</p>
 <figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node examples/check-slice.mjs project --help-used &quot;initial attempt; no runner written&quot;</span>
 <span class="cex-line">node examples/check-slice.mjs project --help-used &quot;describe what helped your implementation&quot;</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
-<p>This command snapshots <strong>both</strong> <code>machine.mjs</code> and <code>run-slice.mjs</code>, plus your <code>report.md</code> when present, before checking. It tests idle and invalid input, resumption, an endless guest loop, a trap and <code>game_init</code> split into many small slices. The chunked game&#39;s final state must match an uninterrupted run. Each receipt is stored beside its exact code under <code>project/attempts/</code>; a failure does not replace the previous attempt. <code>node lab.mjs status project</code> lists each runner attempt under &quot;New-application attempts&quot;, after the unit checks. For the details, open <code>project/attempts/*-slice/slice-receipt.json</code> and the code, report, lesson and checker saved beside it.</p>
+<p>The checker snapshots <code>machine.mjs</code>, <code>run-slice.mjs</code> and your report before running.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>It tests</th><th>It preserves</th></tr></thead><tbody>
+<tr><td>Invalid input, idle state, resumption, an endless loop and a trap</td><td>The exact code and <code>slice-receipt.json</code> under <code>project/attempts/</code></td></tr>
+<tr><td><code>game_init</code> split into small slices</td><td>A comparison with one uninterrupted final state</td></tr>
+</tbody></table></div>
+<p><code>node lab.mjs status project</code> lists every runner attempt. A failed attempt never replaces an earlier one.</p>
 <p>Inspect the endless-loop listing in <code>examples/check-slice.mjs</code>. Explain how the runner can return to its caller while the guest is still running. Then choose a different budget for your own Lob initialization experiment. Report how many slices ran and show that their completed instruction counts add up to the final tick. A pass alone is not your explanation.</p>
-<p>This budget bounds guest <strong>instructions</strong>, not elapsed time or hostile code. An import is ordinary JavaScript and may itself block; the runner cannot interrupt it. A real interface would schedule the next slice after letting its event loop process input. As a stretch, build a terminal or browser Run/Pause control around your runner, then measure responsiveness at several budgets while initializing Lob. Keep that scheduling outside Machine so instruction semantics stay unchanged.</p>
+<p>The budget has a narrow boundary:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Bounded</th><th>Not bounded</th></tr></thead><tbody>
+<tr><td>Guest instructions</td><td>Time spent inside an imported JavaScript function</td></tr>
+</tbody></table></div>
+<p>A real interface schedules the next slice after its event loop handles input. As a stretch, build a Run/Pause control and measure several budgets during <code>game_init</code>. Keep scheduling outside Machine so instruction behavior stays unchanged.</p>
 <h2 id="the-wall">The wall</h2>
-<p>Now run part one&#39;s debugger on your machine and measure its wall, the point where copying the whole state on every step stops working. <code>node lab.mjs wall project</code> copies <code>public/part-one-vm.mjs</code> next to a part-one debugger as its <code>vm.mjs</code>. That file offers part one&#39;s interface on top of your machine. A state is your whole <code>machine.state</code>, and <code>execute(program, state)</code> copies the state with <code>structuredClone</code> and runs one instruction on the copy, exactly as part one&#39;s machine copied its 8 memory cells on every step.</p>
+<p>Now measure the <strong>wall</strong>, the point where copying the whole state on every step stops working. <code>node lab.mjs wall project</code> runs part one&#39;s debugger through <code>public/part-one-vm.mjs</code>. Its <code>execute(program, state)</code> copies all of <code>machine.state</code> with <code>structuredClone</code>, then runs one instruction. Part one&#39;s small machine copied only 8 memory cells per step.</p>
 <p>Question 08e: the lab&#39;s run is 1,043,331 instructions, and each step copies all 131,072 bytes of memory. How many gigabytes, 10^9 bytes, does one pass over the run copy? Round to a whole number, and commit before you run the lab:</p>
 <figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 08e YOUR_ANSWER</span>
 <span class="cex-line">node lab.mjs wall project</span>
 <span class="cex-line"># Optional: only if you have your own part-one debugger at this path</span>
 <span class="cex-line">node lab.mjs wall project --part-one ../time-travel-debugger/project/solution.mjs</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
-<p>The first <code>wall</code> uses the supplied fallback debugger. The second is optional: it needs your own part-one debugger, the file that exports its <code>Debugger</code>, at that path, and without one it has nothing to run, so skip it. The lab plays three shots of Lob and measures how long your machine alone takes, how long part one&#39;s debugger takes per step, and how long one of part one&#39;s reverse searches takes, a search for the latest earlier tick at which a byte held a given value. It writes the numbers to <code>project/wall.json</code>.</p>
-<p>Read them as a ratio. The times vary from computer to computer, and with how busy yours is, so use the ones the lab prints for you; the lab&#39;s slowdown, how many times slower a step is than your machine alone, changes much less. The course&#39;s README gives the range the course measured: a step 100 to 800 times slower. Copying the whole state turns a step that took a small fraction of a microsecond into one that takes many microseconds, and part one&#39;s <code>reverseFind</code> makes it worse, because for each earlier tick it tries, it replays from the nearest checkpoint. A question asked at the end of the run whose answer lies 1,000 ticks back means a thousand replays of nearly a million steps each, if part one&#39;s debugger keeps no checkpoint after tick 0, as the fallback does unless you add one. The lab prints that estimate in hours.</p>
-<p>Write your measured numbers and that estimate in <code>project/report.md</code>. Lessons 09 and 10 remove both costs by recording the run once and replaying it from its recording, keeping snapshots that copy only the parts of memory that changed, and answering a backward question by replaying a few thousand instructions instead of the whole run.</p>
+<p>The first command uses the supplied fallback. The optional command needs your own file exporting <code>Debugger</code>. Both write measurements to <code>project/wall.json</code>.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Measurement</th><th>How to read it</th></tr></thead><tbody>
+<tr><td>Machine time</td><td>Cost without state copies</td></tr>
+<tr><td>Debugger time per step</td><td>Divide by machine time to get the slowdown</td></tr>
+<tr><td><code>reverseFind</code> estimate</td><td>Replays required to find the latest earlier matching byte</td></tr>
+</tbody></table></div>
+<p>Machine timings vary with load, so trust your printed ratio. The README&#39;s measured slowdown spans 100 to 800 times. <code>reverseFind</code> compounds that cost: each candidate tick replays from the nearest checkpoint. With no checkpoint after tick 0, an answer 1,000 ticks back can require a thousand near-million-step replays, which <code>wall</code> prints as a multi-hour estimate.</p>
+<p>Record your numbers and that printed multi-hour <code>reverseFind</code> estimate in <code>project/report.md</code>. Lessons 09 and 10 record once, keep changed-page snapshots, and replay thousands of instructions instead of the whole run.</p>
 <h2 id="optional-your-own-decoder">Optional: your own decoder</h2>
 <p>If you took Sightline and wrote its <code>wasm.mjs</code>, check it against the supplied listings. This needs that file at that path; without Sightline, skip this section:</p>
 <figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line"># Optional: only if you have Sightline&#39;s wasm.mjs at this path</span>

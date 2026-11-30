@@ -1,31 +1,75 @@
 # 02 · Apply it once
 
-Two copies of the same authentic message arrive. Implement a transition that changes state once and makes the replay ineligible.
+Accept one approved transfer and reject its second copy.
 
-Your artifact is `applyTx`. A state maps each account name to a balance and nonce. A nonce is the next transaction sequence number that the sender may use. The starting balance is just a counter; it has no monetary value.
+Account `a` holds `10` counters at **nonce** `3` (its next sending number). An approved message sends `8` counters from `a` to `a` with nonce `3`, then the exact same message arrives again. Intuition predicts both succeed because `a`'s balance stays `10`. Course code updates `a` to `(10, 4)` first, then rejects the **replay** (repeated old message) with `NONCE`.
+
+Run `node lab.mjs practice 02b` in Node.js (`lab.mjs` displays question `02b`):
+
+```sh
+node lab.mjs practice 02b
+```
+
+![The first send keeps ten counters and advances the sending number; the repeated send fails.](figures/02-atomic-transition.svg)
 
 ## Authorization meets current state
 
-Worked example: a starts at `(balance 20, nonce 2)`, b at `(4,0)`. An authentic a→b amount 5, nonce 2 is eligible. Copy the input, subtract 5 from a, add 5 to b, then increment a's nonce. The result is a `(15,3)`, b `(9,0)`. The total remains 24. The original input remains unchanged so another branch can execute from it independently.
+A **state** stores every account's current balance and nonce. `applyTx` first checks the signed envelope from Lesson 01, then compares that message with the current state.
 
-Now replay that message. Its signature still verifies, but nonce 2 differs from a's next nonce 3. Reject it without changing anything. A future nonce 4 also rejects against this state: this transition cannot assume nonce 3 will eventually arrive. Later the mempool will decide what to do with future transactions.
+For a normal transfer, start with `a=(20,2)` and `b=(4,0)`. The message sends 5 from `a` to `b` with nonce 2.
 
-Complete the final step of the example: after copying and moving the counters, which account's nonce changes? Only the sender authorized an action. Receiving counters does not consume the recipient's next sending nonce.
+| Step | `a` | `b` |
+| --- | --- | --- |
+| Before | `(20,2)` | `(4,0)` |
+| Move 5 | `(15,2)` | `(9,0)` |
+| Consume sender nonce | `(15,3)` | `(9,0)` |
+
+The total remains 24. Copy the input first, so another possible history can start from the unchanged original. Only `a` sent a message, so only `a` advances its nonce.
+
+Replay the same signed message against the new state. Its **signature** still proves approval of the original bytes. However, message nonce 2 no longer matches `a`'s expected nonce 3. A future nonce 4 also fails now. Lesson 04 will decide when to reconsider future messages.
+
+```sh
+node lab.mjs practice 02a
+node lab.mjs practice 02a OPTION_NUMBER
+```
 
 {{practice:02a}}
 
-## Atomic means no partial effect
+## Reject with no partial effect
 
-Suppose a has balance 3 and tries to send 5. Checking funds after subtracting would temporarily create −2. If you return that mutated object on failure, a rejected message has changed history. Check all preconditions before touching a private copy. Either return a complete new state or a failure; never return a partially applied state.
+An **atomic transition** either returns one complete new state or returns a failure with no state change. If `a` has 3 and sends 5, check funds before changing the copy. A rejected message must not leave `a` at -2.
 
-Self-transfer exposes careless assignment order. From a `(20,2)`, sending 5 to a should leave balance 20 and advance nonce to 3. If your code reads two old balances and overwrites the same property twice, it may accidentally produce 25 or 15. Perform debit and credit on the same copied record, or handle self-transfer explicitly. The amount must still be affordable; a self-transfer is not a permission to pass nonsensical amounts.
+Self-transfer tests assignment order. Debit and credit target the same record. Starting from `a=(20,2)`, a self-transfer of 5 must finish at `(20,3)`, not balance 15 or 25. It still needs enough funds.
 
-JavaScript integers stop representing every consecutive number beyond `Number.MAX_SAFE_INTEGER`. The envelope checks the input, but arithmetic can still overflow. Check the next sender nonce and, for a distinct recipient, the resulting recipient balance. This boundary test uses a synthetic fixture outside the normal 140-counter genesis; it protects the declared function contract.
+JavaScript cannot represent every integer above `Number.MAX_SAFE_INTEGER`. Check both possible growth points:
+
+| Growth | Reject when |
+| --- | --- |
+| sender nonce | adding 1 becomes unsafe |
+| different recipient balance | adding the amount becomes unsafe |
+
+The envelope already checks the input numbers. These guards check the numbers created by the transition.
 
 {{practice:02b}}
 
-## Checkpoint and changed case
+## Implement and test
 
-Write `applyTx` and run `node lab.mjs check 02`. Do not comment out authentication because module 01 already exists: every externally callable transition must enforce its contract. Keep rejected-state and successful-state mutation tests separate.
+Write `applyTx` with this order:
 
-For a changed case, a and b each sign a transaction sending their entire balance to c. Their nonces are independent. Decide whether swapping their order changes the final balances and whether it changes each sender's nonce. Then contrast two same-sender transactions with the same nonce: only the first can apply. You have now built the deterministic function every branch will reuse.
+1. Validate the envelope.
+2. Match the sender nonce.
+3. Check funds and safe results.
+4. Copy the state.
+5. Apply debit, credit, and one sender nonce increment.
+
+```sh
+node lab.mjs check 02
+```
+
+Keep failure-state and success-state mutation checks separate. Every public transition must enforce authentication, even though Lesson 01 already has a direct validator.
+
+## Changed case
+
+Let `a` and `b` each sign a transaction sending their full balance to `c`. Their nonces are independent. Predict whether swapping those messages changes final balances or either sender nonce.
+
+Then compare two messages from `a` with the same nonce. Both signatures can be valid, but only the first applied message matches the resulting state. The same input always produces the same result, so every later history can reuse this function.

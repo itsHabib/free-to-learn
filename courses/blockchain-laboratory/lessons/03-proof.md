@@ -1,33 +1,83 @@
 # 03 · Prove a state claim
 
-A peer claims c has eight counters but sends only a small proof. Compute whether the claim belongs to the exact state commitment you trust.
+Check whether one account record belongs to one chosen state summary without downloading every account.
 
-Your artifacts are `stateRoot` and `verifyProof`. A Merkle tree repeatedly hashes pairs of hashes into a single root. A membership proof supplies the sibling hashes needed to reconstruct that root from one claimed leaf. This saves sending every account, but it does not choose which root is authoritative.
+Yesterday, account `c` was `(balance 8, nonce 0)`; a **nonce** is its next sending number. The node program checked that history and supplied its **state root**, one short value derived from every account. Its **membership proof** lists nearby summary values that rebuild that root from `c`'s record. Predict that this proof still confirms `c` today. After a **transaction**, an action changing counters and nonce, makes `c=(3,1)`, the supplied course code returns `false` against today's root. The proof describes yesterday.
 
-## Commit to structure as well as content
+Node.js runs the supplied `lab.mjs` course program. Practice ID `03a` opens this prediction check.
 
-Sort account names. Encode each account as `[name,balance,nonce]`, then call the supplied `leafHash`. Internal pairs use `branchHash`. The two helpers use different prefixes so a leaf's encoded content is not confused with an internal pair. At an odd-width level duplicate the last hash. Finally use `rootHash(count,top)` to bind the number of leaves. For the empty state, the top is SHA-256 of empty bytes.
+```sh
+node lab.mjs practice 03a
+```
 
-Worked example with four leaves A, B, C, D: form AB=`branchHash(A,B)` and CD=`branchHash(C,D)`, then top=`branchHash(AB,CD)`. Wrap count 4 with that top. To prove leaf C (index 2), the proof supplies D first and AB second. Index 2 is even, so hash C on the left of D; the next index is floor(2/2)=1, so hash AB on the left of CD. Wrap count 4 and compare with the trusted root.
+![Nearby summary values rebuild yesterday's chosen state summary from account c's record.](figures/03-merkle-proof.svg)
 
-{{diagram:merkle}}
+## Build one state summary
 
-Complete this example before coding: for leaf B at index 1, the first sibling is A. Place A on the left, not on the side determined by arrival order. The direction follows the position.
+A **hash** turns input bytes into a fixed-size value. Changing the input should change that value. A **Merkle tree** repeatedly hashes pairs until one top value remains.
+
+The lab builds its tree in this order:
+
+1. Sort account names.
+2. Encode each account as `[name,balance,nonce]`.
+3. Hash each record with `leafHash`.
+4. Hash pairs with `branchHash`.
+5. Duplicate the final value at any odd-width level.
+6. Bind the leaf count with `rootHash(count, top)`.
+
+A **leaf** is one account's first hash. Different starting labels keep leaf hashes distinct from pair hashes. For an empty state, the top is SHA-256 of empty bytes. SHA-256 is the supplied fixed-size hash function.
+
+For four leaves `A B C D`, first form `AB=branchHash(A,B)` and `CD=branchHash(C,D)`. Then form `top=branchHash(AB,CD)` and bind count 4.
+
+| Proving `C` | Value supplied | Side |
+| --- | --- | --- |
+| First level | `D` | right of `C` |
+| Second level | `AB` | left of `CD` |
+
+The direction comes from `C`'s index 2, not message arrival order.
 
 {{practice:03a}}
 
-## A valid proof can still be the wrong evidence
+## Check a proof exactly
 
-Every proof is relative to a root. An old root can honestly commit to an old balance while the currently selected history has another balance. The verifier cannot answer “latest” from the path alone. It also cannot establish that the entire hidden tree is sorted; it checks membership at the claimed position. The state-root producer's deterministic construction and the node's validation layer establish that additional context.
+`verifyProof` receives a claimed root, account name, account record, and proof. The proof contains `{index,count,siblings}`. **Siblings** are the neighbor hashes used at each tree level.
 
-Check the proof's exact shape, integer index/count bounds and exact path length. Reject a missing sibling rather than substituting an empty hash. Reject extra siblings rather than stopping early. At an odd-width final position, the supplied sibling must equal the current hash because the rule duplicates it. Bind the count so a three-leaf tree and a four-leaf tree ending with a duplicate are not treated as the same commitment.
+Check these facts before comparing the rebuilt root:
 
-Our odd-leaf duplication and outer size commitment are classroom choices. RFC 9162 uses a different tree construction; do not claim wire compatibility. The useful shared ideas are domain-separated hashes and verifying a path against a known commitment.
+| Field | Required check |
+| --- | --- |
+| `root` and each sibling | 64 lowercase base-16 characters, using `0-9` and `a-f` |
+| `index` and `count` | safe integers with `0 <= index < count` |
+| `siblings` | exact length for the path |
+| odd final position | supplied sibling equals the duplicated current hash |
+
+Reject missing or extra siblings. At each level, use whether the index is even or odd to choose left and right. Then replace the index with `floor(index/2)`. Finally bind the count and compare the result with the trusted root.
+
+The verifier proves membership at one position. It cannot prove that every unseen leaf was sorted. The state builder and block validator establish that wider context.
+
+```sh
+node lab.mjs practice 03b
+node lab.mjs practice 03b OPTION_NUMBER
+```
 
 {{practice:03b}}
 
-## Checkpoint and changed case
+## Know what the root does not prove
 
-Implement the root, then the verifier, and run `node lab.mjs check 03`. The fixture generator supplies proofs so you can focus on checking them. The frozen genesis root is a useful regression vector, but one matching root does not prove general correctness: the checks also cover three leaves, one leaf, the empty state, reordered properties, tampered claims and stale roots.
+A valid old proof can be stale. The path says that one record belonged to one committed state. It does not say that the root is current or approved by the network.
 
-For your changed case, a branch changes only c's nonce through a self-transfer. Its balance stays the same. Predict whether a proof of the old `(balance,nonce)` record still verifies under the new root. Explain why committing only balances would hide a replay-relevant state change. Keep that argument for the capstone's stale-proof incident.
+Binding the count also matters. With three leaves, the last leaf is paired with itself. Without the outer count, that shape could be confused with a four-leaf tree whose final leaf was duplicated.
+
+This odd-leaf rule is specific to the lab. RFC 9162 uses another tree construction, so do not claim that both use the same data format.
+
+## Implement and change one field
+
+Implement `stateRoot`, then `verifyProof`.
+
+```sh
+node lab.mjs check 03
+```
+
+The checks cover four, three, one, and zero leaves. They also change positions, values, path lengths, counts, property order, and trusted roots.
+
+For a changed case, let `c` send to itself. Its balance stays fixed, but its nonce advances. Predict whether the old full-record proof verifies under the new root. Explain why a tree that commits only balances would hide a replay-relevant state change.

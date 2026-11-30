@@ -1,31 +1,79 @@
 # 04 · Pending is not accepted
 
-The next transaction arrives before its predecessor. Build a bounded pending-transaction selection policy that can revisit it after state advances.
+You will select affordable counter transfers until no more can run or two have run.
 
-Your artifact is `selectMempool`. A mempool is local candidate storage, not agreed history. In this lab the function returns only currently executable transactions in an order that can be applied. It does not preserve a quarantine queue for everything else.
+A **transaction** requests moving whole-number counters between named accounts. Account `a` has 20 counters and **nonce** 0, its next unused sequence number. T1 sends 4 from `a` to `c` with nonce 1. T0 sends 5 from `a` to `b` with nonce 0. Both are affordable. Input `[T1,T0]` suggests T1 runs first. The course code selects and executes `[T0,T1]`.
+
+`node` is the installed Node.js runner. Supplied `lab.mjs` is the course program. `practice 04a 2` submits option 2 to question 04a.
+
+```sh
+node lab.mjs practice 04a 2
+```
+
+Option 2 predicts T1 then T0. The result marks it wrong and names T0 then T1.
+
+![T1 waits while T0 uses nonce 0; T1 runs after the account advances to nonce 1.](figures/04-mempool-dependency.svg)
+
+A **work limit** is the maximum selected count. Reaching two stops this search. A **mempool** stores local transactions not yet accepted into history. Your `selectMempool` function chooses which can run now. It does not keep every rejected or waiting request.
 
 ## Eligibility changes during selection
 
-Worked example: a has nonce 0 and balance 20. Arrival order is T1=(a→c, 4, nonce 1), then T0=(a→b, 5, nonce 0). On the first pass T1 is future and cannot execute. T0 executes on the private working state, leaving a balance 15 and nonce 1. On the next pass T1 becomes eligible; selecting it leaves balance 11 and nonce 2. Stop after a pass makes no progress or the limit is reached.
+Start with `a` at balance 20 and nonce 0. The pool contains these requests:
 
-This is not sorting by nonce. Two senders have independent nonce sequences, and one transaction can fund another sender. From c balance 0, c→d cannot execute until a→c funds it. Repeated eligible passes solve both examples using the transition you already wrote, without inventing a second set of state rules.
+| Arrival | Request | First pass | Later state |
+| --- | --- | --- | --- |
+| T1 | `a` to `c`, amount 4, nonce 1 | wait | runs after T0 |
+| T0 | `a` to `b`, amount 5, nonce 0 | runs | leaves balance 15, nonce 1 |
 
-Complete the control flow: after a full pass with `progress === false`, continuing cannot change state. Break. Repeatedly retrying the same unfunded input forever is a liveness bug in the program itself.
+T0 changes the private working copy of state. A second pass can now run T1. The final balance is 11 and the nonce is 2.
+
+This is not a sort by nonce. Each sender has an independent sequence. One transaction can also fund another sender.
+
+| Before | First accepted request | Newly eligible request |
+| --- | --- | --- |
+| `c` has balance 0 | `a` sends 9 to `c` | `c` sends 6 to `d` |
+
+Repeated passes handle both cases through `applyTx`, the state-change function from lesson 02. Do not create another set of balance or nonce rules.
+
+Complete the loop with two stops:
+
+1. Stop when the selected count reaches `limit`.
+2. Stop after a full pass makes no progress.
+
+If a pass changes nothing, another identical pass sees the same state and inputs. Retrying forever would make the program itself stop making progress.
 
 {{practice:04a}}
 
-## Local policy is not consensus validity
+## Local policy is not shared validity
 
-If two authentic transactions spend the same nonce, the first eligible one in this function's input wins. Another node may see the reverse order and prefer the other. Both preferences are reasonable local policies under this contract. Once a valid block chooses one, every node must execute that block in its stated order.
+Two valid transactions can spend the same nonce. Under this course contract, the first eligible arrival wins. Another node may receive the reverse order and prefer the other transaction.
 
-Use `txId` to suppress duplicate selection and retain the limit even during a pass. Never mutate the caller's state or input list. Validate malformed envelopes before computing their IDs; hostile traffic is data, not a reason to crash a whole selection pass.
+That difference is allowed while requests are pending. A valid block later chooses one transaction in a stated order. Every node checks that block against its accepted parent state, not against its local arrival order.
 
-This simple pool drops currently ineligible candidates from its returned set. Real systems may retain future transactions, impose per-account limits, prioritize fees or protect against resource exhaustion. Those are extra policies, with extra assumptions. Our capstone will show exactly what is lost when a candidate is dropped and no copy remains.
+Use `txId`, the supplied transaction identifier, to prevent duplicate selection. Check the limit during a pass. Do not mutate the caller's state or input list.
+
+Validate an **envelope**, the fixed outer object carrying transaction fields and proof of authorship, before computing its ID. Bad network input should fail as data rather than crash the whole selection pass.
+
+This pool returns only requests that can run. A production system might retain future requests, cap work per account, rank fees, or resist floods. Those are separate policies. Lesson 08 exposes what happens when no retained copy exists.
 
 {{practice:04b}}
 
 ## Checkpoint and changed case
 
-Implement repeated passes and run `node lab.mjs check 04`. Record the selected transaction IDs, not just the number selected. Selecting two conflicting messages is not equivalent to selecting a valid dependency chain of length two.
+Implement repeated passes, then run:
 
-For a changed case, use pool order [c→d amount 6, a→c amount 3, b→c amount 4], all nonce 0 and a/b funded. Decide whether c's transfer can execute after one funding transaction or requires both. Then set the limit to 2 and explain why the returned list can legitimately exclude c's transfer even though enough candidates exist to enable it later. A bounded policy trades completeness for work limits.
+```sh
+LAB_ASSISTANCE="AI help with implementation; my own review" node lab.mjs check 04
+```
+
+Record the selected transaction IDs. A dependency chain of length two differs from two requests that conflict over one nonce.
+
+Now try this pool, where all three requests use nonce 0:
+
+| Arrival | Request | Starting condition |
+| --- | --- | --- |
+| 1 | `c` sends 6 to `d` | `c` has 0 |
+| 2 | `a` sends 3 to `c` | `a` can pay |
+| 3 | `b` sends 4 to `c` | `b` can pay |
+
+Predict when `c` can pay 6. Then set `limit` to 2. The returned list may omit `c`'s request even after enough incoming value exists. The work limit can stop selection before every later opportunity is used.
