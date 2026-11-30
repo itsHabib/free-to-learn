@@ -245,9 +245,28 @@ function traceScrubArena() {
     { label: 'role_tag', range: '+0x08..09', buggyVal: '0xaaaa', fixedVal: '0x1001', x: 198, w: 108 },
     { label: 'status', range: '+0x0a..0b', buggyVal: '0xaaaa', fixedVal: '0x0001', x: 314, w: 108 },
     { label: 'pad', range: '+0x0c..0f', buggyVal: 'aa..aa', fixedVal: '00..00', x: 430, w: 92 },
-    { label: 'x29 (fp)', range: '+0x10..17', buggyVal: '0xaaaa..', fixedVal: '0x7ffe..', x: 530, w: 154 },
-    { label: 'x30 (lr)', range: '+0x18..1f', buggyVal: '0xaaaa..', fixedVal: '0x1000..', x: 692, w: 156 },
+    { label: 'x29 (fp)', range: '+0x10..17', buggyVal: '0xaaaa..', fixedVal: '0x16fdff090', x: 530, w: 154 },
+    { label: 'x30 (lr)', range: '+0x18..1f', buggyVal: '0xaaaa..', fixedVal: '0x1000008a4', x: 692, w: 156 },
   ];
+
+  const steps = [
+    { title: '0. Prologue', sub: 'sp -> 0x16fdff040', fill: CARD, stroke: LINE, textInk: INK },
+    { title: '1. cmp w0,#0x40', sub: 'N=1 Z=0 C=1 V=0', fill: CARD, stroke: LINE, textInk: SOFT },
+    { title: '2. csel gt/hi', sub: 'w8: 0xfffffffc/0', fill: AMBER_BG, stroke: AMBER_INK, textInk: INK },
+    { title: '3. and #0xffff', sub: 'plan: 65532 vs 0', fill: CARD, stroke: LINE, textInk: SOFT },
+    { title: '4. memcpy(0xaa)', sub: 'clamp min(p, 32)', fill: BLUE_BG, stroke: BLUE_INK, textInk: BLUE_INK },
+    { title: '5. Epilogue ret', sub: 'sp -> 0x16fdff080', fill: CARD, stroke: LINE, textInk: INK },
+  ];
+
+  const stepBoxes = steps
+    .map((s, idx) => {
+      const x = 32 + idx * 137;
+      return `
+  <rect x="${x}" y="88" width="129" height="58" rx="8" fill="${s.fill}" stroke="${s.stroke}" stroke-width="1.5" />
+  <text x="${x + 64.5}" y="112" text-anchor="middle" font-size="13" font-weight="700" fill="${INK}">${s.title}</text>
+  <text x="${x + 64.5}" y="134" text-anchor="middle" font-size="11.5" font-family="ui-monospace, Menlo, monospace" fill="${s.textInk}">${s.sub}</text>`;
+    })
+    .join('');
 
   const buggyCells = fields
     .map(
@@ -255,7 +274,7 @@ function traceScrubArena() {
   <rect x="${f.x}" y="196" width="${f.w}" height="78" rx="8" fill="${RED_BG}" stroke="${RED_INK}" stroke-width="2" />
   <text x="${f.x + f.w / 2}" y="218" text-anchor="middle" font-size="14" font-weight="700" fill="${INK}">${f.label}</text>
   <text x="${f.x + f.w / 2}" y="238" text-anchor="middle" font-size="12" font-family="ui-monospace, Menlo, monospace" fill="${SOFT}">${f.range}</text>
-  <text x="${f.x + f.w / 2}" y="261" text-anchor="middle" font-size="15" font-weight="700" font-family="ui-monospace, Menlo, monospace" fill="${RED_INK}">${f.buggyVal}</text>`,
+  <text x="${f.x + f.w / 2}" y="261" text-anchor="middle" font-size="14" font-weight="700" font-family="ui-monospace, Menlo, monospace" fill="${RED_INK}">${f.buggyVal}</text>`,
     )
     .join('');
 
@@ -265,41 +284,25 @@ function traceScrubArena() {
   <rect x="${f.x}" y="324" width="${f.w}" height="78" rx="8" fill="${idx === 0 ? GREEN_BG : idx < 3 ? AMBER_BG : idx === 3 ? '#EFECE6' : BLUE_BG}" stroke="${idx === 0 ? GREEN_INK : idx < 3 ? AMBER_INK : idx === 3 ? LINE : BLUE_INK}" stroke-width="2" />
   <text x="${f.x + f.w / 2}" y="346" text-anchor="middle" font-size="14" font-weight="700" fill="${INK}">${f.label}</text>
   <text x="${f.x + f.w / 2}" y="366" text-anchor="middle" font-size="12" font-family="ui-monospace, Menlo, monospace" fill="${SOFT}">${f.range}</text>
-  <text x="${f.x + f.w / 2}" y="389" text-anchor="middle" font-size="15" font-weight="700" font-family="ui-monospace, Menlo, monospace" fill="${INK}">${f.fixedVal}</text>`,
+  <text x="${f.x + f.w / 2}" y="389" text-anchor="middle" font-size="14" font-weight="700" font-family="ui-monospace, Menlo, monospace" fill="${INK}">${f.fixedVal}</text>`,
     )
     .join('');
 
   return wrapSvg(
     880,
     436,
-    'Step 0 to Step 4 execution trace of diag_arena_t (32 bytes) on len = -4. Buggy csel gt plans 65532 bytes and floods all 32 bytes with 0xaa across role_tag, status, saved_fp_slot (x29), and saved_lr_slot (x30). Patched csel hi plans 0 bytes and preserves every starting value.',
+    'Step 0 to Step 5 execution trace of a non-leaf arm64 stack frame and diag_arena_t (32 bytes) on len = -4. Prologue drops sp from 0x16fdff080 to 0x16fdff040 and sets x29 to 0x16fdff070. Buggy csel gt plans 65532 bytes and memcpy floods all 32 bytes with 0xaa so epilogue pops corrupted x29 and x30. Patched csel hi plans 0 bytes and restores intact x29 (0x16fdff090) and x30 (0x1000008a4).',
     `
-  <text x="32" y="40" font-size="22" font-weight="700" fill="${INK}">Step 0 -&gt; Step 4 Scrub: 32-Byte diag_arena_t Diff (len = -4)</text>
-  <text x="32" y="66" font-size="16" fill="${SOFT}">Recorded arm64 registers and struct byte offsets (+0x00 .. +0x1f, sizeof = 32)</text>
-
-  <!-- Step strip -->
-  <rect x="32" y="88" width="190" height="58" rx="8" fill="${CARD}" stroke="${LINE}" stroke-width="1.5" />
-  <text x="127" y="112" text-anchor="middle" font-size="15" font-weight="700" fill="${INK}">1. cmp w0, #0x40</text>
-  <text x="127" y="134" text-anchor="middle" font-size="14" font-family="ui-monospace, Menlo, monospace" fill="${SOFT}">N=1 Z=0 C=1 V=0</text>
-
-  <rect x="234" y="88" width="196" height="58" rx="8" fill="${AMBER_BG}" stroke="${AMBER_INK}" stroke-width="1.5" />
-  <text x="332" y="112" text-anchor="middle" font-size="15" font-weight="700" fill="${INK}">2. csel gt vs hi</text>
-  <text x="332" y="134" text-anchor="middle" font-size="14" font-family="ui-monospace, Menlo, monospace" fill="${INK}">w8: 0xfffffffc vs 0</text>
-
-  <rect x="442" y="88" width="210" height="58" rx="8" fill="${CARD}" stroke="${LINE}" stroke-width="1.5" />
-  <text x="547" y="112" text-anchor="middle" font-size="14" font-weight="700" fill="${INK}">3. and x0, x8, #0xffff</text>
-  <text x="547" y="134" text-anchor="middle" font-size="14" font-family="ui-monospace, Menlo, monospace" fill="${SOFT}">plan: 65532 vs 0</text>
-
-  <rect x="664" y="88" width="184" height="58" rx="8" fill="${BLUE_BG}" stroke="${BLUE_INK}" stroke-width="1.5" />
-  <text x="756" y="112" text-anchor="middle" font-size="15" font-weight="700" fill="${BLUE_INK}">4. diag_arena_fill</text>
-  <text x="756" y="134" text-anchor="middle" font-size="14" font-family="ui-monospace, Menlo, monospace" fill="${BLUE_INK}">clamp min(plan, 32)</text>
+  <text x="32" y="40" font-size="22" font-weight="700" fill="${INK}">Step 0 -&gt; Step 5 Scrub: Frame Registers &amp; 32B Stack Diff (len = -4)</text>
+  <text x="32" y="66" font-size="16" fill="${SOFT}">Recorded arm64 pc, sp, x29, x30, NZCV and DWARF struct hex offsets (+0x00 .. +0x1f)</text>
+  ${stepBoxes}
 
   <!-- Buggy row -->
-  <text x="32" y="182" font-size="17" font-weight="700" fill="${RED_INK}">Buggy (csel gt): 32/32 bytes filled with 0xaa (CORRUPTED past +0x08)</text>
+  <text x="32" y="182" font-size="16" font-weight="700" fill="${RED_INK}">Buggy (csel gt): 32/32 B 0xaa -&gt; Epilogue pops x29=0xaaaaaaaaaaaaaaaa, x30=0xaaaaaaaaaaaaaaaa</text>
   ${buggyCells}
 
   <!-- Fixed row -->
-  <text x="32" y="310" font-size="17" font-weight="700" fill="${GREEN_INK}">Patched (csel hi): 0/32 bytes written (all fields INTACT)</text>
+  <text x="32" y="310" font-size="16" font-weight="700" fill="${GREEN_INK}">Patched (csel hi): 0/32 B written -&gt; Epilogue restores x29=0x16fdff090, x30=0x1000008a4</text>
   ${fixedCells}
 `,
   );

@@ -7,7 +7,7 @@ def select_paths(paths,courses):
     chosen=[]
     for c in courses:
         if shared or any(p.startswith(c['direct_root']+'/') or p in {c['archive'],c['archive']+'.sha256'} for p in paths):chosen.append(c)
-    unknown=[p for p in paths if p.startswith('courses/') and not any(p.startswith(c['direct_root']+'/') for c in courses)]
+    unknown=[p for p in paths if p.startswith('courses/') and pathlib.Path(p).exists() and not any(p.startswith(c['direct_root']+'/') for c in courses)]
     if unknown:raise ValueError('Changed course has no public contract: '+unknown[0])
     return {'include':[{'id':c['id'],'runner':c['runner']} for c in chosen]},shared
 

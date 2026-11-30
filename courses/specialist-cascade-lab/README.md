@@ -1,30 +1,58 @@
-# Specialist Cascade Lab: Rule Guards to Edge Cascades
+# Specialist Cascade Lab: Rule Guards to Composed Multi-Tier Cascades
 
-Build your own `16x16` circuit board trace router in `workspace/starter.mjs` across five hands-on milestones (`M1–M5`), moving from unguarded neural guesses to a `< 10 KB` zero-dependency edge cascade with `100%` verifier parity. Every check and browser simulator runs offline in Node 22+ with zero external packages.
+Build your own `16x16` and `64x64` circuit board trace router in `workspace/starter.mjs` across **11 hands-on milestones (`M1–M11`)** organized into two progressive acts:
+
+- **Act I — Core Cascade Foundations (`Lessons 01–05`, `M1–M5`):** Move from unguarded neural guesses to a `< 10 KB` zero-dependency edge cascade with `100%` verifier parity.
+- **Act II — Deepening the 3 Cascade Questions & Composing Systems (`Lessons 06–11`, `M6–M11`):** Wire every advanced cascade mechanism around the three questions every cascade must answer:
+  1. **What does the fast tier SEE? (*Input Representation*):** Multi-Scale Pyramid Patches (`M8`) pairing `64x64 -> 16x16` pooled context with `16x16` local contact zoom (`512` values vs `4,096`).
+  2. **How does the fast tier know WHEN to abstain? (*Abstention & Escalation Triggers*):** Committee Disagreement Gate (`M6`) for `0.94`-confidence glare shifts, plus Nearest-Twin `k-NN` & `0 ms` Failure-Twin Hot-Patches (`M7`) for unseen geometry and recurring faults.
+  3. **WHAT higher intelligence does it escalate to, and in what order? (*Cascade Topologies*):** Budgeted Simulator Lookahead (`M9`) as a `3.0 ms` deterministic Tier 2, Speculative 8-Step Draft & Parallel Verify (`M10`) for `7.2x` speedup, and Pareto Composed Cascade + Ablations (`M11`).
+
+Every check, CLI probe, and browser simulator runs offline in Node 22+ with zero external packages.
 
 ## Hands-On Project Milestones (`workspace/starter.mjs`)
 
-Start or reset your workspace and grade each milestone with targeted misconception hints:
+Initialize your workspace and grade each milestone with targeted misconception hints:
 
 ```sh
-node lab.mjs start            # initialize workspace/starter.mjs
-node check.mjs m1             # M1: Constraint Guard (22/24 violations -> 0/24)
-node check.mjs m2             # M2: Decision Tree + Margin Abstention (0.04 ms vs 51/49 traps)
-node check.mjs m3             # M3: 16x16 Spatial Patch + GRPO & Diagnostic Repair (14/24 -> 23/24)
-node check.mjs m4             # M4: Self-Shrinking 3-Tier Cascade (100% -> 29% -> 4% -> 0% Oracle)
-node check.mjs m5             # M5: < 10 KB Zero-Dependency Edge Compiler (100% parity)
-node check.mjs all            # run all 5 milestones
+node lab.mjs start                 # initialize workspace/starter.mjs
+node check.mjs m1                  # Act I M1: Constraint Guard (22/24 violations -> 0/24)
+node check.mjs m2                  # Act I M2: Decision Tree + Margin Abstention (0.04 ms vs 51/49 traps)
+node check.mjs m3                  # Act I M3: 16x16 Spatial Patch + GRPO & Diagnostic Repair (14/24 -> 23/24)
+node check.mjs m4                  # Act I M4: Self-Shrinking 3-Tier Cascade (100% -> 4% -> 0% Oracle)
+node check.mjs m5                  # Act I M5: < 10 KB Zero-Dependency Edge Compiler (100% parity)
+node check.mjs m6                  # Act II M6 [When to Abstain]: Committee Gate (0/8 -> 8/8 shifted caught)
+node check.mjs m7                  # Act II M7 [When to Abstain]: k-NN Novelty + 0 ms Failure-Twin Hot-Patch
+node check.mjs m8                  # Act II M8 [What Fast Tier Sees]: 64x64 + 16x16 Pyramid (6/12 -> 12/12)
+node check.mjs m9                  # Act II M9 [Cascade Topology]: 3 ms Simulator Tier 2 (17/20 local, < 15 ms)
+node check.mjs m10                 # Act II M10 [Cascade Topology]: Speculative 8-Step Draft & Verify (7.2x)
+node check.mjs m11                 # Act II M11 [Composition]: 60-Board Pareto Cascade & Ablations (60/60, 2.43 ms)
+node workspace/check.mjs all       # run all 11 milestones from workspace/
 ```
 
-Compare your work anytime against `reference/solution.mjs` (`node check.mjs all --file reference/solution.mjs`).
+Compare your work anytime against `reference/solution.mjs` (`node workspace/check.mjs all --file reference/solution.mjs`).
 
 ## Lessons & CLI Walkthrough
 
-1. **The Unmasked Specialist Trap** (`lessons/01.md`): Expose the `1`-cell clearance short (`ERR_CLEARANCE_SHORT`) on `b-104`, then implement `M1` (`maskLegalActions` + `verifyRoute`) to drop hard violations from `22/24` to `0/24`.
-2. **Breaking the 14/24 Retry Stall** (`lessons/02.md`): See why **behavioral cloning** stalls at `14/24`, then implement `M3` group-relative rewards `(r - mean) / std` and diagnostic repair (`20/24 -> 23/24`).
-3. **The Self-Shrinking Three-Tier Cascade** (`lessons/03.md`): Implement `M2` (`tier0TreePredict`) and `M4` (`decideCascade` + distillation), shrinking Oracle Teacher calls down to `0%` at `24/24` verified routing.
-4. **Spatial Patches, Walk-Forward Splits, and Edge Code** (`lessons/04.md`): Break identical-averages aliasing with `16x16` patch descriptors (`50% -> 0%` error), audit walk-forward splits, and implement `M5` (`compileEdgeModule` `< 10 KB` JS with `100%` parity).
+### Act I: Core Cascade Foundations (`Lessons 01–05`, `M1–M5`)
+
+1. **The Unmasked Specialist Trap** (`lessons/01.md`): Run `node lab.mjs guard b-104` to expose the `1`-cell clearance short (`ERR_CLEARANCE_SHORT`), then implement `M1` (`maskLegalActions` + `verifyRoute`) to drop hard violations from `22/24` to `0/24`.
+2. **Breaking the 14/24 Retry Stall** (`lessons/02.md`): Run `node lab.mjs counterfactual` to see why behavioral cloning stalls at `14/24`, then implement `M3` group-relative rewards `(r - mean) / std` and diagnostic repair (`20/24 -> 23/24`).
+3. **The Self-Shrinking Three-Tier Cascade** (`lessons/03.md`): Run `node lab.mjs cascade` and implement `M2` (`tier0TreePredict`) + `M4` (`decideCascade` + distillation), shrinking Oracle Teacher calls down to `0%` at `24/24` verified routing.
+4. **Spatial Patches and Walk-Forward Splits** (`lessons/04.md`): Run `node lab.mjs patch-compare` to break identical-averages aliasing with `16x16` patch descriptors (`50% -> 0%` error) and audit walk-forward splits.
+5. **Compiling a Zero-Dependency Edge Cascade** (`lessons/05.md`): Run `node lab.mjs compile-edge --verify` and implement `M5` (`compileEdgeModule` `< 10 KB` JS with `100%` parity).
+
+### Act II: Deepening the 3 Cascade Questions & Composing Systems (`Lessons 06–11`, `M6–M11`)
+
+6. **Committee Disagreement Gates** (`lessons/06.md`): Run `node lab.mjs committee c-201` to see why a single `0.94`-confidence specialist triggers `ERR_SIGNAL_RINGING` on glare-shifted boards while a 3-view committee splits `2-to-1` (`variance: 0.224 >= 0.12`).
+7. **Nearest-Twin Memory and Failure-Twin Guards** (`lessons/07.md`): Run `node lab.mjs knn n-304 f-118` to catch novel `3-to-0` agreement (`dMin = 0.73 > 0.38`) and hot-patch recurring corner-via resonance (`f-118`, `f-119`) in `0 ms`.
+8. **Multi-Scale Pyramid Patches** (`lessons/08.md`): Run `node lab.mjs pyramid p-402` to inspect why a `16x16` fine crop misses a vertical power bar `28` cells away while `4x4` context pooling + `16x16` contact zoom (`512` values vs `4,096`) solves `12/12`.
+9. **Budgeted Simulator Lookahead** (`lessons/09.md`): Run `node lab.mjs lookahead --budget-ms 15` to see a `4`-step deterministic rollout across `3` candidates resolve `17/20` (`85%`) uncertain border cases in `3.0 ms` (`$0` API cost).
+10. **Speculative Draft and Parallel Verify** (`lessons/10.md`): Run `node lab.mjs speculative plan-801` to watch an `8`-net bus draft (`2.0 ms`) + parallel check (`1.5 ms`) keep prefix `0..5`, splice step `6`, and finish in `445 ms` vs `3,200 ms` (`7.2x` speedup).
+11. **Selecting and Composing Cascade Architectures** (`lessons/11.md`): Run `node lab.mjs ablate` and `node lab.mjs compose c-201` to map each mechanism to the three cascade questions, hit `60/60` safety at `1.7%` Teacher calls (`2.43 ms`), and expose `18.53 ms` redundant gate bloat.
+
+Test any custom Act I or Act II board JSON or preset ID anytime with `node lab.mjs transfer-check b-104` or `node lab.mjs transfer-check c-201`.
 
 ## Interactive Browser Workbench
 
-Serve `courses/specialist-cascade-lab/` over local HTTP (`python3 -m http.server`) and open `public/index.html` for the 4-lesson reader or `bench/index.html` for the live `16x16` simulator (toggle **My Workspace** to run `workspace/starter.mjs` directly in your browser).
+Serve `courses/specialist-cascade-lab/` over local HTTP (`python3 -m http.server`) and open `public/index.html` for the 11-lesson reader or `bench/index.html` for the live simulator and Cascade Composer (toggle **My Workspace** to run `workspace/starter.mjs` directly in your browser).

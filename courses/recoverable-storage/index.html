@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Build a recoverable single-writer store</title><style>
- :root{color-scheme:light;--ink:#18302c;--paper:#fbfaf5;--line:#ccd6ca}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:18px/1.65 system-ui,sans-serif}header{padding:2.5rem max(1rem,calc((100% - 820px)/2));background:#193b35;color:#fff}header p{margin:.5rem 0}main{max-width:860px;padding:1rem 1.2rem 5rem;margin:auto}nav{display:grid;gap:.5rem;padding:1.5rem 0;border-bottom:1px solid var(--line)}a{color:#075f56;text-underline-offset:3px}a:focus-visible{outline:3px solid #dc730d;outline-offset:4px}.diagram-wrap{max-width:100%;overflow-x:auto}svg{display:block;width:760px;max-width:none;height:auto}article{padding:2rem 0;border-bottom:1px solid var(--line);scroll-margin-top:1rem}h1,h2,h3{line-height:1.2;letter-spacing:-.02em}h1{font-size:2rem}h2{font-size:1.4rem;margin-top:2rem}p{margin:1rem 0}code{font: .86em/1.5 ui-monospace,monospace;background:#eaf0e6;padding:.12em .25em;overflow-wrap:anywhere}pre{padding:1rem;background:#eaf0e6;overflow:auto;border:1px solid var(--line)}pre code{white-space:pre;overflow-wrap:normal;padding:0}blockquote{border-left:4px solid #4e7d70;margin:1rem 0;padding:.2rem 1rem}li{margin:.4rem 0}@media(max-width:480px){body{font-size:16px}header{padding:1.5rem 1rem}h1{font-size:1.7rem}}@media print{header{background:none;color:#000}nav{display:none}article{break-before:page}pre{white-space:pre-wrap}}
+ :root{color-scheme:light;--ink:#18302c;--paper:#fbfaf5;--line:#ccd6ca}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:18px/1.65 system-ui,sans-serif}header{padding:2.5rem max(1rem,calc((100% - 820px)/2));background:#193b35;color:#fff}header p{margin:.5rem 0}main{max-width:860px;padding:1rem 1.2rem 5rem;margin:auto}nav{display:grid;gap:.5rem;padding:1.5rem 0;border-bottom:1px solid var(--line)}a{color:#075f56;text-underline-offset:3px}a:focus-visible{outline:3px solid #dc730d;outline-offset:4px}.diagram-wrap{max-width:100%;overflow-x:auto}svg{display:block;width:760px;max-width:none;height:auto}article{padding:2rem 0;border-bottom:1px solid var(--line);scroll-margin-top:1rem}h1,h2,h3{line-height:1.2;letter-spacing:-.02em}h1{font-size:2rem}h2{font-size:1.4rem;margin-top:2rem}p{margin:1rem 0}code{font: .86em/1.5 ui-monospace,monospace;background:#eaf0e6;padding:.12em .25em;overflow-wrap:anywhere}pre{padding:1rem;background:#eaf0e6;overflow:auto;border:1px solid var(--line)}pre code{white-space:pre;overflow-wrap:normal;padding:0}blockquote{border-left:4px solid #4e7d70;margin:1rem 0;padding:.2rem 1rem}li{margin:.4rem 0}table{border-collapse:collapse;width:100%;margin:1rem 0}th,td{border:1px solid var(--line);padding:.45rem .65rem;text-align:left}th{background:#eaf0e6}@media(max-width:480px){body{font-size:16px}header{padding:1.5rem 1rem}h1{font-size:1.7rem}}@media print{header{background:none;color:#000}nav{display:none}article{break-before:page}pre{white-space:pre-wrap}}
  </style><a href="#content" style="display:block;padding:.4rem 1rem">Skip to course</a><header><p>Original project course · offline candidate</p><h1>Build a recoverable single-writer store</h1><p>Read here. Build and check your own code with Node. No account or network required.</p></header><main id="content"><p><a href="checker.html">Open the offline project checker</a></p><nav aria-label="Course contents"><a href="#start">Build a recoverable single-writer store</a><a href="#lesson-01">01. Binary records</a><a href="#lesson-02">02. Append logs and short writes</a><a href="#lesson-03">03. Build an index</a><a href="#lesson-04">04. Atomic batches</a><a href="#lesson-05">05. Recover a truncated write</a><a href="#lesson-06">06. Safe compaction and a usable store</a><a href="#lesson-07">07. Fault injection and your recovery report</a><a href="#contract">Original recoverable single-writer store: behavioral contract v1.1</a><a href="#capstone">Capstone: a store you can use and recover</a><a href="#critique">Optional critique using your own LLM account</a><a href="#sources">Sources and boundaries</a></nav><article id="start"><h1>Build a recoverable single-writer store</h1>
 <p>Build a local string store with framed records, an append log, an index, atomic batches, truncated-write recovery and safe compaction. You own storage logic. The supplied disk adapter gives you local file operations and a deterministic process-interruption model.</p>
 <h2>Entry skills and boundaries</h2>
@@ -30,151 +30,336 @@
 <h2>Run the browser checker offline</h2>
 <p>In this extracted course directory, run <code>node serve.mjs</code>, then open <code>http://127.0.0.1:8129/checker.html</code>. Keep the terminal open; Ctrl+C stops it. The helper uses the same tested Node runtime as the CLI. It binds only 127.0.0.1 and serves an explicit read-only reader/checker/SVG list, never projects, directory listings or author files. No package install or internet connection is needed. If the port is already used, run <code>node serve.mjs --port 0</code> and open the exact URL it prints. The default port stays fixed so the same browser origin can retain local attempts across restarts.</p>
 <p>Directly opening checker.html as a file displays the local-preview command and refuses check execution; editing and source/history downloads remain available. Export any existing file-page work before switching origin. Browser state is per origin: the loopback page does not automatically import or reinterpret file-page attempts. Keep the old JSON export, start a new draft at the local URL, paste your own downloaded source and declare help. All prior records retain their saved source, assessment and verdict. The Node CLI route needs no preview server.</p></article><article id="lesson-01"><h1>01. Binary records</h1>
-<p>A saved string needs a boundary: the next reader must know where it ends and whether its bytes are intact. Build an encoder and decoder for one explicit binary record format.</p>
+<p>A saved string needs a boundary so the next reader knows where it ends and whether its bytes changed. Build an encoder and decoder for one bounded binary record format.</p>
 <h2>Before the worked result</h2>
-<p>This case uses the terms and interface in contracts.md. Read the input in <code>node lab.mjs question 01a</code>, then save your answer with <code>node lab.mjs predict project 01a YOUR_ANSWER --help-used none</code> before reading the worked result below. This is practice, not a mastery claim. If you need the unit&#x27;s terms first, study them and label the answer assisted rather than an unaided prediction.</p>
-<p>A record is one typed log entry. A frame is the byte envelope around it: magic, body length, checksum and body. Magic identifies this format. Length states how many body bytes the writer declared; available fixed field lengths must agree with it. The checksum detects selected accidental changes; it does not authenticate an attacker-controlled file.</p>
-<p>Read contracts.md for the exact big-endian layout. All byte lengths refer to UTF-8 bytes, not JavaScript string length. A key with an accented character can occupy more bytes than its apparent character count. The supplied validator defines key, value and transaction-id bounds; you own placing those fields into bytes and reading them back.</p>
-<p>The reduced example runner encodes one original put record and prints its header, field sizes and decoded record. Before revealing it, predict whether a missing last body byte is a valid smaller record, incomplete input or corruption. The declared outer length is what separates those cases.</p>
-<p>Implement encodeRecord and decodeRecord in your solution module. Decode at the supplied offset and return the number of bytes consumed, so the next caller can read an adjacent frame. Return null for a consistent incomplete final frame. Once all 11 fixed body bytes are available, check that 11 plus key and value byte lengths equals the outer body length. A contradiction is malformed even if that outer length points past EOF. Do not read fixed fields that are not all present. Reject complete frames with a wrong magic, impossible lengths, invalid UTF-8 or a mismatched checksum. Never skip garbage looking for a later magic string.</p>
-<p>Run stage 01. If round-trip succeeds but the field-layout case fails, your encoder and decoder may agree on the same wrong format. Compare the explicit header fields with the contract. The checker also changes one payload byte and tries every incomplete prefix of a valid frame. Explain why those experiments test different requirements. The length-prefix case also contrasts a genuine short suffix with an already detectable contradiction at both zero and nonzero offsets. The checksum covers the body only: a plausible damaged header may still look like an incomplete frame, so do not promise detection of every changed byte.</p>
-<p>Your first build is a record inspector. It can encode a bounded operation, show byte lengths and reject a changed complete frame. It does not yet provide durable writes, an index or transaction atomicity.</p>
-<p>For transfer, choose a non-ASCII key and an empty value. Predict key bytes and value bytes separately, encode the record and explain any difference from string length. Then place it after another frame and decode only from its actual offset. Keep the inputs and observed header in report.md so a later recovery investigation can rely on a format you checked.</p>
-<h2>Representation</h2>
-<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" width="760" viewBox="0 0 760 334" role="img" aria-label="A frame cursor advances by byte counts, not characters"><title >A frame cursor advances by byte counts, not characters</title><desc >bytes 0–3: IVY1 | 4–7: body length | 8–11: checksum; byte 12: opcode | 13–16: tx | 17–18: key length; bytes 19–22: value length; key bytes 23–25; then value bytes 26–27</desc><rect width="760" height="334" fill="#fbfaf5"/><text x="24" y="34" font-family="system-ui" font-size="23" fill="#18302c">A frame cursor advances by byte counts, not characters</text><rect x="20" y="56" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="89" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">bytes 0–3: IVY1 | 4–7: body length | 8–11: checksum</text><rect x="20" y="118" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="151" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">byte 12: opcode | 13–16: tx | 17–18: key length</text><rect x="20" y="180" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="213" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">bytes 19–22: value length</text><rect x="20" y="242" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="275" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">key bytes 23–25; then value bytes 26–27</text></svg>
+<p>Suppose you encode key <code>&quot;bé&quot;</code> and value <code>&quot;ok&quot;</code>. Intuition says <code>&quot;bé&quot;.length</code> is <code>2</code>, so the key takes <code>2</code> bytes. In UTF-8, <code>é</code> needs <code>2</code> bytes (<code>c3 a9</code>), so <code>&quot;bé&quot;</code> takes <code>3</code> bytes (<code>62 c3 a9</code>). Counting characters instead of bytes shifts every field after it.</p>
+<p>A <strong>record</strong> <code>{ op, tx, key, value }</code> is one log entry: <code>&#x27;put&#x27;</code> writes a key-value pair, <code>&#x27;del&#x27;</code> deletes a key, and <code>&#x27;commit&#x27;</code> seals a <strong>transaction</strong> (<code>tx</code>, a positive integer grouping writes). A <strong>frame</strong> wraps one record in a 12-byte <strong>header</strong> and a variable <strong>body</strong>:</p>
+<pre><code>// { op: &#x27;put&#x27;, tx: 3, key: &#x27;bé&#x27;, value: &#x27;ok&#x27; } -&gt; 3 UTF-8 key bytes + 2 UTF-8 value bytes
+// 28 bytes total: 12-byte header + 11 fixed body bytes + 5 payload bytes</code></pre>
+<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 280" role="img" aria-labelledby="fig01-t fig01-d" font-family="system-ui, -apple-system, sans-serif" font-size="18" fill="#18302C">
+<title id="fig01-t">28-byte binary frame for put tx=3 &quot;bé&quot;=&quot;ok&quot;</title>
+<desc id="fig01-d">Binary frame of 28 bytes for put tx=3 key &quot;bé&quot; (3 UTF-8 bytes 62c3a9) and value &quot;ok&quot; (2 UTF-8 bytes 6f6b): 12-byte header (magic IVY1, body length 16, FNV-1a checksum 9d2e67ea) followed by 11 fixed body bytes and 5 payload bytes.</desc>
+<rect width="720" height="280" fill="#FAF8F4"/>
+<text x="36" y="42" font-size="22" font-weight="700">Frame: &quot;bé&quot;=&quot;ok&quot; (28 B)</text>
+<text x="36" y="80" font-size="15" font-weight="600" fill="#5C6158">Header 0..11</text>
+<rect x="36" y="92" width="170" height="54" fill="#E7EFEA" rx="6" stroke="#2E6B5A" stroke-width="2"/>
+<text x="121" y="126" text-anchor="middle" font-size="18" font-weight="600" font-family="ui-monospace, Menlo, monospace">IVY1</text>
+<rect x="214" y="92" width="210" height="54" fill="#FFFFFF" rx="6" stroke="#C8C5B8" stroke-width="2"/>
+<text x="319" y="126" text-anchor="middle" font-size="18" font-weight="600" font-family="ui-monospace, Menlo, monospace">len=16</text>
+<rect x="432" y="92" width="252" height="54" fill="#FFFFFF" rx="6" stroke="#C8C5B8" stroke-width="2"/>
+<text x="558" y="126" text-anchor="middle" font-size="18" font-weight="600" font-family="ui-monospace, Menlo, monospace">sum=9d2e67ea</text>
+<text x="36" y="184" font-size="15" font-weight="600" fill="#5C6158">Body 12..27</text>
+<rect x="36" y="196" width="80" height="54" fill="#FFFFFF" rx="6" stroke="#C8C5B8" stroke-width="2"/>
+<text x="76" y="230" text-anchor="middle" font-size="18" font-weight="600" font-family="ui-monospace, Menlo, monospace">op=1</text>
+<rect x="124" y="196" width="88" height="54" fill="#FFFFFF" rx="6" stroke="#C8C5B8" stroke-width="2"/>
+<text x="168" y="230" text-anchor="middle" font-size="18" font-weight="600" font-family="ui-monospace, Menlo, monospace">tx=3</text>
+<rect x="220" y="196" width="86" height="54" fill="#E7EFEA" rx="6" stroke="#2E6B5A" stroke-width="2"/>
+<text x="263" y="230" text-anchor="middle" font-size="18" font-weight="600" font-family="ui-monospace, Menlo, monospace">k=3</text>
+<rect x="314" y="196" width="86" height="54" fill="#FFFFFF" rx="6" stroke="#C8C5B8" stroke-width="2"/>
+<text x="357" y="230" text-anchor="middle" font-size="18" font-weight="600" font-family="ui-monospace, Menlo, monospace">v=2</text>
+<rect x="408" y="196" width="152" height="54" fill="#E7EFEA" rx="6" stroke="#2E6B5A" stroke-width="2"/>
+<text x="484" y="230" text-anchor="middle" font-size="18" font-weight="600" font-family="ui-monospace, Menlo, monospace">62c3a9</text>
+<rect x="568" y="196" width="112" height="54" fill="#FFFFFF" rx="6" stroke="#C8C5B8" stroke-width="2"/>
+<text x="624" y="230" text-anchor="middle" font-size="18" font-weight="600" font-family="ui-monospace, Menlo, monospace">6f6b</text>
+</svg>
 </div>
-<p>The adjacent text and worked output state the same relation. The figure uses supplied sibling data, not the answer to your pending capstone.</p>
+<p>Run <code>node lab.mjs question 01a</code> (which prints the prediction prompt) and save your answer with <code>node lab.mjs predict project 01a YOUR_ANSWER --help-used none</code> before reading the worked procedure.</p>
+<h2>Byte layout and rules</h2>
+<p>All integers are unsigned big-endian (<code>u16</code> = 2 bytes, <code>u32</code> = 4 bytes), and all lengths count UTF-8 bytes.</p>
+<table><thead><tr><th>Offset</th><th>Size</th><th>Field</th></tr></thead><tbody><tr><td><code>0..3</code></td><td>4 B</td><td>ASCII <strong>magic</strong> <code>IVY1</code> (4 fixed bytes identifying this format)</td></tr><tr><td><code>4..7</code></td><td>4 B</td><td><code>u32</code> <code>bodyLen</code>: total bytes in the body (<code>11..70000</code>)</td></tr><tr><td><code>8..11</code></td><td>4 B</td><td><code>u32</code> <code>sum</code>: FNV-1a <strong>checksum</strong> (32-bit hash covering body bytes <code>12..end</code>)</td></tr><tr><td><code>12</code></td><td>1 B</td><td><strong>opcode</strong> (<code>1</code> = <code>&#x27;put&#x27;</code>, <code>2</code> = <code>&#x27;del&#x27;</code>, <code>3</code> = <code>&#x27;commit&#x27;</code>)</td></tr><tr><td><code>13..16</code></td><td>4 B</td><td><code>u32</code> <code>tx</code>: transaction ID (<code>1..4294967295</code>)</td></tr><tr><td><code>17..18</code></td><td>2 B</td><td><code>u16</code> <code>keyLen</code>: UTF-8 byte length of <code>key</code> (<code>0</code> for <code>&#x27;commit&#x27;</code>)</td></tr><tr><td><code>19..22</code></td><td>4 B</td><td><code>u32</code> <code>valueLen</code>: UTF-8 byte length of <code>value</code> (<code>0</code> for <code>&#x27;del&#x27;</code> and <code>&#x27;commit&#x27;</code>)</td></tr><tr><td><code>23..</code></td><td>variable</td><td>UTF-8 <code>key</code> bytes, immediately followed by UTF-8 <code>value</code> bytes</td></tr></tbody></table>
+<p>Implement <code>encodeRecord(record)</code> (returns a <code>Uint8Array</code> frame) and <code>decodeRecord(bytes, offset = 0)</code> in <code>project/solution.mjs</code>, importing two helpers from <code>./disk.mjs</code>: <code>validateRecord(record)</code> (throws if <code>{ op, tx, key, value }</code> has invalid types or byte bounds) and <code>checksum(bodySlice)</code> (returns the <code>u32</code> FNV-1a hash of a <code>Uint8Array</code>):</p>
+<ul>
+<li>Return <code>{ record, bytes: frameByteLength }</code> when a valid frame starts at <code>offset</code> (<code>bytes</code> is the byte count consumed, e.g. <code>28</code>).</li>
+<li>Return <code>null</code> when fewer than <code>12</code> bytes remain after <code>offset</code>, or when <code>11 + keyLen + valueLen === bodyLen</code> holds and the buffer ends before <code>offset + 12 + bodyLen</code>.</li>
+<li>Once all <code>23</code> header plus fixed-body bytes are present, check <code>11 + keyLen + valueLen === bodyLen</code>; throw immediately if they disagree, even if <code>bodyLen</code> points past the buffer end.</li>
+<li>Throw on bad magic, out-of-range <code>bodyLen</code>, checksum mismatch, invalid UTF-8 (<code>new TextDecoder(&#x27;utf-8&#x27;, { fatal: true, ignoreBOM: true })</code>), or nonzero <code>valueLen</code> on <code>&#x27;del&#x27;</code> / nonzero <code>keyLen</code> or <code>valueLen</code> on <code>&#x27;commit&#x27;</code>. Never scan past corrupt bytes.</li>
+</ul>
 <h2>Worked procedure</h2>
-<p>Run <code>node examples.mjs 01</code>. The header occupies offsets 0–11. The fixed body occupies the next 11 bytes; read its opcode, tx, key length and value length before advancing a cursor into the text bytes. For the supplied bé/ok sibling, use the recorded key-byte and value-byte lengths to calculate the end of the key and end of the frame. Validate the outer size and checksum before decoding either text field. A leading U+FEFF in a field is data, not a file signature to consume. Completion: leave the value empty and calculate which length and endpoint change; then attempt case 01b. This cursor walkthrough does not supply your encoder or decoder.</p>
+<p>Run <code>node examples.mjs 01</code> to inspect a traced encode/decode call. Read bytes <code>0..11</code> for <code>IVY1</code>, <code>bodyLen</code>, and <code>sum</code>, then read bytes <code>12..22</code> for <code>opcode</code>, <code>tx</code>, <code>keyLen</code>, and <code>valueLen</code> before slicing <code>key</code> and <code>value</code>. Verify <code>checksum(body) === sum</code> before decoding UTF-8 text, and preserve any leading <code>U+FEFF</code> byte-order mark character as ordinary string data.</p>
+<p>Trace <code>&quot;bé&quot;</code> with empty value <code>&quot;&quot;</code> (<code>valueLen = 0</code>) and confirm <code>bodyLen</code> drops from <code>16</code> to <code>14</code> and total frame length drops from <code>28</code> to <code>26</code>.</p>
 <h2>Complete a changed case</h2>
-<p>Run <code>node lab.mjs question 01b</code> and commit the answer with <code>node lab.mjs predict project 01b YOUR_ANSWER --help-used none</code>. These are applications after instruction; they are not counted as predictions before explanation or as mastery evidence.</p>
+<p>Run <code>node lab.mjs question 01b</code> and record your prediction with <code>node lab.mjs predict project 01b YOUR_ANSWER --help-used none</code>.</p>
 <h2>Commit, build, check</h2>
-<p>For the cumulative build, create <code>project</code> once with <code>node lab.mjs start project</code>. Edit project/solution.mjs and run <code>node lab.mjs check project 01 --help-used none</code>. The check saves your code, report, original question and help before execution.</p>
-<p>If an earlier layer blocks this unit, use a NEW directory: <code>node lab.mjs start-for unit01 01 --use-prior</code>. This explicitly supplies earlier layers, leaves this unit&#x27;s target unfinished and records the assistance in PROJECT.json and every receipt. It never replaces your existing project. Use <code>node lab.mjs check unit01 01 --help-used supplied-prior</code> for that assisted route. A supplied earlier layer is not your own implementation; keep your cumulative project to build the full tool yourself.</p>
-<h2>Help and limits</h2>
-<p>When a case fails, locate its named boundary, reduce the actual input to a minimal failing program or byte prefix, then compare one intermediate state with the sibling example from <code>node examples.mjs 01</code>. Write what help you used. The capstone investigation has a rubric rather than a worked answer. These short project chapters target roughly 2–3 minutes of prose and 30–60 minutes of building per unit; those are design estimates, not learner timing evidence.</p></article><article id="lesson-02"><h1>02. Append logs and short writes</h1>
-<p>An encoded record is not a saved record until every intended byte has been appended and the persistence step has succeeded. Build appendLog over the supplied disk interface.</p>
+<p>Initialize your workspace once with <code>node lab.mjs start project</code>, edit <code>project/solution.mjs</code>, and run:</p>
+<pre><code>node lab.mjs check project 01 --help-used none</code></pre>
+<p>If an earlier layer blocks you in a later lesson, <code>node lab.mjs start-for unit01 01 --use-prior</code> creates a separate assisted folder checked with <code>--help-used supplied-prior</code> without touching <code>project</code>. For transfer, encode a non-ASCII key with <code>&quot;&quot;</code> appended right after a 28-byte frame, decode from <code>offset = 28</code>, and note your byte offsets in <code>project/report.md</code>.</p></article><article id="lesson-02"><h1>02. Append logs and short writes</h1>
+<p>An encoded frame is not saved until every intended byte reaches the file and the sync step succeeds. Build <code>appendLog</code> over the supplied disk adapter.</p>
 <h2>Before the worked result</h2>
-<p>This case uses the terms and interface in contracts.md. Read the input in <code>node lab.mjs question 02a</code>, then save your answer with <code>node lab.mjs predict project 02a YOUR_ANSWER --help-used none</code> before reading the worked result below. This is practice, not a mastery claim. If you need the unit&#x27;s terms first, study them and label the answer assisted rather than an unaided prediction.</p>
-<p>A short write reports that only a positive prefix of the requested bytes was accepted. The caller must continue from the first unwritten byte. Repeating the whole buffer would duplicate bytes; assuming one call wrote everything would lose a suffix. A zero-byte result makes no progress and must fail clearly rather than loop forever.</p>
-<p>The disk adapter is supplied infrastructure. FileDisk wraps local file operations. MemoryDisk lets the checks limit each append call or interrupt it. You own the loop, the order of operations and the acknowledgement boundary. No paid service, database server or account is involved.</p>
-<p>In the sibling worked example, the adapter accepts only a small chunk per append call. The example runner records the calls and final bytes. Predict where the next call starts before revealing that output. The loop should end with exactly the original byte sequence, followed by file synchronization.</p>
-<p>Implement appendLog(disk,bytes,name). Validate progress on each call. Call sync only after all bytes have been accepted. A successful return is the acknowledgement that the intended bytes were written and file synchronization returned. A thrown error is not an acknowledgement, even if some bytes reached the file.</p>
-<p>Run stage 02. The byte-preservation case distinguishes correct offset advancement from merely counting calls. If the output length is right but bytes differ, inspect which buffer slice you passed on each iteration. Keep the observed event order in the report.</p>
-<p>This course&#x27;s deterministic crash model represents process interruption. Completed file mutations remain visible, and a stopped append may leave a prefix. It does not simulate a machine losing power or storage hardware lying about flushes. FileDisk calls fsync, but the tests here do not establish universal durability under power loss. Read the assumptions in contracts.md before making any claim about persistence.</p>
-<p>Your intermediate build is a usable append utility for framed bytes. For transfer, write two buffers with a different maximum chunk size and confirm their concatenation, then inject a zero-progress result. State which call was acknowledged and which was not. The unacknowledged call may still have left bytes, so a later reader will need recovery rules rather than a promise that failed writes leave no trace.</p>
-<h2>Worked procedure</h2>
-<p>Run <code>node examples.mjs 02</code>. Mark the next unwritten offset before each append. With its 9-byte sibling and 4-byte maximum, the offsets advance 0, 4, 8, then 9. A returned count advances the offset; it does not select the next record. Only after offset reaches the intended byte length should sync run. Completion: change the maximum to 2 and write the offset sequence before running your own append function.</p>
-<h2>Complete a changed case</h2>
-<p>Run <code>node lab.mjs question 02b</code> and commit the answer with <code>node lab.mjs predict project 02b YOUR_ANSWER --help-used none</code>. These are applications after instruction; they are not counted as predictions before explanation or as mastery evidence.</p>
-<h2>Commit, build, check</h2>
-<p>For the cumulative build, create <code>project</code> once with <code>node lab.mjs start project</code>. Edit project/solution.mjs and run <code>node lab.mjs check project 02 --help-used none</code>. The check saves your code, report, original question and help before execution.</p>
-<p>If an earlier layer blocks this unit, use a NEW directory: <code>node lab.mjs start-for unit02 02 --use-prior</code>. This explicitly supplies earlier layers, leaves this unit&#x27;s target unfinished and records the assistance in PROJECT.json and every receipt. It never replaces your existing project. Use <code>node lab.mjs check unit02 02 --help-used supplied-prior</code> for that assisted route. A supplied earlier layer is not your own implementation; keep your cumulative project to build the full tool yourself.</p>
-<h2>Help and limits</h2>
-<p>When a case fails, locate its named boundary, reduce the actual input to a minimal failing program or byte prefix, then compare one intermediate state with the sibling example from <code>node examples.mjs 02</code>. Write what help you used. The capstone investigation has a rubric rather than a worked answer. These short project chapters target roughly 2–3 minutes of prose and 30–60 minutes of building per unit; those are design estimates, not learner timing evidence.</p></article><article id="lesson-03"><h1>03. Build an index</h1>
-<p>Reading a log from the start for every lookup is inconvenient. Build an index that remembers the latest value for each key as records are processed in order.</p>
-<h2>Before the worked result</h2>
-<p>This case uses the terms and interface in contracts.md. Read the input in <code>node lab.mjs question 03a</code>, then save your answer with <code>node lab.mjs predict project 03a YOUR_ANSWER --help-used none</code> before reading the worked result below. This is practice, not a mastery claim. If you need the unit&#x27;s terms first, study them and label the answer assisted rather than an unaided prediction.</p>
-<p>An index maps a key to its current value. In this first index exercise, put replaces the prior value and del removes the key. A delete for a missing key leaves the map unchanged. A commit record has no direct key update. Transaction visibility is deliberately added in the next lesson; this raw index is not a safe recovered store yet.</p>
-<p>A sibling example puts two keys, changes one and deletes the other. The example runner shows the final sorted pairs. Predict the outcome before revealing it. The order of records matters: the final operation for a key determines its raw-index state, regardless of earlier values.</p>
-<p>Implement indexRecords(records). A Map is one possible representation; a carefully designed dictionary is another. Keys such as __proto__ must remain ordinary user data. Do not let a language object&#x27;s inherited properties become store records. Return detached key/value pairs sorted by the contract&#x27;s string comparison, so repeated runs have the same observable output. Use JavaScript <code>&lt;</code>/<code>&gt;</code> string order: <code>z</code> precedes <code>é</code>; do not use locale-dependent collation.</p>
-<p>Run stage 03. A failure on a special key is a representation error, not a reason to ban that key silently. A deletion failure may come from retaining an old entry after an operation that should remove it. Trace only the operations for the failing key to isolate the first wrong update.</p>
-<p>The intermediate build can inspect the current logical contents of a known complete sequence of records. Combine it with the append utility to create an inspectable log and compare a full scan&#x27;s result with your chosen expected entries. Do not call that combination atomic: an interrupted future batch could expose some operations unless recovery waits for a commit.</p>
-<p>For repair practice, submit a sequence that updates and deletes the same key several times. Write the expected value after each operation in your report, then compare the final index. This makes a mistaken rule such as first value wins visible before it becomes a recovery problem.</p>
-<p>For transfer, choose keys that sort differently from their insertion order, include an empty string value and delete a key that was never present. Explain why a missing key and a present key with an empty value are different. Revisit this distinction in the final usable-store CLI: get must use null for missing data and preserve the empty string.</p>
-<h2>Worked procedure</h2>
-<p>Run <code>node examples.mjs 03</code>. Maintain two columns: incoming operation and current map entry for that key. A put replaces only that key; a del removes it; an empty string remains a value. Sort a detached copy when producing entries, rather than relying on insertion order. Completion: reverse two operations for y and identify the first row where the result changes. Then use 03b to practice deletion, recreation and sorted output on a changed record sequence.</p>
-<h2>Complete a changed case</h2>
-<p>Run <code>node lab.mjs question 03b</code> and commit the answer with <code>node lab.mjs predict project 03b YOUR_ANSWER --help-used none</code>. These are applications after instruction; they are not counted as predictions before explanation or as mastery evidence.</p>
-<h2>Commit, build, check</h2>
-<p>For the cumulative build, create <code>project</code> once with <code>node lab.mjs start project</code>. Edit project/solution.mjs and run <code>node lab.mjs check project 03 --help-used none</code>. The check saves your code, report, original question and help before execution.</p>
-<p>If an earlier layer blocks this unit, use a NEW directory: <code>node lab.mjs start-for unit03 03 --use-prior</code>. This explicitly supplies earlier layers, leaves this unit&#x27;s target unfinished and records the assistance in PROJECT.json and every receipt. It never replaces your existing project. Use <code>node lab.mjs check unit03 03 --help-used supplied-prior</code> for that assisted route. A supplied earlier layer is not your own implementation; keep your cumulative project to build the full tool yourself.</p>
-<h2>Help and limits</h2>
-<p>When a case fails, locate its named boundary, reduce the actual input to a minimal failing program or byte prefix, then compare one intermediate state with the sibling example from <code>node examples.mjs 03</code>. Write what help you used. The capstone investigation has a rubric rather than a worked answer. These short project chapters target roughly 2–3 minutes of prose and 30–60 minutes of building per unit; those are design estimates, not learner timing evidence.</p></article><article id="lesson-04"><h1>04. Atomic batches</h1>
-<p>Two related updates should become visible together. Add a commit boundary so recovery does not expose only the first half of a batch.</p>
-<h2>Before the worked result</h2>
-<p>This case uses the terms and interface in contracts.md. Read the input in <code>node lab.mjs question 04a</code>, then save your answer with <code>node lab.mjs predict project 04a YOUR_ANSWER --help-used none</code> before reading the worked result below. This is practice, not a mastery claim. If you need the unit&#x27;s terms first, study them and label the answer assisted rather than an unaided prediction.</p>
-<p>A batch is a finite ordered list of puts and deletes that share one transaction id. Its physical records end with a commit record using that same id. In this model batches are contiguous and transaction ids increase. There are no concurrent writers or interleaved transactions to resolve.</p>
-<p>Recovery accumulates a batch&#x27;s operations without publishing them to the committed index. Only its complete commit applies them. A complete put without a later commit is not visible after reopen. A commit can acknowledge an empty batch. Repeated updates within a batch retain their order, so the last operation for a key wins.</p>
-<p>The sibling example contains a committed earlier value and a later uncommitted replacement. Predict which value a reopened store may return before revealing the result. A complete operation frame answers whether the record is intact; a commit answers whether the group is visible. Those are different boundaries.</p>
-<p>Implement encodeBatch and the committed part of recover. Build every record before starting the append, so invalid input fails without writing a half-validated transaction. Check transaction-id continuity while scanning. Interleaving or reuse is corruption under this format, rather than a request to merge operations heuristically.</p>
-<p>Run stage 04. The final-byte truncation case is designed to leave earlier operations physically present while the commit is incomplete. If those operations enter the recovered index, the implementation confused record completeness with transaction completeness. Name that rule in report.md and record the before/after entries.</p>
-<p>Your intermediate build can write related local changes as one logical update. The append function acknowledges only after writing the whole encoded batch and synchronizing it. A crash before acknowledgement may still leave a complete batch; recovery is allowed to show the whole batch or none of it according to the bytes that remain. It must never show only a subset.</p>
-<p>For transfer, design a batch that deletes an old key and creates a replacement key. Test truncation before each record and just before commit. Explain why a report that checks only successful writes cannot establish atomicity. Keep both the acknowledged history and the byte prefix in the evidence; the set of allowed outcomes depends on both.</p>
-<h2>Representation</h2>
-<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" width="760" viewBox="0 0 760 334" role="img" aria-label="Complete operation frames do not advance the commit boundary"><title >Complete operation frames do not advance the commit boundary</title><desc >0 through 49: earlier complete committed batch; committed boundary = 50; pending batch starts here; next batch size 75; cut before its final commit byte; pending operations may be complete; committed entries stay old</desc><rect width="760" height="334" fill="#fbfaf5"/><text x="24" y="34" font-family="system-ui" font-size="23" fill="#18302c">Complete operation frames do not advance the commit boundary</text><rect x="20" y="56" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="89" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">0 through 49: earlier complete committed batch</text><rect x="20" y="118" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="151" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">committed boundary = 50; pending batch starts here</text><rect x="20" y="180" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="213" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">next batch size 75; cut before its final commit byte</text><rect x="20" y="242" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="264" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">pending operations may be complete;<tspan x="32" dy="23"> committed entries stay old</tspan></text></svg>
+<p>You call <code>disk.append(&#x27;store.log&#x27;, bytes)</code> with a 6-byte buffer <code>&quot;ABCDEF&quot;</code>. Intuition says the disk writes all 6 bytes or fails completely. Instead, a <strong>short write</strong> returns <code>4</code>: only <code>&quot;ABCD&quot;</code> reached the log, leaving <code>&quot;EF&quot;</code> unwritten in memory.</p>
+<p>Repeating the whole buffer duplicates <code>&quot;ABCD&quot;</code>. Returning without retrying drops <code>&quot;EF&quot;</code>.</p>
+<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 278" role="img" aria-labelledby="fig02-t fig02-d" font-family="system-ui, -apple-system, sans-serif" font-size="18" fill="#18302C">
+<title id="fig02-t">Single append drops suffix vs offset loop writes all bytes</title>
+<desc id="fig02-d">Appending 6 bytes (&quot;ABCDEF&quot;) when each disk append accepts at most 4 bytes. Without a retry loop only &quot;ABCD&quot; is written and &quot;EF&quot; is dropped. Retrying from offset 4 writes &quot;ABCDEF&quot; and calls sync after all 6 bytes finish.</desc>
+<rect width="720" height="278" fill="#FAF8F4"/>
+<text x="36" y="42" font-size="22" font-weight="700">append(&quot;ABCDEF&quot;), maxWrite=4</text>
+<rect x="36" y="76" width="648" height="72" fill="#F7E7E1" rx="8" stroke="#A34029" stroke-width="2"/>
+<text x="58" y="119" font-size="19" font-weight="600" fill="#A34029">No loop: &quot;ABCD&quot; (drops &quot;EF&quot;)</text>
+<rect x="36" y="174" width="648" height="72" fill="#E7EFEA" rx="8" stroke="#2E6B5A" stroke-width="2"/>
+<text x="58" y="217" font-size="19" font-weight="600" fill="#2E6B5A">Offset 4 retry: &quot;ABCDEF&quot; -&gt; sync</text>
+</svg>
 </div>
-<p>The adjacent text and worked output state the same relation. The figure uses supplied sibling data, not the answer to your pending capstone.</p>
+<p>Run <code>node lab.mjs question 02a</code> and save your prediction with <code>node lab.mjs predict project 02a YOUR_ANSWER --help-used none</code> before reading the worked procedure.</p>
+<h2>Offset loop and acknowledgement</h2>
+<p>Implement <code>appendLog(disk, bytes, name = &#x27;store.log&#x27;)</code> in <code>project/solution.mjs</code>:</p>
+<pre><code>let offset = 0;
+while (offset &lt; bytes.length) {
+  const n = disk.append(name, bytes.subarray(offset));
+  if (!Number.isInteger(n) || n &lt; 1 || n &gt; bytes.length - offset) throw Error(&#x27;No progress&#x27;);
+  offset += n;
+}
+disk.sync(name);</code></pre>
+<ul>
+<li>Slice from <code>offset</code> (<code>bytes.subarray(offset)</code>) so each retry writes only the unwritten tail.</li>
+<li>Reject non-integer, zero, negative, or oversized return counts immediately instead of looping forever.</li>
+<li>Call <code>disk.sync(name)</code> only after <code>offset === bytes.length</code>. Return <code>offset</code> only after <code>sync</code> succeeds; a thrown error means the write was not <strong>acknowledged</strong>, even if some bytes reached the log.</li>
+</ul>
+<p>This course tests a <strong>process crash</strong> model (<code>MemoryDisk</code> stops calls or cuts prefixes; <code>FileDisk</code> calls file and directory <strong>fsync</strong>). It does not simulate power loss or hardware cache loss (see <code>contracts.md</code> for full limits).</p>
+<p>For transfer, append two buffers under different <code>maxWrite</code> limits and inject a zero-progress disk to verify it throws.</p>
 <h2>Worked procedure</h2>
-<p>Run <code>node examples.mjs 04</code>. Start with committed q=old. Read operations from the next tx into a pending list, leaving the committed map unchanged. Advance the committed byte boundary only when that tx&#x27;s complete commit is read. The sibling stops one byte before commit completion, so its pending changes cannot become visible. Completion: place a commit before the interruption and state which boundary and entries change. You still implement the batch encoder and committed scan.</p>
+<p>Run <code>node examples.mjs 02</code>. Starting from 9 bytes and <code>maxWrite = 4</code>, the unwritten offset steps <code>0 -&gt; 4 -&gt; 8 -&gt; 9</code> across three <code>append</code> calls, followed by one <code>sync</code> call.</p>
+<p>Repeat the trace by hand with <code>maxWrite = 2</code> and write the offset sequence before testing your code.</p>
 <h2>Complete a changed case</h2>
-<p>Run <code>node lab.mjs question 04b</code> and commit the answer with <code>node lab.mjs predict project 04b YOUR_ANSWER --help-used none</code>. These are applications after instruction; they are not counted as predictions before explanation or as mastery evidence.</p>
+<p>Run <code>node lab.mjs question 02b</code> and commit your answer with <code>node lab.mjs predict project 02b YOUR_ANSWER --help-used none</code>.</p>
 <h2>Commit, build, check</h2>
-<p>For the cumulative build, create <code>project</code> once with <code>node lab.mjs start project</code>. Edit project/solution.mjs and run <code>node lab.mjs check project 04 --help-used none</code>. The check saves your code, report, original question and help before execution.</p>
-<p>If an earlier layer blocks this unit, use a NEW directory: <code>node lab.mjs start-for unit04 04 --use-prior</code>. This explicitly supplies earlier layers, leaves this unit&#x27;s target unfinished and records the assistance in PROJECT.json and every receipt. It never replaces your existing project. Use <code>node lab.mjs check unit04 04 --help-used supplied-prior</code> for that assisted route. A supplied earlier layer is not your own implementation; keep your cumulative project to build the full tool yourself.</p>
+<p>Edit <code>project/solution.mjs</code> and run:</p>
+<pre><code>node lab.mjs check project 02 --help-used none</code></pre>
+<p>For an isolated assisted draft, run <code>node lab.mjs start-for unit02 02 --use-prior</code> and check with <code>node lab.mjs check unit02 02 --help-used supplied-prior</code>.</p>
 <h2>Help and limits</h2>
-<p>When a case fails, locate its named boundary, reduce the actual input to a minimal failing program or byte prefix, then compare one intermediate state with the sibling example from <code>node examples.mjs 04</code>. Write what help you used. The capstone investigation has a rubric rather than a worked answer. These short project chapters target roughly 2–3 minutes of prose and 30–60 minutes of building per unit; those are design estimates, not learner timing evidence.</p></article><article id="lesson-05"><h1>05. Recover a truncated write</h1>
-<p>A stopped writer leaves bytes that the next writer must interpret safely. Finish recovery and repair the tail before accepting another append.</p>
+<p>If the final length matches but bytes differ, inspect the slice passed at each iteration and compare <code>events</code> with <code>node examples.mjs 02</code>. Record any help used in <code>report.md</code>.</p></article><article id="lesson-03"><h1>03. Build an index</h1>
+<p>Scanning an entire log from byte 0 on every lookup does not scale. Build an <strong>index</strong> that tracks the latest value for each key as records are replayed in order.</p>
 <h2>Before the worked result</h2>
-<p>This case uses the terms and interface in contracts.md. Read the input in <code>node lab.mjs question 05a</code>, then save your answer with <code>node lab.mjs predict project 05a YOUR_ANSWER --help-used none</code> before reading the worked result below. This is practice, not a mastery claim. If you need the unit&#x27;s terms first, study them and label the answer assisted rather than an unaided prediction.</p>
-<p>The committed boundary is the byte offset immediately after the last complete commit. It can be earlier than the last complete operation frame. recover returns that boundary, the committed entries, the number of discarded bytes and the last committed transaction id.</p>
-<p>A reduced example appends a prefix of a new batch to a valid log. The example runner examines each cut position. Before revealing it, predict why appending a new transaction directly after the torn bytes would be unsafe. The old partial frame could consume bytes from the new transaction or hide it from the scanner.</p>
-<p>When openStore reads a log, first run recovery without modifying the file. If a complete record is corrupt, or present fixed lengths already contradict its header, fail closed and preserve the bytes for diagnosis. A claimed end past EOF does not override an available length contradiction. If the suffix is merely incomplete or uncommitted, truncate to the committed boundary and synchronize that repair before appending a new transaction. An orphan temporary compaction file is not part of the active log.</p>
-<p>Run stage 05. The every-cut case repeats the same recovery rule across every prefix of the second batch. It is a bounded exhaustive experiment over that batch&#x27;s bytes, not a proof about all possible logs. The repair-then-append case checks a different property: the store must remain usable after the first recovery.</p>
-<p>Your intermediate product is now a recoverable log reader and writer. Retain the original damaged bytes in a separate experiment copy, report the recovered boundary, reopen the working copy, add a new key and reopen again. Do not repair the only copy of data you wanted to inspect as evidence.</p>
-<p>For a second practice case, leave several complete uncommitted records at the end rather than an incomplete frame. Confirm that they are still discarded. Then flip a byte inside a complete earlier record and verify an explicit corruption error. Truncating at the first bad checksum would silently erase a stronger kind of failure and is outside this contract.</p>
-<p>For transfer, build an empty log, a log ending exactly at commit and a log containing only an uncommitted operation. Explain their different discarded-byte counts. Your report should distinguish what the bytes establish from what you assume about the environment. These tests model process interruption and known byte corruption; they do not reproduce power removal from the Mac.</p>
-<h2>Representation</h2>
-<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" width="760" viewBox="0 0 760 334" role="img" aria-label="Complete operation frames do not advance the commit boundary"><title >Complete operation frames do not advance the commit boundary</title><desc >0 through 49: earlier complete committed batch; committed boundary = 50; pending batch starts here; next batch size 75; cut before its final commit byte; pending operations may be complete; committed entries stay old</desc><rect width="760" height="334" fill="#fbfaf5"/><text x="24" y="34" font-family="system-ui" font-size="23" fill="#18302c">Complete operation frames do not advance the commit boundary</text><rect x="20" y="56" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="89" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">0 through 49: earlier complete committed batch</text><rect x="20" y="118" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="151" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">committed boundary = 50; pending batch starts here</text><rect x="20" y="180" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="213" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">next batch size 75; cut before its final commit byte</text><rect x="20" y="242" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="264" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">pending operations may be complete;<tspan x="32" dy="23"> committed entries stay old</tspan></text></svg>
+<p>Suppose a log contains <code>put k=&quot;1&quot;</code>, <code>put k=&quot;&quot;</code>, and a <code>put</code> for key <code>&quot;__proto__&quot;</code>. Two common bugs break naive indexes: treating empty string <code>&quot;&quot;</code> like a missing key, and storing keys on a plain <code>{}</code> object where <code>&quot;__proto__&quot;</code> hits JavaScript&#x27;s object prototype instead of user data.</p>
+<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 230" role="img" aria-labelledby="fig03-t fig03-d" font-family="system-ui, -apple-system, sans-serif" font-size="18" fill="#18302C">
+<title id="fig03-t">indexRecords keeps empty string and removes deleted key</title>
+<desc id="fig03-d">Three sequential indexRecords states for key k: put k=&quot;1&quot; stores &quot;1&quot;; put k=&quot;&quot; keeps empty string &quot;&quot;; del k removes k leaving 0 entries (null on lookup).</desc>
+<rect width="720" height="230" fill="#FAF8F4"/>
+<text x="36" y="42" font-size="22" font-weight="700">indexRecords: &quot;&quot; vs del</text>
+<rect x="36" y="76" width="196" height="118" fill="#FFFFFF" rx="8" stroke="#C8C5B8" stroke-width="2"/>
+<text x="134" y="120" text-anchor="middle" font-size="18" font-weight="700" font-family="ui-monospace, Menlo, monospace">put k=&quot;1&quot;</text>
+<text x="134" y="164" text-anchor="middle" font-size="18" font-weight="600" fill="#18302C">k=&quot;1&quot;</text>
+<line x1="236" y1="135" x2="248" y2="135" stroke="#18302C" stroke-width="2.2"/>
+<polygon points="258,135 248,140.5 248,129.5" fill="#18302C"/>
+<rect x="262" y="76" width="196" height="118" fill="#E7EFEA" rx="8" stroke="#2E6B5A" stroke-width="2"/>
+<text x="360" y="120" text-anchor="middle" font-size="18" font-weight="700" font-family="ui-monospace, Menlo, monospace">put k=&quot;&quot;</text>
+<text x="360" y="164" text-anchor="middle" font-size="18" font-weight="600" fill="#2E6B5A">k=&quot;&quot;</text>
+<line x1="462" y1="135" x2="474" y2="135" stroke="#18302C" stroke-width="2.2"/>
+<polygon points="484,135 474,140.5 474,129.5" fill="#18302C"/>
+<rect x="488" y="76" width="196" height="118" fill="#F7E7E1" rx="8" stroke="#A34029" stroke-width="2"/>
+<text x="586" y="120" text-anchor="middle" font-size="18" font-weight="700" font-family="ui-monospace, Menlo, monospace">del k</text>
+<text x="586" y="164" text-anchor="middle" font-size="18" font-weight="600" fill="#A34029">null</text>
+</svg>
 </div>
-<p>The adjacent text and worked output state the same relation. The figure uses supplied sibling data, not the answer to your pending capstone.</p>
+<p>Run <code>node lab.mjs question 03a</code> and save your prediction with <code>node lab.mjs predict project 03a YOUR_ANSWER --help-used none</code> before reading the worked procedure.</p>
+<h2>Replay rules and Map safety</h2>
+<p>Implement <code>indexRecords(records)</code> in <code>project/solution.mjs</code>:</p>
+<pre><code>const map = new Map();
+for (const r of records) {
+  validateRecord(r);
+  if (r.type === &#x27;put&#x27;) map.set(r.key, r.value);
+  if (r.type === &#x27;del&#x27;) map.delete(r.key);
+}</code></pre>
+<ul>
+<li>Use <code>new Map()</code> so keys such as <code>&quot;__proto__&quot;</code> stay ordinary user entries.</li>
+<li>A <code>put</code> overwrites any prior value for that key; an empty string <code>&quot;&quot;</code> is a valid present value, unlike <code>null</code> (missing).</li>
+<li>A <code>del</code> removes the key from the map; deleting a missing key is a safe no-op.</li>
+<li>In this raw-index layer, <code>commit</code> records do nothing. Transaction boundaries arrive in lesson 04, so do not claim crash atomicity yet.</li>
+<li>Return a detached array of <code>[key, value]</code> pairs sorted by standard code-unit comparison (<code>a &lt; b ? -1 : a &gt; b ? 1 : 0</code>).</li>
+</ul>
+<p>For transfer, test keys that sort differently from insertion order alongside an empty-string value and a <code>del</code> on an absent key.</p>
 <h2>Worked procedure</h2>
-<p>Run <code>node examples.mjs 05</code>. Track cursor, pending tx, last committed boundary and committed entries as separate columns. A complete operation advances cursor but not the commit boundary. A consistent incomplete frame ends this scan; a known fixed-length contradiction or complete checksum failure throws. On reopen, truncate only an incomplete/uncommitted suffix to the committed boundary, sync that repair, then allow another append. Completion: use a complete uncommitted operation instead of a partial frame and decide which boundary is retained.</p>
+<p>Run <code>node examples.mjs 03</code>. Step through the four records with two columns: incoming record and current <code>Map</code> entries. Notice <code>y</code> becomes <code>&quot;old&quot;</code>, then <code>&quot;new&quot;</code>, then disappears on <code>del</code>, while <code>x=&quot;&quot;</code> remains present.</p>
+<p>Swap <code>tx 3</code> and <code>tx 4</code> in your notes and mark the exact row where the final output diverges.</p>
 <h2>Complete a changed case</h2>
-<p>Run <code>node lab.mjs question 05b</code> and commit the answer with <code>node lab.mjs predict project 05b YOUR_ANSWER --help-used none</code>. These are applications after instruction; they are not counted as predictions before explanation or as mastery evidence.</p>
+<p>Run <code>node lab.mjs question 03b</code> and commit your answer with <code>node lab.mjs predict project 03b YOUR_ANSWER --help-used none</code>.</p>
 <h2>Commit, build, check</h2>
-<p>For the cumulative build, create <code>project</code> once with <code>node lab.mjs start project</code>. Edit project/solution.mjs and run <code>node lab.mjs check project 05 --help-used none</code>. The check saves your code, report, original question and help before execution.</p>
-<p>If an earlier layer blocks this unit, use a NEW directory: <code>node lab.mjs start-for unit05 05 --use-prior</code>. This explicitly supplies earlier layers, leaves this unit&#x27;s target unfinished and records the assistance in PROJECT.json and every receipt. It never replaces your existing project. Use <code>node lab.mjs check unit05 05 --help-used supplied-prior</code> for that assisted route. A supplied earlier layer is not your own implementation; keep your cumulative project to build the full tool yourself.</p>
+<p>Edit <code>project/solution.mjs</code> and run:</p>
+<pre><code>node lab.mjs check project 03 --help-used none</code></pre>
+<p>For an isolated assisted draft, run <code>node lab.mjs start-for unit03 03 --use-prior</code> and check with <code>node lab.mjs check unit03 03 --help-used supplied-prior</code>.</p>
 <h2>Help and limits</h2>
-<p>When a case fails, locate its named boundary, reduce the actual input to a minimal failing program or byte prefix, then compare one intermediate state with the sibling example from <code>node examples.mjs 05</code>. Write what help you used. The capstone investigation has a rubric rather than a worked answer. These short project chapters target roughly 2–3 minutes of prose and 30–60 minutes of building per unit; those are design estimates, not learner timing evidence.</p></article><article id="lesson-06"><h1>06. Safe compaction and a usable store</h1>
-<p>A log retains old values after updates and deletions. Reclaim those bytes without destroying the only recoverable copy of current data.</p>
+<p>When a key test fails, trace only the operations touching that single key and compare against <code>node examples.mjs 03</code>. Note any help used in <code>report.md</code>.</p></article><article id="lesson-04"><h1>04. Atomic batches</h1>
+<p>Two related updates must appear together or not at all. Add a <strong>commit</strong> boundary so recovery never exposes half of an interrupted <strong>batch</strong>.</p>
 <h2>Before the worked result</h2>
-<p>This case uses the terms and interface in contracts.md. Read the input in <code>node lab.mjs question 06a</code>, then save your answer with <code>node lab.mjs predict project 06a YOUR_ANSWER --help-used none</code> before reading the worked result below. This is practice, not a mastery claim. If you need the unit&#x27;s terms first, study them and label the answer assisted rather than an unaided prediction.</p>
-<p>Compaction writes a snapshot of the committed entries into a separate file. The temporary file is synchronized before it replaces the active log. Under the explicit atomic-rename assumption, a process interruption leaves either the old complete log or the new complete log as store.log. Both must describe the same logical entries.</p>
-<p>The worked example updates a key repeatedly, compacts and reopens. Predict which properties must stay equal and which may change before revealing the result. Values and missing-key behavior must stay equal. File length and transaction layout may change. Byte-for-byte equality is therefore the wrong compaction criterion.</p>
-<p>Finish openStore and its methods. get returns a string or null. put and delete are one-operation batches; batch applies several operations in order; entries returns sorted detached pairs. Once a write or compaction fails, poison that writer object and require reopen. Reusing in-memory state after uncertain persistence can build a second error on the first.</p>
-<p>Implement compact by preparing compact.tmp, writing and synchronizing the complete snapshot, renaming it onto store.log, then synchronizing the directory. Never clear store.log to make room first. Ignore an orphan temporary file on reopen. A failed operation may leave such a file, and its existence alone is not permission to adopt it.</p>
-<p>Run stage 06. The logical-content case checks successful use. The size case checks actual reclamation after repeated updates. The operation-order case checks that the replacement was prepared before rename. These are complementary observations; none alone establishes safe compaction.</p>
-<p>The intermediate build is the store you can use for your own local string data. Run store.mjs to put, get, list, batch, delete and compact in a new data directory. Close the process between commands so each command really reopens the log. Keep test data separate from important personal data while you investigate faults.</p>
-<p>For transfer, compact an empty store and a store containing only empty string values, then append new transactions to both. Explain why preserving logical entries is the invariant across those cases. State the platform assumptions in your report: one writer, atomic same-directory rename in the fault model, successful sync calls before acknowledgement, and no demonstrated claim about all filesystems or sudden power loss.</p>
+<p>Transaction 1 commits <code>q=&quot;old&quot;</code>. Transaction 2 writes a complete, checksum-valid <code>put q=&quot;new&quot;</code> frame, then crashes before writing its final <code>commit</code> byte:</p>
+<pre><code>[tx1: put q=&quot;old&quot;, commit] [tx2: put q=&quot;new&quot;, put r=&quot;2&quot; ... crash!]
+  checksum passes ^          checksum passes ^           missing commit!</code></pre>
+<p>Frame checksums say <code>put q=&quot;new&quot;</code> is intact. Intuition expects <code>q</code> to become <code>&quot;new&quot;</code>. Instead, <strong>recover</strong> discards all of transaction 2 because record integrity is not transaction visibility.</p>
+<p>Run <code>node lab.mjs question 04a</code> and save your prediction with <code>node lab.mjs predict project 04a YOUR_ANSWER --help-used none</code> before reading the worked procedure.</p>
+<h2>Representation</h2>
+<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 266" role="img" aria-labelledby="fig04-t fig04-d" font-family="system-ui, -apple-system, sans-serif" font-size="18" fill="#18302C">
+<title id="fig04-t">Commit boundary separates committed tx 1 from uncommitted tx 2</title>
+<desc id="fig04-d">Log of 124 bytes: tx 1 (bytes 0..49) has a commit so validBytes is 50 and q stays &quot;old&quot;; tx 2 (74 bytes without final commit byte) is discarded.</desc>
+<rect width="720" height="266" fill="#FAF8F4"/>
+<text x="36" y="42" font-size="22" font-weight="700">Commit boundary: byte 50</text>
+<rect x="36" y="80" width="260" height="100" fill="#E7EFEA" rx="8" stroke="#2E6B5A" stroke-width="2"/>
+<text x="166" y="120" text-anchor="middle" font-size="18" font-weight="700" fill="#2E6B5A">0..49 tx1</text>
+<text x="166" y="152" text-anchor="middle" font-size="17" fill="#18302C">q=&quot;old&quot; + commit</text>
+<rect x="310" y="80" width="374" height="100" fill="#F7E7E1" rx="8" stroke="#A34029" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="497" y="120" text-anchor="middle" font-size="18" font-weight="700" fill="#A34029">50..123 tx2</text>
+<text x="497" y="152" text-anchor="middle" font-size="17" fill="#A34029">no commit (discarded)</text>
+<line x1="303" y1="66" x2="303" y2="212" stroke="#2E6B5A" stroke-width="3"/>
+<text x="303" y="236" text-anchor="middle" font-size="18" font-weight="700" fill="#2E6B5A">validBytes=50</text>
+</svg>
+</div>
+<h2>Batch encoding and staged recovery</h2>
+<p>Implement <code>encodeBatch(tx, operations)</code> and the commit rules of <code>recover(bytes)</code> in <code>project/solution.mjs</code>:</p>
+<ul>
+<li>In <code>encodeBatch(tx, operations)</code>, validate every operation (<code>&#x27;put&#x27;</code> or <code>&#x27;del&#x27;</code>) and encode all operation frames before appending one final <code>{ type: &#x27;commit&#x27;, tx, key: null, value: null }</code> frame. An empty array encodes just a <code>commit</code> frame.</li>
+<li>In <code>recover(bytes)</code>, scan frames sequentially with <code>decodeRecord(bytes, cursor)</code>.</li>
+<li>Enforce strictly increasing, non-interleaved transaction IDs: if <code>r.tx &lt;= maxTx</code> or <code>active !== null &amp;&amp; active !== r.tx</code>, throw a corruption error.</li>
+<li>Buffer <code>put</code> and <code>del</code> records in a <code>pending</code> list; apply <code>pending</code> to the committed <code>Map</code>, advance <code>maxTx</code>, and set <code>validBytes = cursor</code> only when that transaction&#x27;s complete <code>commit</code> frame arrives.</li>
+<li>Return <code>{ entries, validBytes, discardedBytes: bytes.length - validBytes, maxTx }</code>.</li>
+</ul>
+<p>For transfer, design a two-step batch that deletes an old key and writes a replacement key, then cut the log before each frame and before the last commit byte.</p>
 <h2>Worked procedure</h2>
-<p>Run <code>node examples.mjs 06</code>. Label the active log and the temporary file separately. Write the snapshot into the temporary file, sync it, rename it onto the active name, then sync the directory. Before rename, the old log must still be intact. After rename, the replacement must already describe all committed entries. Completion: put an interruption before each step and name which complete log remains under the explicit process model.</p>
+<p>Run <code>node examples.mjs 04</code>. Track <code>pending</code> operations separately from the committed <code>Map</code>. Because the second batch stops 1 byte short of its <code>commit</code>, <code>validBytes</code> stays at <code>50</code> (<code>discardedBytes = 74</code>), and <code>q</code> remains <code>&quot;old&quot;</code>.</p>
+<p>Place a complete <code>commit</code> frame right after <code>put q=&quot;new&quot;</code> in your trace and note how both <code>validBytes</code> and <code>entries</code> change.</p>
 <h2>Complete a changed case</h2>
-<p>Run <code>node lab.mjs question 06b</code> and commit the answer with <code>node lab.mjs predict project 06b YOUR_ANSWER --help-used none</code>. These are applications after instruction; they are not counted as predictions before explanation or as mastery evidence.</p>
+<p>Run <code>node lab.mjs question 04b</code> and commit your answer with <code>node lab.mjs predict project 04b YOUR_ANSWER --help-used none</code>.</p>
 <h2>Commit, build, check</h2>
-<p>For the cumulative build, create <code>project</code> once with <code>node lab.mjs start project</code>. Edit project/solution.mjs and run <code>node lab.mjs check project 06 --help-used none</code>. The check saves your code, report, original question and help before execution.</p>
-<p>If an earlier layer blocks this unit, use a NEW directory: <code>node lab.mjs start-for unit06 06 --use-prior</code>. This explicitly supplies earlier layers, leaves this unit&#x27;s target unfinished and records the assistance in PROJECT.json and every receipt. It never replaces your existing project. Use <code>node lab.mjs check unit06 06 --help-used supplied-prior</code> for that assisted route. A supplied earlier layer is not your own implementation; keep your cumulative project to build the full tool yourself.</p>
+<p>Edit <code>project/solution.mjs</code> and run:</p>
+<pre><code>node lab.mjs check project 04 --help-used none</code></pre>
+<p>For an isolated assisted draft, run <code>node lab.mjs start-for unit04 04 --use-prior</code> and check with <code>node lab.mjs check unit04 04 --help-used supplied-prior</code>.</p>
 <h2>Help and limits</h2>
-<p>When a case fails, locate its named boundary, reduce the actual input to a minimal failing program or byte prefix, then compare one intermediate state with the sibling example from <code>node examples.mjs 06</code>. Write what help you used. The capstone investigation has a rubric rather than a worked answer. These short project chapters target roughly 2–3 minutes of prose and 30–60 minutes of building per unit; those are design estimates, not learner timing evidence.</p></article><article id="lesson-07"><h1>07. Fault injection and your recovery report</h1>
-<p>A recoverable store is useful only if you can explain which failures it handles. Use deliberate interruptions to test your own store and produce a reproducible recovery report.</p>
+<p>If an uncommitted frame leaks into <code>entries</code>, check that <code>apply()</code> runs only inside the <code>commit</code> branch, then compare against <code>node examples.mjs 04</code>.</p></article><article id="lesson-05"><h1>05. Recover a truncated write</h1>
+<p>A stopped writer leaves a <strong>torn tail</strong> (an incomplete or uncommitted suffix) that the next writer must clear safely. Finish <code>recover</code> and repair <code>store.log</code> on <strong>reopen</strong> before accepting new writes.</p>
 <h2>Before the worked result</h2>
-<p>This case uses the terms and interface in contracts.md. Read the input in <code>node lab.mjs question 07a</code>, then save your answer with <code>node lab.mjs predict project 07a YOUR_ANSWER --help-used none</code> before reading the worked result below. This is practice, not a mastery claim. If you need the unit&#x27;s terms first, study them and label the answer assisted rather than an unaided prediction.</p>
-<p>Fault injection means choosing a failure point rather than waiting for an accidental failure. Use MemoryDisk to stop after a primitive or leave a selected append prefix. Use copied real files for byte truncation and corruption experiments. Never apply these experiments to the only copy of data you care about.</p>
-<p>Start with the acknowledged operation history. For each experiment record the primitive or byte offset where the writer stops, the remaining active-log bytes and the reopened entries. An unacknowledged final batch may be wholly present or absent; acknowledged earlier batches must remain visible. No allowed outcome contains half a batch.</p>
-<p>Run stage 07. The compaction sweep stops after each primitive observed in a successful compaction and reopens the resulting log. The failed-writer case requires the interrupted object to reject reuse. These public cases are inspectable and finite. Add your own trace that distinguishes an unsafe implementation from a valid alternative; do not report only that the supplied cases passed.</p>
-<p>Read capstone.md and choose a small real use for your string store: local reading notes, a component inventory or another benign dataset you own. Write a thin client using your engine. Keep the target storage logic in your own solution module. A supplied file adapter is infrastructure, not the capstone implementation.</p>
-<p>Your report should connect each durability claim to its model and observation. Identify the last acknowledged operation, the permitted unacknowledged outcomes, the recovered commit boundary and the experiment that would refute your conclusion. Distinguish torn tails from complete checksum corruption. Retain failed experiments and repairs; a perfect-looking final run conceals the evidence that guided the design.</p>
-<p>For the changed-problem capstone, use the provided workload and add a deletion plus repeated-key batch of your own. Reclaim the log, interrupt a later append and show that the client remains usable after reopen. Explain any unresolved failure rather than hiding it behind a broad durability promise.</p>
-<p>Export your code, report, workload and complete attempt history to a new directory, then run the client from there. The optional critique prompt can help you find missing evidence if you choose your own LLM account, but deterministic checks decide their own cases and no model certifies recovery. Independent review, browser/download acceptance and human learning trials remain separate from this local engineering evidence.</p>
+<p>Suppose bytes <code>0..49</code> hold committed <code>q=&quot;old&quot;</code>, and bytes <code>50..64</code> hold a 15-byte torn prefix of transaction 2. Intuition says transaction 3 can just append at byte <code>65</code>.</p>
+<pre><code>[0..49: tx1 committed] [50..64: 15-byte torn header!] [65..: tx3?]</code></pre>
+<p>If you append at byte <code>65</code>, the old torn header at byte <code>50</code> treats transaction 3&#x27;s bytes as its own missing body and corrupts the log.</p>
+<p>Run <code>node lab.mjs question 05a</code> and save your prediction with <code>node lab.mjs predict project 05a YOUR_ANSWER --help-used none</code> before reading the worked procedure.</p>
+<h2>Representation</h2>
+<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 268" role="img" aria-labelledby="fig05-t fig05-d" font-family="system-ui, -apple-system, sans-serif" font-size="18" fill="#18302C">
+<title id="fig05-t">Truncate torn suffix to validBytes and sync before appending</title>
+<desc id="fig05-d">Log with 50 committed bytes followed by a 15-byte torn prefix (bytes 50..64). On reopen, truncate to 50 bytes and sync before appending tx 2.</desc>
+<rect width="720" height="268" fill="#FAF8F4"/>
+<text x="36" y="42" font-size="22" font-weight="700">Torn tail after byte 50</text>
+<rect x="36" y="78" width="360" height="74" fill="#E7EFEA" rx="8" stroke="#2E6B5A" stroke-width="2"/>
+<text x="216" y="122" text-anchor="middle" font-size="18" font-weight="700" fill="#2E6B5A">0..49 committed</text>
+<rect x="406" y="78" width="278" height="74" fill="#F7E7E1" rx="8" stroke="#A34029" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="545" y="122" text-anchor="middle" font-size="18" font-weight="700" fill="#A34029">50..64 torn</text>
+<rect x="36" y="184" width="648" height="56" fill="#FFFFFF" rx="8" stroke="#2E6B5A" stroke-width="2"/>
+<text x="360" y="219" text-anchor="middle" font-size="18" font-weight="600" fill="#2E6B5A">truncate(50) -&gt; sync -&gt; append tx2</text>
+</svg>
+</div>
+<h2>Fail closed vs tail repair</h2>
+<p>In <code>openStore(disk)</code>, read <code>&#x27;store.log&#x27;</code> and run <code>recover(bytes)</code> before modifying any file:</p>
+<pre><code>const bytes = disk.read(&#x27;store.log&#x27;);
+const r = recover(bytes);
+this.map = new Map(r.entries);
+this.tx = r.maxTx + 1;
+if (bytes.length !== r.validBytes) {
+  disk.truncate(&#x27;store.log&#x27;, r.validBytes);
+  disk.sync(&#x27;store.log&#x27;);
+}</code></pre>
+<ul>
+<li><strong>Fail closed on corruption</strong>: if <code>recover</code> throws (bad magic, mismatched checksum, or a fixed-field length contradiction even past EOF), do not <strong>truncate</strong> <code>store.log</code>. Leave the corrupt bytes untouched for diagnosis.</li>
+<li><strong>Truncate torn tails</strong>: when <code>bytes.length !== r.validBytes</code> and <code>recover</code> succeeded, <code>truncate</code> <code>&#x27;store.log&#x27;</code> to <code>r.validBytes</code> and <code>sync</code> <code>&#x27;store.log&#x27;</code> before any new append.</li>
+<li>Ignore any leftover <code>compact.tmp</code> file on reopen.</li>
+</ul>
+<p>For transfer, test an empty log, a log ending cleanly at <code>commit</code>, and a log with one complete uncommitted <code>put</code>, and explain their <code>discardedBytes</code>.</p>
 <h2>Worked procedure</h2>
-<p>Use <code>node examples.mjs 07</code> as a fault-report worksheet, not a measured recovery result. State acknowledged operations, choose a stop point, derive the permitted whole states, then compare reopened entries. Completion: give one observation that would violate atomicity even if a later successful run repairs the data. The worksheet does not supply your client&#x27;s fault results or report conclusions.</p>
+<p>Run <code>node examples.mjs 05</code>. Every cut from <code>0</code> to <code>74</code> bytes inside the second batch returns <code>validBytes = 50</code> and <code>entries = [[&#x27;q&#x27;, &#x27;old&#x27;]]</code>.</p>
+<p>Replace the torn tail in your trace with two complete uncommitted operations and verify <code>validBytes</code> stays <code>50</code>.</p>
 <h2>Complete a changed case</h2>
-<p>Run <code>node lab.mjs question 07b</code> and commit the answer with <code>node lab.mjs predict project 07b YOUR_ANSWER --help-used none</code>. These are applications after instruction; they are not counted as predictions before explanation or as mastery evidence.</p>
+<p>Run <code>node lab.mjs question 05b</code> and commit your answer with <code>node lab.mjs predict project 05b YOUR_ANSWER --help-used none</code>.</p>
 <h2>Commit, build, check</h2>
-<p>For the cumulative build, create <code>project</code> once with <code>node lab.mjs start project</code>. Edit project/solution.mjs and run <code>node lab.mjs check project 07 --help-used none</code>. The check saves your code, report, original question and help before execution.</p>
-<p>If an earlier layer blocks this unit, use a NEW directory: <code>node lab.mjs start-for unit07 07 --use-prior</code>. This explicitly supplies earlier layers, leaves this unit&#x27;s target unfinished and records the assistance in PROJECT.json and every receipt. It never replaces your existing project. Use <code>node lab.mjs check unit07 07 --help-used supplied-prior</code> for that assisted route. A supplied earlier layer is not your own implementation; keep your cumulative project to build the full tool yourself.</p>
+<p>Edit <code>project/solution.mjs</code> and run:</p>
+<pre><code>node lab.mjs check project 05 --help-used none</code></pre>
+<p>For an isolated assisted draft, run <code>node lab.mjs start-for unit05 05 --use-prior</code> and check with <code>node lab.mjs check unit05 05 --help-used supplied-prior</code>.</p>
 <h2>Help and limits</h2>
-<p>When a case fails, locate its named boundary, reduce the actual input to a minimal failing program or byte prefix, then compare one intermediate state with the sibling example from <code>node examples.mjs 07</code>. Write what help you used. The capstone investigation has a rubric rather than a worked answer. These short project chapters target roughly 2–3 minutes of prose and 30–60 minutes of building per unit; those are design estimates, not learner timing evidence.</p></article><article id="contract"><h1>Original recoverable single-writer store: behavioral contract v1.1</h1>
+<p>If a corrupt-log check fails because bytes were erased, verify <code>recover(bytes)</code> runs before <code>truncate</code>, then compare with <code>node examples.mjs 05</code>.</p></article><article id="lesson-06"><h1>06. Safe compaction and a usable store</h1>
+<p>Build <strong>compaction</strong> to reclaim old bytes from repeated updates and deletes without risking the only recoverable copy of your data.</p>
+<h2>Before the worked result</h2>
+<p>You update <code>&quot;q&quot;</code> five times (<code>&quot;0&quot;</code> through <code>&quot;4&quot;</code>), growing <code>store.log</code> to <code>240</code> bytes even though only one pair (<code>q=&quot;4&quot;</code>) is live. A first guess says: <strong>truncate</strong> <code>store.log</code> to <code>0</code> and write the <code>48</code>-byte snapshot in place.</p>
+<p>If the writer stops right after <code>truncate(&#x27;store.log&#x27;, 0)</code>, both old and new copies are gone and the database is empty.</p>
+<p>Run <code>node lab.mjs question 06a</code> and save your prediction with <code>node lab.mjs predict project 06a YOUR_ANSWER --help-used none</code> before reading the worked procedure.</p>
+<h2>Representation</h2>
+<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 222" role="img" aria-labelledby="fig06-t fig06-d" font-family="system-ui, -apple-system, sans-serif" font-size="18" fill="#18302C">
+<title id="fig06-t">Compaction writes and syncs compact.tmp before rename and syncDir</title>
+<desc id="fig06-d">Compaction shrinks store.log from 240 bytes to 48 bytes in three steps: write and sync compact.tmp, atomically rename onto store.log, then call syncDir.</desc>
+<rect width="720" height="222" fill="#FAF8F4"/>
+<text x="36" y="42" font-size="22" font-weight="700">Compaction: 240 B -&gt; 48 B</text>
+<rect x="36" y="78" width="196" height="108" fill="#FFFFFF" rx="8" stroke="#2E6B5A" stroke-width="2"/>
+<text x="134" y="122" text-anchor="middle" font-size="18" font-weight="700" fill="#18302C">1. compact.tmp</text>
+<text x="134" y="156" text-anchor="middle" font-size="16" font-weight="600" fill="#2E6B5A">48 B, sync</text>
+<line x1="236" y1="132" x2="248" y2="132" stroke="#2E6B5A" stroke-width="2.2"/>
+<polygon points="258,132 248,137.5 248,126.5" fill="#2E6B5A"/>
+<rect x="262" y="78" width="196" height="108" fill="#E7EFEA" rx="8" stroke="#2E6B5A" stroke-width="2"/>
+<text x="360" y="122" text-anchor="middle" font-size="18" font-weight="700" fill="#18302C">2. rename</text>
+<text x="360" y="156" text-anchor="middle" font-size="16" font-weight="600" fill="#2E6B5A">store.log</text>
+<line x1="462" y1="132" x2="474" y2="132" stroke="#2E6B5A" stroke-width="2.2"/>
+<polygon points="484,132 474,137.5 474,126.5" fill="#2E6B5A"/>
+<rect x="488" y="78" width="196" height="108" fill="#E7EFEA" rx="8" stroke="#2E6B5A" stroke-width="2"/>
+<text x="586" y="122" text-anchor="middle" font-size="18" font-weight="700" fill="#18302C">3. syncDir</text>
+<text x="586" y="156" text-anchor="middle" font-size="16" font-weight="600" fill="#2E6B5A">done</text>
+</svg>
+</div>
+<h2>Complete the store and safe replacement</h2>
+<p>Finish <code>Store</code> in <code>project/solution.mjs</code>:</p>
+<ul>
+<li><code>get(key)</code> returns a string or <code>null</code>; <code>entries()</code> returns sorted <code>[key, value]</code> pairs; <code>put(k, v)</code> and <code>delete(k)</code> call <code>batch(...)</code>; <code>close()</code> marks the handle closed.</li>
+<li>Track <code>this.poisoned</code>. If <code>batch</code> or <code>compact</code> throws during disk I/O, mark the writer <strong>poisoned</strong> so all later calls throw until a fresh <code>openStore(disk)</code> reopens and validates the log.</li>
+<li>In <code>compact()</code>, write the snapshot as one batch into <code>&#x27;compact.tmp&#x27;</code>, call <code>appendLog</code> (which syncs <code>&#x27;compact.tmp&#x27;</code>), call <code>disk.rename(&#x27;compact.tmp&#x27;, &#x27;store.log&#x27;)</code>, then call <code>disk.syncDir()</code> and increment <code>this.tx</code>.</li>
+</ul>
+<pre><code>this.disk.truncate(&#x27;compact.tmp&#x27;, 0);
+appendLog(this.disk, bytes, &#x27;compact.tmp&#x27;);
+this.disk.rename(&#x27;compact.tmp&#x27;, &#x27;store.log&#x27;);
+this.disk.syncDir();</code></pre>
+<p>Never clear <code>store.log</code> before <code>compact.tmp</code> is complete and synced. Ignore any orphan <code>compact.tmp</code> on reopen.</p>
+<p>For transfer, use <code>node store.mjs</code> to compact an empty store and a store holding only <code>&quot;&quot;</code> values, reopening between commands, and confirm logical entries survive even though byte size shrinks.</p>
+<h2>Worked procedure</h2>
+<p>Run <code>node examples.mjs 06</code>. Notice <code>store.log</code> shrinks from <code>240</code> bytes to <code>48</code> bytes while <code>entries_after_reopen</code> remains <code>[[&#x27;q&#x27;, &#x27;4&#x27;]]</code>, and <code>sync:compact.tmp</code> precedes <code>rename</code> and <code>syncDir</code>.</p>
+<p>Trace a crash before <code>rename</code> and another right after <code>rename</code>, naming which complete file survives as <code>store.log</code>.</p>
+<h2>Complete a changed case</h2>
+<p>Run <code>node lab.mjs question 06b</code> and commit your answer with <code>node lab.mjs predict project 06b YOUR_ANSWER --help-used none</code>.</p>
+<h2>Commit, build, check</h2>
+<p>Edit <code>project/solution.mjs</code> and run:</p>
+<pre><code>node lab.mjs check project 06 --help-used none</code></pre>
+<p>For an isolated assisted draft, run <code>node lab.mjs start-for unit06 06 --use-prior</code> and check with <code>node lab.mjs check unit06 06 --help-used supplied-prior</code>.</p>
+<h2>Help and limits</h2>
+<p>If <code>06.order</code> fails, inspect <code>disk.events</code> around <code>compact</code> and compare with <code>node examples.mjs 06</code>. Record any help used in <code>report.md</code>.</p></article><article id="lesson-07"><h1>07. Fault injection and your recovery report</h1>
+<p>Prove which failures your store survives and where its guarantees end. Test your store with <strong>fault injection</strong> (deliberately stopping disk calls or cutting appends) and write a recovery report.</p>
+<h2>Before the worked result</h2>
+<p>A clean run of <code>put</code>, <code>batch</code>, and <code>compact</code> passes every read check. A first guess says the store is crash-safe. When you stop <code>append</code> halfway through a two-key batch, a broken store that skips <code>commit</code> checks exposes <code>a=&quot;new&quot;</code> without <code>b=&quot;2&quot;</code>.</p>
+<p>Normal green tests never hit partial-batch bugs because they never stop between frames.</p>
+<p>Run <code>node lab.mjs question 07a</code> and save your prediction with <code>node lab.mjs predict project 07a YOUR_ANSWER --help-used none</code> before reading the worked procedure.</p>
+<h2>Representation</h2>
+<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 278" role="img" aria-labelledby="fig07-t fig07-d" font-family="system-ui, -apple-system, sans-serif" font-size="18" fill="#18302C">
+<title id="fig07-t">Allowed whole states vs half-batch atomicity violation</title>
+<desc id="fig07-d">Across 5 compaction crash cuts on store.log (96 baseline bytes), reopen must expose either the prior state or the complete new batch, never a partial batch.</desc>
+<rect width="720" height="278" fill="#FAF8F4"/>
+<text x="36" y="42" font-size="22" font-weight="700">5-step crash sweep</text>
+<rect x="36" y="76" width="648" height="72" fill="#E7EFEA" rx="8" stroke="#2E6B5A" stroke-width="2"/>
+<text x="58" y="119" font-size="19" font-weight="600" fill="#2E6B5A">Allowed: old log or full batch</text>
+<rect x="36" y="174" width="648" height="72" fill="#F7E7E1" rx="8" stroke="#A34029" stroke-width="2"/>
+<text x="58" y="217" font-size="19" font-weight="600" fill="#A34029">Violation: half batch on reopen</text>
+</svg>
+</div>
+<h2>Fault sweeps and capstone report</h2>
+<p>Use <code>MemoryDisk</code> to stop after a chosen disk call (<code>failAt</code>) or cut an append at a byte offset (<code>cut</code>):</p>
+<pre><code>const disk = new MemoryDisk({ failAt: 1, cut: 5 });
+const store = openStore(disk);
+try { store.put(&#x27;a&#x27;, &#x27;1&#x27;); } catch {}
+// store must stay poisoned; reopen a fresh store to inspect store.log</code></pre>
+<p>For real files, copy the data directory first so you never damage your only copy:</p>
+<ul>
+<li>Record the <strong>acknowledged</strong> history before the stop, the stop point (<code>failAt</code> or byte offset), the surviving <code>store.log</code> bytes, and the <code>entries()</code> after <strong>reopen</strong>.</li>
+<li>A batch that was not <strong>acknowledged</strong> may be wholly absent or wholly present, never half-visible.</li>
+<li>Verify that a failed write leaves the handle <strong>poisoned</strong> until reopen, and that <code>compact()</code> survives a stop after every disk step.</li>
+</ul>
+<p>Read <code>capstone.md</code>, pick a small local string dataset you own (such as reading notes or a parts list), and build a thin client on your <code>solution.mjs</code>. Include a delete and a repeated-key batch, compact the log, stop a later append, reopen, and write again.</p>
+<p>In <code>report.md</code>, connect each claim to observed bytes, separate torn tails from corrupt complete frames, add one failing control test plus one failed run and fix, and list model limits (single writer, atomic rename, <code>fsync</code> model, no hardware power-loss test).</p>
+<h2>Worked procedure</h2>
+<p>Run <code>node examples.mjs 07</code> to inspect the worksheet fields (<code>acknowledged history</code>, <code>fault primitive/byte prefix</code>, <code>surviving active bytes</code>, <code>allowed reopen states</code>, <code>observed reopen state</code>, <code>counterexperiment</code>, <code>persistence assumptions</code>).</p>
+<p>Name one state after reopen that would prove an atomicity breach even if a later <code>put</code> overwrote the broken key.</p>
+<h2>Complete a changed case</h2>
+<p>Run <code>node lab.mjs question 07b</code> and commit your answer with <code>node lab.mjs predict project 07b YOUR_ANSWER --help-used none</code>.</p>
+<h2>Commit, build, check</h2>
+<p>Edit <code>project/solution.mjs</code> and run:</p>
+<pre><code>node lab.mjs check project 07 --help-used none</code></pre>
+<p>For an isolated assisted draft, run <code>node lab.mjs start-for unit07 07 --use-prior</code> and check with <code>node lab.mjs check unit07 07 --help-used supplied-prior</code>. Export your finished project and report to a new directory with <code>node lab.mjs export project NEW_EXPORT_DIRECTORY</code> and run your client from there.</p>
+<h2>Help and limits</h2>
+<p>If <code>07.compaction-cuts</code> fails, inspect <code>failAt</code>, <code>events</code>, and <code>active_hex</code> in the failure output. Note any help used in <code>report.md</code>.</p></article><article id="contract"><h1>Original recoverable single-writer store: behavioral contract v1.1</h1>
 <p>Learner contract v1.1, adopted 2026-10-27. This successor clarifies malformed fixed-field prefixes; the wire format and process-interruption model are unchanged. Implement the storage behavior defined here. The byte format and fault model are original to this course, with no dependency on another course.</p>
 <h2>Scope, acknowledgement and crash model</h2>
 <p>One writer owns a local directory. Keys and values are UTF-8 strings. Reads return a string or null for a missing key. Multi-process locking, concurrent writers, replication and native database compatibility are out of scope. The intended usable artifact is a local persistent string store, callable by CLI or imported by a learner application.</p>
@@ -182,7 +367,6 @@
 <p>The real file adapter exposes fsync on the file and directory. Append acknowledgement occurs only after all intended bytes were written and file sync returned successfully. A crash before the caller receives acknowledgement can leave an operation either absent or committed. A failed writer object is poisoned and must be reopened. The course makes no universal power-loss claim and will report actual process/fault tests separately from platform assumptions.</p>
 <h2>Operation and record interface</h2>
 <p>Public logical operations: <code>put(key,value)</code>, <code>delete(key)</code>, <code>get(key)</code>, <code>entries()</code> (key-sorted pairs), <code>batch(operations)</code>, <code>compact()</code>, <code>close()</code>. Batch operations are <code>{type:&quot;put&quot;,key,value}</code> or <code>{type:&quot;del&quot;,key}</code>. Last operation for a repeated key wins. Entries are detached values. Single put/delete are one-operation batches.</p>
-<p>Key order is JavaScript string comparison by UTF-16 code units: compare keys with <code>&lt;</code>/<code>&gt;</code>, not locale-dependent <code>localeCompare</code>. For example, <code>&quot;z&quot;</code> sorts before <code>&quot;é&quot;</code>, so these two entries are <code>[[&quot;z&quot;,&quot;last ASCII&quot;],[&quot;é&quot;,&quot;accented&quot;]]</code>. Return detached pairs; sorting must not mutate the store.</p>
 <p>Physical records are <code>{type:&quot;put&quot;|&quot;del&quot;|&quot;commit&quot;,tx,key,value}</code>. tx is integer 1 through 4294967295. A put has nonempty key and string value; del has key and value=null; commit has key=null and value=null. Key length is at most 1024 UTF-8 bytes; value length at most 65536 UTF-8 bytes. Batch records are contiguous, share tx and end with exactly one commit. Transaction ids strictly increase between committed batches. Empty batches may consist of just a commit. Interleaved/repeated transaction ids are corruption.</p>
 <p>Only committed batches affect recovered state. A complete uncommitted operation suffix and an incomplete final frame are discarded. The recovery boundary is immediately after the last complete commit, not merely the last complete record. Recovery propagates a detectable malformed-prefix error, and opening such a log must leave its bytes untouched. Before a reopened store appends anything, it truncates the log to that committed boundary and synchronizes the repair.</p>
 <h2>Binary frame</h2>

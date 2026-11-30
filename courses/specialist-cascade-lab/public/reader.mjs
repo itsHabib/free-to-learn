@@ -2,7 +2,14 @@ const LESSONS = [
   { id: '1', file: '../lessons/01.md', title: 'The Unmasked Specialist Trap' },
   { id: '2', file: '../lessons/02.md', title: 'Breaking the 14/24 Retry Stall' },
   { id: '3', file: '../lessons/03.md', title: 'The Self-Shrinking Three-Tier Cascade' },
-  { id: '4', file: '../lessons/04.md', title: 'Spatial Patches, Walk-Forward Splits, and Edge Code' },
+  { id: '4', file: '../lessons/04.md', title: 'Spatial Patches and Walk-Forward Splits' },
+  { id: '5', file: '../lessons/05.md', title: 'Compiling a Zero-Dependency Edge Cascade' },
+  { id: '6', file: '../lessons/06.md', title: 'Committee Disagreement Gates' },
+  { id: '7', file: '../lessons/07.md', title: 'Nearest-Twin Memory and Failure-Twin Guards' },
+  { id: '8', file: '../lessons/08.md', title: 'Multi-Scale Pyramid Patches' },
+  { id: '9', file: '../lessons/09.md', title: 'Budgeted Simulator Lookahead' },
+  { id: '10', file: '../lessons/10.md', title: 'Speculative Draft and Parallel Verify' },
+  { id: '11', file: '../lessons/11.md', title: 'Selecting and Composing Cascade Architectures' },
 ];
 
 const tabs = [...document.querySelectorAll('.lesson-tab')];
@@ -233,7 +240,7 @@ function syncBenchHeight() {
     const doc = benchFrame.contentDocument;
     if (!doc) return;
     const h = Math.max(doc.documentElement.scrollHeight, doc.body?.scrollHeight ?? 0);
-    if (h > 400) benchFrame.style.height = `${h + 24}px`;
+    if (h > 400) benchFrame.style.height = `${h + 28}px`;
   } catch {
     // Ignore cross-origin frame access if opened via file://.
   }
@@ -252,5 +259,5 @@ benchFrame.addEventListener('load', () => {
   }
 });
 
-const hashMatch = location.hash.match(/^#lesson-([1-4])$/);
+const hashMatch = location.hash.match(/^#lesson-(1[01]|[1-9])$/);
 selectLesson(hashMatch ? hashMatch[1] : '1', { updateHash: false });

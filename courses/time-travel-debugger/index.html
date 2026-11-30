@@ -17,7 +17,11 @@
 <h2>Builds you keep</h2>
 <p>01 inspector; 02 conditional loop runner; 03 memory-change investigator; 04 trace recorder; 05 replay viewer; 06 reverse state search; 07 diagnosis tool and report. Read capstone.md for the less-guided final investigation and learner-owned extension. Timings are estimates until tried by people.</p>
 <p><code>node lab.mjs question 01a</code> shows a prediction. <code>node lab.mjs predict project 01a ANSWER --help-used none</code> commits it before feedback; 01b is a changed case. Each coding check saves source, report, question/version, assistance and actual results in project/attempts before execution. Editing code does not revise earlier attempts. Local receipts are editable records, not credentials.</p>
-<p><code>node lab.mjs export project NEW_EXPORT_DIRECTORY</code> copies your code, report and attempts without overwriting an existing destination. The export is a project folder. Keep this course package&#x27;s debug.mjs alongside it, or invoke the exported solution by its full path. No restore/import path is provided and no old receipt is promoted to current.</p>
+<p><code>node lab.mjs export project NEW_EXPORT_DIRECTORY</code> copies your code, report and attempts without overwriting an existing destination. Your project is nested at <code>NEW_EXPORT_DIRECTORY/project/</code>. Keep this course package and invoke the exported solution by its full path. For example, from this course directory after completing your project:</p>
+<pre><code>node lab.mjs export project ./my-debugger-export
+node lab.mjs check ./my-debugger-export/project 07 --help-used &quot;export replay&quot;
+node debug.mjs ./my-debugger-export/project/solution.mjs programs/counter.json</code></pre>
+<p>Use the help description that matches your actual assistance. No restore/import path is provided and no old receipt is promoted to current.</p>
 <h2>Optional help and acceptance limits</h2>
 <p>own-llm.md contains a copyable critique prompt for your own account. Nothing sends your work automatically. Deterministic checks cover their named cases; diagnosis reasoning uses a rubric. Author controls are outside this package. The Node terminal course is publicly available. Independent AI learner runs are separate evidence, not a human mastery claim. Human difficulty/time trials, rendered desktop/mobile inspection and actual browser ZIP receipt remain unqualified. Node runs the full toolchain; checker.html supplies the bounded offline fallback described below, with actual browser acceptance pending.</p>
 <p>The runner executes your trusted local JavaScript with your normal process permissions. It is not a security sandbox; run code you understand.</p>
@@ -29,151 +33,383 @@
 <h2>Run the browser checker offline</h2>
 <p>In this extracted course directory, run <code>node serve.mjs</code>, then open <code>http://127.0.0.1:8128/checker.html</code>. Keep the terminal open; Ctrl+C stops it. The helper uses the same tested Node runtime as the CLI. It binds only 127.0.0.1 and serves an explicit read-only reader/checker/SVG list, never projects, directory listings or author files. No package install or internet connection is needed. If the port is already used, run <code>node serve.mjs --port 0</code> and open the exact URL it prints. The default port stays fixed so the same browser origin can retain local attempts across restarts.</p>
 <p>Directly opening checker.html as a file displays the local-preview command and refuses check execution; editing and source/history downloads remain available. Export any existing file-page work before switching origin. Browser state is per origin: the loopback page does not automatically import or reinterpret file-page attempts. Keep the old JSON export, start a new draft at the local URL, paste your own downloaded source and declare help. All prior records retain their saved source, assessment and verdict. The Node CLI route needs no preview server.</p></article><article id="lesson-01"><h1>01. Control and inspect</h1>
-<p>A program emitted the wrong number. Build a tool that pauses it and shows the state that produced the number. Your first usable build is a single-step inspector for the supplied VM.</p>
+<p>Build <code>inspect</code> and <code>step</code> so you can pause a program, advance one instruction, and read its <strong>registers</strong> (four named integer slots <code>a</code>, <code>b</code>, <code>c</code>, <code>d</code>) and <strong>memory</strong> (eight integer cells <code>0</code> through <code>7</code>) without changing the running machine.</p>
 <h2>Before the worked result</h2>
-<p>This case uses the terms and interface in contracts.md. Read the input in <code>node lab.mjs question 01a</code>, then save your answer with <code>node lab.mjs predict project 01a YOUR_ANSWER --help-used none</code> before reading the worked result below. This is practice, not a mastery claim. If you need the unit&#x27;s terms first, study them and label the answer assisted rather than an unaided prediction.</p>
-<p>A virtual machine (VM) is a program that executes a defined instruction set. This VM is a teaching model. Its four registers are named a, b, c and d; each holds one integer. Its eight memory cells are numbered 0–7. The program counter, pc, selects the next instruction. Tick counts instructions already executed. Output holds emitted integers. None of these is a native process address or a hardware register.</p>
-<p>Read contracts.md before coding. The supplied vm.mjs validates a program, constructs the initial state and executes an instruction. You own the Debugger class that calls it. Keep that boundary: changing VM semantics to make a check pass would produce a different machine.</p>
-<p>A reduced example is set c=5, add c=2, halt. The example runner records the before and after states using the supplied machine. First predict what a step changes, then compare your prediction with the saved output. A step changes both the register and the instruction position. Inspection changes neither. After halt, a further step returns null and does not increase tick.</p>
-<p>Implement inspect and step in project/solution.mjs. Inspection must return a detached copy. If changing a displayed memory array changes the running VM, a debugging observation has become a program edit. The public checker deliberately mutates a returned observation to distinguish those behaviors. Returning a shallow copy is insufficient because registers and memory are nested values.</p>
-<p>Run the first check. An unfinished-method message is an expected starting result; use its named method and lesson pointer to choose the next edit. A syntax error is an execution error, not a failed behavioral requirement. The saved attempt contains your original code, report, question identity and actual output. Repair the code and run again; keep the first attempt.</p>
-<p>Your intermediate product is useful now: run debug.mjs with counter.json and first-session.json to inspect a state, execute one instruction and inspect again. It should be your implementation producing those observations.</p>
-<p>For transfer, create a program that writes a register to memory and later loads it into a different register. Predict the state after each instruction without a walkthrough, then use your inspector to investigate any difference. In your report, explain why an output alone cannot identify which earlier state was wrong.</p>
-<h2>Representation</h2>
-<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" width="760" viewBox="0 0 760 396" role="img" aria-label="State position and executed event use different pc boundaries"><title >State position and executed event use different pc boundaries</title><desc >state after tick 0: next pc 0; c=0; event tick 1: executes old pc 0 (set c=5); state after tick 1: next pc 1; c=5; state after tick 2: next pc 2; c=7; state after tick 3: next pc 3; c=7</desc><rect width="760" height="396" fill="#fbfaf5"/><text x="24" y="34" font-family="system-ui" font-size="23" fill="#18302c">State position and executed event use different pc boundaries</text><rect x="20" y="56" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="89" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">state after tick 0: next pc 0; c=0</text><rect x="20" y="118" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="151" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">event tick 1: executes old pc 0 (set c=5)</text><rect x="20" y="180" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="213" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">state after tick 1: next pc 1; c=5</text><rect x="20" y="242" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="275" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">state after tick 2: next pc 2; c=7</text><rect x="20" y="304" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="337" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">state after tick 3: next pc 3; c=7</text></svg>
+<p>Suppose a debugger stores a <strong>snapshot</strong> (a saved copy of the machine state) with <code>history.push(this.state)</code> or returns <code>this.state</code> directly from <code>inspect()</code>. Run this check on <code>set c=5, add c=2, halt</code>:</p>
+<pre><code>const d = new Debugger(program);
+d.step();
+const snap = d.inspect();
+snap.regs.c = 99;
+console.log(d.inspect().regs.c);</code></pre>
+<p>Predict whether the last line prints <code>99</code> or <code>5</code>, then run <code>node lab.mjs question 01a</code> and commit your prediction before checking:</p>
+<pre><code>node lab.mjs question 01a
+node lab.mjs predict project 01a YOUR_ANSWER --help-used none</code></pre>
+<p>With a shallow copy (<code>{ ...this.state }</code>), <code>snap.regs.c = 99</code> overwrites the live machine and prints <code>99</code>. Because <code>regs</code>, <code>mem</code>, and <code>output</code> are nested objects, shallow copying leaves <strong>aliasing</strong> (two references pointing to the same object). Returning a <strong>detached</strong> (deep-copied) object keeps the machine at <code>5</code>.</p>
+<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 232" role="img" aria-labelledby="fig01-t fig01-d" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18" fill="#18302c">
+<title id="fig01-t">step advances state; inspect returns a detached copy</title>
+<desc id="fig01-d">On set c=5, add c=2, halt: step() moves pc from 0 to 1 and sets c from 0 to 5. Setting copy.regs.c to 99 leaves VM register c at 5.</desc>
+<rect width="720" height="232" fill="#FAF8F4"/>
+<rect x="36" y="40" width="304" height="152" fill="#e6f0ea" rx="10" stroke="#2d6a56" stroke-width="2"/>
+<text x="58" y="78" font-size="21" font-weight="700" fill="#2d6a56">step()</text>
+<text x="58" y="120" font-size="20" font-family="ui-monospace, Menlo, monospace">pc 0 -&gt; 1</text>
+<text x="58" y="154" font-size="20" font-family="ui-monospace, Menlo, monospace">c: 0 -&gt; 5</text>
+<line x1="348" y1="116" x2="366" y2="116" stroke="#18302c" stroke-width="2.5"/>
+<polygon points="376,116 366,121.5 366,110.5" fill="#18302c"/>
+<rect x="384" y="40" width="300" height="152" fill="#ffffff" rx="10" stroke="#a34029" stroke-width="2"/>
+<text x="406" y="78" font-size="21" font-weight="700" fill="#a34029">inspect()</text>
+<text x="406" y="120" font-size="20" font-family="ui-monospace, Menlo, monospace">copy.regs.c = 99</text>
+<text x="406" y="154" font-size="20" font-weight="600" fill="#2d6a56">VM c stays 5</text>
+</svg>
 </div>
-<p>The adjacent text and worked output state the same relation. The figure uses supplied sibling data, not the answer to your pending capstone.</p>
+<p>A <strong>virtual machine</strong> (VM) executes instructions one by one from a small instruction list. Here <code>pc</code> (the <strong>program counter</strong>) holds the index of the next instruction, <code>tick</code> counts instructions already run, and <code>output</code> holds emitted integers.</p>
+<p>Calling <code>step()</code> executes one instruction at <code>pc</code>, updates <code>state</code>, and returns an <strong>event</strong> (a record <code>{ tick, pc, op, writes, emitted }</code>). If <code>state.halted</code> is already <code>true</code>, <code>step()</code> executes nothing and returns <code>null</code>.</p>
+<p>Implement <code>inspect()</code> and <code>step()</code> in <code>project/solution.mjs</code> using the supplied <code>vm.mjs</code> helpers (<code>initial</code>, <code>execute</code>, <code>validateProgram</code>, <code>clone</code>). Do not alter <code>vm.mjs</code>; the VM semantics stay fixed.</p>
 <h2>Worked procedure</h2>
-<p>Use the supplied three-instruction sibling in <code>node examples.mjs 01</code>. Follow one transition explicitly: read the instruction at the old pc; obtain a fresh next state from execute; replace the current state; return the detached event. For inspection, copy the nested register object, memory array and output array together. Completion: after the sibling&#x27;s first step, decide which fields a second inspection may change. Then use case 01b on the different d-register program. This is a reduced procedure, not the implementation of your Debugger methods.</p>
+<p>Inspect the reduced sibling example (<code>set c=5, add c=2, halt</code>) with:</p>
+<pre><code>node examples.mjs 01</code></pre>
+<p>Follow one transition step by step:</p>
+<ul>
+<li>Construct <code>this.state = initial()</code> and store <code>this.program = validateProgram(program)</code>.</li>
+<li>In <code>inspect()</code>, return <code>clone(this.state)</code> so nested <code>regs</code>, <code>mem</code>, and <code>output</code> are independent copies.</li>
+<li>In <code>step()</code>, return <code>null</code> when <code>this.state.halted</code> is <code>true</code>; otherwise call <code>execute(this.program, this.state)</code>, store the returned <code>state</code>, and return <code>clone(event)</code>.</li>
+</ul>
+<p>After the sibling&#x27;s first step (<code>pc</code> moves from <code>0</code> to <code>1</code>, <code>c</code> changes from <code>0</code> to <code>5</code>), decide which fields a second <code>inspect()</code> call can still change if a caller edits the first snapshot.</p>
 <h2>Complete a changed case</h2>
-<p>Run <code>node lab.mjs question 01b</code> and commit the answer with <code>node lab.mjs predict project 01b YOUR_ANSWER --help-used none</code>. These are applications after instruction; they are not counted as predictions before explanation or as mastery evidence.</p>
-<h2>Commit, build, check</h2>
-<p>For the cumulative build, create <code>project</code> once with <code>node lab.mjs start project</code>. Edit project/solution.mjs and run <code>node lab.mjs check project 01 --help-used none</code>. The check saves your code, report, original question and help before execution.</p>
-<p>If an earlier layer blocks this unit, use a NEW directory: <code>node lab.mjs start-for unit01 01 --use-prior</code>. This explicitly supplies earlier layers, leaves this unit&#x27;s target unfinished and records the assistance in PROJECT.json and every receipt. It never replaces your existing project. Use <code>node lab.mjs check unit01 01 --help-used supplied-prior</code> for that assisted route. A supplied earlier layer is not your own implementation; keep your cumulative project to build the full tool yourself.</p>
-<h2>Help and limits</h2>
-<p>When a case fails, locate its named boundary, reduce the actual input to a minimal failing program or byte prefix, then compare one intermediate state with the sibling example from <code>node examples.mjs 01</code>. Write what help you used. The capstone investigation has a rubric rather than a worked answer. These short project chapters target roughly 2–3 minutes of prose and 30–60 minutes of building per unit; those are design estimates, not learner timing evidence.</p></article><article id="lesson-02"><h1>02. Conditional breakpoints</h1>
-<p>Single stepping a loop wastes attention on states you already understand. Extend your inspector so it runs until a selected instruction is about to execute under a condition you choose.</p>
+<p>Apply the step boundary to a <code>d</code>-register program (<code>set d=6, add d=3, halt</code>) before running the code suite:</p>
+<pre><code>node lab.mjs question 01b
+node lab.mjs predict project 01b YOUR_ANSWER --help-used none</code></pre>
+<h2>Build, check, and transfer</h2>
+<p>Start <code>project</code> once, edit <code>project/solution.mjs</code>, and run stage <code>01</code>:</p>
+<pre><code>node lab.mjs start project
+node lab.mjs check project 01 --help-used none
+node debug.mjs project/solution.mjs programs/counter.json programs/first-session.json</code></pre>
+<p>If an earlier layer blocks you later, start a separate directory with <code>node lab.mjs start-for unit01 01 --use-prior</code> and check with <code>--help-used supplied-prior</code>. That assisted route supplies prior layers without touching your cumulative <code>project</code>.</p>
+<p>For transfer, write a short program that stores register <code>a</code> into memory cell <code>2</code>, overwrites <code>a</code>, and loads cell <code>2</code> into register <code>b</code>. Predict <code>pc</code>, <code>tick</code>, and <code>regs</code> after each instruction before stepping through it with <code>debug.mjs</code>.</p></article><article id="lesson-02"><h1>02. Conditional breakpoints</h1>
+<p>Add <code>addBreakpoint</code> and <code>run</code> so the debugger stops right before a chosen instruction runs when a register or memory condition holds.</p>
 <h2>Before the worked result</h2>
-<p>This case uses the terms and interface in contracts.md. Read the input in <code>node lab.mjs question 02a</code>, then save your answer with <code>node lab.mjs predict project 02a YOUR_ANSWER --help-used none</code> before reading the worked result below. This is practice, not a mastery claim. If you need the unit&#x27;s terms first, study them and label the answer assisted rather than an unaided prediction.</p>
-<p>A breakpoint is a request to pause before an instruction. Its pc refers to the next instruction, not the instruction that just finished. A conditional breakpoint additionally tests the current state. The supplied condition helper compares a named register or memory cell with an integer. A false condition means execution continues.</p>
-<p>Consider a sibling program that decreases d through a loop and stores d on each visit. To inspect the second store&#x27;s input, place a breakpoint on the store and test the register before it writes. Stopping after the store would answer a different question: what it changed. The example runner makes that boundary visible as a stop record beside a state snapshot.</p>
-<p>Add addBreakpoint and run. Check halted state first. At every instruction boundary, test breakpoints before executing. Count only the instructions executed by this call against its limit. A tight loop must eventually return a limit stop. Reaching the limit is an ordinary result; malformed limits are invocation errors. If the last permitted instruction is halt, report halt.</p>
-<p>An immediate rerun from a breakpoint will stop there again. This is deliberate: no instruction has run and the breakpoint still applies. An explicit step bypasses breakpoints for one instruction. That rule makes the tool predictable and avoids a hidden one-time suppression rule. Tell the user how to proceed in the command output.</p>
-<p>Run stage 02 and read the condition case carefully if it fails. A breakpoint at the right pc but wrong loop iteration is not close enough. Check the register before the instruction rather than after executing it. Record the actual stop tick and state in your report, then revise and rerun.</p>
-<p>The intermediate build is a loop investigator. Use break PC REG VALUE in debug.mjs to focus on one visit to a repeated instruction. Preserve the original program and enter a different condition to test whether your hypothesis depends on a particular iteration.</p>
-<p>For transfer, write a loop with two different stores. Use the JavaScript addBreakpoint API to select one store with a memory condition; the terminal break command supports register conditions. Explain why the breakpoint belongs before that instruction and which observation would refute your hypothesis. Do not copy the counter program&#x27;s breakpoint location.</p>
-<h2>Worked procedure</h2>
-<p>Use <code>node examples.mjs 02</code>. Its loop visits the same store with different d values. At a boundary, first check halted, then the breakpoint&#x27;s pc, then its condition. Only if execution continues should the per-call executed count increase. The example&#x27;s stop state is the input to the pending store. Completion: from that stop, choose whether inspect, run or step will execute an instruction and explain why. Case 02b changes the program and asks about output after bypassing a breakpoint.</p>
-<h2>Complete a changed case</h2>
-<p>Run <code>node lab.mjs question 02b</code> and commit the answer with <code>node lab.mjs predict project 02b YOUR_ANSWER --help-used none</code>. These are applications after instruction; they are not counted as predictions before explanation or as mastery evidence.</p>
-<h2>Commit, build, check</h2>
-<p>For the cumulative build, create <code>project</code> once with <code>node lab.mjs start project</code>. Edit project/solution.mjs and run <code>node lab.mjs check project 02 --help-used none</code>. The check saves your code, report, original question and help before execution.</p>
-<p>If an earlier layer blocks this unit, use a NEW directory: <code>node lab.mjs start-for unit02 02 --use-prior</code>. This explicitly supplies earlier layers, leaves this unit&#x27;s target unfinished and records the assistance in PROJECT.json and every receipt. It never replaces your existing project. Use <code>node lab.mjs check unit02 02 --help-used supplied-prior</code> for that assisted route. A supplied earlier layer is not your own implementation; keep your cumulative project to build the full tool yourself.</p>
-<h2>Help and limits</h2>
-<p>When a case fails, locate its named boundary, reduce the actual input to a minimal failing program or byte prefix, then compare one intermediate state with the sibling example from <code>node examples.mjs 02</code>. Write what help you used. The capstone investigation has a rubric rather than a worked answer. These short project chapters target roughly 2–3 minutes of prose and 30–60 minutes of building per unit; those are design estimates, not learner timing evidence.</p></article><article id="lesson-03"><h1>03. Watchpoints</h1>
-<p>You know which memory cell becomes wrong, but you do not know which instruction writes it. Add a watchpoint that runs until that cell changes and reports the change.</p>
-<h2>Before the worked result</h2>
-<p>This case uses the terms and interface in contracts.md. Read the input in <code>node lab.mjs question 03a</code>, then save your answer with <code>node lab.mjs predict project 03a YOUR_ANSWER --help-used none</code> before reading the worked result below. This is practice, not a mastery claim. If you need the unit&#x27;s terms first, study them and label the answer assisted rather than an unaided prediction.</p>
-<p>A watchpoint observes a data location rather than an instruction location. Here it pauses after a store changes a watched cell. The resulting state includes the store&#x27;s effect. A breakpoint pauses before an instruction; keeping these two boundaries distinct is essential when you compare snapshots.</p>
-<p>A store can write the value that is already present. That is an executed write, so it belongs in the trace, but it is not a value change and does not trigger a watchpoint in this contract. A sibling demonstration first writes the existing value, then changes it, then repeats the new value. Predict whether the second store should stop before revealing its event sequence.</p>
-<p>Implement watch(address) and extend run. After a step, inspect that event&#x27;s writes. Test both address and before-versus-after value. Do not stop just because any memory cell changed, and do not compare the wrong states after another instruction has already run. A stop contains the write that caused it, plus the post-store tick and next pc.</p>
-<p>The public cases distinguish a watched change, an unwatched change and a same-value write. On a failure, compare the event&#x27;s executed pc with the stop&#x27;s next pc. They describe different boundaries. Explain the discrepancy in report.md before changing code; that note will be saved with the next check.</p>
-<p>Your build can now investigate a symptom without prior knowledge of the program&#x27;s control flow. Run with watch ADDRESS, record the first changed value and inspect the registers that supplied the store operand. Continue by stepping once if another stopping rule applies at the new position.</p>
-<p>For a second practice case, watch two addresses in your own program. Arrange for a store to an unwatched address before either watched address changes. The tool must continue through that unrelated write. Then make a watched store write its existing value. If it pauses, state which part of your implementation confused a write with a change.</p>
-<p>For transfer, use dispatch.json without reading its instruction list first. Watch cell 1, collect a stop, then inspect only the nearby instructions. Form a hypothesis about how the written value was computed. This is practice in choosing evidence, not a hidden assessment or a guarantee that the program has a bug.</p>
-<h2>Worked procedure</h2>
-<p>Use <code>node examples.mjs 03</code>. Draw three rows for the initial same-value write, changed write and repeated new value. For each row compare the event address with the watched address, then compare before and after. Those are two separate filters. Completion: replace the watched address with a different cell and predict whether the same trace would stop. Your own run method must implement the chosen policy; the VM only supplies the event.</p>
-<h2>Complete a changed case</h2>
-<p>Run <code>node lab.mjs question 03b</code> and commit the answer with <code>node lab.mjs predict project 03b YOUR_ANSWER --help-used none</code>. These are applications after instruction; they are not counted as predictions before explanation or as mastery evidence.</p>
-<h2>Commit, build, check</h2>
-<p>For the cumulative build, create <code>project</code> once with <code>node lab.mjs start project</code>. Edit project/solution.mjs and run <code>node lab.mjs check project 03 --help-used none</code>. The check saves your code, report, original question and help before execution.</p>
-<p>If an earlier layer blocks this unit, use a NEW directory: <code>node lab.mjs start-for unit03 03 --use-prior</code>. This explicitly supplies earlier layers, leaves this unit&#x27;s target unfinished and records the assistance in PROJECT.json and every receipt. It never replaces your existing project. Use <code>node lab.mjs check unit03 03 --help-used supplied-prior</code> for that assisted route. A supplied earlier layer is not your own implementation; keep your cumulative project to build the full tool yourself.</p>
-<h2>Help and limits</h2>
-<p>When a case fails, locate its named boundary, reduce the actual input to a minimal failing program or byte prefix, then compare one intermediate state with the sibling example from <code>node examples.mjs 03</code>. Write what help you used. The capstone investigation has a rubric rather than a worked answer. These short project chapters target roughly 2–3 minutes of prose and 30–60 minutes of building per unit; those are design estimates, not learner timing evidence.</p></article><article id="lesson-04"><h1>04. Instruction traces</h1>
-<p>A stop tells you where you are. A trace tells you how you arrived. Add a record of executed instructions so you can compare causes across a loop rather than relying on memory.</p>
-<h2>Before the worked result</h2>
-<p>This case uses the terms and interface in contracts.md. Read the input in <code>node lab.mjs question 04a</code>, then save your answer with <code>node lab.mjs predict project 04a YOUR_ANSWER --help-used none</code> before reading the worked result below. This is practice, not a mastery claim. If you need the unit&#x27;s terms first, study them and label the answer assisted rather than an unaided prediction.</p>
-<p>Each event has a post-instruction tick and the pre-instruction pc. It names the instruction, its memory writes and any emitted values. An event is not a full state snapshot. The state can be reconstructed later by replaying the deterministic VM, while events provide an inexpensive index of interesting actions.</p>
-<p>In the separate counter.json loop, the store at pc 2 executes more than once. The stage04 sibling is a straight-line sequence with event PCs 0,1,2. The counter&#x27;s pc repeats while its event ticks increase. A repeated pc is not evidence that the trace duplicated an event. Conversely, two events with the same tick would violate the one-event-per-executed-instruction contract.</p>
-<p>Extend step so it records a detached event. Implement trace so a caller cannot edit stored events through a returned array or a nested write object. Keep output emission in the event as well as in state output. Inspection, setting a breakpoint and adding a watchpoint do not execute instructions and must not create events.</p>
-<p>Run stage 04. If the event count is correct but a write is wrong, inspect which state you used for before and after. Recording a reference to a mutable state can make every old event appear to contain the newest value. The mutation control helps expose this aliasing mistake.</p>
-<p>The intermediate build is a trace recorder you can use on a program you did not write. Run a bounded session, save the terminal output in your evidence folder, and locate stores to the same address at different ticks. State which write changed the value and which merely wrote it again. These are different claims supported by different event fields.</p>
-<p>For repair practice, create a program with two emits and a same-value store between them. Predict the number of events and emitted values separately, run it, and explain the difference. A trace includes instructions that produce no output.</p>
-<p>For transfer, compare two runs from new debugger instances over the same immutable program. Their complete traces should agree. Change one original program operand in a new instance and identify the earliest event that differs. Do not mutate an existing instance&#x27;s program to simulate a branch; source replacement is outside this model.</p>
-<h2>Representation</h2>
-<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" width="760" viewBox="0 0 760 396" role="img" aria-label="State position and executed event use different pc boundaries"><title >State position and executed event use different pc boundaries</title><desc >state after tick 0: next pc 0; c=0; event tick 1: executes old pc 0 (set c=5); state after tick 1: next pc 1; c=5; state after tick 2: next pc 2; c=7; state after tick 3: next pc 3; c=7</desc><rect width="760" height="396" fill="#fbfaf5"/><text x="24" y="34" font-family="system-ui" font-size="23" fill="#18302c">State position and executed event use different pc boundaries</text><rect x="20" y="56" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="89" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">state after tick 0: next pc 0; c=0</text><rect x="20" y="118" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="151" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">event tick 1: executes old pc 0 (set c=5)</text><rect x="20" y="180" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="213" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">state after tick 1: next pc 1; c=5</text><rect x="20" y="242" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="275" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">state after tick 2: next pc 2; c=7</text><rect x="20" y="304" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="337" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">state after tick 3: next pc 3; c=7</text></svg>
+<p>Consider a countdown loop that stores <code>d</code> into cell <code>3</code> on every pass:</p>
+<pre><code>[
+  { &quot;op&quot;: &quot;set&quot;, &quot;reg&quot;: &quot;d&quot;, &quot;value&quot;: 2 },
+  { &quot;op&quot;: &quot;store&quot;, &quot;address&quot;: 3, &quot;value&quot;: &quot;d&quot; },
+  { &quot;op&quot;: &quot;add&quot;, &quot;reg&quot;: &quot;d&quot;, &quot;value&quot;: -1 },
+  { &quot;op&quot;: &quot;jnz&quot;, &quot;value&quot;: &quot;d&quot;, &quot;target&quot;: 1 }
+]</code></pre>
+<p>Suppose you place a <strong>breakpoint</strong> (a rule that pauses execution before an instruction) at <code>pc: 1</code> with condition <code>d === 1</code>, then call <code>run(100)</code>. Predict whether <code>mem[3]</code> equals <code>1</code> or <code>2</code> when <code>run</code> stops, then commit your answer to case <code>02a</code>:</p>
+<pre><code>node lab.mjs question 02a
+node lab.mjs predict project 02a YOUR_ANSWER --help-used none</code></pre>
+<p>Intuition often expects <code>mem[3]</code> to hold <code>1</code>. Because <code>run</code> checks breakpoints *before* executing the instruction at <code>pc</code>, <code>mem[3]</code> still holds <code>2</code> from the previous loop pass.</p>
+<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 224" role="img" aria-labelledby="fig02-t fig02-d" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18" fill="#18302c">
+<title id="fig02-t">Breakpoint pauses before the pending store executes</title>
+<desc id="fig02-d">With breakpoint pc=1 and d=1 on the decrementing store loop: tick 2 writes mem[3]=2, and tick 4 stops before the second store, so d is 1 and mem[3] is still 2.</desc>
+<rect width="720" height="224" fill="#FAF8F4"/>
+<text x="36" y="46" font-size="21" font-weight="700">break pc=1 when d=1</text>
+<rect x="36" y="76" width="200" height="110" fill="#ffffff" rx="10" stroke="#c6cbbd" stroke-width="2"/>
+<text x="56" y="112" font-size="18" font-weight="600" fill="#5c6158">tick 2</text>
+<text x="56" y="152" font-size="20" font-family="ui-monospace, Menlo, monospace">mem[3] = 2</text>
+<line x1="242" y1="131" x2="284" y2="131" stroke="#2d6a56" stroke-width="2.5"/>
+<polygon points="294,131 284,136.5 284,125.5" fill="#2d6a56"/>
+<rect x="300" y="76" width="384" height="110" fill="#f7e6df" rx="10" stroke="#a34029" stroke-width="2.5"/>
+<text x="322" y="112" font-size="19" font-weight="700" fill="#a34029">tick 4: paused before store</text>
+<text x="322" y="152" font-size="20" font-family="ui-monospace, Menlo, monospace">d=1, mem[3] still 2</text>
+</svg>
 </div>
-<p>The adjacent text and worked output state the same relation. The figure uses supplied sibling data, not the answer to your pending capstone.</p>
+<p>A breakpoint&#x27;s <code>pc</code> names the *pending* instruction, not the instruction that finished on the previous tick. A condition (<code>{ kind: &#x27;reg&#x27;, name: &#x27;d&#x27;, equals: 1 }</code> or <code>{ kind: &#x27;mem&#x27;, address: 3, equals: 2 }</code>) filters which visit pauses. If the condition is <code>false</code>, <code>run</code> executes the instruction and keeps going.</p>
+<p>Implement <code>addBreakpoint(spec)</code> and <code>run(limit = 1000)</code> in <code>project/solution.mjs</code>. At each loop iteration in <code>run</code>:</p>
+<ul>
+<li>Check <code>this.state.halted</code> first and return <code>{ reason: &#x27;halt&#x27;, tick: this.state.tick, pc: this.state.pc }</code>.</li>
+<li>Check every breakpoint against <code>this.state.pc</code> and its optional <code>condition</code> (via <code>matches(this.state, spec.condition)</code> from <code>vm.mjs</code>), returning <code>{ reason: &#x27;breakpoint&#x27;, tick: this.state.tick, pc: this.state.pc }</code> on a match.</li>
+<li>Call <code>this.step()</code> and count that instruction toward <code>limit</code>. If <code>this.state.halted</code> becomes <code>true</code> on the final budgeted step, return <code>halt</code> rather than <code>limit</code>.</li>
+</ul>
+<p>Calling <code>run()</code> again right at a breakpoint stops immediately with <code>0</code> steps executed because <code>pc</code> and <code>state</code> have not changed. Calling <code>step()</code> <strong>bypasses</strong> (skips checking) breakpoints for one instruction so the loop can move past <code>pc: 1</code>.</p>
 <h2>Worked procedure</h2>
-<p>Use <code>node examples.mjs 04</code>. Read each row as post-tick, executed-pc, operation. Copy the write record when the event is saved, then copy it again when a caller receives a trace. Those copies protect two different boundaries: the event from later internal mutation and the stored trace from caller mutation. Completion: decide which copy is missing if editing a returned nested write changes a second trace call.</p>
+<p>Inspect the loop sibling with <code>node examples.mjs 02</code>. Run it once and verify the stop record <code>{ reason: &#x27;breakpoint&#x27;, tick: 4, pc: 1 }</code> alongside <code>mem[3] === 2</code>.</p>
+<pre><code>node examples.mjs 02</code></pre>
+<p>Notice the order inside <code>run(limit)</code>: validate <code>limit</code> (<code>1</code> through <code>10000</code>), test <code>halted</code>, test breakpoints before counting a step, execute <code>step()</code>, test <code>halted</code> again, and return <code>limit</code> only when the loop finishes its budget without halting.</p>
 <h2>Complete a changed case</h2>
-<p>Run <code>node lab.mjs question 04b</code> and commit the answer with <code>node lab.mjs predict project 04b YOUR_ANSWER --help-used none</code>. These are applications after instruction; they are not counted as predictions before explanation or as mastery evidence.</p>
-<h2>Commit, build, check</h2>
-<p>For the cumulative build, create <code>project</code> once with <code>node lab.mjs start project</code>. Edit project/solution.mjs and run <code>node lab.mjs check project 04 --help-used none</code>. The check saves your code, report, original question and help before execution.</p>
-<p>If an earlier layer blocks this unit, use a NEW directory: <code>node lab.mjs start-for unit04 04 --use-prior</code>. This explicitly supplies earlier layers, leaves this unit&#x27;s target unfinished and records the assistance in PROJECT.json and every receipt. It never replaces your existing project. Use <code>node lab.mjs check unit04 04 --help-used supplied-prior</code> for that assisted route. A supplied earlier layer is not your own implementation; keep your cumulative project to build the full tool yourself.</p>
-<h2>Help and limits</h2>
-<p>When a case fails, locate its named boundary, reduce the actual input to a minimal failing program or byte prefix, then compare one intermediate state with the sibling example from <code>node examples.mjs 04</code>. Write what help you used. The capstone investigation has a rubric rather than a worked answer. These short project chapters target roughly 2–3 minutes of prose and 30–60 minutes of building per unit; those are design estimates, not learner timing evidence.</p></article><article id="lesson-05"><h1>05. Checkpoints and replay</h1>
-<p>You have found a late symptom and want to inspect an earlier state. Implement seek by executing forward from genesis or an earlier checkpoint.</p>
+<p>Test what happens when you call <code>run()</code> again without stepping past a breakpoint, then verify on case <code>02b</code>:</p>
+<pre><code>node lab.mjs question 02b
+node lab.mjs predict project 02b YOUR_ANSWER --help-used none</code></pre>
+<h2>Build, check, and transfer</h2>
+<p>Run stage <code>02</code> against your cumulative <code>project</code>, then pause <code>programs/counter.json</code> on a single loop pass:</p>
+<pre><code>node lab.mjs check project 02 --help-used none
+node debug.mjs project/solution.mjs programs/counter.json</code></pre>
+<p>Inside <code>debug.mjs</code>, enter <code>break 2</code>, <code>run</code>, <code>inspect</code>, <code>step</code>, and <code>run</code> to observe the breakpoint bypass. If stage <code>01</code> blocks you, use a separate directory with <code>node lab.mjs start-for unit02 02 --use-prior</code> and <code>--help-used supplied-prior</code>.</p>
+<p>For transfer, write a loop with two <code>store</code> instructions and use <code>addBreakpoint</code> with a <code>{ kind: &#x27;mem&#x27;, address, equals }</code> condition to pause before the second <code>store</code> on its second pass. Record the stop <code>tick</code> and <code>mem</code> state before and after calling <code>step()</code>.</p></article><article id="lesson-03"><h1>03. Watchpoints</h1>
+<p>Add <code>watch</code> so <code>run</code> stops right after a <code>store</code> changes a watched memory cell, even when you do not know which <code>pc</code> wrote it.</p>
 <h2>Before the worked result</h2>
-<p>This case uses the terms and interface in contracts.md. Read the input in <code>node lab.mjs question 05a</code>, then save your answer with <code>node lab.mjs predict project 05a YOUR_ANSWER --help-used none</code> before reading the worked result below. This is practice, not a mastery claim. If you need the unit&#x27;s terms first, study them and label the answer assisted rather than an unaided prediction.</p>
-<p>A checkpoint is a saved full VM state at a tick. Replay starts from a checkpoint at or before the target tick and executes the same instructions forward. This works here because the VM has no external input, random values or clock. A real process would require a much larger recording contract.</p>
-<p>A sibling example records a checkpoint partway through a loop, runs farther, seeks to genesis and then seeks to a later recorded tick. The example runner checks both the immediate rewind state and the reconstructed state. Looking only at the final state could miss an implementation that ignored rewind altogether.</p>
-<p>Implement checkpoint and seek. Store an internal deep copy. The returned checkpoint object is an observation, not a portable restore token; editing it must not change replay. Seek may use the nearest earlier checkpoint or recompute from genesis. Both strategies satisfy the behavior. Explain the cost difference in your report rather than treating one strategy as the only correct answer.</p>
-<p>Keep the recorded frontier separate from the current tick. Seeking backwards changes the current state but does not erase the known trace. Re-executing a recorded tick must not append a duplicate event. Seek can only address 0 through the farthest recorded tick; it must reject requests for an unrecorded future.</p>
-<p>Run stage 05. A replay failure may come from checkpoint mutation, incomplete state capture, starting after the target or duplicate trace events. Use the checker input and intermediate state to narrow the cause. Do not fix an event-count failure by silently deleting historical events.</p>
-<p>Your build is now a time-travel viewer for one deterministic execution. Run <code>node debug.mjs project/solution.mjs programs/counter.json programs/replay-session-stage05.json</code>, inspect the checkpoint and then revisit the same tick. This command file uses only methods from lessons 01–05. The longer <code>programs/replay-session.json</code> also uses reverse search and is assigned after lesson 06. Include the two observed snapshots and their comparison in your report. Checkpoints are local to one debugger instance; there is no session import or source replacement API to test.</p>
-<p>For transfer, choose a program that emits before and after the checkpoint. Seek to a tick before the first emit and then beyond the second. Verify output as well as registers and memory. Explain why saving only pc and registers would reconstruct the wrong state even if the final arithmetic looked correct.</p>
-<h2>Representation</h2>
-<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" width="760" viewBox="0 0 760 396" role="img" aria-label="State position and executed event use different pc boundaries"><title >State position and executed event use different pc boundaries</title><desc >state after tick 0: next pc 0; c=0; event tick 1: executes old pc 0 (set c=5); state after tick 1: next pc 1; c=5; state after tick 2: next pc 2; c=7; state after tick 3: next pc 3; c=7</desc><rect width="760" height="396" fill="#fbfaf5"/><text x="24" y="34" font-family="system-ui" font-size="23" fill="#18302c">State position and executed event use different pc boundaries</text><rect x="20" y="56" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="89" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">state after tick 0: next pc 0; c=0</text><rect x="20" y="118" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="151" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">event tick 1: executes old pc 0 (set c=5)</text><rect x="20" y="180" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="213" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">state after tick 1: next pc 1; c=5</text><rect x="20" y="242" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="275" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">state after tick 2: next pc 2; c=7</text><rect x="20" y="304" width="720" height="52" rx="5" fill="#eaf0e6" stroke="#4e7d70"/><text x="32" y="337" font-family="ui-monospace,monospace" font-size="20" fill="#18302c">state after tick 3: next pc 3; c=7</text></svg>
+<p>Memory cell <code>2</code> starts at <code>0</code>. Suppose you call <code>d.watch(2)</code> and run these three stores:</p>
+<pre><code>[
+  { &quot;op&quot;: &quot;store&quot;, &quot;address&quot;: 2, &quot;value&quot;: 0 },
+  { &quot;op&quot;: &quot;store&quot;, &quot;address&quot;: 2, &quot;value&quot;: 5 },
+  { &quot;op&quot;: &quot;store&quot;, &quot;address&quot;: 2, &quot;value&quot;: 5 },
+  { &quot;op&quot;: &quot;halt&quot; }
+]</code></pre>
+<p>Predict which tick stops first (<code>tick 1</code> or <code>tick 2</code>) and what <code>pc</code> the stop record reports (<code>1</code> or <code>2</code>). Save your prediction for case <code>03a</code>:</p>
+<pre><code>node lab.mjs question 03a
+node lab.mjs predict project 03a YOUR_ANSWER --help-used none</code></pre>
+<p>A <strong>watchpoint</strong> observes a memory address instead of a <code>pc</code>. Intuition expects any <code>store</code> to cell <code>2</code> to stop at <code>tick 1</code>. Because writing <code>0</code> over <code>0</code> is a <strong>same-value</strong> store (<code>before === after</code>), <code>run</code> skips <code>tick 1</code> and stops at <code>tick 2</code> (<code>0 -&gt; 5</code>) with <code>pc: 2</code> (the *next* instruction).</p>
+<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 228" role="img" aria-labelledby="fig03-t fig03-d" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18" fill="#18302c">
+<title id="fig03-t">Watchpoint skips same-value write and stops after change</title>
+<desc id="fig03-d">Watching address 2 across three stores: tick 1 writes 0 to 0 and continues; tick 2 changes 0 to 5 and stops after the store at next pc 2.</desc>
+<rect width="720" height="228" fill="#FAF8F4"/>
+<text x="36" y="44" font-size="21" font-weight="700">watch(2) on cell 2</text>
+<rect x="36" y="68" width="648" height="56" fill="#ffffff" rx="8" stroke="#c6cbbd" stroke-width="2"/>
+<text x="56" y="102" font-size="19" font-family="ui-monospace, Menlo, monospace">tick 1: 0 -&gt; 0</text>
+<text x="664" y="102" text-anchor="end" font-size="18" fill="#5c6158">unchanged, continues</text>
+<rect x="36" y="140" width="648" height="56" fill="#e6f0ea" rx="8" stroke="#2d6a56" stroke-width="2.5"/>
+<text x="56" y="174" font-size="19" font-weight="700" font-family="ui-monospace, Menlo, monospace" fill="#2d6a56">tick 2: 0 -&gt; 5</text>
+<text x="664" y="174" text-anchor="end" font-size="18" font-weight="700" fill="#2d6a56">stops, next pc 2</text>
+</svg>
 </div>
-<p>The adjacent text and worked output state the same relation. The figure uses supplied sibling data, not the answer to your pending capstone.</p>
+<p>Keep the two pause boundaries separate:</p>
+<ul>
+<li>A <strong>breakpoint</strong> pauses *before* the instruction at <code>stop.pc</code> runs, so memory does not reflect that instruction yet.</li>
+<li>A <strong>watchpoint</strong> pauses *after* a <code>store</code> changes the watched cell (<code>w.before !== w.after</code>), so <code>stop.tick</code> includes the store, <code>stop.pc</code> is the next instruction, and <code>stop.write</code> holds <code>{ address, before, after }</code>.</li>
+</ul>
+<p>Implement <code>watch(address)</code> (rejecting integers outside <code>0</code> through <code>7</code>) and update <code>run(limit)</code> in <code>project/solution.mjs</code>. After <code>const event = this.step()</code>, scan <code>event.writes</code> for <code>{ address, before, after }</code> where <code>this.watches.has(address)</code> and <code>before !== after</code>. If found, return <code>{ reason: &#x27;watchpoint&#x27;, tick: this.state.tick, pc: this.state.pc, write: clone(changed) }</code>.</p>
 <h2>Worked procedure</h2>
-<p>Use <code>node examples.mjs 05</code>. Pick a saved state whose tick is no greater than the target; copy it; execute forward until its tick equals the target; publish the reconstructed state. Do not append those replay events to the recorded frontier. Completion: for a target earlier than every non-genesis checkpoint, name the valid starting snapshot. Then inspect output as well as registers in the example&#x27;s two reconstructed states.</p>
+<p>Inspect the three-store sibling trace with:</p>
+<pre><code>node examples.mjs 03</code></pre>
+<p>Check the two separate filters on each write event:</p>
+<ul>
+<li>Does <code>this.watches.has(write.address)</code> hold? An unwatched cell changing (<code>address 0</code> when watching <code>7</code>) must continue.</li>
+<li>Does <code>write.before !== write.after</code> hold? A same-value store (<code>0 -&gt; 0</code> or <code>5 -&gt; 5</code>) stays in <code>event.writes</code> but must not trigger a stop.</li>
+</ul>
+<p>Compare <code>event.pc</code> (<code>1</code>, the <code>store</code> that executed) against <code>stop.pc</code> (<code>2</code>, the next instruction ready to run).</p>
 <h2>Complete a changed case</h2>
-<p>Run <code>node lab.mjs question 05b</code> and commit the answer with <code>node lab.mjs predict project 05b YOUR_ANSWER --help-used none</code>. These are applications after instruction; they are not counted as predictions before explanation or as mastery evidence.</p>
-<h2>Commit, build, check</h2>
-<p>For the cumulative build, create <code>project</code> once with <code>node lab.mjs start project</code>. Edit project/solution.mjs and run <code>node lab.mjs check project 05 --help-used none</code>. The check saves your code, report, original question and help before execution.</p>
-<p>If an earlier layer blocks this unit, use a NEW directory: <code>node lab.mjs start-for unit05 05 --use-prior</code>. This explicitly supplies earlier layers, leaves this unit&#x27;s target unfinished and records the assistance in PROJECT.json and every receipt. It never replaces your existing project. Use <code>node lab.mjs check unit05 05 --help-used supplied-prior</code> for that assisted route. A supplied earlier layer is not your own implementation; keep your cumulative project to build the full tool yourself.</p>
-<h2>Help and limits</h2>
-<p>When a case fails, locate its named boundary, reduce the actual input to a minimal failing program or byte prefix, then compare one intermediate state with the sibling example from <code>node examples.mjs 05</code>. Write what help you used. The capstone investigation has a rubric rather than a worked answer. These short project chapters target roughly 2–3 minutes of prose and 30–60 minutes of building per unit; those are design estimates, not learner timing evidence.</p></article><article id="lesson-06"><h1>06. Reverse state search</h1>
-<p>Rewinding one tick at a time is still slow when a symptom has a precise condition. Add a search for the nearest earlier state that matches a register or memory value.</p>
+<p>Predict the stop <code>pc</code> and memory value when a watched cell is written from a register, then commit case <code>03b</code>:</p>
+<pre><code>node lab.mjs question 03b
+node lab.mjs predict project 03b YOUR_ANSWER --help-used none</code></pre>
+<h2>Build, check, and transfer</h2>
+<p>Run stage <code>03</code> and test <code>watch</code> against <code>programs/dispatch.json</code> without reading its instruction list first:</p>
+<pre><code>node lab.mjs check project 03 --help-used none
+node debug.mjs project/solution.mjs programs/dispatch.json</code></pre>
+<p>Inside <code>debug.mjs</code>, run <code>watch 1</code>, <code>run</code>, <code>inspect</code>, and <code>run</code> again to watch cell <code>1</code> change across loop passes. If earlier stages block you, use <code>node lab.mjs start-for unit03 03 --use-prior</code> in a fresh directory with <code>--help-used supplied-prior</code>.</p>
+<p>For transfer, write a program with an unwatched store to cell <code>0</code>, a same-value store to watched cell <code>4</code>, and a changed store to cell <code>4</code>. Verify <code>run</code> skips both early stores and stops only on the changed write.</p></article><article id="lesson-04"><h1>04. Instruction traces</h1>
+<p>Extend <code>step</code> and add <code>trace</code> so every executed instruction records a detached event with its <code>tick</code>, <code>pc</code>, <code>writes</code>, and <code>emitted</code> values.</p>
 <h2>Before the worked result</h2>
-<p>This case uses the terms and interface in contracts.md. Read the input in <code>node lab.mjs question 06a</code>, then save your answer with <code>node lab.mjs predict project 06a YOUR_ANSWER --help-used none</code> before reading the worked result below. This is practice, not a mastery claim. If you need the unit&#x27;s terms first, study them and label the answer assisted rather than an unaided prediction.</p>
-<p>reverseFind searches states, not instructions or write events. Its bound is exclusive: from current tick t, it begins with t−1 and moves towards tick 0. A match returns that tick and leaves the debugger positioned there. A missing match returns null and restores the state from before the search.</p>
-<p>A sibling example reaches the same register value on several adjacent ticks. The correct match is the nearest earlier state, even if the instruction at that tick did not write the register. This distinguishes state search from last-write search. To investigate the last write to an address, inspect trace events backwards and seek to that event&#x27;s tick minus one instead.</p>
-<p>Implement reverseFind using your existing replay operation. Validate the condition and bound before changing the current state. Store the original state so a failed search has no visible effect. Include genesis in the search. If the bound is zero, there are no earlier states to examine.</p>
-<p>Run stage 06. After it passes, run <code>node debug.mjs project/solution.mjs programs/counter.json programs/replay-session.json</code>. Its final <code>find reg b 0</code> command now exercises your reverse search after the lesson-05 replay steps. If the tool returns the current tick, check whether you accidentally made the bound inclusive. If a no-match search moves the debugger to genesis, the search has leaked its exploratory state. Compare inspect before and after a deliberately absent value and keep that experiment in the report.</p>
-<p>Use the matching state and nearby trace events to decide which earlier instruction to inspect. Search for a value that preceded the symptom, inspect the nearby trace and formulate a smaller question. The returned tick alone does not prove which instruction caused a bug. Distinguish the observation from the explanation.</p>
-<p>For practice, use a program that holds a value unchanged for several instructions. Predict the nearest matching tick, then contrast that result with the tick of the last write. State which question each operation answers.</p>
-<p>For a return to the familiar rehearsal, run dispatch.json to completion and find an earlier matching memory value. Use a new debugger instance to confirm the same state by forward execution. Then try a value that never occurs and verify state preservation. Your report should include a refutable causal hypothesis rather than just a screenshot of a matching number.</p>
+<p>Suppose a loop executes <code>store</code> at <code>pc: 2</code> twice (first writing <code>0</code>, then writing <code>1</code>), and a caller mutates the returned trace:</p>
+<pre><code>const t = d.trace();
+t[2].writes[0].after = 99;
+console.log(d.trace()[2].writes[0].after);</code></pre>
+<p>Predict whether the second <code>d.trace()</code> call prints <code>99</code> or <code>0</code>, and predict how many events exist after three stores (including a same-value store):</p>
+<pre><code>node lab.mjs question 04a
+node lab.mjs predict project 04a YOUR_ANSWER --help-used none</code></pre>
+<p>Intuition sometimes drops same-value writes or pushes references to mutable state into <code>this.events</code>. In this contract, every executed instruction produces one event, and <code>t[2].writes[0].after = 99</code> must leave the stored trace at <code>0</code>.</p>
+<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 250" role="img" aria-labelledby="fig04-t fig04-d" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18" fill="#18302c">
+<title id="fig04-t">Repeated pc creates separate events and trace returns detached copies</title>
+<desc id="fig04-d">In counter.json, pc 2 runs at tick 3 (cell 0: 0 to 0) and tick 7 (cell 0: 0 to 1). Editing a returned trace write to 99 leaves the stored trace at 0.</desc>
+<rect width="720" height="250" fill="#FAF8F4"/>
+<text x="36" y="44" font-size="21" font-weight="700">Same pc 2, distinct tick events</text>
+<rect x="36" y="70" width="304" height="114" fill="#e6f0ea" rx="10" stroke="#2d6a56" stroke-width="2"/>
+<text x="58" y="108" font-size="19" font-weight="700" fill="#2d6a56">tick 3, pc 2</text>
+<text x="58" y="148" font-size="19" font-family="ui-monospace, Menlo, monospace">cell 0: 0 -&gt; 0</text>
+<rect x="380" y="70" width="304" height="114" fill="#f7e6df" rx="10" stroke="#a34029" stroke-width="2"/>
+<text x="402" y="108" font-size="19" font-weight="700" fill="#a34029">tick 7, pc 2</text>
+<text x="402" y="148" font-size="19" font-family="ui-monospace, Menlo, monospace">cell 0: 0 -&gt; 1</text>
+<text x="36" y="222" font-size="18" fill="#5c6158">edit trace copy = 99; stored after stays 0</text>
+</svg>
+</div>
+<p>An <strong>event</strong> is not a full state snapshot. It holds <code>{ tick, pc, op, writes, emitted }</code> where <code>tick</code> is the post-instruction tick (<code>1, 2, 3...</code>) and <code>pc</code> is the pre-instruction <code>pc</code> that executed. Because loops revisit the same <code>pc</code>, multiple events share <code>pc: 2</code> while each event carries a unique <code>tick</code>.</p>
+<p>Both <code>step()</code> and <code>trace()</code> must copy nested <code>writes</code> and <code>emitted</code> arrays so neither internal execution nor caller edits can <strong>alias</strong> (share a mutable reference with) stored history. Calling <code>inspect()</code>, <code>addBreakpoint()</code>, or <code>watch()</code> executes no instruction and creates zero trace events.</p>
 <h2>Worked procedure</h2>
-<p>Use <code>node examples.mjs 06</code>. Start one tick below the exclusive bound. Reconstruct that state, test the condition and stop at the first match; otherwise decrease the candidate. Save the caller&#x27;s state before exploring and restore it when no candidate matches. Completion: explain why a matching state may occur after an unrelated emit rather than at the last write. Case 06b asks for a concrete field after a no-match search on a different program.</p>
+<p>Inspect the three-store trace from <code>node examples.mjs 04</code>:</p>
+<pre><code>node examples.mjs 04</code></pre>
+<p>Verify both copy boundaries in <code>project/solution.mjs</code>:</p>
+<ul>
+<li>In <code>step()</code>, when <code>this.events.length &lt; state.tick</code>, push <code>clone(event)</code> to <code>this.events</code> and return <code>clone(event)</code>.</li>
+<li>In <code>trace()</code>, return <code>clone(this.events)</code> so mutating <code>d.trace()[k].writes[0].after</code> never edits <code>this.events</code>.</li>
+<li>Confirm <code>step()</code> is the single place that appends events; <code>run()</code> inherits tracing automatically when it calls <code>this.step()</code>.</li>
+</ul>
+<p>Notice why two copies are needed: copying on push protects <code>this.events</code> from caller edits to <code>step()</code>&#x27;s return value, and copying in <code>trace()</code> protects <code>this.events</code> from caller edits to <code>trace()</code>.</p>
 <h2>Complete a changed case</h2>
-<p>Run <code>node lab.mjs question 06b</code> and commit the answer with <code>node lab.mjs predict project 06b YOUR_ANSWER --help-used none</code>. These are applications after instruction; they are not counted as predictions before explanation or as mastery evidence.</p>
-<h2>Commit, build, check</h2>
-<p>For the cumulative build, create <code>project</code> once with <code>node lab.mjs start project</code>. Edit project/solution.mjs and run <code>node lab.mjs check project 06 --help-used none</code>. The check saves your code, report, original question and help before execution.</p>
-<p>If an earlier layer blocks this unit, use a NEW directory: <code>node lab.mjs start-for unit06 06 --use-prior</code>. This explicitly supplies earlier layers, leaves this unit&#x27;s target unfinished and records the assistance in PROJECT.json and every receipt. It never replaces your existing project. Use <code>node lab.mjs check unit06 06 --help-used supplied-prior</code> for that assisted route. A supplied earlier layer is not your own implementation; keep your cumulative project to build the full tool yourself.</p>
-<h2>Help and limits</h2>
-<p>When a case fails, locate its named boundary, reduce the actual input to a minimal failing program or byte prefix, then compare one intermediate state with the sibling example from <code>node examples.mjs 06</code>. Write what help you used. The capstone investigation has a rubric rather than a worked answer. These short project chapters target roughly 2–3 minutes of prose and 30–60 minutes of building per unit; those are design estimates, not learner timing evidence.</p></article><article id="lesson-07"><h1>07. Diagnose an unfamiliar program</h1>
-<p>Use your debugger to explain a faulty result in a program you did not design. The capstone changes the investigation surface and leaves the choice of evidence to you.</p>
+<p>Separate total executed events from emitted values on a four-instruction program, then check case <code>04b</code>:</p>
+<pre><code>node lab.mjs question 04b
+node lab.mjs predict project 04b YOUR_ANSWER --help-used none</code></pre>
+<h2>Build, check, and transfer</h2>
+<p>Run stage <code>04</code> and inspect the full trace of <code>programs/counter.json</code>:</p>
+<pre><code>node lab.mjs check project 04 --help-used none
+node debug.mjs project/solution.mjs programs/counter.json</code></pre>
+<p>Inside <code>debug.mjs</code>, run <code>run 100</code> followed by <code>trace</code>, then find every event where <code>op === &quot;store&quot;</code>. Identify which store changed cell <code>0</code> and which left it unchanged. If an earlier layer blocks you, use <code>node lab.mjs start-for unit04 04 --use-prior</code> in a fresh directory with <code>--help-used supplied-prior</code>.</p>
+<p>For transfer, compare <code>trace()</code> across two fresh <code>Debugger</code> instances running the same program, then change one operand in a new instance and find the earliest <code>tick</code> where the two traces diverge.</p></article><article id="lesson-05"><h1>05. Checkpoints and replay</h1>
+<p>Implement <code>checkpoint</code> and <code>seek</code> so you can jump back to any earlier recorded tick by replaying from <code>tick 0</code> or a saved snapshot.</p>
 <h2>Before the worked result</h2>
-<p>This case uses the terms and interface in contracts.md. Read the input in <code>node lab.mjs question 07a</code>, then save your answer with <code>node lab.mjs predict project 07a YOUR_ANSWER --help-used none</code> before reading the worked result below. This is practice, not a mastery claim. If you need the unit&#x27;s terms first, study them and label the answer assisted rather than an unaided prediction.</p>
-<p>Read capstone.md for the user&#x27;s expected behavior and the two supplied cases. Start with the reported symptom. Choose a stopping condition, inspect the state, and save the smallest trace segment that supports your first hypothesis. Do not begin by rewriting the whole program: you need an explanation of what happened in the original execution.</p>
-<p>Your deliverable is your own debugger, its runnable checks and a diagnosis report. The reference implementation and author controls are not a capstone submission. The report must name the original program, the first state that violates the stated expectation, the instruction involved and a forward experiment that could disprove the explanation.</p>
-<p>Use checkpoint/replay and reverse search where they answer a real question. A report that merely lists every command is harder to assess than one that connects observations to an explanation. Include enough command input for another person to reproduce the important observations from a new instance.</p>
-<p>Keep the original program unchanged and put an experimental revision in a separate file. Compare both results. If a change fixes one supplied input but fails another, retain that evidence and revise the hypothesis. A successful patch is useful, but an unexplained changed output does not establish the cause.</p>
-<p>Run stage 07 as a final integration check. It exercises the debugger on a changed program; it does not grade the causal reasoning in your report. Use the capstone rubric for that reasoning. An optional LLM critique is advisory and uses your own account only if you choose; no hosted service or staff response is required.</p>
-<p>For the learner-owned extension, write a small deterministic VM program representing a problem of your choice, introduce one plausible data-flow bug and give a second person only its intended behavior and failing input. Use your debugger to produce a reproducible diagnosis. Keep that investigation separate from the supplied cases so the evidence shows you can choose a useful question on a fresh surface.</p>
-<p>Export the complete project and attempts to a new directory. Run the exported code and commands from that directory without relying on the author worktree. State the tested runtime and the limits: this artifact diagnoses the supplied VM, not arbitrary native programs. A public checker pass is bounded conformance evidence; learning and independent acceptance remain separate questions.</p>
+<p>Suppose a debugger steps <code>7</code> instructions, saves a <strong>checkpoint</strong> (a deep saved VM state at a tick) at <code>tick 4</code>, and calls <code>seek(2)</code> to jump back to <code>tick 2</code>:</p>
+<pre><code>d.seek(2);
+d.step();
+console.log(d.trace().length);</code></pre>
+<p>Predict whether <code>d.trace().length</code> drops to <code>2</code>, grows to <code>8</code>, or stays <code>7</code>. Commit your prediction for case <code>05a</code>:</p>
+<pre><code>node lab.mjs question 05a
+node lab.mjs predict project 05a YOUR_ANSWER --help-used none</code></pre>
+<p>Many readers expect <code>seek(2)</code> to drop later history or expect <code>step()</code> to append a duplicate event. Because the <strong>recorded frontier</strong> (<code>this.events.length</code>) tracks the last tick reached, <code>seek(2)</code> leaves <code>trace().length</code> at <code>7</code>, and stepping through known <code>tick 3</code> appends nothing.</p>
+<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 230" role="img" aria-labelledby="fig05-t fig05-d" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18" fill="#18302c">
+<title id="fig05-t">Checkpoint replay seeks forward while preserving trace frontier</title>
+<desc id="fig05-d">Timeline 0 to 7: checkpoint saved at tick 4. Calling seek(6) replays ticks 4 to 6 forward while trace length remains 7.</desc>
+<rect width="720" height="230" fill="#FAF8F4"/>
+<text x="36" y="44" font-size="21" font-weight="700">seek(6) replays from tick 4</text>
+<line x1="56" y1="114" x2="658" y2="114" stroke="#c6cbbd" stroke-width="3"/>
+<path d="M400 98 Q486 54 572 96" fill="none" stroke="#2d6a56" stroke-width="2.5"/>
+<polygon points="572,100 564,90 576,90" fill="#2d6a56"/>
+<circle cx="56" cy="114" r="10" fill="#ffffff" stroke="#18302c" stroke-width="2.5"/>
+<text x="56" y="150" text-anchor="middle" font-size="18" font-weight="600">0</text>
+<circle cx="400" cy="114" r="12" fill="#e6f0ea" stroke="#2d6a56" stroke-width="3"/>
+<text x="400" y="150" text-anchor="middle" font-size="17" font-weight="700" fill="#2d6a56">4 saved</text>
+<circle cx="572" cy="114" r="12" fill="#f7e6df" stroke="#a34029" stroke-width="3"/>
+<text x="572" y="150" text-anchor="middle" font-size="17" font-weight="700" fill="#a34029">6 seek</text>
+<circle cx="658" cy="114" r="10" fill="#ffffff" stroke="#18302c" stroke-width="2.5"/>
+<text x="658" y="150" text-anchor="middle" font-size="17" font-weight="600">7 end</text>
+<text x="36" y="200" font-size="18" fill="#5c6158">frontier stays 7</text>
+</svg>
+</div>
+<p>Deterministic <strong>replay</strong> (computing a state by running the same instructions forward from an earlier state) works here because the VM has no clock, random numbers, or external input. Rebuilding <code>tick 6</code> needs no snapshot at every tick:</p>
+<ul>
+<li>Either start from <strong>genesis</strong> (<code>initial()</code> at <code>tick 0</code>) and call <code>execute</code> <code>6</code> times.</li>
+<li>Or start from the nearest earlier checkpoint (<code>tick 4</code>) and call <code>execute</code> only <code>2</code> times (<code>4 -&gt; 5 -&gt; 6</code>).</li>
+</ul>
+<p>Store an internal <code>clone</code> inside <code>checkpoint(label)</code> and return a separate <code>clone({ label, tick, state })</code>. Reject empty labels and reject <code>seek(tick)</code> when <code>tick &lt; 0</code> or <code>tick &gt; this.events.length</code>.</p>
 <h2>Worked procedure</h2>
-<p>Use <code>node examples.mjs 07</code> as a report procedure, not an executed diagnosis. Write expected behavior, choose one observation that could distinguish two hypotheses, run it from a fresh instance, and separate the observation from your explanation. Completion: write the result that would make you abandon your first hypothesis. The worked procedure supplies no diagnosis for transfer.json or your own program.</p>
+<p>Inspect the checkpoint and replay example with:</p>
+<pre><code>node examples.mjs 05</code></pre>
+<p>Trace <code>seek(target)</code> in <code>project/solution.mjs</code>:</p>
+<ul>
+<li>Validate <code>Number.isInteger(tick)</code> with <code>0 &lt;= tick &lt;= this.events.length</code>.</li>
+<li>Pick the saved point with the largest <code>p.tick &lt;= target</code> (genesis at <code>0</code> always exists).</li>
+<li>Copy <code>point.state</code> with <code>clone</code> and loop <code>while (state.tick &lt; target) state = execute(this.program, state).state</code>.</li>
+<li>Assign <code>this.state = state</code> and return <code>this.inspect()</code>, without pushing replay events onto <code>this.events</code>.</li>
+</ul>
+<p>In <code>step()</code>, keep the guard <code>if (this.events.length &lt; state.tick) this.events.push(clone(event))</code> so stepping forward through already recorded ticks never duplicates events.</p>
 <h2>Complete a changed case</h2>
-<p>Run <code>node lab.mjs question 07b</code> and commit the answer with <code>node lab.mjs predict project 07b YOUR_ANSWER --help-used none</code>. These are applications after instruction; they are not counted as predictions before explanation or as mastery evidence.</p>
-<h2>Commit, build, check</h2>
-<p>For the cumulative build, create <code>project</code> once with <code>node lab.mjs start project</code>. Edit project/solution.mjs and run <code>node lab.mjs check project 07 --help-used none</code>. The check saves your code, report, original question and help before execution.</p>
-<p>If an earlier layer blocks this unit, use a NEW directory: <code>node lab.mjs start-for unit07 07 --use-prior</code>. This explicitly supplies earlier layers, leaves this unit&#x27;s target unfinished and records the assistance in PROJECT.json and every receipt. It never replaces your existing project. Use <code>node lab.mjs check unit07 07 --help-used supplied-prior</code> for that assisted route. A supplied earlier layer is not your own implementation; keep your cumulative project to build the full tool yourself.</p>
-<h2>Help and limits</h2>
-<p>When a case fails, locate its named boundary, reduce the actual input to a minimal failing program or byte prefix, then compare one intermediate state with the sibling example from <code>node examples.mjs 07</code>. Write what help you used. The capstone investigation has a rubric rather than a worked answer. These short project chapters target roughly 2–3 minutes of prose and 30–60 minutes of building per unit; those are design estimates, not learner timing evidence.</p></article><article id="contract"><h1>Original deterministic VM: frozen behavioral contract v1</h1>
+<p>Predict both current <code>tick</code> and <code>trace().length</code> after calling <code>seek(3)</code> and stepping twice through a <code>10</code>-tick trace:</p>
+<pre><code>node lab.mjs question 05b
+node lab.mjs predict project 05b YOUR_ANSWER --help-used none</code></pre>
+<h2>Build, check, and transfer</h2>
+<p>Run stage <code>05</code>, then run the stage-05 replay script against <code>programs/counter.json</code>:</p>
+<pre><code>node lab.mjs check project 05 --help-used none
+node debug.mjs project/solution.mjs programs/counter.json programs/replay-session-stage05.json</code></pre>
+<p>Compare the checkpoint snapshot against <code>seek 7</code>. If earlier layers block you, run <code>node lab.mjs start-for unit05 05 --use-prior</code> in a fresh directory with <code>--help-used supplied-prior</code>.</p>
+<p>For transfer, write a program that emits a value before and after a checkpoint. Jump to a tick before the first <code>emit</code>, inspect <code>output</code>, then jump past the second <code>emit</code> and explain why saving only <code>pc</code> and <code>regs</code> would fail to rebuild <code>output</code>.</p></article><article id="lesson-06"><h1>06. Reverse state search</h1>
+<p>Implement <code>reverseFind</code> so you can jump backward to the nearest earlier tick whose state matches a register or memory value.</p>
+<h2>Before the worked result</h2>
+<p>Suppose register <code>d</code> holds <code>1</code> at ticks <code>3</code>, <code>4</code>, and <code>5</code>, then drops to <code>0</code> at tick <code>6</code> and <code>7</code>. From <code>tick 7</code>, run:</p>
+<pre><code>const hit = d.reverseFind({ kind: &#x27;reg&#x27;, name: &#x27;d&#x27;, equals: 1 });
+const miss = d.reverseFind({ kind: &#x27;reg&#x27;, name: &#x27;a&#x27;, equals: 99 });</code></pre>
+<p>Predict which tick <code>hit</code> returns (<code>3</code> or <code>5</code>) and which tick the debugger sits at after <code>miss</code> returns <code>null</code>. Commit your answer for <code>06a</code>:</p>
+<pre><code>node lab.mjs question 06a
+node lab.mjs predict project 06a YOUR_ANSWER --help-used none</code></pre>
+<p>Intuition often expects <code>reverseFind</code> to jump to <code>tick 3</code> (where <code>d</code> was written) or leave the debugger at <code>tick 0</code> after a failed scan. In reality, <code>reverseFind</code> scans *states* downward from an <strong>exclusive</strong> upper bound (<code>beforeTick - 1</code> down to <code>0</code>), returning <code>tick 5</code>, and restores the caller&#x27;s state when <code>miss</code> finds nothing.</p>
+<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 238" role="img" aria-labelledby="fig06-t fig06-d" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18" fill="#18302c">
+<title id="fig06-t">reverseFind scans downward from bound minus one to nearest match</title>
+<desc id="fig06-d">Ticks 0 through 7 have d values 0, 2, 2, 1, 1, 1, 0, 0. Starting from tick 7, reverseFind(d=1) excludes tick 7, checks tick 6 (d=0), and stops at nearest match tick 5.</desc>
+<rect width="720" height="238" fill="#FAF8F4"/>
+<text x="36" y="44" font-size="21" font-weight="700">reverseFind(d = 1) from tick 7</text>
+<rect x="40" y="80" width="72" height="64" fill="#ffffff" rx="8" stroke="#c6cbbd" stroke-width="1.5"/>
+<text x="76" y="106" text-anchor="middle" font-size="15" fill="#5c6158">t0</text>
+<text x="76" y="130" text-anchor="middle" font-size="18" font-weight="700" fill="#18302c">d=0</text>
+<rect x="120" y="80" width="72" height="64" fill="#ffffff" rx="8" stroke="#c6cbbd" stroke-width="1.5"/>
+<text x="156" y="106" text-anchor="middle" font-size="15" fill="#5c6158">t1</text>
+<text x="156" y="130" text-anchor="middle" font-size="18" font-weight="700" fill="#18302c">d=2</text>
+<rect x="200" y="80" width="72" height="64" fill="#ffffff" rx="8" stroke="#c6cbbd" stroke-width="1.5"/>
+<text x="236" y="106" text-anchor="middle" font-size="15" fill="#5c6158">t2</text>
+<text x="236" y="130" text-anchor="middle" font-size="18" font-weight="700" fill="#18302c">d=2</text>
+<rect x="280" y="80" width="72" height="64" fill="#ffffff" rx="8" stroke="#c6cbbd" stroke-width="1.5"/>
+<text x="316" y="106" text-anchor="middle" font-size="15" fill="#5c6158">t3</text>
+<text x="316" y="130" text-anchor="middle" font-size="18" font-weight="700" fill="#18302c">d=1</text>
+<rect x="360" y="80" width="72" height="64" fill="#ffffff" rx="8" stroke="#c6cbbd" stroke-width="1.5"/>
+<text x="396" y="106" text-anchor="middle" font-size="15" fill="#5c6158">t4</text>
+<text x="396" y="130" text-anchor="middle" font-size="18" font-weight="700" fill="#18302c">d=1</text>
+<rect x="440" y="80" width="72" height="64" fill="#e6f0ea" rx="8" stroke="#2d6a56" stroke-width="2.5"/>
+<text x="476" y="106" text-anchor="middle" font-size="15" fill="#5c6158">t5</text>
+<text x="476" y="130" text-anchor="middle" font-size="18" font-weight="700" fill="#2d6a56">d=1</text>
+<rect x="520" y="80" width="72" height="64" fill="#ffffff" rx="8" stroke="#c6cbbd" stroke-width="1.5"/>
+<text x="556" y="106" text-anchor="middle" font-size="15" fill="#5c6158">t6</text>
+<text x="556" y="130" text-anchor="middle" font-size="18" font-weight="700" fill="#18302c">d=0</text>
+<rect x="600" y="80" width="72" height="64" fill="#f7e6df" rx="8" stroke="#a34029" stroke-width="2.5"/>
+<text x="636" y="106" text-anchor="middle" font-size="15" fill="#5c6158">t7</text>
+<text x="636" y="130" text-anchor="middle" font-size="18" font-weight="700" fill="#a34029">d=0</text>
+<line x1="556" y1="174" x2="486" y2="174" stroke="#2d6a56" stroke-width="2.5"/>
+<polygon points="476,174 486,168.5 486,179.5" fill="#2d6a56"/>
+<text x="36" y="208" font-size="18" font-weight="600" fill="#2d6a56">nearest below 7 is tick 5</text>
+</svg>
+</div>
+<p>Separate state search from write search:</p>
+<ul>
+<li><code>reverseFind(condition, beforeTick = this.state.tick)</code> checks <code>matches(state, condition)</code> on reconstructed states in descending order (<code>beforeTick - 1</code>, <code>beforeTick - 2</code>, down to <code>0</code>, including genesis).</li>
+<li>To find the last write to a memory cell instead, scan <code>this.trace()</code> backward for a <code>writes</code> entry matching that address, then call <code>seek(event.tick - 1)</code> to inspect the state right before that store ran.</li>
+</ul>
+<p>Validate <code>condition</code> (via <code>matches(this.state, condition)</code>) and <code>beforeTick</code> (<code>0 &lt;= beforeTick &lt;= this.events.length + 1</code>) before mutating <code>this.state</code>.</p>
+<h2>Worked procedure</h2>
+<p>Inspect the reverse search example with:</p>
+<pre><code>node examples.mjs 06</code></pre>
+<p>Build <code>reverseFind(condition, beforeTick = this.state.tick)</code> cleanly on top of <code>seek</code>:</p>
+<ul>
+<li>Call <code>matches(this.state, condition)</code> and check <code>Number.isInteger(beforeTick) &amp;&amp; beforeTick &gt;= 0 &amp;&amp; beforeTick &lt;= this.events.length + 1</code>.</li>
+<li>Save <code>const original = this.inspect()</code>.</li>
+<li>Loop <code>for (let tick = beforeTick - 1; tick &gt;= 0; tick--)</code>: call <code>this.seek(tick)</code>, and if <code>matches(this.state, condition)</code> is <code>true</code>, return <code>tick</code>.</li>
+<li>After the loop finishes with no match, set <code>this.state = original</code> and return <code>null</code>.</li>
+</ul>
+<p>If <code>beforeTick === 0</code>, the loop executes zero times, <code>this.state</code> stays at <code>original</code>, and <code>reverseFind</code> returns <code>null</code>.</p>
+<h2>Complete a changed case</h2>
+<p>Predict what <code>inspect().pc</code> returns after a no-match search on a halted three-instruction program:</p>
+<pre><code>node lab.mjs question 06b
+node lab.mjs predict project 06b YOUR_ANSWER --help-used none</code></pre>
+<h2>Build, check, and transfer</h2>
+<p>Run stage <code>06</code>, then execute the full replay session (<code>programs/replay-session.json</code>) ending with <code>find reg b 0</code>:</p>
+<pre><code>node lab.mjs check project 06 --help-used none
+node debug.mjs project/solution.mjs programs/counter.json programs/replay-session.json</code></pre>
+<p>Verify that searching for <code>find reg a 999</code> leaves <code>inspect()</code> unchanged. If an earlier layer blocks you, run <code>node lab.mjs start-for unit06 06 --use-prior</code> in a fresh directory with <code>--help-used supplied-prior</code>.</p>
+<p>For transfer, run <code>programs/dispatch.json</code> to completion, use <code>reverseFind</code> to locate an earlier memory value, and confirm that a fresh <code>Debugger</code> instance reaches the same state by forward <code>step()</code> calls.</p></article><article id="lesson-07"><h1>07. Diagnose an unfamiliar program</h1>
+<p>Use your debugger, reproducible commands, and a written <strong>counterexperiment</strong> (a check designed to refute an alternative cause) to diagnose a faulty output in an unfamiliar program.</p>
+<h2>Before the worked result</h2>
+<p>A reviewer reports that <code>programs/dispatch.json</code> drops the final shipment from quantities <code>12, 9, 6, 3</code> instead of emitting their sum (<code>30</code>). Run your debugger on <code>dispatch.json</code> before reading the program or proposing a patch:</p>
+<pre><code>node debug.mjs project/solution.mjs programs/dispatch.json</code></pre>
+<p>Inside <code>debug.mjs</code>, enter <code>watch 1</code>, <code>run</code>, <code>trace</code>, and <code>inspect</code>. Predict whether <code>output</code> holds <code>27</code> or <code>30</code>, then evaluate the claim on case <code>07a</code>:</p>
+<pre><code>node lab.mjs question 07a
+node lab.mjs predict project 07a YOUR_ANSWER --help-used none</code></pre>
+<p>The trace records all four stores (<code>12, 9, 6, 3</code>) and <code>output</code> holds <code>[30]</code>. Because the trace refutes the reported symptom, the complaint itself is <strong>unsupported</strong>: changing <code>dispatch.json</code> without checking evidence first would break a working program.</p>
+<div class="diagram-wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 218" role="img" aria-labelledby="fig07-t fig07-d" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18" fill="#18302c">
+<title id="fig07-t">Trace evidence refutes an unsupported bug claim in dispatch.json</title>
+<desc id="fig07-d">In dispatch.json, trace writes record all four values 12, 9, 6, 3 and output is 30, refuting the missing-shipment complaint.</desc>
+<rect width="720" height="218" fill="#FAF8F4"/>
+<text x="36" y="44" font-size="21" font-weight="700">dispatch.json trace vs complaint</text>
+<rect x="36" y="70" width="290" height="114" fill="#f7e6df" rx="10" stroke="#a34029" stroke-width="2"/>
+<text x="58" y="108" font-size="18" font-weight="700" fill="#a34029">Reported symptom</text>
+<text x="58" y="148" font-size="19">final shipment missing</text>
+<line x1="334" y1="127" x2="364" y2="127" stroke="#18302c" stroke-width="2.5"/>
+<polygon points="374,127 364,132.5 364,121.5" fill="#18302c"/>
+<rect x="382" y="70" width="302" height="114" fill="#e6f0ea" rx="10" stroke="#2d6a56" stroke-width="2"/>
+<text x="404" y="108" font-size="18" font-family="ui-monospace, Menlo, monospace" font-weight="700">stores: 12, 9, 6, 3</text>
+<text x="404" y="148" font-size="18" font-weight="600" fill="#2d6a56">output: [30] (unsupported)</text>
+</svg>
+</div>
+<p>Use <code>dispatch.json</code> as rehearsal, then apply the same discipline to <code>programs/transfer.json</code> (your fresh <strong>diagnosis</strong> surface described in <code>capstone.md</code>). A valid diagnosis report must prove four parts:</p>
+<ul>
+<li><strong>First divergence</strong>: the earliest <code>tick</code> and <code>pc</code> where observed state differs from intended behavior.</li>
+<li><strong>Trace and state evidence</strong>: reproducible commands from a fresh <code>Debugger</code> instance showing the exact registers, memory, or writes.</li>
+<li><strong>Causal hypothesis</strong>: which instruction caused the wrong state and why.</li>
+<li><strong>Counterexperiment</strong>: one test (and a separate patched copy of the program) showing what happens when you change only that cause while keeping the original file untouched.</li>
+</ul>
+<h2>Worked procedure</h2>
+<p>Inspect the four-step diagnosis procedure with:</p>
+<pre><code>node examples.mjs 07</code></pre>
+<p>Follow the investigation loop without guessing from output alone:</p>
+<ul>
+<li>Write down the intended output before running <code>transfer.json</code>.</li>
+<li>Attach a <code>watch</code> on the target cell or <code>addBreakpoint</code> on the loop exit and run from <code>tick 0</code>.</li>
+<li>Use <code>seek</code> or <code>reverseFind</code> to inspect the state right before the final <code>load</code> or <code>emit</code>.</li>
+<li>Copy <code>programs/transfer.json</code> to a new file, test your fix there, and verify both the original failure and the fixed output.</li>
+</ul>
+<p>Stage <code>07</code> verifies your debugger (<code>07.instance-isolation</code> and <code>07.changed-program</code>); the causal reasoning belongs in your written report.</p>
+<h2>Complete a changed case</h2>
+<p>Distinguish a double-emit program bug from a duplicated-report claim on case <code>07b</code>:</p>
+<pre><code>node lab.mjs question 07b
+node lab.mjs predict project 07b YOUR_ANSWER --help-used none</code></pre>
+<h2>Build, check, and transfer</h2>
+<p>Run stage <code>07</code> and export your completed project into a fresh directory to confirm it runs independently:</p>
+<pre><code>node lab.mjs check project 07 --help-used none
+node lab.mjs export project ./my-debugger-export
+node lab.mjs check ./my-debugger-export/project 07 --help-used &quot;export check&quot;</code></pre>
+<p>If earlier layers block stage <code>07</code>, use <code>node lab.mjs start-for unit07 07 --use-prior</code> in a fresh directory for practice tooling (<code>--help-used supplied-prior</code>), remembering that supplied code is practice assistance rather than your own submission.</p>
+<p>For your final learner-owned extension, write a small VM program with one plausible data-flow bug, record its intended behavior, and produce a reproducible diagnosis report for someone who has not read the code.</p></article><article id="contract"><h1>Original deterministic VM: frozen behavioral contract v1</h1>
 <p>Learner contract v1, adopted 2026-10-27. Implement the debugger behavior defined here over the supplied original VM. This course does not access native processes.</p>
 <h2>VM</h2>
 <p>State is <code>{pc,tick,regs:{a,b,c,d},mem,output,halted}</code>. Initially pc=0, tick=0, all four registers and all eight memory cells are 0, output=[], halted=false. Registers hold JavaScript safe integers; overflow raises an execution error before state changes. Memory addresses are integer 0–7. Programs have 1–256 instructions. No clock, randomness, I/O inputs or external side effects.</p>

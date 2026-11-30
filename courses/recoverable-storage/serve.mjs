@@ -6,7 +6,19 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = realpathSync(dirname(fileURLToPath(import.meta.url)));
 export const DEFAULT_PORT = 8129;
-export const ASSETS = Object.freeze(["index.html", "checker.html", "diagrams/byte-layout.svg", "diagrams/commit-boundary.svg"]);
+export const ASSETS = Object.freeze([
+  "index.html",
+  "checker.html",
+  "diagrams/byte-layout.svg",
+  "diagrams/commit-boundary.svg",
+  "lessons/figures/01-frame-bytes.svg",
+  "lessons/figures/02-short-write-chunks.svg",
+  "lessons/figures/03-raw-index-timeline.svg",
+  "lessons/figures/04-commit-boundary.svg",
+  "lessons/figures/05-torn-tail-repair.svg",
+  "lessons/figures/06-safe-compaction.svg",
+  "lessons/figures/07-crash-outcomes.svg"
+]);
 const types = { '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml' };
 function readAssets() {
   return new Map(ASSETS.map(name => {

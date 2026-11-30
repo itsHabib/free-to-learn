@@ -154,17 +154,18 @@ Compare the four byte sequences. Choose a project route in the [course README](c
 
 ## Specialist Cascade Lab
 
-Install Node.js 22 or newer and enter `courses/specialist-cascade-lab`. Run the constraint guard, counterfactual repair, spatial patch comparison, edge compiler, and milestone checks offline (`workspace/starter.mjs` starts with TODOs for Milestones M1–M5):
+Install Node.js 22 or newer and enter `courses/specialist-cascade-lab`. Run Act I (`M1–M5`: constraint guard, counterfactual repair, `16x16` spatial patches, `< 10 KB` edge compiler) and Act II (`M6–M11`: `3`-view committee gate, `k-NN` failure-twin hot-patch, `64x64 + 16x16` pyramid, `3.0 ms` Tier-2 rollout simulator, `7.2x` speculative `8`-step bus verifier, and `60`-board ablation matrix) offline (`workspace/starter.mjs` starts with TODOs for `M1–M11`):
 
 ```sh
 cd courses/specialist-cascade-lab
-node check.mjs m1
+node workspace/check.mjs m1
 node lab.mjs guard b-104
-node lab.mjs patch-compare
 node lab.mjs compile-edge --verify
+node lab.mjs committee c-201
+node lab.mjs ablate
 ```
 
-Serve `courses/specialist-cascade-lab/` with a local HTTP server (for example `python3 -m http.server`) and open `public/index.html` for the 4-lesson reader or `bench/index.html` for the interactive `16x16` grid simulator.
+Serve `courses/specialist-cascade-lab/` with a local HTTP server (for example `python3 -m http.server`) and open `public/index.html` for the 11-lesson reader or `bench/index.html` for the 3-tab simulator, edge compiler, and `60`-board ablation composer.
 
 ## Zero-Day Lab
 
@@ -192,18 +193,3 @@ python3 lab.py check
 ```
 
 Open `reader/01.html` (or `lessons/01.md`) to record your first prediction before repairing `boundaries.py` and `policy.c`, and open `index.html` to inspect the eight recorded update frames offline.
-
-## Specialist Cascade Lab Part 2
-
-Install Node.js 22 or newer and enter `courses/specialist-cascade-lab-part-two`. Run the committee disagreement gate, `k-NN` failure-twin hot-patch, `64x64 + 16x16` pyramid probe, Tier-2 rollout simulator, speculative `8`-step bus verifier, `60`-board ablation matrix, and milestone checks offline (`workspace/starter.mjs` starts with TODOs for Milestones M1–M6):
-
-```sh
-cd courses/specialist-cascade-lab-part-two
-node check.mjs m1
-node lab.mjs committee c-201
-node lab.mjs knn n-304 f-118
-node lab.mjs pyramid p-402
-node lab.mjs ablate
-```
-
-Serve `courses/specialist-cascade-lab-part-two/` with a local HTTP server (for example `python3 -m http.server`) and open `public/index.html` for the 6-lesson reader or `bench/index.html` for the interactive Cascade Composer & Ablation Bench.

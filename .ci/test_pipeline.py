@@ -1,6 +1,7 @@
 import unittest, tempfile, pathlib, json, hashlib, zipfile, os, stat
 from unittest.mock import patch
 from verify_courses import verify
+from select_courses import select_paths
 class PipelineTests(unittest.TestCase):
  def fixture(self, files, **overrides):
   root=pathlib.Path(tempfile.mkdtemp(prefix='pipeline-fixture-',dir=os.environ.get('FTL_TEST_FIXTURES')));p=root/'course.zip'
@@ -42,5 +43,18 @@ class PipelineTests(unittest.TestCase):
   with patch('verify_courses.subprocess.check_output',return_value=archive.read_bytes()):
    r=verify(c,root,out,True)
   self.assertEqual(r['status'],'blocked');self.assertIn('evidence hash mismatch',r['error'])
+ def test_select_paths_ignores_deleted_course_but_rejects_uncontracted_live_course(self):
+  courses=[{'id':'specialist-cascade-lab','direct_root':'courses/specialist-cascade-lab','archive':'.packages/specialist-cascade-lab.zip','runner':'ubuntu-24.04'}]
+  matrix,shared=select_paths(['courses/specialist-cascade-lab-part-two/README.md','courses/specialist-cascade-lab/README.md'],courses)
+  self.assertFalse(shared);self.assertEqual([m['id'] for m in matrix['include']],['specialist-cascade-lab'])
+  root=pathlib.Path(tempfile.mkdtemp(prefix='pipeline-select-',dir=os.environ.get('FTL_TEST_FIXTURES')))
+  (root/'courses/unlisted').mkdir(parents=True);(root/'courses/unlisted/README.md').write_text('x')
+  cwd=pathlib.Path.cwd()
+  try:
+   os.chdir(root)
+   with self.assertRaisesRegex(ValueError,'Changed course has no public contract'):
+    select_paths(['courses/unlisted/README.md'],courses)
+  finally:
+   os.chdir(cwd)
 
 if __name__=='__main__':unittest.main()

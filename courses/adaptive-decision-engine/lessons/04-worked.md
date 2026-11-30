@@ -1,67 +1,37 @@
 # 04 · Worked notebook
 
-Follow the complete request → response → binding → proposal path on a small encounter choice. The local request retains its question identity before any response is read.
+Follow the request, **binding**, and response path on a single encounter choice so you can spot mismatched answers.
 
-This output was executed with the author demonstration. It is not your submission.
+Reading `Object.values(answers)[0]` instead of `answers.encounter` returns a valid-looking choice even when the answer key was `recovery`. Below, `requestId` `311e4f6d` locks the reply to `binding-notebook` at revision `0`.
+
+![Worked binding accepts encounter and rejects wrong-question](figures/worked-adapter.svg)
 
 ```json
 {
-  "questionNames": [
-    "encounter"
-  ],
-  "offered": [
-    "rest",
-    "scout",
-    "swarm",
-    "brute"
-  ],
-  "binding": {
-    "requestId": "311e4f6d",
-    "stateHash": "5704c776",
-    "revision": 0
-  },
+  "questionNames": ["encounter"],
+  "offered": ["rest", "scout", "swarm", "brute"],
+  "binding": { "requestId": "311e4f6d", "stateHash": "5704c776", "revision": 0 },
   "selected": "scout",
   "valid": {
     "ok": true,
-    "action": {
-      "kind": "scout"
-    },
-    "distribution": {
-      "rest": 0.09999999999999999,
-      "scout": 0.7,
-      "swarm": 0.09999999999999999,
-      "brute": 0.09999999999999999
-    },
+    "action": { "kind": "scout" },
+    "distribution": { "rest": 0.1, "scout": 0.7, "swarm": 0.1, "brute": 0.1 },
     "score": 0.68,
     "binding": {
-      "stateHash": "5704c776",
-      "questionHash": "ff03c5e8",
-      "episodeId": "binding-notebook",
-      "revision": 0,
-      "allowed": [
-        "rest",
-        "scout",
-        "swarm",
-        "brute"
-      ],
-      "model": "fixture-v1",
-      "host": "offline",
-      "adapterVersion": "beacon-adapter/1",
-      "requestId": "311e4f6d"
+      "stateHash": "5704c776", "questionHash": "ff03c5e8",
+      "episodeId": "binding-notebook", "revision": 0,
+      "allowed": ["rest", "scout", "swarm", "brute"],
+      "model": "fixture-v1", "host": "offline",
+      "adapterVersion": "beacon-adapter/1", "requestId": "311e4f6d"
     },
     "origin": "synthetic-fixture"
   },
-  "wrongQuestion": {
-    "ok": false,
-    "error": "invalid-response"
-  }
+  "wrongQuestion": { "ok": false, "error": "invalid-response" }
 }
 ```
 
-## Complete the interpretation
+This output came from the author demonstration and is not your submission.
 
-Keep the same request, but move its encounter answer under a different name. Before checking, write which field proves that the answer no longer belongs to the requested question. Fill only the named-answer lookup in your adapter, then handle the missing answer with an explicit error.
+## Complete and change
 
-## Independent change
-
-Offer only rest and scout at a later revision. Preserve the body and its binding before constructing a response. Reverse the response key order, then replace its model with another name. Your valid ordering change must pass; the model mismatch must fail. Explain why returning rest as if the model selected it would erase the failure.
+Move `encounter` under another key name and verify which field catches the mismatch before fixing `adapter.mjs`. Then offer only `rest` and `scout` at a later revision, reverse the probability key order (must pass), and swap the model name (must fail). Never return a fake `rest` when parsing fails.

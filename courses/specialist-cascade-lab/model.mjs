@@ -1,7 +1,48 @@
 // Deterministic 16x16 PCB / High-Speed Network Grid Trace Router,
 // Hard Constraint Guard, Counterfactual GRPO + Diagnostic Repair,
 // Self-Shrinking 3-Tier Cascade, Walk-Forward Patch Splitter,
-// and Zero-Dependency Edge Module Compiler.
+// Zero-Dependency Edge Module Compiler, and Act II Cascade Architectures.
+import {
+  ACT2_HARD_RULES,
+  ACT2_ROUTE_IDS,
+  ACT2_ROUTE_META,
+  buildAct2RouteCells,
+  evaluateAct2RouteGeometry,
+  getAct2BoardById,
+  maskAct2LegalActions,
+  oracleAct2Route,
+  routeAct2PhysicalCost,
+} from './model-act2.mjs';
+
+const ACT2_ID_PREFIXES = ['c-', 'n-', 'f-', 'p-', 'u-', 'k-', 'anc-'];
+const ACT2_FAMILIES = new Set([
+  'comm-clean',
+  'comm-shifted',
+  'anchor-train',
+  'ring-slot-ood',
+  'pyr-wall',
+  'pyr-short',
+  'pyr-clean',
+  'border-congestion',
+]);
+
+export function isAct2Board(board) {
+  if (!board || typeof board !== 'object') return false;
+  if (typeof board.id === 'string' && ACT2_ID_PREFIXES.some(p => board.id.startsWith(p))) return true;
+  if (board.gridSize === 64 || board.gridSize !== undefined) return true;
+  if (board.glareShift !== undefined || board.category !== undefined) return true;
+  if (
+    board.wallCells !== undefined
+    || board.deadlockRoutes !== undefined
+    || board.ringingRoutes !== undefined
+    || board.stubResonanceRoutes !== undefined
+    || board.deadendRoutes !== undefined
+  ) {
+    return true;
+  }
+  if (typeof board.family === 'string' && ACT2_FAMILIES.has(board.family)) return true;
+  return false;
+}
 
 export const GRID_SIZE = 16;
 
@@ -70,6 +111,7 @@ export const HARD_RULES = {
   minClearance: 2,
   maxClockCrosstalk: 0.35,
   maxCongestionFrac: 0.25,
+  maxRingingRatio: 0.45,
 };
 
 function keyOf(r, c) {
@@ -103,6 +145,7 @@ function manhattanWalk(waypoints) {
 }
 
 export function buildRouteCells(board, routeId) {
+  if (isAct2Board(board)) return buildAct2RouteCells(board, routeId);
   const start = board.start ?? [7, 1];
   const goal = board.goal ?? [7, 14];
   const [sr, sc] = start;
@@ -127,6 +170,7 @@ export function buildRouteCells(board, routeId) {
 }
 
 export function evaluateRouteGeometry(board, routeId) {
+  if (isAct2Board(board)) return evaluateAct2RouteGeometry(board, routeId);
   const meta = ROUTE_META[routeId];
   if (!meta) throw new Error(`Unknown routeId: ${routeId}`);
 
@@ -193,6 +237,7 @@ export function evaluateRouteGeometry(board, routeId) {
 }
 
 export function maskLegalActions(board) {
+  if (isAct2Board(board)) return maskAct2LegalActions(board);
   const masked = {};
   const legal = [];
   for (const routeId of ROUTE_IDS) {
@@ -242,6 +287,7 @@ export function verifyRoute(board, routeId) {
 }
 
 export function routePhysicalCost(board, routeId) {
+  if (isAct2Board(board)) return routeAct2PhysicalCost(board, routeId);
   const g = evaluateRouteGeometry(board, routeId);
   const v = verifyRoute(board, routeId);
   const penalty =
@@ -262,6 +308,7 @@ export function routePhysicalCost(board, routeId) {
 }
 
 export function oracleRoute(board) {
+  if (isAct2Board(board)) return oracleAct2Route(board);
   let bestId = ROUTE_IDS[0];
   let bestCost = Infinity;
   for (const routeId of ROUTE_IDS) {
@@ -669,11 +716,14 @@ export const ALIAS_PAIR = {
 };
 
 export function getBoardById(id) {
-  return (
-    HELD_OUT_BOARDS.find(b => b.id === id)
+  const act1 = HELD_OUT_BOARDS.find(b => b.id === id)
     ?? SPATIAL_ALIAS_SUITE.find(b => b.id === id)
-    ?? HELD_OUT_BOARDS[0]
-  );
+    ?? TRAINING_BOARDS.find(b => b.id === id);
+  if (act1) return act1;
+  if (typeof id === 'string' && (id.startsWith('b-') || id.startsWith('a-') || id.startsWith('train-'))) {
+    return HELD_OUT_BOARDS[0];
+  }
+  return getAct2BoardById(id);
 }
 
 export function buildTrainingBoards() {
@@ -1428,3 +1478,56 @@ export function evaluateNumbersVsPatch(boards = SPATIAL_ALIAS_SUITE) {
     rows,
   };
 }
+
+export {
+  ACT2_HARD_RULES,
+  ACT2_ROUTE_IDS,
+  ACT2_ROUTE_META,
+  buildAct2RouteCells,
+  evaluateAct2RouteGeometry,
+  getAct2BoardById,
+  maskAct2LegalActions,
+  oracleAct2Route,
+  routeAct2PhysicalCost,
+};
+
+export {
+  BENCHMARK_60,
+  BORDER_SUITE,
+  COMMITTEE_SUITE,
+  KNN_ANCHORS,
+  KNN_SUITE,
+  LARGE_GRID_SIZE,
+  PLAN_SUITE,
+  PYRAMID_SUITE,
+  SELECTION_MATRIX,
+  buildLargeOccupancy64x64,
+  committeeGate,
+  composeCascade,
+  computeCommitteeVariance,
+  createDefaultCascadeIndex,
+  createMemoryIndex,
+  draftBusPlan,
+  embedBoard,
+  evaluateCommitteeMembers,
+  evaluateStackConfig,
+  extractContactZoom16x16,
+  extractContextPool16x16,
+  extractPyramidPatches,
+  getPlanById,
+  insertFailureTwin,
+  knnMemoryGate,
+  l2Distance,
+  maskLegalRoutes,
+  runAblationMatrix,
+  runBudgetedLookahead,
+  scoreCoarseOnly,
+  scoreFineOnly,
+  scoreMultiScaleSpecialist,
+  sequentialTeacherPlan,
+  singleSpecialistPredict,
+  speculativePlanVerify,
+  teacherSolve,
+  verifyBoardRoute,
+  verifyPlanParallel,
+} from './model-act2.mjs';

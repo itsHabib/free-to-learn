@@ -1,28 +1,21 @@
 # 08 · Worked notebook
 
-Separate the altered cause from the observation method. The JSON schema below describes a testable intervention without asserting that its conclusion is correct.
+Construct a **testable** single-cause **intervention** by changing past damage while holding current state fixed.
 
-This output was executed with the author demonstration. It is not your submission.
+Changing `health`, `budget`, and `damage` together hides which input caused a bad decision. Below, only `recentDamage` changes while `health` (`8`), `budget` (`6`), and `displayColor` isolate one cause.
+
+![Single-cause intervention vs display negative control](figures/worked-intervention.svg)
 
 ```json
 {
-  "requiredFields": [
-    "id",
-    "hypothesis",
-    "health",
-    "budget",
-    "damageA",
-    "damageB"
-  ],
+  "requiredFields": ["id", "hypothesis", "health", "budget", "damageA", "damageB"],
   "identityRule": "unique ID and distinct normalized conditions",
   "control": "display-only changes leave the decision unchanged"
 }
 ```
 
-## Complete one intervention
+This output came from the author demonstration and is not your submission.
 
-Freeze health, budget and the previous encounter. Change only the three damage values. Record the observation and policy result before and after. If both observations change but actions do not, the evidence points at policy use rather than missing information.
+## Complete and change
 
-## Independent change
-
-Choose a different health or budget boundary for your second case. Reversing the first pair or copying its ID is the same experiment and is rejected. Include the original failure and one alternative explanation in REPORT.md. The code check verifies the experiment structure and actual relation; the rubric judges the explanation.
+Hold `health`, `budget`, and `lastKind` fixed, change only the `3` damage values, and log both `observe` and `chooseRules` outputs. If `pressure` changes while the action stays fixed, the policy ignored the signal; if `pressure` stays equal, `observe` dropped history. Add a second case with a different `health` or `budget` boundary in `scenarios.json`.
