@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Specialist Cascade Lab · Constraint Guard &amp; Cascade Simulator</title>
+<meta name="description" content="Interactive 16x16 PCB trace router simulator with admissibility masking, GRPO counterfactual repair, 3-tier margin cascade, and < 15 KB ES edge compiler.">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="stylesheet" href="bench.css">
+</head>
+<body>
+<main>
+  <header>
+    <div class="header-top">
+      <p class="kicker">Specialist Cascade Lab · Interactive Workbench</p>
+      <a class="btn-link" href="../public/index.html">Read the 4 Lessons -&gt;</a>
+    </div>
+    <h1>Constraint Guards, Counterfactual Repair &amp; Edge Cascades</h1>
+    <p>Every route check, probability margin, counterfactual update, and edge compilation runs live via <code>model.mjs</code> directly in your browser.</p>
+  </header>
+
+  <section class="card predict" aria-labelledby="predict-title">
+    <h2 id="predict-title">1. Predict first: Board <code>b-104</code> (<code>clock_diff</code>, Guard OFF)</h2>
+    <p>Obstacle <code>(4, 7)</code> cuts <code>direct_north</code> clearance to <code>1</code> cell (the differential clock rule requires <code>&gt;= 2</code>). With the <strong>Hard Constraint Guard OFF</strong>, what does the unmasked specialist pick?</p>
+    <form id="predict-form">
+      <fieldset>
+        <legend>Choose the unmasked specialist output on <code>b-104</code></legend>
+        <label><input type="radio" name="guess" value="direct_north"><span><code>direct_north</code> (score <code>0.84</code>) -&gt; triggers <code>ERR_CLEARANCE_SHORT</code></span></label>
+        <label><input type="radio" name="guess" value="dual_via_underpass"><span><code>dual_via_underpass</code> -&gt; avoids obstacle automatically</span></label>
+        <label><input type="radio" name="guess" value="abstain"><span>Abstains to Tier 2 exact grid oracle</span></label>
+      </fieldset>
+      <button type="submit" class="primary">Lock in prediction</button>
+    </form>
+    <div id="predict-feedback" class="feedback" aria-live="polite" hidden></div>
+  </section>
+
+  <div class="top-tabs" role="tablist" aria-label="Workbench mode">
+    <button type="button" class="tab-btn" id="tab-sim" role="tab" aria-selected="true">Cascade &amp; Guard Simulator</button>
+    <button type="button" class="tab-btn" id="tab-edge" role="tab" aria-selected="false">Compile &lt; 15 KB .mjs Edge Router</button>
+  </div>
+
+  <div id="panel-sim">
+    <section class="card" aria-labelledby="controls-title">
+      <h2 id="controls-title">2. Board Presets &amp; Cascade Controls</h2>
+      <div class="chips" role="group" aria-label="Board presets">
+        <button type="button" class="chip" data-board="b-104" aria-pressed="true">b-104 Clock Clearance Trap</button>
+        <button type="button" class="chip" data-board="b-209" aria-pressed="false">b-209 Crosstalk Retry</button>
+        <button type="button" class="chip" data-board="b-312" aria-pressed="false">b-312 Uncertain Margin</button>
+        <button type="button" class="chip" data-board="b-401" aria-pressed="false">b-401 Via Exhausted</button>
+        <button type="button" class="chip" data-board="b-406" aria-pressed="false">b-406 Tier-2 Escalation</button>
+        <button type="button" class="chip" data-board="a-open" aria-pressed="false">a-open Aliased Corridor</button>
+        <button type="button" class="chip" data-board="a-wall" aria-pressed="false">a-wall Aliased Diagonal Wall</button>
+        <button type="button" id="reset-board">Reset Board</button>
+      </div>
+
+      <div class="control-grid">
+        <div class="control-box">
+          <div class="control-title">Hard Constraint Guard (Admissibility Mask + Verifier)</div>
+          <div class="btn-group" role="group" aria-label="Hard Constraint Guard">
+            <button type="button" class="toggle-btn ok" id="guard-on" aria-pressed="true">Guard ON (Mask + Verify)</button>
+            <button type="button" class="toggle-btn danger" id="guard-off" aria-pressed="false">Guard OFF (Unmasked)</button>
+          </div>
+        </div>
+
+        <div class="control-box">
+          <div class="control-title">Training Mode</div>
+          <div class="btn-group" role="group" aria-label="Training Mode">
+            <button type="button" class="toggle-btn" id="mode-bc" aria-pressed="false">Naive Imitation (BC)</button>
+            <button type="button" class="toggle-btn ok" id="mode-grpo" aria-pressed="true">Counterfactual GRPO + Repair</button>
+          </div>
+        </div>
+
+        <div class="control-box">
+          <div class="slider-row">
+            <label for="margin-slider">Tier-0 Margin Cutoff: <code id="margin-readout">0.35</code></label>
+            <input type="range" id="margin-slider" min="0" max="0.85" step="0.01" value="0.35">
+          </div>
+        </div>
+
+        <div class="control-box">
+          <div class="control-title">Distillation Round</div>
+          <div class="btn-group" role="group" aria-label="Distillation Round">
+            <button type="button" class="toggle-btn round-btn" data-round="0" aria-pressed="false">Round 0</button>
+            <button type="button" class="toggle-btn round-btn" data-round="1" aria-pressed="false">Round 1</button>
+            <button type="button" class="toggle-btn round-btn" data-round="2" aria-pressed="false">Round 2</button>
+            <button type="button" class="toggle-btn round-btn" data-round="3" aria-pressed="true">Round 3</button>
+          </div>
+        </div>
+
+        <div class="control-box">
+          <div class="control-title">Active Code Source (<span id="ws-status">Reference Engine</span>)</div>
+          <div class="btn-group" role="group" aria-label="Active Code Source">
+            <button type="button" class="toggle-btn ok" id="source-ref" aria-pressed="true">Reference (model.mjs)</button>
+            <button type="button" class="toggle-btn" id="source-ws" aria-pressed="false">My Workspace (workspace/starter.mjs)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="sim-layout">
+      <section class="card" aria-labelledby="grid-title">
+        <h2 id="grid-title">3. Interactive <code>16x16</code> PCB Grid</h2>
+        <div class="grid-toolbar">
+          <div class="btn-group" role="group" aria-label="Cell edit tool">
+            <button type="button" class="paint-btn" data-tool="obstacle" aria-pressed="true">Click: Obstacle (X)</button>
+            <button type="button" class="paint-btn" data-tool="congestion" aria-pressed="false">Click: Congestion (#)</button>
+            <button type="button" class="paint-btn" data-tool="aggressor" aria-pressed="false">Click: Aggressor (~)</button>
+          </div>
+          <span id="board-meta" class="badge cool">clock_diff · via_budget=2</span>
+        </div>
+        <div id="pcb-grid" class="pcb-grid" role="grid" aria-label="16 by 16 PCB routing grid"></div>
+        <div class="legend-row">
+          <span class="legend-item"><span class="swatch" style="background:#1E5580"></span> Start/Goal (S/G)</span>
+          <span class="legend-item"><span class="swatch" style="background:#2D2620"></span> Obstacle (X)</span>
+          <span class="legend-item"><span class="swatch" style="background:#FFF4E2"></span> Congestion (#)</span>
+          <span class="legend-item"><span class="swatch" style="background:#FDECEC"></span> Aggressor (~)</span>
+          <span class="legend-item"><span class="swatch" style="background:#E8F6EE"></span> Active Route</span>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="scores-title">
+        <h2 id="scores-title">4. Candidate Scores &amp; Admissibility Mask</h2>
+        <div id="candidate-list" class="candidate-list"></div>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="repair-title">
+      <h2 id="repair-title">5. Attempt 1 -&gt; Verifier Diagnostic -&gt; Attempt 2 Repair &amp; 24-Board Benchmark</h2>
+      <div id="repair-trace" class="trace-steps"></div>
+      <div class="kv-grid" id="bench-kpis"></div>
+    </section>
+
+    <section class="card" aria-labelledby="cascade-title">
+      <h2 id="cascade-title">6. Three-Tier Cascade Trace &amp; Round <code>0-&gt;3</code> Tier-2 Shrinkage</h2>
+      <div id="cascade-trace" class="trace-steps"></div>
+      <h3>Tier Distribution Across 24 Held-Out Boards (Margin = <span id="chart-margin">0.35</span>)</h3>
+      <div id="shrink-chart" class="shrink-rows"></div>
+    </section>
+
+    <section class="card" aria-labelledby="patch-ablation-title">
+      <h2 id="patch-ablation-title">7. Summary Numbers Alone vs Numbers + <code>16x16</code> Spatial Patch</h2>
+      <p>Switch between <code>a-open</code> and <code>a-wall</code> above: summary numbers stay identical while the <code>16x16</code> patch descriptors spot the diagonal wall.</p>
+      <div class="kv-grid" id="patch-kpis"></div>
+    </section>
+  </div>
+
+  <div id="panel-edge" class="hidden">
+    <section class="card" aria-labelledby="edge-title">
+      <h2 id="edge-title">Compiled Zero-Dependency <code>.mjs</code> Edge Router</h2>
+      <p>Generated live from the active Round <strong id="edge-round-label">3</strong> cascade and margin cutoff <code id="edge-margin-label">0.35</code>. Zero external imports, inline admissibility mask, and exact bit-for-bit parity check across all 24 boards.</p>
+      <div class="kv-grid" id="edge-kpis"></div>
+      <div class="btn-group" style="margin-top:8px;">
+        <button type="button" class="primary" id="verify-parity-btn">Verify 100% Parity (24 Boards)</button>
+        <button type="button" id="copy-edge-btn">Copy Edge Module</button>
+      </div>
+      <div id="parity-feedback" class="feedback" aria-live="polite" hidden></div>
+      <pre id="edge-code" class="code-viewer"></pre>
+    </section>
+
+    <section class="card" aria-labelledby="wf-title">
+      <h2 id="wf-title">Walk-Forward Spatial Patch Audit (96 Patches)</h2>
+      <div class="kv-grid" id="wf-kpis"></div>
+    </section>
+  </div>
+</main>
+<script type="module" src="bench.mjs"></script>
+</body>
+</html>

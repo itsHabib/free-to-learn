@@ -55,3 +55,6 @@ or extract their two ZIPs side by side.
 [Build a tiny GPU](courses/tiny-gpu) has you write a small software GPU in JavaScript. It decides which pixels each triangle covers, moves 3D corners onto the screen, blends colours and keeps the nearest surface in front, applies textures, runs shaders eight pixels at a time and counts the memory it moves, ending in a capstone under a shading budget. From unit 4 its pictures are compared with your own browser's GPU through WebGL. It runs offline with Node 22 or newer. The answers to its practice questions are in `practice.json`; open it only after you have given your own with `node lab.mjs predict`.
 
 [Read the wire](courses/packet-analyser) has you build a command-line packet analyser in JavaScript. Start with four bytes in a capture file, reconstruct a conversation, then decipher an undocumented sensor protocol and write a Wireshark decoder for it.
+
+[Specialist Cascade Lab](courses/specialist-cascade-lab) traces a `16x16` circuit board router from an unmasked `0.84` clearance short to counterfactual GRPO repair, `16x16` spatial patch descriptors, a 3-tier self-shrinking cascade, and a `5,742`-byte zero-dependency edge module.
+
