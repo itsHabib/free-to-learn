@@ -1,4 +1,5 @@
 import {
+  DEFAULT_FRAME_DISASM,
   DIAG_ARENA_LAYOUT,
   arm64FlagsForCmp64,
   auditFrameBounds,
@@ -7,32 +8,22 @@ import {
   simulateTraceGate,
 } from '../model.mjs';
 
+const MAX_STEP = 5;
+const PLAY_INTERVAL_MS = 950;
+
 let currentLen = -4;
-let currentStep = 4;
+let currentStep = MAX_STEP;
 let mode = 'buggy'; // 'buggy' | 'fixed'
 let recordedTraces = null;
-
-const DEFAULT_DISASM = {
-  buggy: [
-    { address: '0x1000004b0', offset: '+0', word: '0x7101001f', text: 'cmp w0, #0x40' },
-    { address: '0x1000004b4', offset: '+4', word: '0x1a80c3e8', text: 'csel w8, wzr, w0, gt' },
-    { address: '0x1000004b8', offset: '+8', word: '0x92403d00', text: 'and x0, x8, #0xffff' },
-    { address: '0x1000004bc', offset: '+12', word: '0xd65f03c0', text: 'ret' },
-  ],
-  fixed: [
-    { address: '0x1000004c0', offset: '+0', word: '0x7101001f', text: 'cmp w0, #0x40' },
-    { address: '0x1000004c4', offset: '+4', word: '0x1a8083e8', text: 'csel w8, wzr, w0, hi' },
-    { address: '0x1000004c8', offset: '+8', word: '0x92403d00', text: 'and x0, x8, #0xffff' },
-    { address: '0x1000004cc', offset: '+12', word: '0xd65f03c0', text: 'ret' },
-  ],
-};
+let playTimer = null;
 
 const STEP_CAPTIONS = [
-  'Step 0 (Entry): <code>diag_arena_t</code> initialized with clean sentinels; <code>int16_t len</code> sign-extended into <code>w0</code>.',
-  'Step 1 (Compare): <code>cmp w0, #0x40</code> subtracts <code>64</code> and writes hardware <code>N Z C V</code> flags.',
+  'Step 0 (Prologue): <code>sub sp, sp, #0x40</code> drops <code>sp</code> to <code>0x16fdff040</code>; <code>stp x29, x30, [sp, #0x30]</code> saves caller <code>fp/lr</code> and sets <code>x29 = 0x16fdff070</code>.',
+  'Step 1 (Compare): <code>cmp w0, #0x40</code> subtracts <code>64</code> and latches hardware <code>N Z C V</code> flags.',
   'Step 2 (Select): <code>csel</code> tests <code>gt</code> (signed) vs <code>hi</code> (unsigned) and picks <code>wzr</code> (0) or <code>w0</code>.',
-  'Step 3 (Cast): <code>and x0, x8, #0xffff</code> masks the low 16 bits into <code>x0</code> (<code>planned</code> copy length).',
-  'Step 4 (Arena Sink): Bounded diagnostic sink fills <code>min(planned, 32)</code> bytes of <code>diag_arena_t</code> with <code>0xaa</code>.',
+  'Step 3 (Cast): <code>and x1, x8, #0xffff</code> masks the low 16 bits into the <code>planned</code> byte count.',
+  'Step 4 (Stack memcpy): <code>bl arena_memcpy_sink</code> calls <code>memcpy</code> (clamped at <code>32</code> B) and writes <code>0xaa</code> into <code>diag_arena_t</code>.',
+  'Step 5 (Epilogue): <code>ldp x29, x30, [sp, #0x30]</code> and <code>add sp, sp, #0x40</code> restore <code>sp = 0x16fdff080</code> and pop saved <code>x29</code>/<code>x30</code> before <code>ret</code>.',
 ];
 
 const $ = id => document.getElementById(id);
@@ -47,6 +38,7 @@ const modeBuggy = $('mode-buggy');
 const modeFixed = $('mode-fixed');
 const chips = [...document.querySelectorAll('.chip')];
 const scrubSection = $('scrub-section');
+const stepPlay = $('step-play');
 const stepPrev = $('step-prev');
 const stepNext = $('step-next');
 const stepSlider = $('step-slider');
@@ -78,9 +70,11 @@ predictForm.addEventListener('submit', e => {
 
 function getActiveTrace(len) {
   const recorded = recordedTraces?.runs?.find(r => r.signed === len) ?? null;
-  const disasm = recordedTraces?.disassembly ?? DEFAULT_DISASM;
+  const disasm = recordedTraces?.disassembly?.buggy?.length === 6
+    ? recordedTraces.disassembly
+    : DEFAULT_FRAME_DISASM;
   return {
-    trace: recorded ?? simulateTraceGate(len),
+    trace: recorded ?? simulateTraceGate(len, disasm),
     isRecorded: Boolean(recorded),
     disasm,
   };
@@ -90,30 +84,19 @@ function renderDisasmList(containerId, insns, stepIdx, variantClass) {
   const el = $(containerId);
   el.innerHTML = '';
 
-  const rows = [
-    { step: 0, off: 'init', word: '32B', text: 'diag_arena_t sentinel setup' },
-    ...insns.slice(0, 3).map((insn, idx) => ({
-      step: idx + 1,
-      off: `${insn.address.slice(-4)} (${insn.offset})`,
-      word: insn.word,
-      text: insn.text,
-    })),
-    {
-      step: 4,
-      off: `${insns[3].address.slice(-4)} (${insns[3].offset})`,
-      word: insns[3].word,
-      text: `${insns[3].text} -> diag_arena_fill(min(planned, 32))`,
-    },
-  ];
-
-  for (const row of rows) {
-    const active = row.step === stepIdx;
+  for (let idx = 0; idx < insns.length; idx++) {
+    const insn = insns[idx];
+    const rowStep = insn.step ?? idx;
+    const active = rowStep === stepIdx;
     const div = document.createElement('div');
     div.className = `disasm-row${active ? ` active ${variantClass}` : ''}`;
     div.innerHTML =
       `<span class="pc-mark">${active ? '->' : ''}</span>`
-      + `<span class="insn-off">${row.off}</span>`
-      + `<span class="insn-main"><span class="insn-word">${row.word}</span> <span class="insn-text">${row.text}</span></span>`;
+      + `<span class="insn-main">`
+      + `<span class="insn-off">0x${insn.address.slice(-4)} (${insn.offset})</span>`
+      + `<span class="insn-word">${insn.word}</span>`
+      + `<span class="insn-text">${insn.text}</span>`
+      + `</span>`;
     el.appendChild(div);
   }
 }
@@ -122,20 +105,53 @@ function renderRegisterBadges(containerId, variantData, insns, stepIdx) {
   const el = $(containerId);
   const cur = variantData.steps[stepIdx];
   const prev = stepIdx > 0 ? variantData.steps[stepIdx - 1] : null;
-  const pcLabel = stepIdx === 0 ? 'entry' : insns[Math.min(stepIdx - 1, 3)].address;
+  const pcLabel = cur.pc ?? insns[stepIdx]?.address ?? insns[0]?.address;
 
   const nzcvStr = `N=${cur.nzcv.N} Z=${cur.nzcv.Z} C=${cur.nzcv.C} V=${cur.nzcv.V}`;
   const prevNzcv = prev ? `N=${prev.nzcv.N} Z=${prev.nzcv.Z} C=${prev.nzcv.C} V=${prev.nzcv.V}` : null;
 
+  const fpSlotHit = Boolean(cur.overwritten?.saved_fp_slot);
+  const lrSlotHit = Boolean(cur.overwritten?.saved_lr_slot);
+
+  let x29Val = cur.x29;
+  let x29Tone = '';
+  let x29ChangeCls = '';
+  if (stepIdx === 5 && (cur.x29Corrupted || fpSlotHit)) {
+    x29Val = `${cur.x29} (corrupted slot)`;
+    x29Tone = 'danger';
+  } else if (stepIdx === 4 && fpSlotHit) {
+    x29Val = `${cur.x29} (slot 0xaa)`;
+    x29Tone = 'danger';
+  } else if (stepIdx === 5) {
+    x29Tone = 'safe';
+  } else if (stepIdx === 0) {
+    x29ChangeCls = 'changed-cool';
+  }
+
+  let x30Val = cur.x30;
+  let x30Tone = '';
+  if (stepIdx === 5 && (cur.x30Corrupted || lrSlotHit)) {
+    x30Val = `${cur.x30} (corrupted slot)`;
+    x30Tone = 'danger';
+  } else if (stepIdx === 4 && lrSlotHit) {
+    x30Val = `${cur.x30} (slot 0xaa)`;
+    x30Tone = 'danger';
+  } else if (stepIdx === 5) {
+    x30Tone = 'safe';
+  }
+
   const badges = [
-    { key: 'PC', val: pcLabel, changed: stepIdx > 0 },
-    { key: 'w0', val: cur.w0, changed: stepIdx === 0 },
-    { key: 'NZCV', val: nzcvStr, changed: prev ? nzcvStr !== prevNzcv || stepIdx === 1 : false },
-    { key: 'w8', val: cur.w8, changed: prev ? cur.w8 !== prev.w8 || stepIdx === 2 : false },
+    { key: 'pc', val: pcLabel, changeCls: stepIdx > 0 ? 'changed-cool' : '' },
+    { key: 'sp', val: cur.sp, changeCls: stepIdx === 0 || (prev && cur.sp !== prev.sp) ? 'changed-cool' : '' },
+    { key: 'x29 (fp)', val: x29Val, changeCls: x29ChangeCls, tone: x29Tone },
+    { key: 'x30 (lr)', val: x30Val, changeCls: '', tone: x30Tone },
+    { key: 'w0', val: cur.w0, changeCls: stepIdx === 0 ? 'changed' : '' },
+    { key: 'w8', val: cur.w8, changeCls: prev ? (cur.w8 !== prev.w8 || stepIdx === 2 ? 'changed' : '') : '' },
+    { key: 'NZCV', val: nzcvStr, changeCls: prev ? (nzcvStr !== prevNzcv || stepIdx === 1 ? 'changed' : '') : '' },
     {
       key: 'planned',
       val: `${cur.planned.toLocaleString('en-US')} B`,
-      changed: prev ? cur.planned !== prev.planned || stepIdx === 3 : false,
+      changeCls: prev ? (cur.planned !== prev.planned || stepIdx === 3 ? 'changed' : '') : '',
       tone: cur.planned > 64 ? 'danger' : stepIdx >= 3 ? 'safe' : '',
     },
   ];
@@ -145,7 +161,7 @@ function renderRegisterBadges(containerId, variantData, insns, stepIdx) {
     const span = document.createElement('div');
     let cls = 'reg-badge';
     if (b.tone) cls += ` ${b.tone}`;
-    else if (b.changed) cls += ' changed';
+    else if (b.changeCls) cls += ` ${b.changeCls}`;
     span.className = cls;
     span.innerHTML = `<span class="rk">${b.key}</span><span class="rv">${b.val}</span>`;
     el.appendChild(span);
@@ -159,7 +175,7 @@ function renderStepCallout(enc, trace, stepIdx) {
 
   if (stepIdx === 0) {
     stepCalloutText.textContent =
-      `Entry places wire header ${enc.wireHex} (${enc.i16} signed) into register w0 as ${bStep.w0} while all 32 bytes of diag_arena_t start intact.`;
+      `Prologue allocates -0x40 on the stack (sp: 0x16fdff080 -> ${bStep.sp}), saves caller fp/lr (0x16fdff090 / 0x1000008a4) at [sp, #0x30], sets frame x29 = ${bStep.x29}, and places ${enc.wireHex} (${enc.i16} signed) in w0 as ${bStep.w0}.`;
     return;
   }
   if (stepIdx === 1) {
@@ -179,20 +195,33 @@ function renderStepCallout(enc, trace, stepIdx) {
   }
   if (stepIdx === 3) {
     stepCalloutText.textContent =
-      `and x0, x8, #0xffff keeps the low 16 bits, yielding a planned copy of ${bStep.planned.toLocaleString('en-US')} bytes in buggy vs ${fStep.planned.toLocaleString('en-US')} bytes in patched.`;
+      `and x1, x8, #0xffff keeps the low 16 bits, yielding a planned copy of ${bStep.planned.toLocaleString('en-US')} bytes in buggy vs ${fStep.planned.toLocaleString('en-US')} bytes in patched.`;
     return;
   }
   const bFill = bStep.clampedFill;
   const fFill = fStep.clampedFill;
-  if (bFill > 8 && fFill === 0) {
+  if (stepIdx === 4) {
+    if (bFill > 8 && fFill === 0) {
+      stepCalloutText.textContent =
+        `bl arena_memcpy_sink runs memcpy(dst, 0xaa, ${bFill}) in buggy (overwriting role_tag, status, saved_fp_slot, and saved_lr_slot with 0xaa), while patched plans 0 B and keeps every stack slot intact.`;
+    } else if (bFill > 8) {
+      stepCalloutText.textContent =
+        `bl arena_memcpy_sink writes ${bFill} bytes of 0xaa past payload[8] (+0x08) into adjacent frame slots on both paths because neither gate enforces the 8-byte payload cap.`;
+    } else {
+      stepCalloutText.textContent =
+        `bl arena_memcpy_sink writes ${bFill} of 8 payload bytes in buggy and ${fFill} of 8 in patched, keeping role_tag, status, x29, and x30 intact.`;
+    }
+    return;
+  }
+  if (bStep.x29Corrupted && !fStep.x29Corrupted) {
     stepCalloutText.textContent =
-      `Bounded 32-byte fill writes 0xaa across all ${bFill} bytes of diag_arena_t in buggy (corrupting role_tag through x30), while patched writes 0 bytes and leaves every sentinel intact.`;
-  } else if (bFill > 8) {
+      `Epilogue runs ldp x29, x30, [sp, #0x30] and add sp, sp, #0x40 (restoring sp = ${bStep.sp}): buggy pops corrupted x29 = ${bStep.x29} and x30 = ${bStep.x30} from the 0xaa-flooded slots, while patched restores intact x29 = ${fStep.x29} and x30 = ${fStep.x30}.`;
+  } else if (bStep.x29Corrupted || bStep.x30Corrupted) {
     stepCalloutText.textContent =
-      `Bounded 32-byte fill writes ${bFill} bytes of 0xaa past payload[8] into adjacent control fields on both paths because neither gate enforces the 8-byte struct buffer cap.`;
+      `Epilogue restores sp = ${bStep.sp}, but because ${bFill} bytes crossed +0x10/+0x18 on both paths, ldp x29, x30 pops 0xaa-corrupted frame slots (buggy x29=${bStep.x29}, x30=${bStep.x30}).`;
   } else {
     stepCalloutText.textContent =
-      `Bounded 32-byte fill writes ${bFill} of 8 payload bytes in buggy and ${fFill} of 8 in patched, keeping role_tag, status, x29, and x30 intact.`;
+      `Epilogue restores sp = ${bStep.sp} and pops intact caller x29 = ${bStep.x29} and x30 = ${bStep.x30} on both paths before ret.`;
   }
 }
 
@@ -231,7 +260,7 @@ function renderArenaGroups(containerId, statusId, stepData, stepIdx) {
 
     let pillText = 'INTACT';
     let pillClass = 'field-pill ok';
-    if (stepIdx === 4) {
+    if (stepIdx >= 4) {
       if (fieldSmashed) {
         pillText = 'CORRUPTED (0xaa)';
         pillClass = 'field-pill bad';
@@ -284,9 +313,9 @@ function renderScrubBar(enc) {
     : `Source: Real <code>lldb</code> disassembly + exact <code>model.mjs</code> fallback for custom input <code>len = ${enc.i16}</code> (<code>${enc.wireHex}</code>).`;
 
   stepSlider.value = String(currentStep);
-  stepBadge.textContent = `Step ${currentStep} of 4`;
+  stepBadge.textContent = `Step ${currentStep} of ${MAX_STEP}`;
   stepPrev.disabled = currentStep === 0;
-  stepNext.disabled = currentStep === 4;
+  stepNext.disabled = currentStep === MAX_STEP;
   stepCaption.innerHTML = STEP_CAPTIONS[currentStep];
 
   for (const tick of stepTicks) {
@@ -306,7 +335,7 @@ function renderScrubBar(enc) {
 
   const diffSummary = $('arena-diff-summary');
   if (currentStep < 4) {
-    diffSummary.textContent = `At Step ${currentStep}, the sink has not written to diag_arena_t yet. Scrub to Step 4 to compare the bounded 0xaa fill.`;
+    diffSummary.textContent = `At Step ${currentStep}, memcpy has not written to diag_arena_t yet. Scrub to Step 4 or Step 5 to watch 0xaa overwrite the stack slots.`;
   } else if (bStep.clampedFill > 8 && fStep.clampedFill === 0) {
     diffSummary.textContent = `Buggy plans ${bStep.planned.toLocaleString('en-US')} B and floods all 32 bytes (0xaa corrupts role_tag, status, x29, x30); Patched blocks at 0 B and keeps every sentinel intact.`;
   } else if (bStep.clampedFill > 8) {
@@ -430,7 +459,38 @@ function renderAll() {
   renderMemoryCells(activePlan, mode);
 }
 
+function stopPlayback() {
+  if (playTimer !== null) {
+    clearInterval(playTimer);
+    playTimer = null;
+  }
+  stepPlay.textContent = 'Play';
+  stepPlay.setAttribute('aria-pressed', 'false');
+}
+
+function startPlayback() {
+  stopPlayback();
+  if (currentStep >= MAX_STEP) {
+    currentStep = 0;
+    renderAll();
+  }
+  stepPlay.textContent = 'Pause';
+  stepPlay.setAttribute('aria-pressed', 'true');
+  playTimer = setInterval(() => {
+    if (currentStep >= MAX_STEP) {
+      stopPlayback();
+      return;
+    }
+    currentStep++;
+    renderAll();
+    if (currentStep >= MAX_STEP) {
+      stopPlayback();
+    }
+  }, PLAY_INTERVAL_MS);
+}
+
 function applyText() {
+  stopPlayback();
   try {
     currentLen = parseHeaderInput(lenInput.value);
     inputError.textContent = '';
@@ -448,6 +508,7 @@ lenInput.addEventListener('keydown', e => {
   }
 });
 lenSlider.addEventListener('input', () => {
+  stopPlayback();
   currentLen = Number.parseInt(lenSlider.value, 10);
   lenInput.value = String(currentLen);
   inputError.textContent = '';
@@ -456,6 +517,7 @@ lenSlider.addEventListener('input', () => {
 
 for (const chip of chips) {
   chip.addEventListener('click', () => {
+    stopPlayback();
     currentLen = Number.parseInt(chip.dataset.val, 10);
     lenInput.value = String(currentLen);
     inputError.textContent = '';
@@ -466,24 +528,35 @@ for (const chip of chips) {
 modeBuggy.addEventListener('click', () => { mode = 'buggy'; renderAll(); });
 modeFixed.addEventListener('click', () => { mode = 'fixed'; renderAll(); });
 
+stepPlay.addEventListener('click', () => {
+  if (playTimer !== null) {
+    stopPlayback();
+  } else {
+    startPlayback();
+  }
+});
 stepPrev.addEventListener('click', () => {
+  stopPlayback();
   if (currentStep > 0) {
     currentStep--;
     renderAll();
   }
 });
 stepNext.addEventListener('click', () => {
-  if (currentStep < 4) {
+  stopPlayback();
+  if (currentStep < MAX_STEP) {
     currentStep++;
     renderAll();
   }
 });
 stepSlider.addEventListener('input', () => {
+  stopPlayback();
   currentStep = Number.parseInt(stepSlider.value, 10);
   renderAll();
 });
 for (const tick of stepTicks) {
   tick.addEventListener('click', () => {
+    stopPlayback();
     currentStep = Number.parseInt(tick.dataset.step, 10);
     renderAll();
   });
@@ -493,13 +566,15 @@ scrubSection.addEventListener('keydown', e => {
   if (e.target === stepSlider) return;
   if (e.key === 'ArrowLeft') {
     e.preventDefault();
+    stopPlayback();
     if (currentStep > 0) {
       currentStep--;
       renderAll();
     }
   } else if (e.key === 'ArrowRight') {
     e.preventDefault();
-    if (currentStep < 4) {
+    stopPlayback();
+    if (currentStep < MAX_STEP) {
       currentStep++;
       renderAll();
     }
@@ -525,7 +600,7 @@ async function init() {
       recordedTraces = await resp.json();
     }
   } catch {
-    // Fall back cleanly to DEFAULT_DISASM + simulateTraceGate(currentLen).
+    // Fall back cleanly to DEFAULT_FRAME_DISASM + simulateTraceGate(currentLen).
   }
   renderAll();
 }

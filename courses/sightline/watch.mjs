@@ -46,24 +46,36 @@ export function page(title, summary, scenes, { counted } = {}) {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="only light">
 <title>${title.replace(/[<&]/g, '')}</title>
 <style>
-:root{color-scheme:only light;--ink:#1b1f24;--muted:#57606a;--line:#d8dee4;--accent:#3553d4;--soft:#f6f8fa}
-body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
-main{max-width:60rem;margin:0 auto;padding:1.25rem 16px 3rem}
-h1{font-size:1.35rem;margin:0 0 .25rem}h2{font-size:1.05rem;margin:1.5rem 0 .25rem}p{margin:.25rem 0;color:var(--muted)}
-#status{font:600 1rem/1.4 ui-monospace,Menlo,monospace;color:var(--ink);margin-top:.75rem;overflow-wrap:anywhere}
-#last{color:var(--ink);min-height:1.5em;margin-top:.5rem}
-canvas{display:block;width:auto;height:auto;max-width:100%;max-height:70vh;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;margin-top:.5rem}@media (max-height:600px){canvas{max-height:60vh}}
+:root{color-scheme:only light;--ink:#1b1f24;--muted:#57606a;--line:#d0d7de;--accent:#254edb;--accent-soft:#eef2ff;--soft:#f6f8fa;--surface:#f8fafc;--emerald:#116329;--emerald-bg:#eaf7ee;--crimson:#b42318;--crimson-bg:#fef2f2;--amber:#9a6700;--amber-bg:#fff8e1}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:62rem;margin:0 auto;padding:1.25rem 16px 3rem}
+h1{font-size:1.45rem;margin:0 0 .25rem;letter-spacing:-.01em}h2{font-size:1.08rem;margin:1.5rem 0 .35rem}p{margin:.25rem 0;color:var(--muted)}
+.status-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem;margin-top:.75rem;padding:.5rem .75rem;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+#status{font:600 .95rem/1.4 ui-monospace,Menlo,monospace;color:var(--ink);margin:0;overflow-wrap:anywhere}
+.pill{display:inline-flex;align-items:center;padding:.15rem .6rem;border-radius:999px;font-size:.82rem;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--muted);white-space:nowrap}
+.pill.hit{color:var(--emerald);background:var(--emerald-bg);border-color:#a7d7b8}
+.pill.miss{color:var(--crimson);background:var(--crimson-bg);border-color:#f5c2c0}
+.pill.air{color:var(--accent);background:var(--accent-soft);border-color:#bfdbfe}
+.pill.lat{color:var(--amber);background:var(--amber-bg);border-color:#f3d280}
+.inspector{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:.5rem;margin-top:.5rem}
+.insp-item{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:.4rem .65rem;font-family:ui-monospace,Menlo,monospace;font-size:.82rem}
+.insp-item span{display:block;font-family:system-ui,sans-serif;font-size:.75rem;color:var(--muted)}
+.insp-item b{color:var(--ink);font-size:.95rem}
+#last{color:var(--ink);min-height:1.5em;margin-top:.6rem}
+canvas{display:block;width:auto;height:auto;max-width:100%;max-height:70vh;border:1px solid var(--line);border-radius:10px;margin-top:.55rem;background:#e8f1fb}@media (max-height:600px){canvas{max-height:60vh}}
 .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-top:.6rem}
-button,select{font:inherit;padding:.3rem .75rem;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);cursor:pointer}
-button[aria-pressed=true]{border:2px solid var(--accent);font-weight:700}
+button,select{font:inherit;padding:.35rem .8rem;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);cursor:pointer;font-weight:500;min-height:38px}
+button:hover,select:hover{background:var(--soft);border-color:#94a3b8}
+button[aria-pressed=true]{border:2px solid var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:700}
 button:focus-visible,select:focus-visible,input:focus-visible,.wrap:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 input[type=range]{flex:1;min-width:10rem;accent-color:var(--accent)}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.5rem;margin-top:.75rem}
-.stat{background:var(--soft);border-radius:8px;padding:.5rem .75rem}.stat b{display:block;font-size:1.15rem}.stat span{color:var(--muted);font-size:.85rem}
-.wrap{overflow-x:auto;background:linear-gradient(to right,#fff 30%,rgba(255,255,255,0)) left/40px 100% no-repeat local,linear-gradient(to left,#fff 30%,rgba(255,255,255,0)) right/40px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,rgba(0,0,0,.2),transparent) left/12px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(0,0,0,.2),transparent) right/12px 100% no-repeat scroll}
-table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;padding:.3rem .6rem;border-bottom:1px solid var(--line);white-space:nowrap}
-thead th{color:var(--muted);font-weight:600;vertical-align:bottom}tr.now td{background:var(--soft);font-weight:700}
-tr.group th{padding-top:.7rem;color:var(--ink);font-weight:700}tr.group span{position:sticky;left:.6rem}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:.55rem;margin-top:.85rem}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:.55rem .8rem}.stat b{display:block;font-size:1.2rem;color:var(--ink);font-variant-numeric:tabular-nums}.stat span{color:var(--muted);font-size:.82rem}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:9px;background:linear-gradient(to right,#fff 30%,rgba(255,255,255,0)) left/40px 100% no-repeat local,linear-gradient(to left,#fff 30%,rgba(255,255,255,0)) right/40px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,rgba(0,0,0,.16),transparent) left/12px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(0,0,0,.16),transparent) right/12px 100% no-repeat scroll}
+table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;padding:.4rem .65rem;border-bottom:1px solid var(--line);white-space:nowrap}
+thead th{color:var(--muted);font-weight:600;vertical-align:bottom;background:var(--surface)}tr.now td{background:var(--accent-soft);font-weight:700}
+tr.group th{padding-top:.7rem;color:var(--ink);font-weight:700;background:var(--soft)}tr.group span{position:sticky;left:.6rem}
 #cue{font-size:.85rem}
 </style></head><body><main>
 <h1 id="title"></h1><p id="summary"></p>
@@ -71,7 +83,14 @@ tr.group th{padding-top:.7rem;color:var(--ink);font-weight:700}tr.group span{pos
 <div class="row"><span id="speedlabel">Speed</span><span role="group" aria-labelledby="speedlabel"><button class="speed" data-s="1" aria-pressed="false">1×</button> <button class="speed" data-s="4" aria-pressed="true">4×</button> <button class="speed" data-s="16" aria-pressed="false">16×</button></span>
 <input id="seek" type="range" min="0" value="0" aria-label="Frame"></div>
 <p id="motion" hidden>Your system asks for reduced motion, so Play does not animate: it steps from one landing to the next. The speed sets how long each landing stays.</p>
-<p id="status" aria-label="The game's status line"></p>
+<div class="status-bar"><p id="status" aria-label="The game's status line"></p><span class="pill" id="verdict-pill">Ready</span></div>
+<div class="inspector" aria-label="Frame inspector">
+ <div class="insp-item"><span>Barrel angle</span><b id="i-ang">0.0°</b></div>
+ <div class="insp-item"><span>Power</span><b id="i-pow">0</b></div>
+ <div class="insp-item"><span>Flag</span><b id="i-flag">0.0 paces</b></div>
+ <div class="insp-item"><span>Shell (x, y)</span><b id="i-shell">Grounded</b></div>
+ <div class="insp-item" id="i-lat-box" hidden><span>Decision latency</span><b id="i-lat"></b></div>
+</div>
 <canvas id="c" width="960" height="580" role="img" aria-label="The game field, replayed. Every shot is also described in the sentence under it and listed in the table below."></canvas>
 <p id="last" aria-live="polite"></p>
 <p id="note"></p>
@@ -82,7 +101,7 @@ tr.group th{padding-top:.7rem;color:var(--ink);font-weight:700}tr.group span{pos
 <div class="wrap" id="wrap"><table aria-labelledby="tablehead"><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table></div>
 </main><script>
 const D=${data};
-const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d'),G=D.G,W=D.W,INK='#1b1f24',SLATE='#334155',GREEN='#166534';
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d'),G=D.G,W=D.W,INK='#1b1f24',SLATE='#334155',GREEN='#116329',BLUE='#254edb',RED='#b42318';
 const one=v=>Number(v).toFixed(1);
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 let sc=D.scenes[0],shots=[],moving=false,f=0,playing=false,speed=4,acc=0,then=0,timer=0,shown=-2,T=24;
@@ -117,18 +136,19 @@ function pick(i){sc=D.scenes[i];shots=shotsOf(sc);f=0;shown=-2;$('seek').max=end
   +(moving?'On this level the flag moves while the shell is in the air. The dashed outline marks where the flag was when the shot was fired, the solid outline where it was when the shell landed, and the arrow between them shows which way it went. ':'')
   +'A filled circle is a hit and an X is a miss; hollow, fainter marks are earlier shots.'
   +(sc.latency>1?' In this run every decision arrives '+sc.latency+' frames late.':'');
+ if(sc.latency>1){$('i-lat-box').hidden=false;$('i-lat').textContent=sc.latency+' frames';}else{$('i-lat-box').hidden=true;}
  wide()}
 function line(upto){let t='';for(const [at,kind,v] of sc.events){if(at>upto)break;if(kind==='line')t=v}return t}
 // Text on the canvas is sized from the width the canvas is shown at, so it reads at about
 // the same size on a phone as on a desk. k scales the marks and lines with it.
 function type(){g.font='600 '+T+'px system-ui,sans-serif';g.textAlign='left'}
 function place(text,x,gap){const w=g.measureText(text).width;let left=x+gap;if(left+w>W-8)left=x-gap-w;return Math.max(8,left)}
-function mark(s,strong){const k=T/24,x=Math.max(14*k,Math.min(W-14*k,s.x)),off=s.x<0||s.x>W,c=s.hit?GREEN:SLATE;
+function mark(s,strong){const k=T/24,x=Math.max(14*k,Math.min(W-14*k,s.x)),off=s.x<0||s.x>W,c=s.hit?GREEN:(strong?RED:SLATE);
  g.save();g.strokeStyle=c;g.fillStyle=c;g.lineCap='round';
- if(!strong)g.globalAlpha=.5;
+ if(!strong)g.globalAlpha=.45;
  if(s.hit){g.lineWidth=2.5*k;g.beginPath();g.arc(x,G-2,(strong?9:7)*k,0,7);if(strong)g.fill();else g.stroke()}
  else{const r=(strong?8:6)*k;g.lineWidth=(strong?4:2.5)*k;g.beginPath();g.moveTo(x-r,G-2-r);g.lineTo(x+r,G-2+r);g.moveTo(x+r,G-2-r);g.lineTo(x-r,G-2+r);g.stroke()}
- if(strong){type();const text=(off?'off the field, ':'')+s.label;g.fillText(text,place(text,x,16*k),G+10+T*.85)}
+ if(strong){type();const text=(off?'off the field, ':'')+s.label;g.fillText(text,place(text,x,16*k),G+12+T*.9)}
  g.restore()}
 // A flag drawn as an outline only: dashed for where it was at firing, solid for where it was at landing.
 function outline(x,dashed){const k=T/24;g.save();g.strokeStyle=SLATE;g.lineWidth=Math.max(2,1.5*k);g.setLineDash(dashed?[6,5]:[]);
@@ -141,16 +161,31 @@ function arrow(x0,x1,y){const k=T/24,dir=Math.sign(x1-x0);if(Math.abs(x1-x0)<26*
  g.save();g.strokeStyle=SLATE;g.fillStyle=SLATE;g.lineWidth=Math.max(2,2*k);
  g.beginPath();g.moveTo(x0+dir*4*k,y);g.lineTo(x1-dir*12*k,y);g.stroke();
  g.beginPath();g.moveTo(x1-dir*3*k,y);g.lineTo(x1-dir*15*k,y-6*k);g.lineTo(x1-dir*15*k,y+6*k);g.closePath();g.fill();g.restore()}
+function drawTicks(k){
+ g.save();g.strokeStyle='#cbd5e1';g.fillStyle='#64748b';g.lineWidth=Math.max(1,k);
+ g.font='600 '+Math.round(Math.max(12,T*.58))+'px ui-monospace,Menlo,monospace';g.textAlign='center';
+ for(let x=100;x<=900;x+=100){g.beginPath();g.moveTo(x,G);g.lineTo(x,G+7*k);g.stroke();g.fillText(String(x),x,G+20*k);}
+ g.restore();
+}
 function draw(){const fr=sc.frames[f],[angle,power,tx,flying,px,py,cloud]=fr,k=T/24;
  const done=shots.filter(s=>s.land<=f),cur=done.length-1,last=done[cur];
  const air=flying?shots.find(s=>s.start<=f&&f<s.land):null;
- g.setTransform(1,0,0,1,0,0);g.fillStyle='#d6ebff';g.fillRect(0,0,W,G);g.fillStyle='#efe7d4';g.fillRect(0,G,W,cv.height-G);
+ g.setTransform(1,0,0,1,0,0);g.fillStyle='#e8f1fb';g.fillRect(0,0,W,G);g.fillStyle='#efe7d4';g.fillRect(0,G,W,cv.height-G);
+ drawTicks(k);
  if(sc.game==='lob'){g.fillStyle='#fff';g.beginPath();g.ellipse(cloud,90,46,16,0,0,7);g.ellipse(cloud+30,80,30,14,0,0,7);g.fill();
   const cx=sc.cannonX,a=angle*Math.PI/180;g.strokeStyle=SLATE;g.lineWidth=7;g.lineCap='round';g.beginPath();g.moveTo(cx,G-18);g.lineTo(cx+30*Math.cos(a),G-18-30*Math.sin(a));g.stroke();g.lineCap='butt';
   g.fillStyle='#475569';g.beginPath();g.arc(cx,G-10,12,0,7);g.fill();
   // The flight path: of the shell in the air, or else of the last shot, kept until the next one is fired.
   let a0=-1,a1=-1;if(flying){a1=f;a0=air?air.start:f;while(!air&&a0>0&&sc.frames[a0-1][3])a0--}else if(last){a0=last.start;a1=last.land-1}
-  if(a1>=a0&&a0>=0){const d=Math.max(3,3*k);g.fillStyle='rgba(51,65,85,.5)';for(let i=a1;i>=a0;i-=3)if(sc.frames[i][3])g.fillRect(sc.frames[i][4]-d/2,G-sc.frames[i][5]-d/2,d,d)}}
+  if(a1>=a0&&a0>=0){
+   g.save();g.strokeStyle='rgba(37,78,219,.45)';g.lineWidth=Math.max(2,2*k);g.setLineDash([5*k,4*k]);g.beginPath();
+   let started=false,apexX=0,apexY=-1;
+   for(let i=a0;i<=a1;i++){const cf=sc.frames[i];if(!cf[3])continue;const x=cf[4],y=G-cf[5];if(!started){g.moveTo(x,y);started=true;}else g.lineTo(x,y);if(cf[5]>apexY){apexY=cf[5];apexX=x;}}
+   g.stroke();g.restore();
+   const d=Math.max(3,3*k);g.fillStyle='rgba(37,78,219,.55)';
+   for(let i=a1;i>=a0;i-=3)if(sc.frames[i][3])g.fillRect(sc.frames[i][4]-d/2,G-sc.frames[i][5]-d/2,d,d);
+   if(apexY>10){g.save();type();g.fillStyle=BLUE;g.textAlign='center';g.fillText('apex '+Math.round(apexY),apexX,Math.max(T+4,G-apexY-10*k));g.restore();}
+  }}
  done.slice(-5,-1).forEach(s=>mark(s,false));
  if(last)mark(last,true);
  // Where the flag was: for the shell in the air, at firing; for the last shot landed, at firing
@@ -162,6 +197,12 @@ function draw(){const fr=sc.frames[f],[angle,power,tx,flying,px,py,cloud]=fr,k=T
  g.fillStyle='#475569';g.fillRect(tx-1,G-48,2,48);g.fillStyle='#e5484d';g.fillRect(tx+1,G-48,20,13);
  if(sc.game==='lob'&&flying){g.fillStyle='#0f172a';g.beginPath();g.arc(px,G-py,Math.max(5,4*k),0,7);g.fill()}
  $('status').textContent=line(f)||'\\u00a0';
+ const vp=$('verdict-pill');
+ if(flying){vp.className='pill air';vp.textContent='IN FLIGHT';}
+ else if(last){vp.className='pill '+(last.hit?'hit':'miss');vp.textContent=last.label.toUpperCase();}
+ else{vp.className='pill';vp.textContent='READY';}
+ $('i-ang').textContent=one(angle)+'°';$('i-pow').textContent=String(power);$('i-flag').textContent=one(tx)+' paces';
+ $('i-shell').textContent=flying?('('+one(px)+', '+one(py)+')'):'Grounded';
  $('hits').textContent=done.filter(s=>s.hit).length;$('shots').textContent=done.length;$('keys').textContent=last?last.keys:0;$('frame').textContent=f+' of '+end();$('seek').value=f;
  if(cur!==shown){shown=cur;
   $('last').textContent=last?'Shot '+(cur+1)+' of '+shots.length+': '+last.result+'. Angle '+one(last.angle)+', power '+last.power+', landed at '+one(last.x)+' paces with the flag at '+one(last.flag)+'.'

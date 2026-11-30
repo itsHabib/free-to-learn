@@ -30,9 +30,36 @@ export const DIAG_ARENA_LAYOUT = {
     role_tag: 0x1001,
     status: 0x0001,
     pad: 0x00000000,
-    saved_fp_slot: 0x7ffee0001020n,
+    saved_fp_slot: 0x16fdff090n,
     saved_lr_slot: 0x1000008a4n,
   },
+};
+
+export const FRAME_REG_CONSTANTS = {
+  callerSp: '0x16fdff080',
+  frameSp: '0x16fdff040',
+  callerFp: '0x16fdff090',
+  frameFp: '0x16fdff070',
+  callerLr: '0x1000008a4',
+};
+
+export const DEFAULT_FRAME_DISASM = {
+  buggy: [
+    { step: 0, stage: 'prologue', address: '0x10000050c', offset: '+0..+12', word: '0xd10103ff', text: 'sub sp, sp, #0x40; stp x29, x30, [sp, #0x30]; add x29, sp, #0x30' },
+    { step: 1, stage: 'cmp', address: '0x100000530', offset: '+36', word: '0x7101001f', text: 'cmp w0, #0x40' },
+    { step: 2, stage: 'csel', address: '0x100000534', offset: '+40', word: '0x1a80c3e8', text: 'csel w8, wzr, w0, gt' },
+    { step: 3, stage: 'and', address: '0x10000053c', offset: '+48', word: '0x92403d01', text: 'and x1, x8, #0xffff' },
+    { step: 4, stage: 'memcpy', address: '0x100000540', offset: '+52', word: '0x97ffffe4', text: 'bl arena_memcpy_sink -> memcpy(dst, 0xaa, min(plan, 32))' },
+    { step: 5, stage: 'epilogue', address: '0x10000054c', offset: '+64..+76', word: '0xa9437bfd', text: 'ldp x29, x30, [sp, #0x30]; add sp, sp, #0x40; ret' },
+  ],
+  fixed: [
+    { step: 0, stage: 'prologue', address: '0x10000055c', offset: '+0..+12', word: '0xd10103ff', text: 'sub sp, sp, #0x40; stp x29, x30, [sp, #0x30]; add x29, sp, #0x30' },
+    { step: 1, stage: 'cmp', address: '0x100000580', offset: '+36', word: '0x7101001f', text: 'cmp w0, #0x40' },
+    { step: 2, stage: 'csel', address: '0x100000584', offset: '+40', word: '0x1a8083e8', text: 'csel w8, wzr, w0, hi' },
+    { step: 3, stage: 'and', address: '0x10000058c', offset: '+48', word: '0x92403d01', text: 'and x1, x8, #0xffff' },
+    { step: 4, stage: 'memcpy', address: '0x100000590', offset: '+52', word: '0x97ffffd0', text: 'bl arena_memcpy_sink -> memcpy(dst, 0xaa, min(plan, 32))' },
+    { step: 5, stage: 'epilogue', address: '0x10000059c', offset: '+64..+76', word: '0xa9437bfd', text: 'ldp x29, x30, [sp, #0x30]; add sp, sp, #0x40; ret' },
+  ],
 };
 
 export function initDiagArenaBytes() {
@@ -241,7 +268,13 @@ export function runCoverageAudit() {
   };
 }
 
-function buildVariantSteps(flags, isFixed) {
+function readU64Le(bytes, off) {
+  let v = 0n;
+  for (let i = 7; i >= 0; i--) v = (v << 8n) | BigInt(bytes[off + i]);
+  return v;
+}
+
+function buildVariantSteps(flags, isFixed, insns) {
   const w0Val = toInt16(flags.i16) >>> 0;
   const condTrue = isFixed ? flags.hi : flags.gt;
   const w8Val = condTrue ? 0 : w0Val;
@@ -266,17 +299,12 @@ function buildVariantSteps(flags, isFixed) {
   const formatFields = bytes => {
     const u16 = off => bytes[off] | (bytes[off + 1] << 8);
     const u32 = off => (bytes[off] | (bytes[off + 1] << 8) | (bytes[off + 2] << 16) | (bytes[off + 3] << 24)) >>> 0;
-    const u64 = off => {
-      let v = 0n;
-      for (let i = 7; i >= 0; i--) v = (v << 8n) | BigInt(bytes[off + i]);
-      return v;
-    };
     return {
       role_tag: `0x${u16(8).toString(16).padStart(4, '0')}`,
       status: `0x${u16(10).toString(16).padStart(4, '0')}`,
       pad: `0x${u32(12).toString(16).padStart(8, '0')}`,
-      saved_fp_slot: `0x${u64(16).toString(16).padStart(16, '0')}`,
-      saved_lr_slot: `0x${u64(24).toString(16).padStart(16, '0')}`,
+      saved_fp_slot: `0x${readU64Le(bytes, 16).toString(16).padStart(16, '0')}`,
+      saved_lr_slot: `0x${readU64Le(bytes, 24).toString(16).padStart(16, '0')}`,
     };
   };
 
@@ -289,6 +317,10 @@ function buildVariantSteps(flags, isFixed) {
     saved_lr_slot: fill > 24,
   });
 
+  const stepPc = idx => insns[idx]?.address ?? (isFixed ? DEFAULT_FRAME_DISASM.fixed[idx].address : DEFAULT_FRAME_DISASM.buggy[idx].address);
+  const epilogueFp = `0x${readU64Le(sinkBytes, 16).toString(16)}`;
+  const epilogueLr = `0x${readU64Le(sinkBytes, 24).toString(16)}`;
+
   return {
     cond: isFixed ? 'hi' : 'gt',
     condTrue,
@@ -296,7 +328,13 @@ function buildVariantSteps(flags, isFixed) {
     steps: [
       {
         step: 0,
-        stage: 'entry',
+        stage: 'prologue',
+        pc: stepPc(0),
+        sp: FRAME_REG_CONSTANTS.frameSp,
+        x29: FRAME_REG_CONSTANTS.frameFp,
+        x30: FRAME_REG_CONSTANTS.callerLr,
+        x29Corrupted: false,
+        x30Corrupted: false,
         w0: w0Hex,
         w8: '0x00000000',
         x0: x0Entry,
@@ -312,6 +350,12 @@ function buildVariantSteps(flags, isFixed) {
       {
         step: 1,
         stage: 'cmp',
+        pc: stepPc(1),
+        sp: FRAME_REG_CONSTANTS.frameSp,
+        x29: FRAME_REG_CONSTANTS.frameFp,
+        x30: FRAME_REG_CONSTANTS.callerLr,
+        x29Corrupted: false,
+        x30Corrupted: false,
         w0: w0Hex,
         w8: '0x00000000',
         x0: x0Entry,
@@ -327,6 +371,12 @@ function buildVariantSteps(flags, isFixed) {
       {
         step: 2,
         stage: 'csel',
+        pc: stepPc(2),
+        sp: FRAME_REG_CONSTANTS.frameSp,
+        x29: FRAME_REG_CONSTANTS.frameFp,
+        x30: FRAME_REG_CONSTANTS.callerLr,
+        x29Corrupted: false,
+        x30Corrupted: false,
         w0: w0Hex,
         w8: w8Hex,
         x0: x0Entry,
@@ -342,6 +392,12 @@ function buildVariantSteps(flags, isFixed) {
       {
         step: 3,
         stage: 'and',
+        pc: stepPc(3),
+        sp: FRAME_REG_CONSTANTS.frameSp,
+        x29: FRAME_REG_CONSTANTS.frameFp,
+        x30: FRAME_REG_CONSTANTS.callerLr,
+        x29Corrupted: false,
+        x30Corrupted: false,
         w0: w0Hex,
         w8: w8Hex,
         x0: x0Planned,
@@ -356,7 +412,34 @@ function buildVariantSteps(flags, isFixed) {
       },
       {
         step: 4,
-        stage: 'sink',
+        stage: 'memcpy',
+        pc: stepPc(4),
+        sp: FRAME_REG_CONSTANTS.frameSp,
+        x29: FRAME_REG_CONSTANTS.frameFp,
+        x30: FRAME_REG_CONSTANTS.callerLr,
+        x29Corrupted: false,
+        x30Corrupted: false,
+        w0: w0Hex,
+        w8: w8Hex,
+        x0: x0Planned,
+        nzcvRaw: nzcvHex,
+        nzcv: nzcvActive,
+        planned,
+        clampedFill: clamped,
+        pastArena,
+        fields: formatFields(sinkBytes),
+        overwritten: overwrittenFor(clamped),
+        bytes: sinkBytes.slice(),
+      },
+      {
+        step: 5,
+        stage: 'epilogue',
+        pc: stepPc(5),
+        sp: FRAME_REG_CONSTANTS.callerSp,
+        x29: epilogueFp,
+        x30: epilogueLr,
+        x29Corrupted: clamped > 16,
+        x30Corrupted: clamped > 24,
         w0: w0Hex,
         w8: w8Hex,
         x0: x0Planned,
@@ -373,14 +456,16 @@ function buildVariantSteps(flags, isFixed) {
   };
 }
 
-export function simulateTraceGate(len) {
+export function simulateTraceGate(len, disasm = DEFAULT_FRAME_DISASM) {
   const enc = encodeLittleEndian16(len);
   const flags = arm64FlagsForCmp64(enc.i16);
+  const buggyInsns = disasm?.buggy ?? DEFAULT_FRAME_DISASM.buggy;
+  const fixedInsns = disasm?.fixed ?? DEFAULT_FRAME_DISASM.fixed;
   return {
     signed: enc.i16,
     unsigned: enc.u16,
     wireLe: enc.wireHex,
-    buggy: buildVariantSteps(flags, false),
-    fixed: buildVariantSteps(flags, true),
+    buggy: buildVariantSteps(flags, false, buggyInsns),
+    fixed: buildVariantSteps(flags, true, fixedInsns),
   };
 }

@@ -42,13 +42,19 @@ LLDB_OUT=$(xcrun lldb --no-lldbinit --batch ./packet_gate \
   -o 'disassemble --name fixed_plan_copy')
 printf '%s\n' "$LLDB_OUT"
 
-echo "== lldb trace_gate + diag_arena_t =="
+echo "== lldb trace_gate + frame_step + diag_arena_t =="
 LLDB_TRACE_OUT=$(xcrun lldb --no-lldbinit --batch ./trace_gate \
   -o 'disassemble --bytes --name buggy_trace_gate' \
   -o 'disassemble --bytes --name fixed_trace_gate' \
+  -o 'disassemble --bytes --name buggy_frame_step' \
+  -o 'disassemble --bytes --name fixed_frame_step' \
+  -o 'disassemble --bytes --name arena_memcpy_sink' \
   -o 'image lookup -t diag_arena_t')
 printf '%s\n' "$LLDB_TRACE_OUT"
 printf '%s\n' "$LLDB_TRACE_OUT" | grep -q 'byte-size = 32'
+printf '%s\n' "$LLDB_TRACE_OUT" | grep -q 'sub    sp, sp, #0x40'
+printf '%s\n' "$LLDB_TRACE_OUT" | grep -q 'ldp    x29, x30'
+printf '%s\n' "$LLDB_TRACE_OUT" | grep -q 'memcpy'
 
 mkdir -p "$PUBLIC_DIR"
 python3 - "$HERE" "$PUBLIC_DIR/zero-day-native-lab.tar.gz" <<'PY'

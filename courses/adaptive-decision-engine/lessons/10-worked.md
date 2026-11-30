@@ -1,49 +1,20 @@
 # 10 · Worked notebook
 
-Use a bounded final-step argument before claiming general adaptation. These are constructed policy observations: charge is already sufficient, every option survives, and no future round remains.
+Test final-round target choices before claiming your capstone policy handles the **pulse** contract.
 
-This output was executed with the author demonstration. It is not your submission.
+At round `11` with `charge = 12` already met and `health = 8`, a fixed health rule picks the same card for every target. Under `[0.10, 0.20]`, `rest` gives worst-case distance `0.00` while `scout` gives `0.30`; under `[0.40, 0.65]`, `scout` and `brute` win (`0.02` vs `0.23` for `rest`).
+
+![Announced target flips final-round choice](figures/worked-terminal.svg)
 
 ```json
 {
-  "lowTarget": {
-    "target": [
-      0.1,
-      0.2
-    ],
-    "scores": {
-      "rest": 0,
-      "scout": 0.3,
-      "swarm": 0.1833333333333333,
-      "brute": 0.3
-    },
-    "allowed": [
-      "rest"
-    ]
-  },
-  "highTarget": {
-    "target": [
-      0.4,
-      0.65
-    ],
-    "scores": {
-      "rest": 0.23333333333333336,
-      "scout": 0.01666666666666672,
-      "swarm": 0.13333333333333336,
-      "brute": 0.01666666666666672
-    },
-    "allowed": [
-      "scout",
-      "brute"
-    ]
-  }
+  "lowTarget": { "target": [0.1, 0.2], "scores": { "rest": 0, "scout": 0.3, "swarm": 0.1833333333333333, "brute": 0.3 }, "allowed": ["rest"] },
+  "highTarget": { "target": [0.4, 0.65], "scores": { "rest": 0.23333333333333336, "scout": 0.01666666666666672, "swarm": 0.13333333333333336, "brute": 0.01666666666666672 }, "allowed": ["scout", "brute"] }
 }
 ```
 
-## Create your own policy
+This output came from the author demonstration and is not your submission.
 
-These tables specify the effect you must handle; they are not a completed project. Reuse earlier observation and legality work, account for the target and preserve the request allowance. A tie permits any tied action.
+## Complete and change
 
-## Freeze an evidence artifact
-
-Create two scenario contracts with genuinely different schedules, outages or allowances. Record their identities and your source fingerprint in project-plan.json. Write the observed behavior, limitations and adoption rationale in REPORT.md. The code checker verifies the binding and executes the cases. A separate rubric review decides whether your argument supports adoption.
+Create `project.mjs` yourself by reusing `observe`, `allowedActions`, and `chooseRules` while following `targetSchedule`, `observationMissing`, and `requestLimit`. Then add two distinct scenario contracts, your `sourceHash` **fingerprint**, adoption **rationale**, and limits to `project-plan.json`, and write real evidence in `REPORT.md`.

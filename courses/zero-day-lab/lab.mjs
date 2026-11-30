@@ -94,15 +94,18 @@ function cmdCheck() {
   if (existsSync(tracesPath)) {
     const traces = JSON.parse(readFileSync(tracesPath, 'utf8'));
     assert(traces.dwarf?.byteSize === 32, 'lldb-traces.json dwarf.byteSize must equal 32');
-    assert(traces.disassembly?.buggy?.length === 4 && traces.disassembly?.fixed?.length === 4, 'lldb-traces.json disassembly missing 4 instructions');
+    assert(traces.disassembly?.buggy?.length === 6 && traces.disassembly?.fixed?.length === 6, 'lldb-traces.json disassembly missing 6 frame steps');
     assert(Array.isArray(traces.runs) && traces.runs.length >= 7, 'lldb-traces.json must include at least 7 runs');
     for (const run of traces.runs) {
-      const sim = simulateTraceGate(run.signed);
+      const sim = simulateTraceGate(run.signed, traces.disassembly);
       for (const variant of ['buggy', 'fixed']) {
-        for (let i = 0; i < 5; i++) {
+        assert(Array.isArray(run[variant]?.steps) && run[variant].steps.length === 6, `lldb-traces.json missing 6 steps on ${variant}(${run.signed})`);
+        for (let i = 0; i < 6; i++) {
           const a = run[variant].steps[i];
           const e = sim[variant].steps[i];
           assert(
+            a.pc === e.pc && a.sp === e.sp && a.x29 === e.x29 && a.x30 === e.x30 &&
+            a.x29Corrupted === e.x29Corrupted && a.x30Corrupted === e.x30Corrupted &&
             a.w0 === e.w0 && a.w8 === e.w8 && a.x0 === e.x0 && a.nzcvRaw === e.nzcvRaw &&
             a.nzcv.N === e.nzcv.N && a.nzcv.Z === e.nzcv.Z && a.nzcv.C === e.nzcv.C && a.nzcv.V === e.nzcv.V &&
             a.planned === e.planned && a.clampedFill === e.clampedFill && a.pastArena === e.pastArena,
@@ -139,9 +142,17 @@ function cmdCheck() {
       for (const run of parsed.runs) {
         const sim = simulateTraceGate(run.signed);
         assert(
-          run.buggy.steps[4].nzcvRaw === sim.buggy.steps[4].nzcvRaw &&
-          run.buggy.steps[4].bytes.every((b, idx) => b === sim.buggy.steps[4].bytes[idx]) &&
-          run.fixed.steps[4].bytes.every((b, idx) => b === sim.fixed.steps[4].bytes[idx]),
+          run.buggy.steps.length === 6 && run.fixed.steps.length === 6 &&
+          run.buggy.steps[5].sp === sim.buggy.steps[5].sp &&
+          run.buggy.steps[5].x29 === sim.buggy.steps[5].x29 &&
+          run.buggy.steps[5].x30 === sim.buggy.steps[5].x30 &&
+          run.buggy.steps[5].x29Corrupted === sim.buggy.steps[5].x29Corrupted &&
+          run.buggy.steps[5].x30Corrupted === sim.buggy.steps[5].x30Corrupted &&
+          run.buggy.steps[5].nzcvRaw === sim.buggy.steps[5].nzcvRaw &&
+          run.buggy.steps[5].bytes.every((b, idx) => b === sim.buggy.steps[5].bytes[idx]) &&
+          run.fixed.steps[5].x29 === sim.fixed.steps[5].x29 &&
+          run.fixed.steps[5].x30 === sim.fixed.steps[5].x30 &&
+          run.fixed.steps[5].bytes.every((b, idx) => b === sim.fixed.steps[5].bytes[idx]),
           `trace_gate hardware parity mismatch on ${run.signed}`,
         );
       }

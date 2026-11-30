@@ -14,7 +14,7 @@ const TRACE_BIN = join(NATIVE_DIR, 'trace_gate');
 const OUT_FILE = join(COURSE_DIR, 'bench', 'lldb-traces.json');
 const PRESET_INPUTS = ['-4', '-1', '0', '8', '12', '64', '65'];
 
-function parseDisassembly(lldbOut, fnName) {
+function parseDisassembly(lldbOut, fnName, expectedCount = null) {
   const lines = lldbOut.replace(/\r/g, '').split('\n');
   const marker = `\`${fnName}:`;
   const startIdx = lines.findIndex(line => line.includes(marker));
@@ -31,7 +31,8 @@ function parseDisassembly(lldbOut, fnName) {
     if (!m) {
       throw new Error(`Unparsed lldb disassembly line in ${fnName}: ${line}`);
     }
-    const [, address, offset, word, text] = m;
+    const [, address, offset, word, rawText] = m;
+    const text = rawText.replace(/\s*;.*$/, '').replace(/\s+/g, ' ').trim();
     const space = text.search(/\s+/);
     const mnemonic = space >= 0 ? text.slice(0, space) : text;
     const ops = space >= 0 ? text.slice(space).trim() : '';
@@ -44,10 +45,93 @@ function parseDisassembly(lldbOut, fnName) {
       text: ops ? `${mnemonic} ${ops}` : mnemonic,
     });
   }
-  if (insns.length !== 4) {
-    throw new Error(`Expected 4 instructions in ${fnName}, got ${insns.length}`);
+  if (expectedCount != null && insns.length !== expectedCount) {
+    throw new Error(`Expected ${expectedCount} instructions in ${fnName}, got ${insns.length}`);
+  }
+  if (insns.length === 0) {
+    throw new Error(`No instructions parsed in ${fnName}`);
   }
   return insns;
+}
+
+function extractFrameSteps(insns, cond) {
+  const subSp = insns.find(i => i.mnemonic === 'sub' && /^sp,\s*sp,/.test(i.ops));
+  const stpFp = insns.find(i => i.mnemonic === 'stp' && /^x29,\s*x30,/.test(i.ops));
+  const addFp = insns.find(i => i.mnemonic === 'add' && /^x29,\s*sp,/.test(i.ops));
+  const cmp = insns.find(i => i.mnemonic === 'cmp' && /^w0,\s*#0x40$/.test(i.ops));
+  const csel = insns.find(i => i.mnemonic === 'csel' && new RegExp(`^w8,\\s*wzr,\\s*w0,\\s*${cond}$`).test(i.ops));
+  const andInsn = insns.find(i => i.mnemonic === 'and' && /#0xffff$/.test(i.ops));
+  const blSink = insns.find(i => i.mnemonic === 'bl');
+  const ldpFp = insns.find(i => i.mnemonic === 'ldp' && /^x29,\s*x30,/.test(i.ops));
+  const addSp = insns.find(i => i.mnemonic === 'add' && /^sp,\s*sp,/.test(i.ops));
+  const ret = insns.find(i => i.mnemonic === 'ret');
+
+  if (!subSp || !stpFp || !addFp || !cmp || !csel || !andInsn || !blSink || !ldpFp || !addSp || !ret) {
+    throw new Error(`Missing expected arm64 frame instructions for cond=${cond}`);
+  }
+
+  return [
+    {
+      step: 0,
+      stage: 'prologue',
+      address: subSp.address,
+      offset: `${subSp.offset}..${addFp.offset}`,
+      word: subSp.word,
+      mnemonic: subSp.mnemonic,
+      ops: subSp.ops,
+      text: `${subSp.text}; ${stpFp.text}; ${addFp.text}`,
+    },
+    {
+      step: 1,
+      stage: 'cmp',
+      address: cmp.address,
+      offset: cmp.offset,
+      word: cmp.word,
+      mnemonic: cmp.mnemonic,
+      ops: cmp.ops,
+      text: cmp.text,
+    },
+    {
+      step: 2,
+      stage: 'csel',
+      address: csel.address,
+      offset: csel.offset,
+      word: csel.word,
+      mnemonic: csel.mnemonic,
+      ops: csel.ops,
+      text: csel.text,
+    },
+    {
+      step: 3,
+      stage: 'and',
+      address: andInsn.address,
+      offset: andInsn.offset,
+      word: andInsn.word,
+      mnemonic: andInsn.mnemonic,
+      ops: andInsn.ops,
+      text: andInsn.text,
+    },
+    {
+      step: 4,
+      stage: 'memcpy',
+      address: blSink.address,
+      offset: blSink.offset,
+      word: blSink.word,
+      mnemonic: blSink.mnemonic,
+      ops: blSink.ops,
+      text: 'bl arena_memcpy_sink -> memcpy(dst, 0xaa, min(plan, 32))',
+    },
+    {
+      step: 5,
+      stage: 'epilogue',
+      address: ldpFp.address,
+      offset: `${ldpFp.offset}..${ret.offset}`,
+      word: ldpFp.word,
+      mnemonic: ldpFp.mnemonic,
+      ops: ldpFp.ops,
+      text: `${ldpFp.text}; ${addSp.text}; ${ret.text}`,
+    },
+  ];
 }
 
 function parseDwarfType(lldbOut) {
@@ -75,9 +159,20 @@ function parseDwarfType(lldbOut) {
   };
 }
 
-function verifyParity(runs) {
+function attachRecordedPcs(runs, disasm) {
   for (const run of runs) {
-    const expected = simulateTraceGate(run.signed);
+    for (const variant of ['buggy', 'fixed']) {
+      const insns = disasm[variant];
+      run[variant].steps.forEach((step, idx) => {
+        step.pc = insns[idx].address;
+      });
+    }
+  }
+}
+
+function verifyParity(runs, disasm) {
+  for (const run of runs) {
+    const expected = simulateTraceGate(run.signed, disasm);
     if (run.unsigned !== expected.unsigned || run.wireLe !== expected.wireLe) {
       throw new Error(`Header encoding mismatch for ${run.signed}`);
     }
@@ -87,10 +182,19 @@ function verifyParity(runs) {
       if (actualVar.planned !== expVar.planned || actualVar.condTrue !== expVar.condTrue) {
         throw new Error(`Plan mismatch on ${variant}(${run.signed})`);
       }
-      for (let i = 0; i < 5; i++) {
+      if (actualVar.steps.length !== 6 || expVar.steps.length !== 6) {
+        throw new Error(`Expected 6 steps on ${variant}(${run.signed})`);
+      }
+      for (let i = 0; i < 6; i++) {
         const a = actualVar.steps[i];
         const e = expVar.steps[i];
         if (
+          a.pc !== e.pc ||
+          a.sp !== e.sp ||
+          a.x29 !== e.x29 ||
+          a.x30 !== e.x30 ||
+          a.x29Corrupted !== e.x29Corrupted ||
+          a.x30Corrupted !== e.x30Corrupted ||
           a.w0 !== e.w0 ||
           a.w8 !== e.w8 ||
           a.x0 !== e.x0 ||
@@ -119,16 +223,19 @@ if (needsBuild) {
   execFileSync('make', ['-C', NATIVE_DIR, 'trace_gate'], { encoding: 'utf8' });
 }
 const compileMs = Math.round(performance.now() - tCompileStart);
+const lldbBin = execFileSync('xcrun', ['-f', 'lldb'], { encoding: 'utf8' }).trim();
 
 const tCaptureStart = performance.now();
 
 const lldbOut = execFileSync(
-  'xcrun',
+  lldbBin,
   [
-    'lldb',
     '--no-lldbinit',
     '--batch',
     TRACE_BIN,
+    '-o', 'disassemble --bytes --name buggy_frame_step',
+    '-o', 'disassemble --bytes --name fixed_frame_step',
+    '-o', 'disassemble --bytes --name arena_memcpy_sink',
     '-o', 'disassemble --bytes --name buggy_trace_gate',
     '-o', 'disassemble --bytes --name fixed_trace_gate',
     '-o', 'image lookup -t diag_arena_t',
@@ -136,14 +243,25 @@ const lldbOut = execFileSync(
   { encoding: 'utf8' },
 );
 
-const disasmBuggy = parseDisassembly(lldbOut, 'buggy_trace_gate');
-const disasmFixed = parseDisassembly(lldbOut, 'fixed_trace_gate');
+const rawFrameBuggy = parseDisassembly(lldbOut, 'buggy_frame_step');
+const rawFrameFixed = parseDisassembly(lldbOut, 'fixed_frame_step');
+const rawSink = parseDisassembly(lldbOut, 'arena_memcpy_sink');
+if (!rawSink.some(i => i.mnemonic === 'bl')) {
+  throw new Error('Expected arena_memcpy_sink to invoke memcpy via bl');
+}
+const disasmLeafBuggy = parseDisassembly(lldbOut, 'buggy_trace_gate', 4);
+const disasmLeafFixed = parseDisassembly(lldbOut, 'fixed_trace_gate', 4);
+
+const disasmBuggy = extractFrameSteps(rawFrameBuggy, 'gt');
+const disasmFixed = extractFrameSteps(rawFrameFixed, 'hi');
+const disasm = { buggy: disasmBuggy, fixed: disasmFixed };
 const dwarf = parseDwarfType(lldbOut);
 
 const hwJson = execFileSync(TRACE_BIN, ['--json', ...PRESET_INPUTS], { encoding: 'utf8' });
 const hwData = JSON.parse(hwJson);
 
-verifyParity(hwData.runs);
+attachRecordedPcs(hwData.runs, disasm);
+verifyParity(hwData.runs, disasm);
 
 const captureMs = Math.round(performance.now() - tCaptureStart);
 if (captureMs >= 10000) {
@@ -154,7 +272,7 @@ if (captureMs >= 3000) {
 }
 
 const payload = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   binary: 'native-lab/trace_gate',
   arch: 'arm64',
   compiler: 'xcrun clang -std=c11 -O1 -g',
@@ -164,11 +282,20 @@ const payload = {
   disassembly: {
     buggy: disasmBuggy,
     fixed: disasmFixed,
+    frameFull: {
+      buggy: rawFrameBuggy,
+      fixed: rawFrameFixed,
+      sink: rawSink,
+    },
+    leaf: {
+      buggy: disasmLeafBuggy,
+      fixed: disasmLeafFixed,
+    },
   },
   runs: hwData.runs,
 };
 
 writeFileSync(OUT_FILE, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
 console.log(
-  `Recorded ${hwData.runs.length} arm64/lldb traces (${disasmBuggy.length}+${disasmFixed.length} instructions, DWARF sizeof=${dwarf.byteSize}) -> bench/lldb-traces.json in ${captureMs}ms (compile ${compileMs}ms)`,
+  `Recorded ${hwData.runs.length} arm64/lldb 6-step frame traces (${disasmBuggy.length}+${disasmFixed.length} steps, ${rawFrameBuggy.length}+${rawFrameFixed.length}+${rawSink.length} frame insns, DWARF sizeof=${dwarf.byteSize}) -> bench/lldb-traces.json in ${captureMs}ms (compile ${compileMs}ms)`,
 );

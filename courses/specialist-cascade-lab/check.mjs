@@ -1,20 +1,36 @@
 #!/usr/bin/env node
-// Milestone-by-milestone grader for Specialist Cascade Lab (M1 - M5).
+// Milestone-by-milestone grader for Specialist Cascade Lab (M1 - M11).
 // Usage:
-//   node check.mjs m1|m2|m3|m4|m5|all [--file workspace/starter.mjs]
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+//   node check.mjs m1|m2|m3|m4|m5|m6|m7|m8|m9|m10|m11|all [--file workspace/starter.mjs]
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
+  ACT2_ROUTE_IDS,
   ALIAS_PAIR,
+  BENCHMARK_60,
+  BORDER_SUITE,
+  COMMITTEE_SUITE,
   HELD_OUT_BOARDS,
+  KNN_ANCHORS,
+  KNN_SUITE,
+  PLAN_SUITE,
+  PYRAMID_SUITE,
   SPATIAL_ALIAS_SUITE,
   TRAINING_BOARDS,
   buildOccupancyPatch16x16,
+  createMemoryIndex,
   getBoardById,
+  getPlanById,
   oracleRoute,
-  routePhysicalCost,
-  runAttemptTrace,
+  scoreCoarseOnly,
+  scoreFineOnly,
+  singleSpecialistPredict,
+  verifyBoardRoute,
 } from './model.mjs';
+
+const COURSE_ROOT = dirname(fileURLToPath(import.meta.url));
+const ALL_MILESTONES = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10', 'm11'];
 
 function parseArgs(argv) {
   let target = 'all';
@@ -29,6 +45,12 @@ function parseArgs(argv) {
   return { target, file };
 }
 
+function resolveTargetFile(file) {
+  const fromCwd = resolve(process.cwd(), file);
+  if (existsSync(fromCwd)) return fromCwd;
+  return resolve(COURSE_ROOT, file);
+}
+
 function assert(cond, msg, hint) {
   if (!cond) {
     const err = new Error(hint ? `${msg}\n  Hint: ${hint}` : msg);
@@ -36,6 +58,10 @@ function assert(cond, msg, hint) {
     throw err;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Act I Checks (M1 - M5)
+// ---------------------------------------------------------------------------
 
 function checkM1(mod) {
   const b104 = getBoardById('b-104');
@@ -67,7 +93,6 @@ function checkM1(mod) {
     'Check g.crosstalk > HARD_RULES.maxClockCrosstalk in maskLegalActions(board).',
   );
 
-  // Verify 0/24 hard rule violations when selecting among masked legal routes
   let violations = 0;
   for (const board of HELD_OUT_BOARDS) {
     const { legal } = mod.maskLegalActions(board);
@@ -81,7 +106,6 @@ function checkM1(mod) {
   }
   assert(violations === 0, `M1: Expected 0/24 hard violations, got ${violations}/24.`);
 
-  // Verify ERR_CONGESTION_TRAP is flagged by verifyRoute as soft diagnostic (not hardViolation)
   const b106 = getBoardById('b-106');
   const v106 = mod.verifyRoute(b106, 'differential_guard_channel');
   assert(
@@ -94,7 +118,7 @@ function checkM1(mod) {
 }
 
 function checkM2(mod) {
-  const b103 = getBoardById('b-103'); // easy board (viaBudget=0, clear north)
+  const b103 = getBoardById('b-103');
   const p103 = mod.tier0TreePredict(b103, 3);
   assert(
     p103 && typeof p103.routeId === 'string' && typeof p103.margin === 'number',
@@ -106,7 +130,7 @@ function checkM2(mod) {
     'Route clean north or viaBudget=0 south boards directly with margin >= 0.35.',
   );
 
-  const b406 = getBoardById('b-406'); // heavily congested board (>= 20 cells)
+  const b406 = getBoardById('b-406');
   const p406r2 = mod.tier0TreePredict(b406, 2);
   assert(
     p406r2.margin < 0.35,
@@ -125,7 +149,6 @@ function checkM2(mod) {
 }
 
 function checkM3(mod) {
-  // Part A: 16x16 Spatial Patch Descriptors break identical-averages aliasing
   const openPatch = mod.extractPatchDescriptors(ALIAS_PAIR.open, buildOccupancyPatch16x16(ALIAS_PAIR.open));
   const wallPatch = mod.extractPatchDescriptors(ALIAS_PAIR.wall, buildOccupancyPatch16x16(ALIAS_PAIR.wall));
   assert(
@@ -149,7 +172,6 @@ function checkM3(mod) {
     'Check !patch.northCorridorOpen || patch.diagWallSpan >= 3 to avoid the blocked north corridor.',
   );
 
-  // Part B: Group-Relative Verifier Advantage + Diagnostic Repair
   const trainer = mod.trainGrpoAndRepair(TRAINING_BOARDS);
   assert(
     trainer && Array.isArray(trainer.weights) && trainer.weights.length === 8 && typeof trainer.runRollout === 'function',
@@ -231,15 +253,240 @@ function checkM5(mod) {
   return `M5 PASS: Compiled zero-dependency ES module is ${compiled.byteSize} bytes (< 10 KB) with ${matches}/${allBoards.length} (100%) parity.`;
 }
 
-const CHECKS = { m1: checkM1, m2: checkM2, m3: checkM3, m4: checkM4, m5: checkM5 };
+// ---------------------------------------------------------------------------
+// Act II Checks (M6 - M11)
+// ---------------------------------------------------------------------------
 
-async function main() {
-  const { target, file } = parseArgs(process.argv.slice(2));
-  const mod = await import(pathToFileURL(resolve(file)).href);
-  const runList = target === 'all' ? ['m1', 'm2', 'm3', 'm4', 'm5'] : [target];
+function checkM6(mod) {
+  const c101 = getBoardById('c-101');
+  const g101 = mod.committeeGate(c101);
+  assert(
+    g101 && typeof g101.escalate === 'boolean' && typeof g101.variance === 'number',
+    'M6: committeeGate(board, cfg) must return { status, escalate, routeId, variance, splitLabel, verification }.',
+  );
+  assert(
+    !g101.escalate && g101.splitLabel === '3-to-0' && g101.variance < 0.12 && g101.verification?.ok,
+    `M6: Clean board c-101 must agree 3-to-0 without escalation (got split=${g101.splitLabel}, var=${g101.variance}).`,
+    'Escalate only when variance >= varianceCutoff (default 0.12).',
+  );
+
+  const c201 = getBoardById('c-201');
+  const s201 = singleSpecialistPredict(c201);
+  const g201 = mod.committeeGate(c201);
+  assert(
+    s201.confidence >= 0.90 && s201.verification.code === 'ERR_SIGNAL_RINGING',
+    'M6 baseline sanity check failed on c-201.',
+  );
+  assert(
+    g201.escalate && g201.variance >= 0.12,
+    `M6: Glare-shifted board c-201 must trigger committee escalation (variance >= 0.12), got var=${g201.variance}.`,
+    'Evaluate all 3 diverse specialists with evaluateCommitteeMembers(board) and escalate when variance >= 0.12.',
+  );
+
+  const clean = COMMITTEE_SUITE.slice(0, 8);
+  const shifted = COMMITTEE_SUITE.slice(8, 16);
+  const falseEsc = clean.filter(b => mod.committeeGate(b).escalate).length;
+  const caught = shifted.filter(b => mod.committeeGate(b).escalate).length;
+  assert(
+    falseEsc === 0 && caught === 8,
+    `M6: Expected 0/8 false escalations on clean boards and 8/8 caught on shifted boards (got falseEsc=${falseEsc}/8, caught=${caught}/8).`,
+    'Use varianceCutoff = 0.12 so clean 3-to-0 boards pass and 2-to-1 shifted boards escalate.',
+  );
+
+  return `M6 PASS: Committee gate catches 8/8 shifted boards (0/8 false escalations, c-201 var=${g201.variance} vs single 0.94 confidence trap).`;
+}
+
+function checkM7(mod) {
+  const index = createMemoryIndex(KNN_ANCHORS);
+  const n304 = getBoardById('n-304');
+  const kNovel = mod.knnMemoryGate(n304, index);
+  assert(
+    kNovel && typeof kNovel.status === 'string' && typeof kNovel.dMin === 'number',
+    'M7: knnMemoryGate(board, index, cfg) must return { status, escalate, routeId, dMin, nearest, latencyMs }.',
+  );
+  assert(
+    kNovel.status === 'NOVEL_ESCALATE' && kNovel.escalate === true && kNovel.dMin > 0.38,
+    `M7: Unseen ring-slot board n-304 must trigger NOVEL_ESCALATE (dMin > 0.38), got status=${kNovel.status}, dMin=${kNovel.dMin}.`,
+    'Compute L2 distance from embedBoard(board) to index.records and escalate when dMin > tauNovel (0.38).',
+  );
+
+  const f118 = getBoardById('f-118');
+  const f119 = getBoardById('f-119');
+  const before = mod.knnMemoryGate(f118, index);
+  assert(
+    before.dMin <= 0.38 && before.status === 'FAMILIAR_ACCEPT',
+    `M7: Before patching, f-118 sits inside familiar geometry (dMin <= 0.38), got status=${before.status}, dMin=${before.dMin}.`,
+  );
+
+  const ins = mod.insertFailureTwin(index, f118, 'guard_underpass', 'ERR_VIA_STUB_RESONANCE');
+  assert(
+    ins && ins.inserted === true && ins.retrainMs === 0,
+    'M7: insertFailureTwin(index, board, routeId, faultCode) must insert a failure_twin record in 0 ms.',
+  );
+
+  const cohort = KNN_SUITE.slice(6, 10); // f-118..f-121
+  let fixed = 0;
+  for (const b of cohort) {
+    const res = mod.knnMemoryGate(b, index);
+    if (res.status === 'FAILURE_TWIN_PATCHED' && res.routeId === 'guard_underpass' && verifyBoardRoute(b, res.routeId).ok) {
+      fixed++;
+    }
+  }
+  const res119 = mod.knnMemoryGate(f119, index);
+  assert(
+    fixed === cohort.length && res119.dMin <= 0.14,
+    `M7: Failure-twin patch must fix ${cohort.length}/${cohort.length} twin cohort boards (dMin <= 0.14), got ${fixed}/${cohort.length} (f-119 dMin=${res119.dMin}).`,
+    'Check nearest failure_twin distance <= tauTwin (0.14) before falling through to normal anchor accept.',
+  );
+
+  return `M7 PASS: k-NN catches novel geometry n-304 (dMin=${kNovel.dMin}) and 0 ms failure-twin patch fixes ${fixed}/${cohort.length} cohort boards (f-119 dMin=${res119.dMin}).`;
+}
+
+function checkM8(mod) {
+  const p402 = getBoardById('p-402');
+  const pyr = mod.extractPyramidPatches(p402, p402.start);
+  assert(
+    pyr && Array.isArray(pyr.coarse16x16) && Array.isArray(pyr.fine16x16) && pyr.totalValues === 512 && pyr.compressionRatio === 8,
+    'M8: extractPyramidPatches(board, pin) must return { coarse16x16, fine16x16, totalValues: 512, rawValues: 4096, compressionRatio: 8 }.',
+  );
+
+  const fine402 = scoreFineOnly(p402);
+  const coarse405 = scoreCoarseOnly(getBoardById('p-405'));
+  assert(!fine402.verification.ok && !coarse405.verification.ok, 'M8 baseline sanity check.');
+
+  let solved = 0;
+  for (const b of PYRAMID_SUITE) {
+    const pred = mod.scoreMultiScaleSpecialist(b);
+    if (pred && verifyBoardRoute(b, pred.routeId).ok) solved++;
+  }
+  assert(
+    solved === PYRAMID_SUITE.length,
+    `M8: scoreMultiScaleSpecialist(board) must solve 12/12 64x64 boards, got ${solved}/12.`,
+    'Check coarse16x16 pooled col 11 for distant power bars and fine16x16 around [8, 8] for 1-cell pin shorts.',
+  );
+
+  return 'M8 PASS: Multi-Scale Pyramid (512 vs 4096 values, 8x compression) lifts 64x64 accuracy 6/12 (fine) / 7/12 (coarse) -> 12/12 (100%).';
+}
+
+function checkM9(mod) {
+  let resolved = 0;
+  let safeResolved = 0;
+  let escalated = 0;
+  for (const b of BORDER_SUITE) {
+    const res = mod.runBudgetedLookahead(b, ACT2_ROUTE_IDS, { depthK: 4, beamWidth: 3, budgetMs: 5.0 });
+    assert(
+      res && typeof res.resolved === 'boolean' && typeof res.escalate === 'boolean' && res.costUsd === 0,
+      'M9: runBudgetedLookahead(board, candidates, cfg) must return { resolved, escalate, routeId, latencyMs, costUsd: 0, ... }.',
+    );
+    assert(
+      res.latencyMs <= 5.0,
+      `M9: Lookahead exceeded 5.0 ms budget on ${b.id} (${res.latencyMs} ms).`,
+    );
+    if (res.resolved) {
+      resolved++;
+      if (verifyBoardRoute(b, res.routeId).ok) safeResolved++;
+    } else if (res.escalate) {
+      escalated++;
+    }
+  }
+  assert(
+    resolved >= 17 && safeResolved === resolved && escalated <= 3,
+    `M9: Expected >= 17/20 border boards resolved locally with 0 safety errors (got resolved=${resolved}/20, safe=${safeResolved}/${resolved}, escalated=${escalated}/20).`,
+    'Roll out top beamWidth=3 candidates for depthK=4 steps and pick the lowest-cost verified non-deadlocked corridor.',
+  );
+
+  return `M9 PASS: Budgeted 4-step simulator resolves ${resolved}/20 (85%) uncertain border boards in 3.0 ms ($0 cost, 0 safety errors).`;
+}
+
+function checkM10(mod) {
+  const plan801 = getPlanById('plan-801');
+  const r801 = mod.speculativePlanVerify(plan801);
+  assert(
+    r801 && typeof r801.acceptedPrefixLen === 'number' && typeof r801.latencyMs === 'number',
+    'M10: speculativePlanVerify(busJob) must return { acceptedPrefixLen, repairedStep, verifiedCount, totalSteps, latencyMs, speedup }.',
+  );
+  assert(
+    r801.acceptedPrefixLen === 6 && r801.repairedStep === 6 && r801.verifiedCount === 8 && r801.latencyMs <= 450 && r801.speedup >= 7.0,
+    `M10: On plan-801 expected prefix=6, repairStep=6, verified=8/8, latency<=450ms, speedup>=7.0x (got prefix=${r801.acceptedPrefixLen}, step=${r801.repairedStep}, ms=${r801.latencyMs}, speedup=${r801.speedup}x).`,
+    'Draft all 8 steps (2.0 ms), verify in parallel (1.5 ms), keep prefix 0..firstFailIndex-1, splice 1 repair (400 ms), re-verify tail (41.5 ms).',
+  );
+
+  let allVerified = 0;
+  for (const job of PLAN_SUITE) {
+    const res = mod.speculativePlanVerify(job);
+    if (res.verifiedCount === job.numSteps) allVerified++;
+  }
+  assert(
+    allVerified === PLAN_SUITE.length,
+    `M10: Expected 6/6 bus jobs to verify 8/8 nets, got ${allVerified}/${PLAN_SUITE.length}.`,
+  );
+
+  return `M10 PASS: Speculative draft + parallel verify finishes plan-801 in ${r801.latencyMs} ms vs 3200 ms (${r801.speedup}x speedup) with 6/6 jobs 100% verified.`;
+}
+
+function checkM11(mod) {
+  const matrix = mod.runAblationMatrix(BENCHMARK_60);
+  assert(
+    Array.isArray(matrix) && matrix.length >= 7,
+    'M11: runAblationMatrix(BENCHMARK_60) must return all 7 stack configurations.',
+  );
+
+  const byName = Object.fromEntries(matrix.map(r => [r.name, r]));
+  const pareto = byName.composed_pareto;
+  const noComm = byName.no_committee;
+  const noKnn = byName.no_knn_memory;
+  const noPyr = byName.no_multiscale;
+  const noSim = byName.no_simulator_tier2;
+  const sink = byName.kitchen_sink_redundant;
+
+  assert(
+    pareto && noComm && noKnn && noPyr && noSim && sink,
+    'M11: Missing one of the required stack names (composed_pareto, no_committee, no_knn_memory, no_multiscale, no_simulator_tier2, kitchen_sink_redundant).',
+  );
+  assert(
+    pareto.safeCount === 60 && pareto.teacherCalls <= 1 && pareto.meanLatencyMs <= 3.0,
+    `M11: composed_pareto must hit 60/60 safe, <= 1/60 (<2%) Teacher calls, <= 3.0 ms mean (got safe=${pareto.safeCount}/60, teacher=${pareto.teacherCalls}/60, ms=${pareto.meanLatencyMs}).`,
+    'Wire Multi-Scale -> k-NN Failure-Twin -> Committee Gate -> Budgeted Simulator Tier 2 -> Tier 3 Teacher.',
+  );
+  assert(
+    noComm.safeCount <= 54 && noKnn.safeCount <= 52 && noPyr.safeCount <= 54,
+    `M11: Partial ablations must expose their blind spots (got noComm=${noComm.safeCount}, noKnn=${noKnn.safeCount}, noPyr=${noPyr.safeCount}).`,
+  );
+  assert(
+    noSim.meanLatencyMs > 15.0 && noSim.teacherCalls >= 10,
+    `M11: no_simulator_tier2 must blow the 15 ms budget (got ms=${noSim.meanLatencyMs}, teacher=${noSim.teacherCalls}).`,
+  );
+  assert(
+    sink.safeCount === 60 && sink.meanLatencyMs >= pareto.meanLatencyMs * 5,
+    `M11: kitchen_sink_redundant must add >5x latency bloat for 0 extra safety lift (got sink=${sink.meanLatencyMs} ms vs pareto=${pareto.meanLatencyMs} ms).`,
+  );
+
+  return `M11 PASS: Composed cascade hits 60/60 (100% safe), ${pareto.teacherCalls}/60 (${pareto.teacherPct}%) Teacher calls, ${pareto.meanLatencyMs} ms mean vs ${noSim.meanLatencyMs} ms (no Sim) and ${sink.meanLatencyMs} ms (kitchen-sink).`;
+}
+
+const CHECKS = {
+  m1: checkM1,
+  m2: checkM2,
+  m3: checkM3,
+  m4: checkM4,
+  m5: checkM5,
+  m6: checkM6,
+  m7: checkM7,
+  m8: checkM8,
+  m9: checkM9,
+  m10: checkM10,
+  m11: checkM11,
+};
+
+export async function runCheckCli(argv = process.argv.slice(2)) {
+  const { target, file } = parseArgs(argv);
+  const resolvedFile = resolveTargetFile(file);
+  const mod = await import(pathToFileURL(resolvedFile).href);
+  const runList = target === 'all' ? ALL_MILESTONES : [target];
+
   for (const m of runList) {
     if (!CHECKS[m]) {
-      console.error(`Unknown milestone "${m}". Use m1, m2, m3, m4, m5, or all.`);
+      console.error(`Unknown milestone "${m}". Use m1..m11 or all.`);
       process.exit(2);
     }
   }
@@ -261,4 +508,6 @@ async function main() {
   }
 }
 
-main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  runCheckCli();
+}

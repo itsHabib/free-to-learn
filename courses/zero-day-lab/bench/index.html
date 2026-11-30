@@ -76,22 +76,24 @@
         <p class="scrub-sub" id="scrub-source">Loading recorded Apple Silicon <code>arm64</code> trace…</p>
       </div>
       <div class="step-controls" role="group" aria-label="Instruction step controls">
+        <button type="button" id="step-play" class="play-btn" aria-pressed="false">Play</button>
         <button type="button" id="step-prev">&lt;- Prev</button>
-        <span class="step-badge" id="step-badge">Step 4 of 4</span>
+        <span class="step-badge" id="step-badge">Step 5 of 5</span>
         <button type="button" id="step-next">Next -&gt;</button>
         <span class="kbd-hint" title="Focus the scrub bar and press Left or Right arrow keys">Keys: &larr; / &rarr;</span>
       </div>
     </div>
 
     <div class="scrub-slider-wrap">
-      <label for="step-slider" id="step-caption">Step 4: Bounded diagnostic sink writes <code>0xaa</code> up to <code>min(planned, 32)</code> bytes inside <code>diag_arena_t</code>.</label>
-      <input type="range" id="step-slider" min="0" max="4" step="1" value="4">
+      <label for="step-slider" id="step-caption">Step 5 (Epilogue): <code>ldp x29, x30, [sp, #0x30]</code> restores <code>sp</code> to <code>0x16fdff080</code> and pops saved <code>x29</code>/<code>x30</code> before <code>ret</code>.</label>
+      <input type="range" id="step-slider" min="0" max="5" step="1" value="5">
       <div class="step-ticks" id="step-ticks" role="group" aria-label="Jump to execution step">
-        <button type="button" class="step-tick" data-step="0" aria-pressed="false">0 · Entry</button>
-        <button type="button" class="step-tick" data-step="1" aria-pressed="false">1 · cmp</button>
-        <button type="button" class="step-tick" data-step="2" aria-pressed="false">2 · csel</button>
-        <button type="button" class="step-tick" data-step="3" aria-pressed="false">3 · and</button>
-        <button type="button" class="step-tick" data-step="4" aria-pressed="true">4 · Arena</button>
+        <button type="button" class="step-tick" data-step="0" aria-pressed="false">0 · Prologue (sp/x29)</button>
+        <button type="button" class="step-tick" data-step="1" aria-pressed="false">1 · cmp (NZCV)</button>
+        <button type="button" class="step-tick" data-step="2" aria-pressed="false">2 · csel (gt/hi)</button>
+        <button type="button" class="step-tick" data-step="3" aria-pressed="false">3 · and (cast)</button>
+        <button type="button" class="step-tick" data-step="4" aria-pressed="false">4 · memcpy (stack)</button>
+        <button type="button" class="step-tick" data-step="5" aria-pressed="true">5 · Epilogue (x29/x30)</button>
       </div>
     </div>
 
@@ -102,17 +104,17 @@
 
     <div class="disasm-grid">
       <div class="disasm-col" id="disasm-buggy-col">
-        <div class="disasm-title bad">Buggy: <code>buggy_trace_gate</code> (<code>csel ... gt</code>)</div>
+        <div class="disasm-title bad">Buggy: <code>buggy_frame_step</code> (<code>csel ... gt</code>)</div>
         <div class="disasm-list" id="disasm-buggy"></div>
         <div class="reg-badges" id="regs-buggy" aria-label="Buggy registers at active step"></div>
       </div>
       <div class="disasm-col" id="disasm-fixed-col">
-        <div class="disasm-title ok">Patched: <code>fixed_trace_gate</code> (<code>csel ... hi</code>)</div>
+        <div class="disasm-title ok">Patched: <code>fixed_frame_step</code> (<code>csel ... hi</code>)</div>
         <div class="disasm-list" id="disasm-fixed"></div>
         <div class="reg-badges" id="regs-fixed" aria-label="Patched registers at active step"></div>
       </div>
     </div>
-    <p class="machine-word-note">32-bit <code>arm64</code> machine words at <code>+4</code>: <code>0x1a80c3e8</code> encodes <code>csel w8, wzr, w0, gt</code> while <code>0x1a8083e8</code> encodes <code>csel w8, wzr, w0, hi</code> (one hex nibble flip: <code>c</code> vs <code>8</code>).</p>
+    <p class="machine-word-note">32-bit <code>arm64</code> machine words at <code>csel</code> (<code>+40</code> in <code>*_frame_step</code>): <code>0x1a80c3e8</code> encodes <code>csel w8, wzr, w0, gt</code> while <code>0x1a8083e8</code> encodes <code>csel w8, wzr, w0, hi</code> (one hex nibble flip: <code>c</code> vs <code>8</code>).</p>
 
     <div class="arena-diff-wrap">
       <div class="arena-diff-head">
@@ -195,7 +197,7 @@
   </div>
 
   <section class="card" aria-labelledby="mem-title">
-    <h2 id="mem-title">6. Struct &amp; <code>arm64</code> Stack Frame Memory Map</h2>
+    <h2 id="mem-title">6. Lesson 3 Summary: 12-Byte <code>packet_frame_t</code> Inside a 32-Byte Frame</h2>
     <p id="mem-summary" aria-live="polite"></p>
     <div class="memory-cells" id="memory-cells" aria-label="Byte offsets 0 through 31"></div>
     <div class="kv-grid">

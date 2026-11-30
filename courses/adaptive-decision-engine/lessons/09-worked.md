@@ -1,72 +1,31 @@
 # 09 · Worked notebook
 
-Save the state that affects the next decision and keep network arming separate from saved progress.
+Save policy memory, spent budget, and any already-selected encounter so resuming a **checkpoint** never re-evaluates the current round.
 
-This output was executed with the author demonstration. It is not your submission.
+If `resume` calls the policy a second time instead of restoring the saved choice, a stateful call counter jumps from `1` to `2` before the player even acts.
+
+![Resume preserves saved selection without extra policy call](figures/worked-checkpoint.svg)
 
 ```json
 {
-  "before": {
-    "round": 3,
-    "memory": {
-      "recovering": true
-    },
-    "used": 3,
-    "pending": true,
-    "armed": true
-  },
-  "restored": {
-    "round": 3,
-    "memory": {
-      "recovering": true
-    },
-    "used": 3,
-    "pending": null,
-    "armed": false
-  },
+  "before": { "round": 3, "memory": { "recovering": true }, "used": 3, "pending": true, "armed": true },
+  "restored": { "round": 3, "memory": { "recovering": true }, "used": 3, "pending": null, "armed": false },
   "nextDecisionEqual": true
 }
 ```
 
-## Complete the restore
+This output came from the author demonstration and is not your submission.
 
-Keep the saved memory and spent allowance, but clear a pending request and disarm transport. Fill these fields before checking next-action equality. A next-action check alone cannot detect a refunded request budget.
+## Complete and change
 
-## Independent change
-
-Export your current browser or terminal work, extract it and use ./work directly. Status must retain the old attempts before you run a new check. Run exactly one check and export again: the old attempts remain byte-for-byte, followed by the new attempt. Repeat with the legacy root-only session layout.
-
-## Preserve an already-selected encounter
-
-The earlier table tests the pure checkpoint function. Runtime recovery has another obligation: preserve a decision that was already selected. The following executed control increments memory on every selection. Re-evaluating it during resume would change both the counter and the pending encounter.
+Verify that **restore** keeps `used = 3` and `recovering: true` while forcing `pending: null` and **disarm**ing transport (`armed: false`). Then test a saved selection across `2` consecutive resumes before the player acts:
 
 ```json
 {
-  "before": {
-    "round": 0,
-    "encounter": "scout",
-    "memory": {
-      "recovering": false,
-      "calls": 1
-    }
-  },
-  "afterResume": {
-    "round": 0,
-    "encounter": "scout",
-    "memory": {
-      "recovering": false,
-      "calls": 1
-    }
-  },
-  "afterResolve": {
-    "round": 1,
-    "encounter": "rest",
-    "memory": {
-      "recovering": false,
-      "calls": 2
-    }
-  }
+  "before": { "round": 0, "encounter": "scout", "memory": { "recovering": false, "calls": 1 } },
+  "afterResume": { "round": 0, "encounter": "scout", "memory": { "recovering": false, "calls": 1 } },
+  "afterResolve": { "round": 1, "encounter": "rest", "memory": { "recovering": false, "calls": 2 } }
 }
 ```
 
-The saved scout and counter 1 survive resume without another policy call. Resolving scout advances the game once, then a single new selection produces rest and counter 2. Complete your own table for two consecutive resumes before the player acts. The counter and selected encounter must remain unchanged. Older checkpoints did not save the selection; they can restore state and memory, but must clearly request an explicit new selection instead of pretending to reconstruct the missing one.
+Older **legacy** checkpoints lacking a saved encounter restore state and memory only, and ask the player to pick a fresh encounter.

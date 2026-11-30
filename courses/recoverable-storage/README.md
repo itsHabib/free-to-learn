@@ -25,16 +25,7 @@ After implementing openStore, try `node store.mjs project/solution.mjs my-data p
 
 Run `node lab.mjs question 01a` to see a prediction and `node lab.mjs predict project 01a ANSWER --help-used none` to commit before feedback. Then try changed case 01b. Checks save your exact source, report, question/version, assistance and actual results before execution. First attempts remain historical after revisions. These local records are editable and are not authenticated certificates.
 
-`node lab.mjs export project NEW_EXPORT_DIRECTORY` preserves the whole project and attempt history at `NEW_EXPORT_DIRECTORY/project/`. Keep this course package and run store.mjs against that nested solution and a separate data directory. For example, from this course directory after completing your project:
-
-```sh
-node lab.mjs export project ./my-store-export
-node lab.mjs check ./my-store-export/project 07 --help-used "export replay"
-node store.mjs ./my-store-export/project/solution.mjs ./recovered-data put note hello
-node store.mjs ./my-store-export/project/solution.mjs ./recovered-data get note
-```
-
-Use the help description that matches your actual assistance. No restore/import operation promotes historical passes.
+`node lab.mjs export project NEW_EXPORT_DIRECTORY` preserves the whole project and attempt history in a new directory. Run store.mjs from this package against the exported solution and a separate data directory. No restore/import operation promotes historical passes.
 
 ## Persistence claims and limits
 

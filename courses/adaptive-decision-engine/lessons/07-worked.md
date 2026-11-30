@@ -1,68 +1,30 @@
 # 07 · Worked notebook
 
-Reserve first, then settle the matching ticket. This example distinguishes a successful transport from a timeout without changing the used count.
+Reserve a budget slot before dispatch, then settle the matching **ticket** so a timeout cannot spend twice or apply late.
 
-This output was executed with the author demonstration. It is not your submission.
+At `now = 15` with `deadline = 15`, intuition expects a boundary match to succeed. Because `now >= deadline`, `settle` rejects it with `error: 'timeout'` while keeping `used = 1`.
+
+![Before-deadline vs at-deadline settlement](figures/worked-schedule.svg)
 
 ```json
 {
   "reserved": {
-    "state": {
-      "used": 1,
-      "maxRequests": 2,
-      "timeoutMs": 5,
-      "serial": 1,
-      "pending": {
-        "token": 1,
-        "episodeId": "notebook",
-        "revision": 3,
-        "deadline": 15
-      },
-      "armed": false
-    },
-    "ticket": {
-      "token": 1,
-      "episodeId": "notebook",
-      "revision": 3,
-      "deadline": 15
-    }
+    "state": { "used": 1, "maxRequests": 2, "timeoutMs": 5, "serial": 1, "pending": { "token": 1, "episodeId": "notebook", "revision": 3, "deadline": 15 }, "armed": false },
+    "ticket": { "token": 1, "episodeId": "notebook", "revision": 3, "deadline": 15 }
   },
   "timely": {
-    "state": {
-      "used": 1,
-      "maxRequests": 2,
-      "timeoutMs": 5,
-      "serial": 1,
-      "pending": null,
-      "armed": false
-    },
-    "accepted": true,
-    "proposal": {
-      "ok": true,
-      "action": {
-        "kind": "rest"
-      }
-    }
+    "state": { "used": 1, "maxRequests": 2, "timeoutMs": 5, "serial": 1, "pending": null, "armed": false },
+    "accepted": true, "proposal": { "ok": true, "action": { "kind": "rest" } }
   },
   "atDeadline": {
-    "state": {
-      "used": 1,
-      "maxRequests": 2,
-      "timeoutMs": 5,
-      "serial": 1,
-      "pending": null,
-      "armed": false
-    },
-    "accepted": false,
-    "error": "timeout"
+    "state": { "used": 1, "maxRequests": 2, "timeoutMs": 5, "serial": 1, "pending": null, "armed": false },
+    "accepted": false, "error": "timeout"
   }
 }
 ```
 
-## Complete the state transition
+This output came from the author demonstration and is not your submission.
 
-Start with used=1 and a matching pending ticket. Settle an unavailable response before its deadline. Fill pending, accepted and used. Then substitute a valid response: accepted must change while used stays spent.
+## Complete and change
 
-## Independent change
-
-Keep the revision number but change the episode ID. Show that a timely response is still stale. Finally, let fallback advance the original episode and release the old promise. Record one returned decision and one discarded late response, not two game transitions.
+Start with `used = 1` and a pending ticket, then settle an **unavailable** failure before `deadline`. Verify `pending` clears to `null`, `accepted` is `false`, and `used` remains `1`. Next, keep `revision` `3` but change `episodeId`: a timely reply must still fail as `stale`.
