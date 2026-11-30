@@ -192,3 +192,18 @@ python3 lab.py check
 ```
 
 Open `reader/01.html` (or `lessons/01.md`) to record your first prediction before repairing `boundaries.py` and `policy.c`, and open `index.html` to inspect the eight recorded update frames offline.
+
+## Specialist Cascade Lab Part 2
+
+Install Node.js 22 or newer and enter `courses/specialist-cascade-lab-part-two`. Run the committee disagreement gate, `k-NN` failure-twin hot-patch, `64x64 + 16x16` pyramid probe, Tier-2 rollout simulator, speculative `8`-step bus verifier, `60`-board ablation matrix, and milestone checks offline (`workspace/starter.mjs` starts with TODOs for Milestones M1–M6):
+
+```sh
+cd courses/specialist-cascade-lab-part-two
+node check.mjs m1
+node lab.mjs committee c-201
+node lab.mjs knn n-304 f-118
+node lab.mjs pyramid p-402
+node lab.mjs ablate
+```
+
+Serve `courses/specialist-cascade-lab-part-two/` with a local HTTP server (for example `python3 -m http.server`) and open `public/index.html` for the 6-lesson reader or `bench/index.html` for the interactive Cascade Composer & Ablation Bench.
