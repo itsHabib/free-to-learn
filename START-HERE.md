@@ -166,3 +166,29 @@ node lab.mjs compile-edge --verify
 
 Serve `courses/specialist-cascade-lab/` with a local HTTP server (for example `python3 -m http.server`) and open `public/index.html` for the 4-lesson reader or `bench/index.html` for the interactive `16x16` grid simulator.
 
+## Zero-Day Lab
+
+Install Node.js 22 or newer (plus Xcode Command Line Tools on Apple Silicon macOS for the native C11 and `lldb` lab) and enter `courses/zero-day-lab`:
+
+```sh
+cd courses/zero-day-lab
+node lab.mjs inspect -4 0 64 65
+node lab.mjs flags -4
+node lab.mjs check
+sh native-lab/verify.sh
+```
+
+Serve `courses/zero-day-lab/` with a local HTTP server (for example `python3 -m http.server`) and open `public/index.html` for the 5-lesson reader or `bench/index.html` for the interactive hex, `NZCV`, and Step 0–4 `lldb` scrub-bar workbench.
+
+## Crypto Boundary Lab
+
+Install Python 3.10 or newer (plus a C compiler, OpenSSL 3 headers/library, and Node.js 22 or newer for figure/reader checks) and enter `courses/crypto-boundary-lab`:
+
+```sh
+cd courses/crypto-boundary-lab
+python3 workshop.py queue
+python3 lab.py preflight
+python3 lab.py check
+```
+
+Open `reader/01.html` (or `lessons/01.md`) to record your first prediction before repairing `boundaries.py` and `policy.c`, and open `index.html` to inspect the eight recorded update frames offline.

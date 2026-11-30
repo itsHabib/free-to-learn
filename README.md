@@ -58,3 +58,6 @@ or extract their two ZIPs side by side.
 
 [Specialist Cascade Lab](courses/specialist-cascade-lab) traces a `16x16` circuit board router from an unmasked `0.84` clearance short to counterfactual GRPO repair, `16x16` spatial patch descriptors, a 3-tier self-shrinking cascade, and a `5,742`-byte zero-dependency edge module.
 
+[Zero-Day Lab](courses/zero-day-lab) traces wire bytes `fc ff` (`len = -4`) from C11 source to Apple Silicon `arm64` `NZCV` flags, 32-byte `diag_arena_t` stack-frame diffs, step-by-step `lldb` instruction scrubs, and an exhaustive 65,536-input proof.
+
+[Crypto Boundary Lab](courses/crypto-boundary-lab) builds a durable sender nonce journal, an authenticate-before-parse AES-256-GCM receipt check, an Ed25519 manifest check, and a C device-admission policy for signed firmware updates.

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Who saw the bytes? | Crypto Boundary Lab</title>
+  <link rel="stylesheet" href="reader.css">
+  <script src="copy.js" defer></script>
+</head>
+<body>
+  <!-- Generated from lessons/02.md by tools/reader.mjs. -->
+  <header class="frame">
+    <nav aria-label="Lessons" class="lessons"><span>Crypto Boundary Lab</span><a href="01.html">1</a><a href="02.html" aria-current="page">2</a><a href="03.html">3</a><a href="04.html">4</a></nav>
+    <a href="../index.html">Byte bench</a>
+  </header>
+  <main class="frame">
+    <article>
+<h1>Who saw the bytes?</h1>
+<p>The update receiver hands verified content to an installer. One record has a damaged <strong>tag</strong>, the check bytes the receiver uses to detect a change. You will trace whether any content reached the installer, then put a receipt parser behind its own check.</p>
+<div class="listing"><pre tabindex="0"><code>python3 lab.py inspect tag</code></pre><button type="button" hidden>Copy command</button></div>
+<p>Find the <strong>authentication</strong> result, which tells you whether the receiver accepted the tag. Find how many image bytes it released. Predict which later checks can run if the receiver cannot trust the record.</p>
+<figure><img src="../figures/authentication-order.svg" alt="The authentication check controls whether content can leave the receiver"></figure>
+<p>A library can produce temporary bytes inside a decryption call. A successful final tag check lets those bytes cross the boundary into the application. Our receiver keeps them private until then. A rejected record gives the installer nothing to read.</p>
+<h2>Repair a receipt reader</h2>
+<p>A second component receives a readable receipt and a separate <strong>message authentication code</strong> (MAC). Both ends share a secret key. The sender computes a tag over the exact receipt bytes. The receiver computes the expected tag from the bytes it got. Here the receipt is already in the clear. The boundary you own is the first call to its parser.</p>
+<div class="listing"><pre tabindex="0"><code>python3 workshop.py receipt</code></pre><button type="button" hidden>Copy command</button></div>
+<p>In <code>boundaries.py</code>, edit <code>accept_receipt</code>. Compare the received and expected tags with the library function below. Return false on a mismatch. On success, call <code>consume(body)</code> once and return true.</p>
+<div class="listing"><pre tabindex="0"><code>hmac.compare_digest(received_tag, expected_tag)</code></pre><button type="button" hidden>Copy code</button></div>
+<p>A hand-written loop that stops at the first unequal byte can take different amounts of time depending on the matching prefix. Use the library comparison for these fixed-size tags. The lab counts parser calls. It makes no timing measurement.</p>
+<p>Run the check again. A friend says, “We can parse the receipt first and discard it later if verification fails.” Which observed count would reveal that mistake, even if the final verdict still said refused? Save that count and its case name.</p>
+    </article>
+    <nav class="progress" aria-label="Continue reading">
+<a href="01.html" rel="prev">Previous lesson</a>
+<a href="03.html" rel="next">Next lesson</a>
+    </nav>
+  </main>
+  <div class="spoken" role="status"></div>
+</body>
+</html>
