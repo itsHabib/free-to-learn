@@ -61,3 +61,5 @@ or extract their two ZIPs side by side.
 [Zero-Day Lab](courses/zero-day-lab) traces wire bytes `fc ff` (`len = -4`) from C11 source to Apple Silicon `arm64` `NZCV` flags, 32-byte `diag_arena_t` stack-frame diffs, step-by-step `lldb` instruction scrubs, and an exhaustive 65,536-input proof.
 
 [Crypto Boundary Lab](courses/crypto-boundary-lab) builds a durable sender nonce journal, an authenticate-before-parse AES-256-GCM receipt check, an Ed25519 manifest check, and a C device-admission policy for signed firmware updates.
+
+[Specialist Cascade Lab Part 2](courses/specialist-cascade-lab-part-two) organizes five advanced cascade mechanisms around what the fast tier sees (`64x64 + 16x16` pyramid patches), when it abstains (`3`-view committee variance and `k-NN` `0 ms` failure-twin memory), and what higher intelligence solves hard cases (`3.0 ms` Tier-2 rollout simulator and `7.2x` speculative `8`-step draft-and-verify).
