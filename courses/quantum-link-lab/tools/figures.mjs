@@ -27,7 +27,7 @@ function svg(h, title, desc, body) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${h}" viewBox="0 0 ${W} ${h}" role="img" aria-labelledby="t d" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="${INK}">
 <title id="t">${esc(title)}</title>
 <desc id="d">${esc(desc)}</desc>
-<rect width="${W}" height="${h}" fill="#ffffff"/>
+<rect width="${W}" height="${h}" fill="#FAF8F4"/>
 ${body.join('\n')}
 </svg>
 `;
