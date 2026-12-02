@@ -1,12 +1,13 @@
 # Specialist Cascade Lab: Rule Guards to Composed Multi-Tier Cascades
 
-Build your own `16x16` and `64x64` circuit board trace router in `workspace/starter.mjs` across **11 hands-on milestones (`M1–M11`)** organized into two progressive acts:
+Build a specialist cascade in `workspace/starter.mjs` across **13 hands-on milestones (`M1–M13`)** organized into three progressive acts:
 
 - **Act I — Core Cascade Foundations (`Lessons 01–05`, `M1–M5`):** Move from unguarded neural guesses to a `< 10 KB` zero-dependency edge cascade with `100%` verifier parity.
 - **Act II — Deepening the 3 Cascade Questions & Composing Systems (`Lessons 06–11`, `M6–M11`):** Wire every advanced cascade mechanism around the three questions every cascade must answer:
   1. **What does the fast tier SEE? (*Input Representation*):** Multi-Scale Pyramid Patches (`M8`) pairing `64x64 -> 16x16` pooled context with `16x16` local contact zoom (`512` values vs `4,096`).
   2. **How does the fast tier know WHEN to abstain? (*Abstention & Escalation Triggers*):** Committee Disagreement Gate (`M6`) for `0.94`-confidence glare shifts, plus Nearest-Twin `k-NN` & `0 ms` Failure-Twin Hot-Patches (`M7`) for unseen geometry and recurring faults.
   3. **WHAT higher intelligence does it escalate to, and in what order? (*Cascade Topologies*):** Budgeted Simulator Lookahead (`M9`) as a `3.0 ms` deterministic Tier 2, Speculative 8-Step Draft & Parallel Verify (`M10`) for `7.2x` speedup, and Pareto Composed Cascade + Ablations (`M11`).
+- **Act III — Calibrated Decisions & Evaluation (`Lessons 12–13`, `M12–M13`):** Replace fixed Top-2 output with group-equal conformal sets, preserve objective ties with a two-margin listwise loss, and recover policy lift with doubly-robust evaluation plus a `10%` no-suggestion control. Then diagnose a cloud rollout by tracing queue ownership, sensor timing and training labels.
 
 Every check, CLI probe, and browser simulator runs offline in Node 22+ with zero external packages.
 
@@ -27,7 +28,9 @@ node check.mjs m8                  # Act II M8 [What Fast Tier Sees]: 64x64 + 16
 node check.mjs m9                  # Act II M9 [Cascade Topology]: 3 ms Simulator Tier 2 (17/20 local, < 15 ms)
 node check.mjs m10                 # Act II M10 [Cascade Topology]: Speculative 8-Step Draft & Verify (7.2x)
 node check.mjs m11                 # Act II M11 [Composition]: 60-Board Pareto Cascade & Ablations (60/60, 2.43 ms)
-node workspace/check.mjs all       # run all 11 milestones from workspace/
+node check.mjs m12                 # Act III M12: Dynamic Sets + Tie-Aware Ranker + DR Evaluation
+node check.mjs m13                 # Queue ownership, guard decisions, label selection and sibling bins
+node workspace/check.mjs all       # run all 13 milestones from workspace/
 ```
 
 Compare your work anytime against `reference/solution.mjs` (`node workspace/check.mjs all --file reference/solution.mjs`).
@@ -51,8 +54,14 @@ Compare your work anytime against `reference/solution.mjs` (`node workspace/chec
 10. **Speculative Draft and Parallel Verify** (`lessons/10.md`): Run `node lab.mjs speculative plan-801` to watch an `8`-net bus draft (`2.0 ms`) + parallel check (`1.5 ms`) keep prefix `0..5`, splice step `6`, and finish in `445 ms` vs `3,200 ms` (`7.2x` speedup).
 11. **Selecting and Composing Cascade Architectures** (`lessons/11.md`): Run `node lab.mjs ablate` and `node lab.mjs compose c-201` to map each mechanism to the three cascade questions, hit `60/60` safety at `1.7%` Teacher calls (`2.43 ms`), and expose `18.53 ms` redundant gate bloat.
 
+### Act III: Calibrated Decisions & Evaluation (`Lessons 12–13`, `M12–M13`)
+
+12. **When a Better Router Loses the Rollout** (`lessons/12.md`): Run `node lab.mjs workshop4` to replace fixed Top-2 with `1/3/0` conformal choices, preserve a `3`-way verified CI tie with `0` preference loss, and recover synthetic DR lift `0.78 - 0.60 = +0.18` despite `82%` status-quo keeps.
+
+13. **Which Queue Owns the Failure?** Open the [cloud rollout simulator](bench/m13.html) to replay five clusters, challenge a rollback, audit a host repair and verify a tree split. [Read Lesson 13](lessons/13.md).
+
 Test any custom Act I or Act II board JSON or preset ID anytime with `node lab.mjs transfer-check b-104` or `node lab.mjs transfer-check c-201`.
 
 ## Interactive Browser Workbench
 
-Serve `courses/specialist-cascade-lab/` over local HTTP (`python3 -m http.server`) and open `public/index.html` for the 11-lesson reader or `bench/index.html` for the live simulator and Cascade Composer (toggle **My Workspace** to run `workspace/starter.mjs` directly in your browser).
+Serve `courses/specialist-cascade-lab/` over local HTTP (`python3 -m http.server`) and open `public/index.html` for the 13-lesson reader or `bench/index.html` for the four-tab simulator and evaluator (toggle **My Workspace** to run `workspace/starter.mjs` directly in your browser).

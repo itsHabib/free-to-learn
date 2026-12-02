@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Milestone-by-milestone grader for Specialist Cascade Lab (M1 - M11).
+// Milestone-by-milestone grader for Specialist Cascade Lab (M1 - M13).
 // Usage:
-//   node check.mjs m1|m2|m3|m4|m5|m6|m7|m8|m9|m10|m11|all [--file workspace/starter.mjs]
+//   node check.mjs m1|...|m13|all [--file workspace/starter.mjs]
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -30,7 +30,7 @@ import {
 } from './model.mjs';
 
 const COURSE_ROOT = dirname(fileURLToPath(import.meta.url));
-const ALL_MILESTONES = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10', 'm11'];
+const ALL_MILESTONES = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10', 'm11', 'm12', 'm13'];
 
 function parseArgs(argv) {
   let target = 'all';
@@ -464,6 +464,184 @@ function checkM11(mod) {
   return `M11 PASS: Composed cascade hits 60/60 (100% safe), ${pareto.teacherCalls}/60 (${pareto.teacherPct}%) Teacher calls, ${pareto.meanLatencyMs} ms mean vs ${noSim.meanLatencyMs} ms (no Sim) and ${sink.meanLatencyMs} ms (kitchen-sink).`;
 }
 
+function checkM12(mod) {
+  const calibration = mod.calibratePredictionSets(mod.buildGroupCalibration());
+  assert(
+    calibration.groupCount === 30 && Math.abs(calibration.tau - 0.93) < 1e-9 && Math.abs(calibration.qHat - 0.70) < 1e-9,
+    `M12: Expected G=30, tau=0.93, qHat=0.70; got G=${calibration.groupCount}, tau=${calibration.tau}, qHat=${calibration.qHat}.`,
+    'Weight row i in group g by 1 / (G * n_g), then stop at tau=((G+1)*(1-alpha))/G.',
+  );
+  const totals = new Map();
+  for (const row of calibration.weights) totals.set(row.groupId, (totals.get(row.groupId) ?? 0) + row.weight);
+  assert(
+    calibration.weights.length > 0 && totals.size === 30
+      && [...totals.values()].every(total => Math.abs(total - 1 / 30) < 1e-9),
+    'M12: Every calibration family must receive equal total weight 1/G despite unequal row counts.',
+  );
+  const shiftedRows = Array.from({ length: 9 }, (_, index) => ({
+    groupId: `shift-${index}`,
+    scores: { target: index < 8 ? 0.80 : 0.40, other: index < 8 ? 0.20 : 0.60 },
+    validTargets: ['target'],
+  }));
+  const shiftedLoose = mod.calibratePredictionSets(shiftedRows, { alpha: 0.20 });
+  const shiftedStrict = mod.calibratePredictionSets(shiftedRows, { alpha: 0.10 });
+  assert(
+    Math.abs(shiftedLoose.qHat - 0.20) < 1e-9 && Math.abs(shiftedStrict.qHat - 0.60) < 1e-9,
+    `M12: Finite cutoffs must respond to scores and alpha (expected 0.20/0.60, got ${shiftedLoose.qHat}/${shiftedStrict.qHat}).`,
+  );
+
+  const setCfg = { minTopConfidence: 0.30 };
+  const certain = mod.buildDecisionSet(mod.M12_CASES.certain.scores, calibration, setCfg);
+  const tie = mod.buildDecisionSet(mod.M12_CASES.tie.scores, calibration, setCfg);
+  const ood = mod.buildDecisionSet(mod.M12_CASES.ood.scores, calibration, setCfg);
+  assert(certain.mode === 'auto_apply' && certain.setSize === 1, 'M12: The 0.99 case must auto-apply a singleton.');
+  assert(
+    tie.mode === 'operator_card' && tie.setSize === 3 && tie.candidateSet.includes('rerun_shard'),
+    'M12: The three-way verified tie must keep all 3 valid choices; a fixed Top-2 silently drops one.',
+  );
+  assert(ood.mode === 'ood_abstain' && ood.setSize === 0, 'M12: Top confidence 0.28 must trigger the OOD abstain path.');
+  const tiny = mod.calibratePredictionSets([
+    { groupId: 'small-a', scores: { a: 0.9, b: 0.1 }, validTargets: ['a'] },
+    { groupId: 'small-b', scores: { a: 0.2, b: 0.8 }, validTargets: ['a', 'b'] },
+  ], { alpha: 0.10 });
+  const conservative = mod.buildDecisionSet({ a: 0.20, b: 0.20 }, tiny, { minTopConfidence: 0 });
+  assert(
+    tiny.qHat === Infinity && conservative.setSize === 2,
+    'M12: Too few groups for alpha=0.10 must return the conservative full set, not an OOD abstention.',
+  );
+
+  const tieAware = mod.scoreMultiValidEpisode();
+  const forced = mod.scoreMultiValidEpisode(mod.M12_RANKING_LOGITS, mod.M12_RANKING_EPISODE, { zeroTieLoss: false });
+  assert(
+    tieAware.preferenceLoss === 0 && tieAware.legalLoss > 0 && forced.preferenceLoss > 0,
+    `M12: Objective ties need 0 preference loss while illegal actions retain legality loss (tie=${tieAware.preferenceLoss}, legal=${tieAware.legalLoss}, forced=${forced.preferenceLoss}).`,
+  );
+  const chosenOnly = mod.scoreMultiValidEpisode(
+    { a: 1, b: 0.9, illegal: -1 },
+    { chosen: ['a'], verifiedClean: ['b'], verifiedIllegal: ['illegal'], objectiveTies: ['a'] },
+  );
+  assert(chosenOnly.tieCount === 1 && chosenOnly.preferenceLoss > 0, 'M12: A chosen action must count as clean even when omitted from verifiedClean.');
+  const changedObjective = mod.scoreMultiValidEpisode(
+    { a: 2, b: 0.5, illegal: -0.25 },
+    { chosen: ['a'], verifiedClean: ['b'], verifiedIllegal: ['a', 'illegal'], objectiveTies: [] },
+    { legalityWeight: 2, legalityMargin: 0.75, styleWeight: 0.5 },
+  );
+  assert(
+    Math.abs(changedObjective.legalLoss - 1.5978323696834513) < 1e-12
+      && Math.abs(changedObjective.preferenceLoss - 0.10070663899137622) < 1e-12,
+    `M12: Changed logits/configuration must produce the two-margin objective, got ${JSON.stringify(changedObjective)}.`,
+  );
+
+  const logs = mod.buildShadowLogs();
+  const evaluation = mod.evaluateShadowPolicy(logs);
+  assert(
+    logs.length === 1000 && logs.every(row => !('qByAction' in row))
+      && evaluation.anchoring.controlShare === 0.10
+      && evaluation.anchoring.controlKeepRate === 0.50
+      && evaluation.anchoring.keepPct === 82 && evaluation.anchoring.overridePct === 18,
+    `M12: Expected 10% control and rounded 82/18 keep/override rates; got ${JSON.stringify(evaluation.anchoring)}.`,
+  );
+  assert(
+    Math.abs(evaluation.specialistDR - 0.78) < 1e-9 && Math.abs(evaluation.incumbentDR - 0.60) < 1e-9 && Math.abs(evaluation.lift - 0.18) < 1e-9,
+    `M12: DR must recover 0.78 vs 0.60 (+0.18); got ${evaluation.specialistDR}, ${evaluation.incumbentDR}, ${evaluation.lift}.`,
+    'Use Qpi + clipped(pi(a|x)/b(a|x)) * (reward - Q(x,a)) on every logged row.',
+  );
+  const changedLogs = logs.map(row => ({ ...row }));
+  changedLogs.find(row => row.loggedAction === 'specialist' && row.reward === 0).reward = 1;
+  const changed = mod.evaluateShadowPolicy(changedLogs);
+  assert(changed.specialistDR > evaluation.specialistDR, 'M12: DR must respond to a changed observed reward instead of returning fixed headline constants.');
+  const badLogs = logs.map((row, index) => index === 0 ? { ...row, loggedPropensity: 0 } : row);
+  let rejectedBadPropensity = false;
+  try { mod.evaluateShadowPolicy(badLogs); } catch { rejectedBadPropensity = true; }
+  assert(rejectedBadPropensity, 'M12: A zero logged propensity must fail visibly.');
+  return 'M12 PASS: group-equal conformal sets, zero-tie listwise loss, and DR recover dynamic 1/3/0 choices plus +0.18 lift.';
+}
+
+function checkOwnedQueues(mod) {
+  const candidate = (name, latency, owned, downstream) => ({
+    name, steps: 1, latency, nodes: [
+      ...owned.map(residual => ({ owner: 'dispatch', residual })),
+      { owner: 'storage', residual: downstream },
+    ],
+  });
+  const cluster = { stage: 'dispatch', capacity: 3, chains: [
+    candidate('batch', 2, [3, 3], 40),
+    candidate('compact', 5, [1, 1], 0),
+  ] };
+  const winner = mod.rankStage(cluster);
+  assert(winner.chain === 'batch' && winner.residual === 3 && winner.latency === 2,
+    'M13: The fast chain meets the owned per-node cap exactly. Exclude storage, then take the largest owned residual.');
+  const storage = mod.rankStage({ ...cluster, stage: 'storage' });
+  assert(storage.chain === 'compact' && storage.residual === 0,
+    'M13: Changing only the owner under review changes which queues decide the handoff.');
+  const leaked = mod.rankStage(cluster, { scoped: false, lambda: 2 });
+  assert(leaked.chain === 'compact' && leaked.code === 'UNSCOPED_STAGE_OBJECTIVE',
+    'M13: The broken scalar objective must expose the foreign queue that changes its winner.');
+  assert(mod.rankStage(cluster, { scoped: false, lambda: 0 }).chain === 'batch',
+    'M13: With zero scalar penalty the lowest-latency chain wins.');
+  assert(mod.rankStage({ ...cluster, capacity: 2 }).chain === 'compact',
+    'M13: Tightening the cap must remove the fast chain.');
+  assert(mod.rankStage({ ...cluster, capacity: 0 }).chain === null,
+    'M13: Return a null chain when no candidate satisfies the owned limit.');
+}
+
+function checkGuardWindow(mod) {
+  const sample = { step: 8, seconds: 20, low: 99, high: 101, degraded: true, corroborated: true };
+  const observations = [
+    { ...sample, seconds: 0 }, { ...sample, step: 0 }, { ...sample, high: 180 },
+    { ...sample, corroborated: false }, sample, sample, sample,
+  ];
+  const trace = mod.guardStream(observations);
+  assert(trace.length === observations.length, 'M13: Keep one guard decision for each sensor reading.');
+  const actions = trace.map(tick => tick.action).join(',');
+  assert(actions === 'HOLD,HOLD,HOLD,CONTINUE,CONTINUE,CONTINUE,ABORT',
+    'M13: Exclude either form of warmup and wide intervals, then require three corroborated hits.');
+  assert(trace[2].filled === 0 && trace[3].hits === 0 && trace[3].filled === 1 && trace[6].hits === 3,
+    'M13: Held ticks leave the window unchanged. A reliable unconfirmed tick consumes a slot without a hit.');
+  const eviction = mod.guardStream([...observations, ...Array(5).fill({ ...sample, degraded: false })]).at(-1);
+  assert(eviction.action === 'CONTINUE' && eviction.hits === 0 && eviction.filled === 5,
+    'M13: Expire old hits after five reliable observations.');
+  const [critical] = mod.guardStream([{ ...sample, step: 0, catastrophic: true }]);
+  assert(critical.action === 'ABORT' && critical.classification === 'CATASTROPHIC_INVARIANT_FAILURE',
+    'M13: A hard invariant failure bypasses warmup and the hit count.');
+}
+
+function checkTrainingEvidence(mod) {
+  const row = { stage: 'dispatch', planned: 'batch', applied: 'batch', target: 'batch', passed: true, operations: 2 };
+  const cases = [
+    [{ hostError: 'SERIALIZE', passed: false }, 'HOST_APPLY_DEFECT', false],
+    [{ applied: 'compact' }, 'HOST_APPLY_DEFECT', false],
+    [{ remaining: 0, hostError: 'SERIALIZE' }, 'UPSTREAM_ALREADY_SATISFIED', false],
+    [{ operations: 0 }, 'VACUOUS_VERIFIER_DEFECT', false],
+    [{ target: undefined, passed: false }, 'UNRESOLVED_VERIFICATION_FAILURE', false],
+    [{ passed: false, alternativeSucceeded: false }, 'UNRESOLVED_VERIFICATION_FAILURE', false],
+    [{ target: 'compact', passed: false, alternativeSucceeded: true }, 'MODEL_RANKING_MISS', true],
+    [{}, 'CLEAN_VERIFIED_MATCH', true],
+  ];
+  for (const [changes, category, train] of cases) {
+    const result = mod.classifyEpisode({ ...row, ...changes });
+    assert(result.category === category && result.train === train,
+      `M13: Expected ${category}, train=${train}, for ${JSON.stringify(changes)}.`);
+    if (changes.hostError && category === 'HOST_APPLY_DEFECT') {
+      assert(result.signature === 'dispatch:SERIALIZE', 'M13: Keep the host error under its stage and error code for defect burndown.');
+    }
+  }
+}
+
+export function checkM13(mod) {
+  checkOwnedQueues(mod);
+  checkGuardWindow(mod);
+  checkTrainingEvidence(mod);
+  const whole = [{ g: -1, h: 2, count: 5 }, { g: 1.25, h: 1, count: 2 }, { g: 0, h: 0, count: 0 }];
+  const small = [{ g: 0.25, h: 0.5, count: 2 }, { g: -0.25, h: 0.5, count: 1 }, { g: 0, h: 0, count: 0 }];
+  const sibling = mod.subtractHist(whole, small);
+  const expected = [[-1.25, 1.5, 3], [1.5, 0.5, 1], [0, 0, 0]];
+  assert(sibling.length === expected.length && expected.every(([g, h, count], i) =>
+    sibling[i].g === g && sibling[i].h === h && sibling[i].count === count),
+    'M13: Subtract signed gradient, curvature and count in every bin, including empty bins.');
+  return 'M13 PASS: owned queue limits, corroborated rollback, faithful training labels and sibling histogram sums.';
+}
+
 const CHECKS = {
   m1: checkM1,
   m2: checkM2,
@@ -476,6 +654,8 @@ const CHECKS = {
   m9: checkM9,
   m10: checkM10,
   m11: checkM11,
+  m12: checkM12,
+  m13: checkM13,
 };
 
 export async function runCheckCli(argv = process.argv.slice(2)) {
@@ -486,7 +666,7 @@ export async function runCheckCli(argv = process.argv.slice(2)) {
 
   for (const m of runList) {
     if (!CHECKS[m]) {
-      console.error(`Unknown milestone "${m}". Use m1..m11 or all.`);
+      console.error(`Unknown milestone "${m}". Use m1..m13 or all.`);
       process.exit(2);
     }
   }

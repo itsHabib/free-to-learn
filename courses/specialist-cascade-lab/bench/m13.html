@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cloud replay · Specialist Cascade Lab</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="bench.css">
+  <link rel="stylesheet" href="m13.css">
+</head>
+<body>
+<main class="cloud-lab">
+  <header>
+    <a href="../public/index.html#lesson-13" target="_parent">← Lesson 13</a>
+    <h1>Replay the cloud rollout</h1>
+    <p>Five clusters run batch jobs at different stages. A second pass takes longer. On four clusters it clears a queue the stage owns. On cluster E, the router empties its queue in 2 ms. Storage owns the eight requests left downstream. An extra router pass would stretch the run to 6 ms.</p>
+  </header>
+
+  <section class="card" id="scope" aria-labelledby="scope-title">
+    <h2 id="scope-title">Does the fifth cluster need another pass?</h2>
+    <p>Decide when you would stop the router on E, then compare your choice with the fitted rule across all five clusters.</p>
+    <form id="predict-form">
+      <label for="prediction">Which run would you keep on E?</label>
+      <select id="prediction" required>
+        <option value="">Choose a prediction</option>
+        <option value="batch">Stop after the batch (2 ms)</option>
+        <option value="batch+drain">Run the extra pass (6 ms)</option>
+      </select>
+      <button class="primary">Replay the five clusters</button>
+    </form>
+    <div id="predict-result" class="feedback" role="status" hidden></div>
+    <details id="past" hidden><summary>My predictions on this browser</summary><ol id="history"></ol></details>
+
+    <form id="rank-form" class="experiment">
+      <h3>Inspect one stage decision</h3>
+      <div class="inputs">
+        <label>Cluster <select id="cluster"></select></label>
+        <label>Queue rule <select id="scope-mode">
+          <option value="all">Weight all unfinished jobs</option>
+          <option value="owned">Check the owned queues against capacity</option>
+        </select></label>
+      </div>
+      <button>Run the ranker</button>
+      <div class="feedback" role="status" hidden></div>
+    </form>
+    <form id="size-form" class="experiment">
+      <h3>How many workers should start?</h3>
+      <p>Each worker saves 2 ms. Reject the request if messaging takes more than a quarter of that gain. Otherwise apply the time, risk and worker limits.</p>
+      <label>Messaging overhead per worker (ms)
+        <input id="overhead" type="number" min="0" max="10" step="0.01" value="0.20" required>
+      </label>
+      <button>Size the request</button>
+      <div class="feedback" role="status" hidden></div>
+    </form>
+  </section>
+
+  <section class="card" id="guard" aria-labelledby="guard-title">
+    <h2 id="guard-title">Which reading justifies a rollback?</h2>
+    <p>The first sensor report shows a slowdown two seconds after startup. The naive rule rolls back on any slowdown. Replay one prefix of the stream at a time to see what counts toward a guarded rollback.</p>
+    <form id="guard-form">
+      <div class="inputs">
+        <label>Last reading to replay <select id="guard-end"></select></label>
+        <label>First reading <select id="guard-first">
+          <option value="glitch">Warmup slowdown</option>
+          <option value="fatal">Confirmed invariant failure</option>
+        </select></label>
+      </div>
+      <button>Replay the sensor stream</button>
+      <div class="feedback" role="status" hidden></div>
+    </form>
+  </section>
+
+  <section class="card" id="repair" aria-labelledby="repair-title">
+    <h2 id="repair-title">Which failures belong in training?</h2>
+    <p>In two runs, the host could not serialize the requested action. Predict how treating those failures as the router’s errors changes the next tree’s update.</p>
+    <form id="ledger-form">
+      <label>Rows used for training <select id="replay-rule">
+        <option value="all">Use every logged row</option>
+        <option value="filter">Check what the host applied</option>
+      </select></label>
+      <button>Fit one leaf</button>
+      <div class="feedback" role="status" hidden></div>
+    </form>
+    <form id="repair-form" class="experiment">
+      <h3>Check the retry before applying it</h3>
+      <p>The first attempt used 2 workers and a 20 ms timeout. The retry uses 4 workers. The timeout depends on the worker count.</p>
+      <label>Retry timeout <select id="timeout">
+        <option value="stale">Copy 20 ms from the first attempt</option>
+        <option value="new">Recalculate to 40 ms</option>
+        <option value="checked">Recalculate and confirm 20 ms</option>
+      </select></label>
+      <button>Validate the retry</button>
+      <div class="feedback" role="status" hidden></div>
+    </form>
+  </section>
+
+  <section class="card" id="histogram" aria-labelledby="hist-title">
+    <h2 id="hist-title">Recover the larger child from the smaller one</h2>
+    <p>A tree split sends each training row to one child. Keep the parent’s histogram, count the smaller child, then subtract bin by bin. Check the result against a separate scan of the other child.</p>
+    <form id="hist-form">
+      <label>Rows sent left <select id="left-count"></select></label>
+      <button>Subtract and verify</button>
+      <div class="feedback" role="status" hidden></div>
+    </form>
+    <form id="fold-form" class="experiment">
+      <h3>Keep each cluster together</h3>
+      <p>Each cluster gets one of five evaluation folds. Repeat the same ID and salt to check the assignment, then try another ID.</p>
+      <div class="inputs">
+        <label>Cluster ID <input id="group" value="cluster-alpha" maxlength="120" required></label>
+        <label>Salt <input id="salt" value="workshop-v5" maxlength="120" required></label>
+      </div>
+      <button>Compute SHA-256 fold</button>
+      <div class="feedback" role="status" hidden></div>
+    </form>
+  </section>
+  <section class="source" aria-labelledby="source-title">
+    <h2 id="source-title">Test your implementation</h2>
+    <label>Functions for rank, sensor, row classification and subtraction
+      <select id="source"><option value="reference">Reference</option><option value="workspace">My workspace</option></select>
+    </label>
+    <p id="source-status" role="status">Reference functions are active.</p>
+    <a href="../public/index.html#lesson-13" target="_parent">Return to Lesson 13 →</a>
+  </section>
+</main>
+<script type="module" src="m13.mjs"></script>
+</body>
+</html>
