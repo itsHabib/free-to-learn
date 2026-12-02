@@ -16,18 +16,21 @@
   <main class="frame">
     <article>
 <h1>Who saw the bytes?</h1>
-<p>The update receiver hands verified content to an installer. One record has a damaged <strong>tag</strong>, the check bytes the receiver uses to detect a change. You will trace whether any content reached the installer, then put a receipt parser behind its own check.</p>
+<p>A weather station receives a delivery the same length as yesterday&#39;s accepted update. One check byte at the end differs. Predict how many bytes will reach the installer if that check fails. Where would you count them?</p>
 <div class="listing"><pre tabindex="0"><code>python3 lab.py inspect tag</code></pre><button type="button" hidden>Copy command</button></div>
-<p>Find the <strong>authentication</strong> result, which tells you whether the receiver accepted the tag. Find how many image bytes it released. Predict which later checks can run if the receiver cannot trust the record.</p>
-<figure><img src="../figures/authentication-order.svg" alt="The authentication check controls whether content can leave the receiver"></figure>
-<p>A library can produce temporary bytes inside a decryption call. A successful final tag check lets those bytes cross the boundary into the application. Our receiver keeps them private until then. A rejected record gives the installer nothing to read.</p>
-<h2>Repair a receipt reader</h2>
-<p>A second component receives a readable receipt and a separate <strong>message authentication code</strong> (MAC). Both ends share a secret key. The sender computes a tag over the exact receipt bytes. The receiver computes the expected tag from the bytes it got. Here the receipt is already in the clear. The boundary you own is the first call to its parser.</p>
-<div class="listing"><pre tabindex="0"><code>python3 workshop.py receipt</code></pre><button type="button" hidden>Copy command</button></div>
-<p>In <code>boundaries.py</code>, edit <code>accept_receipt</code>. Compare the received and expected tags with the library function below. Return false on a mismatch. On success, call <code>consume(body)</code> once and return true.</p>
+<p>Run the command from the course directory. Look for <code>releasedBytes</code>, the count passed to the installer. The final check bytes form a <strong>tag</strong>. The receiver uses a secret key to check that the protected bytes are intact. The line named <code>authentication</code> records whether that check passed.</p>
+<figure><img src="../figures/authentication-order.svg" alt="The intact delivery releases 12 bytes after all checks. The delivery with a damaged tag stops and releases 0."></figure>
+<p>The receiver calls its tag-checking library before it hands over any bytes. Here <code>plaintext</code> holds the opened bytes. If the tag fails, the library returns <code>None</code> instead. The receiver records the failed check and hands the installer an empty result.</p>
+<div class="listing"><pre tabindex="0"><code>if plaintext is None:
+    return [event(&quot;authentication&quot;, False, detail)], None</code></pre><button type="button" hidden>Copy code</button></div>
+<p>Here <code>event</code> records the result. The variable <code>detail</code> stands for the message beside it. A library may produce temporary bytes as it opens an update. Our receiver keeps them private until it has checked the tag. The installer can count only bytes the receiver hands over.</p>
+<h2>Count who read the receipt</h2>
+<p>You will protect a second handoff. A receipt arrives as readable text along with a tag made using a shared secret. The receiver computes the tag it expects for the exact text it received. The function that reads the text into fields is the <strong>parser</strong>. Each call to <code>consume(body)</code> hands it those bytes.</p>
 <div class="listing"><pre tabindex="0"><code>hmac.compare_digest(received_tag, expected_tag)</code></pre><button type="button" hidden>Copy code</button></div>
-<p>A hand-written loop that stops at the first unequal byte can take different amounts of time depending on the matching prefix. Use the library comparison for these fixed-size tags. The lab counts parser calls. It makes no timing measurement.</p>
-<p>Run the check again. A friend says, “We can parse the receipt first and discard it later if verification fails.” Which observed count would reveal that mistake, even if the final verdict still said refused? Save that count and its case name.</p>
+<p>This Python library call compares the two tags. It avoids stopping at the first differing byte of equal-length tags. That comparison alone never calls the parser.</p>
+<div class="listing"><pre tabindex="0"><code>python3 workshop.py receipt</code></pre><button type="button" hidden>Copy command</button></div>
+<p>Save the first output. Find the intact receipt. The starter refuses it and counts zero calls. Edit <code>accept_receipt</code> in <code>boundaries.py</code> so a matching tag allows one call and a mismatch allows none. Run the check again.</p>
+<p>A maintainer sees “refused” for a changed receipt. What count beside that verdict would show the parser still read it? Give them the name of the test row and the count they should investigate.</p>
     </article>
     <nav class="progress" aria-label="Continue reading">
 <a href="01.html" rel="prev">Previous lesson</a>

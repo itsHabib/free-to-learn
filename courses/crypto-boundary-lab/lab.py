@@ -87,7 +87,8 @@ def openssl_flags() -> tuple[list[str], list[str]]:
 def compile_c(source: Path, target: Path, before: list[str], after: list[str]) -> None:
     compiler = os.environ.get("CC", "cc")
     command = [compiler, "-std=c17", "-Wall", "-Wextra", "-Werror", *before, str(source), *after, "-o", str(target)]
-    result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    result = subprocess.run(command, capture_output=True, text=True, timeout=30,
+                            env={**os.environ, "TMPDIR": str(target.parent)})
     if result.returncode:
         raise LabError(f"could not compile {source.name}\n{result.stderr.strip()}")
 
