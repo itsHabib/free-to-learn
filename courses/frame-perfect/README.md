@@ -33,6 +33,7 @@ The lab prints a lesson one part at a time. A part ends at a question; answer it
 | `node lab.mjs check NN ./work` | Runs module NN's checks on your toolkit. `check all` runs every module. |
 | `node lab.mjs play LEVEL MOVIE` | Replays a movie on the untouched game and says what happened. |
 | `node lab.mjs view MOVIE ./work` | Serves the movie player on your own machine and prints its address. |
+| `node lab.mjs rollback ./work` | Open the two-player jump lab. Predict where Copper stops, rewind both screens and test a repair. |
 | `node lab.mjs levels` | Lists the levels and their par times. |
 | `node lab.mjs capstone ./work` | Judges your level 3 movie. |
 | `node lab.mjs help` | Every command. |

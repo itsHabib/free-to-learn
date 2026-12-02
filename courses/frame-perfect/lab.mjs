@@ -37,6 +37,7 @@ const HELP = {
   node lab.mjs levels                         the levels and their par times
   node lab.mjs play LEVEL MOVIE               replay a movie on the untouched game
   node lab.mjs view [MOVIE] ./work            watch a movie frame by frame in your browser
+  node lab.mjs rollback ./work                compare two computers playing the same jump
   node lab.mjs serve ./work                   the movie player, to record movies in your browser
   node lab.mjs bisect ./work                  module 3: a git repository of eight game builds
   node lab.mjs capstone ./work                judge your level 3 movie
@@ -90,6 +91,9 @@ Starts the movie player on this computer and prints its address. MOVIE is a file
 work/movies/. Without --level and --version the player uses the movie's own header.
 --frame N opens the movie at frame N. Ctrl-C stops the server. Nothing opens by itself:
 paste the address into a browser.`,
+  rollback: `node lab.mjs rollback [--port P] ./work
+
+Prints the browser address for the two-player jump lab. Ctrl-C stops the server.`,
   serve: `node lab.mjs serve [--port P] ./work
 
 Starts the movie player on this computer and prints its address. Movies you record in
@@ -450,7 +454,8 @@ async function runServer(dir, params, port) {
     if (e.code === 'EADDRINUSE') throw new Error(`port ${port} is in use by another program. Stop it, or pick another port with --port, for example --port ${port + 1}`);
     throw e;
   }
-  console.log(`The player: ${viewUrl(server.url, params)}`);
+  if (params === null) console.log(`Two screens, one wall: ${server.url}/bench/rollback/index.html`);
+  else console.log(`The player: ${viewUrl(server.url, params)}`);
   console.log('Paste that address into a browser on this computer. Only this computer can connect. Ctrl-C stops the server.');
   process.once('SIGINT', async () => {
     await server.close();
@@ -975,6 +980,10 @@ async function main(argv) {
   if (command === 'play' && rest.length === 2) return play(rest[0], at(1), rest[1], flags.version);
   if (command === 'capstone' && rest.length === 1) return capstone(at(0), rest[0]);
   if (command === 'view' && (rest.length === 1 || rest.length === 2)) return view(rest.length === 2 ? rest[0] : undefined, resolve(rest.at(-1)), rest.at(-1), flags);
+  if (command === 'rollback' && rest.length === 1) {
+    requireWork(at(0), rest[0]);
+    return runServer(at(0), null, flags.port ?? DEFAULT_PORT);
+  }
   if (command === 'serve' && rest.length === 1) return serve(at(0), rest[0], flags);
   if (command === 'bisect' && rest.length === 1) return bisect(at(0), rest[0]);
   if (command === 'lesson' && rest.length === 2) return lessonText(rest[0], at(1), rest[1], flags);
