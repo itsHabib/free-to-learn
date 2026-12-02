@@ -49,6 +49,11 @@ import {
   verifyEdgeParity,
   verifyPlanParallel,
 } from './model.mjs';
+import { evaluateWorkshop4 } from './model-m12.mjs';
+import {
+  M13_CLUSTERS, fitPenalty, rankStage, sizeUnits, guardStream,
+  repairLedger, checkRepair, compareHist, groupFold,
+} from './model-m13.mjs';
 
 function cmdStart(args) {
   const root = dirname(fileURLToPath(import.meta.url));
@@ -349,6 +354,43 @@ function cmdCompose(args) {
   console.log(`  route=${res.routeId}  tier=${res.tierUsed}  reason=${res.escalateReason}  teacher=${res.teacherCalled}  latency=${res.latencyMs} ms  verify=${res.verification.code}`);
 }
 
+function cmdWorkshop4() {
+  const report = evaluateWorkshop4();
+  console.log('Workshop 4.0 Synthetic Shadow Incident (1000 objective checks, 1000 logged rows)');
+  console.log('  Objective checks: specialist=780/1000 (78%) vs incumbent=600/1000 (60%)');
+  console.log(`  Shadow gate: overrides=${report.anchoring.overridePct}% vs required=66.7% -> FAIL`);
+  console.log(`  Status-quo anchoring: kept pre-filled incumbent=${report.anchoring.keepPct}% | no_suggestion_control=${report.anchoring.controlShare * 100}% (50/50 actions)`);
+  console.log('--- Group-Equal Split Conformal Sets (G=30, tau=0.93, qHat=0.70) ---');
+  for (const [name, row] of Object.entries(report.conformal)) {
+    console.log(`  ${name.padEnd(7)} set=[${row.candidateSet.join(', ')}] size=${row.setSize} -> ${row.mode} | fixed_top2=[${row.fixedTop2.join(', ')}]`);
+  }
+  console.log('--- 2-Margin Multi-Valid Plackett-Luce GBDT Objective ---');
+  console.log(`  verified 3-way tie: preference_loss=${report.tieAware.preferenceLoss.toFixed(3)} | legality_loss=${report.tieAware.legalLoss.toFixed(3)}`);
+  console.log(`  forced single winner: preference_loss=${report.forcedChoice.preferenceLoss.toFixed(3)}`);
+  console.log('--- Doubly-Robust Off-Policy Evaluation ---');
+  console.log(`  DR specialist=${report.dr.specialist.toFixed(2)} incumbent=${report.dr.incumbent.toFixed(2)} lift=+${report.dr.lift.toFixed(2)}`);
+}
+
+async function cmdWorkshop5() {
+  const fit = fitPenalty();
+  console.log(`Fitted lambda=${fit.lambda}: wrong run on ${fit.failures} of ${fit.total} clusters.`);
+  for (const cluster of M13_CLUSTERS) {
+    const old = rankStage(cluster, {scoped: false, lambda: fit.lambda});
+    const owned = rankStage(cluster);
+    console.log(`${cluster.id} (${cluster.stage}): all queues → ${old.chain}; owned → ${owned.chain} (${owned.latency} ms) ${old.code ?? ''}`.trimEnd());
+  }
+  console.log(`Worker slots: ${sizeUnits().units}; at 0.51 ms overhead: ${sizeUnits({overhead: 0.51}).units}.`);
+  console.log('Rollback replay:', guardStream().map(row => row.action).join(' → '));
+  const ledger = repairLedger();
+  console.log('Host defects:', ledger.defects);
+  console.log(`Leaf update: all rows ${repairLedger(undefined, {trainAll: true}).leafWeight.toFixed(4)}; faithful rows ${ledger.leafWeight.toFixed(4)}.`);
+  const retry = checkRepair({workerCount: 2, timeoutMs: 20}, {workerCount: 4, timeoutMs: 20});
+  console.log('Retry:', retry.code);
+  const hist = compareHist();
+  console.log('Right bins:', hist.right, 'Match rescan:', hist.match);
+  console.log('cluster-alpha fold:', await groupFold('cluster-alpha'), '(of 5, zero-based)');
+}
+
 function cmdTransferCheck(args) {
   const target = args[0] ?? 'b-104';
   let board;
@@ -426,12 +468,18 @@ switch (cmd) {
   case 'compose':
     cmdCompose(rest);
     break;
+  case 'workshop5':
+    await cmdWorkshop5();
+    break;
+  case 'workshop4':
+    cmdWorkshop4();
+    break;
   case 'transfer-check':
     cmdTransferCheck(rest);
     break;
   default:
     console.log(
-      'Usage: node lab.mjs <start [--force] | guard [caseId] | counterfactual | cascade [--margin 0.35] | patch-compare | compile-edge [--verify] | committee [boardId] | knn [novelId] [twinId] | pyramid [boardId] | lookahead [--budget-ms 15] | speculative [planId] | ablate | compose [boardId] | transfer-check <json-or-preset>>',
+      'Usage: node lab.mjs <start [--force] | guard [caseId] | counterfactual | cascade [--margin 0.35] | patch-compare | compile-edge [--verify] | committee [boardId] | knn [novelId] [twinId] | pyramid [boardId] | lookahead [--budget-ms 15] | speculative [planId] | ablate | compose [boardId] | workshop4 | workshop5 | transfer-check <json-or-preset>>',
     );
     process.exitCode = cmd ? 2 : 0;
 }

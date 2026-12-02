@@ -57,7 +57,7 @@ or extract their two ZIPs side by side.
 
 [Read the wire](courses/packet-analyser) has you build a command-line packet analyser in JavaScript. Start with four bytes in a capture file, reconstruct a conversation, then decipher an undocumented sensor protocol and write a Wireshark decoder for it.
 
-[Specialist Cascade Lab](courses/specialist-cascade-lab) grows across 11 lessons and 11 milestones (`M1–M11`) from an unmasked `0.84` clearance short, counterfactual GRPO repair, `16x16` spatial patches, and a `5,742`-byte zero-dependency edge module (`Act I`) to `3`-view committee disagreement gates, `k-NN` `0 ms` failure-twin memory, `64x64 + 16x16` multi-scale pyramids, `3.0 ms` Tier-2 simulator lookahead, `7.2x` speculative `8`-step draft-and-verify, and a `60`-board Pareto ablation bench (`Act II`).
+[Specialist Cascade Lab](courses/specialist-cascade-lab) grows across 13 lessons and 13 milestones (`M1–M13`) from an unmasked `0.84` clearance short, counterfactual GRPO repair, `16x16` spatial patches, and a `5,742`-byte zero-dependency edge module (`Act I`) to `3`-view committee disagreement gates, `k-NN` `0 ms` failure-twin memory, `64x64 + 16x16` multi-scale pyramids, `3.0 ms` Tier-2 simulator lookahead, `7.2x` speculative `8`-step draft-and-verify, and a `60`-board Pareto ablation bench (`Act II`).
 
 [Zero-Day Lab](courses/zero-day-lab) traces wire bytes `fc ff` (`len = -4`) from C11 source to Apple Silicon `arm64` `NZCV` flags, 32-byte `diag_arena_t` stack-frame diffs, step-by-step `lldb` instruction scrubs, and an exhaustive 65,536-input proof.
 

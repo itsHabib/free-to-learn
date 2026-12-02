@@ -34,6 +34,17 @@ import {
   speculativePlanVerify,
   verifyEdgeParity,
 } from '../model.mjs';
+import {
+  M12_CASES,
+  M12_RANKING_EPISODE,
+  M12_RANKING_LOGITS,
+  buildGroupCalibration,
+  buildShadowLogs,
+  evaluateWorkshop4,
+  fitGroupEqualConformal,
+  fixedTop2,
+  predictConformalSet,
+} from '../model-m12.mjs';
 
 const state = {
   activeTab: 'sim',
@@ -56,6 +67,10 @@ const state = {
   kitchenSinkRedundant: false,
   memoryIndex: createMemoryIndex(KNN_ANCHORS),
   twinLogged: false,
+  // Act III state
+  m12Case: 'certain',
+  m12RankMode: 'tie',
+  m12WorkspaceErrors: [],
   // Shared workspace toggle
   source: 'ref',
   wsMod: null,
@@ -98,32 +113,57 @@ function tryWs(fnName, ...args) {
   }
 }
 
+function tryM12Ws(fnName, ...args) {
+  const result = tryWs(fnName, ...args);
+  if (result && !result.ok) state.m12WorkspaceErrors.push(`${fnName}: ${result.error}`);
+  return result;
+}
+
 // ---------------------------------------------------------------------------
-// Top 3-Tab Switcher
+// Top 4-Tab Switcher
 // ---------------------------------------------------------------------------
 
 const tabSim = document.getElementById('tab-sim');
 const tabEdge = document.getElementById('tab-edge');
 const tabAct2 = document.getElementById('tab-act2');
+const tabM12 = document.getElementById('tab-m12');
 const panelSim = document.getElementById('panel-sim');
 const panelEdge = document.getElementById('panel-edge');
 const panelAct2 = document.getElementById('panel-act2');
+const panelM12 = document.getElementById('panel-m12');
+const topTabs = [tabSim, tabEdge, tabAct2, tabM12];
 
 function setTab(tab) {
   state.activeTab = tab;
   tabSim.setAttribute('aria-selected', String(tab === 'sim'));
   tabEdge.setAttribute('aria-selected', String(tab === 'edge'));
   tabAct2.setAttribute('aria-selected', String(tab === 'act2'));
+  tabM12.setAttribute('aria-selected', String(tab === 'm12'));
+  for (const button of topTabs) button.tabIndex = button.getAttribute('aria-selected') === 'true' ? 0 : -1;
   panelSim.classList.toggle('hidden', tab !== 'sim');
   panelEdge.classList.toggle('hidden', tab !== 'edge');
   panelAct2.classList.toggle('hidden', tab !== 'act2');
+  panelM12.classList.toggle('hidden', tab !== 'm12');
   if (tab === 'edge') renderEdgePanel();
   if (tab === 'act2') renderAct2All();
+  if (tab === 'm12') renderM12All();
 }
 
 tabSim.addEventListener('click', () => setTab('sim'));
 tabEdge.addEventListener('click', () => setTab('edge'));
 tabAct2.addEventListener('click', () => setTab('act2'));
+tabM12.addEventListener('click', () => setTab('m12'));
+for (const [index, button] of topTabs.entries()) {
+  button.addEventListener('keydown', event => {
+    const nextIndex = event.key === 'ArrowRight' ? (index + 1) % topTabs.length
+      : event.key === 'ArrowLeft' ? (index - 1 + topTabs.length) % topTabs.length
+        : event.key === 'Home' ? 0 : event.key === 'End' ? topTabs.length - 1 : null;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    topTabs[nextIndex].focus();
+    setTab(topTabs[nextIndex].id.replace('tab-', ''));
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Act I: Predict-First Quiz & Simulator Controls
@@ -198,11 +238,15 @@ const act2SourceRefBtn = document.getElementById('act2-source-ref');
 const act2SourceWsBtn = document.getElementById('act2-source-ws');
 const act2WsStatusEl = document.getElementById('act2-ws-status');
 const act2WsBannerEl = document.getElementById('act2-ws-banner');
+const m12SourceRefBtn = document.getElementById('m12-source-ref');
+const m12SourceWsBtn = document.getElementById('m12-source-ws');
+const m12WsBannerEl = document.getElementById('m12-ws-banner');
 
 function selectReferenceSource() {
   state.source = 'ref';
   renderAct1All();
   renderAct2All();
+  renderM12All();
 }
 
 async function selectWorkspaceSource() {
@@ -210,12 +254,15 @@ async function selectWorkspaceSource() {
   await loadWorkspaceModule();
   renderAct1All();
   renderAct2All();
+  renderM12All();
 }
 
 sourceRefBtn.addEventListener('click', selectReferenceSource);
 sourceWsBtn.addEventListener('click', selectWorkspaceSource);
 act2SourceRefBtn.addEventListener('click', selectReferenceSource);
 act2SourceWsBtn.addEventListener('click', selectWorkspaceSource);
+m12SourceRefBtn.addEventListener('click', selectReferenceSource);
+m12SourceWsBtn.addEventListener('click', selectWorkspaceSource);
 
 for (const btn of document.querySelectorAll('.paint-btn')) {
   btn.addEventListener('click', () => {
@@ -889,5 +936,129 @@ function renderAct2All() {
   renderAct2Speculative();
 }
 
+// ---------------------------------------------------------------------------
+// Act III: Conformal Sets, Multi-Valid Ranking, and DR Evaluation
+// ---------------------------------------------------------------------------
+
+const m12Report = evaluateWorkshop4();
+const m12Calibration = fitGroupEqualConformal(buildGroupCalibration());
+const m12PredictForm = document.getElementById('m12-predict-form');
+const m12PredictFeedback = document.getElementById('m12-predict-feedback');
+
+m12PredictForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const choice = new FormData(m12PredictForm).get('guess');
+  m12PredictFeedback.hidden = false;
+  if (!choice) {
+    m12PredictFeedback.className = 'feedback bad';
+    m12PredictFeedback.textContent = 'Choose one diagnosis before revealing the control-arm result.';
+    return;
+  }
+  const correct = choice === 'interface';
+  m12PredictFeedback.className = `feedback ${correct ? 'ok' : 'bad'}`;
+  m12PredictFeedback.innerHTML = correct
+    ? '<strong>Matched:</strong> the pre-filled incumbent stayed in place <code>82%</code> of the time. The <code>10%</code> no-suggestion control and DR estimate recover <code>0.78</code> vs <code>0.60</code>.'
+    : '<strong>Check the measurement:</strong> default acceptance mixes policy quality with interface anchoring. Logged propensities plus the no-suggestion control let DR estimate the two policies.';
+});
+
+for (const button of document.querySelectorAll('.m12-case')) {
+  button.addEventListener('click', () => {
+    state.m12Case = button.dataset.case;
+    renderM12Conformal();
+  });
+}
+
+for (const button of document.querySelectorAll('.m12-rank')) {
+  button.addEventListener('click', () => {
+    state.m12RankMode = button.dataset.mode;
+    renderM12Ranking();
+  });
+}
+
+function renderChoiceList(element, names, emptyText) {
+  element.innerHTML = names.length
+    ? names.map(name => `<span class="choice-pill"><code>${name}</code></span>`).join('')
+    : `<span class="choice-empty">${emptyText}</span>`;
+}
+
+function renderM12Conformal() {
+  for (const button of document.querySelectorAll('.m12-case')) {
+    button.setAttribute('aria-pressed', String(button.dataset.case === state.m12Case));
+  }
+  const testCase = M12_CASES[state.m12Case];
+  const top2 = fixedTop2(testCase.scores);
+  const wsCalibration = tryM12Ws('calibratePredictionSets', buildGroupCalibration(), {});
+  const calibration = wsCalibration?.ok ? wsCalibration.value : m12Calibration;
+  const wsSet = tryM12Ws('buildDecisionSet', testCase.scores, calibration, { minTopConfidence: 0.30 });
+  const set = wsSet?.ok
+    ? wsSet.value
+    : predictConformalSet(testCase.scores, m12Calibration, { minTopConfidence: 0.30 });
+  renderChoiceList(document.getElementById('m12-top2'), top2, 'No fixed choices');
+  renderChoiceList(document.getElementById('m12-set'), set.candidateSet, 'No candidate: abstain');
+  document.getElementById('m12-conformal-kpis').innerHTML = `
+    <div class="kv"><div class="k">Case</div><div class="v">${testCase.title}</div></div>
+    <div class="kv"><div class="k">Top confidence</div><div class="v">${Math.round(set.topConfidence * 100)}%</div></div>
+    <div class="kv ok"><div class="k">Set size</div><div class="v">${set.setSize}</div></div>
+    <div class="kv ok"><div class="k">Decision mode</div><div class="v">${set.mode}</div></div>`;
+  const notes = {
+    certain: 'Fixed Top-2 asks for a needless click. The calibrated singleton can auto-apply.',
+    tie: 'Fixed Top-2 drops rerun_shard even though all three actions pass objective checks.',
+    ood: 'A 28% top score is below the 30% floor. The empty set routes to abstention.',
+  };
+  document.getElementById('m12-conformal-note').textContent = notes[state.m12Case];
+}
+
+function renderM12Ranking() {
+  for (const button of document.querySelectorAll('.m12-rank')) {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === state.m12RankMode));
+  }
+  const zeroTieLoss = state.m12RankMode === 'tie';
+  const wsResult = tryM12Ws('scoreMultiValidEpisode', M12_RANKING_LOGITS, M12_RANKING_EPISODE, { zeroTieLoss });
+  const result = wsResult?.ok
+    ? wsResult.value
+    : (zeroTieLoss ? m12Report.tieAware : m12Report.forcedChoice);
+  document.getElementById('m12-ranking-kpis').innerHTML = `
+    <div class="kv"><div class="k">Verified clean</div><div class="v">3 actions</div></div>
+    <div class="kv bad"><div class="k">Verified illegal</div><div class="v">merge_anyway</div></div>
+    <div class="kv ok"><div class="k">Preference loss</div><div class="v">${result.preferenceLoss.toFixed(3)}</div></div>
+    <div class="kv"><div class="k">Legality loss</div><div class="v">${result.legalLoss.toFixed(3)}</div></div>`;
+  document.getElementById('m12-ranking-note').textContent = state.m12RankMode === 'tie'
+    ? 'All three clean actions are objective ties, so preference loss is exactly zero. The legality margin still pushes the illegal action down.'
+    : 'Forcing retry_flaky above two equally valid actions adds loss without adding verifier evidence.';
+}
+
+function renderM12Dr() {
+  const wsEvaluation = tryM12Ws('evaluateShadowPolicy', buildShadowLogs());
+  const a = wsEvaluation?.ok ? wsEvaluation.value.anchoring : m12Report.anchoring;
+  const dr = wsEvaluation?.ok
+    ? { specialist: wsEvaluation.value.specialistDR, incumbent: wsEvaluation.value.incumbentDR, lift: wsEvaluation.value.lift }
+    : m12Report.dr;
+  document.getElementById('m12-dr-kpis').innerHTML = `
+    <div class="kv"><div class="k">No-suggestion control</div><div class="v">${Math.round(a.controlShare * 100)}%</div></div>
+    <div class="kv bad"><div class="k">Default keep / override</div><div class="v">${a.keepPct}% / ${a.overridePct}%</div></div>
+    <div class="kv ok"><div class="k">Specialist / incumbent DR</div><div class="v">${dr.specialist.toFixed(2)} / ${dr.incumbent.toFixed(2)}</div></div>
+    <div class="kv ok"><div class="k">Estimated lift</div><div class="v">+${dr.lift.toFixed(2)}</div></div>`;
+}
+
+function renderM12All() {
+  const usingWorkspace = state.source === 'ws';
+  state.m12WorkspaceErrors = [];
+  m12SourceRefBtn.setAttribute('aria-pressed', String(!usingWorkspace));
+  m12SourceWsBtn.setAttribute('aria-pressed', String(usingWorkspace));
+  m12SourceRefBtn.classList.toggle('ok', !usingWorkspace);
+  m12SourceWsBtn.classList.toggle('ok', usingWorkspace);
+  renderM12Conformal();
+  renderM12Ranking();
+  renderM12Dr();
+  m12WsBannerEl.textContent = usingWorkspace
+    ? (state.wsError
+      ? `Workspace unavailable: ${state.wsError}`
+      : state.m12WorkspaceErrors.length
+        ? `Workspace incomplete; reference fallback used. ${state.m12WorkspaceErrors.join(' | ')}`
+        : 'All M12 workspace functions are active.')
+    : 'Reference functions are active.';
+}
+
 renderAct1All();
 renderAct2All();
+renderM12All();

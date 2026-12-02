@@ -147,7 +147,7 @@ Compare the four byte sequences. Choose a project route in the [course README](c
 
 ## Specialist Cascade Lab
 
-Install Node.js 22 or newer and enter `courses/specialist-cascade-lab`. Run Act I (`M1–M5`: constraint guard, counterfactual repair, `16x16` spatial patches, `< 10 KB` edge compiler) and Act II (`M6–M11`: `3`-view committee gate, `k-NN` failure-twin hot-patch, `64x64 + 16x16` pyramid, `3.0 ms` Tier-2 rollout simulator, `7.2x` speculative `8`-step bus verifier, and `60`-board ablation matrix) offline (`workspace/starter.mjs` starts with TODOs for `M1–M11`):
+Install Node.js 22 or newer and enter `courses/specialist-cascade-lab`. Run Act I (`M1–M5`: constraint guard, counterfactual repair, `16x16` spatial patches, `< 10 KB` edge compiler) and Act II (`M6–M13`: `3`-view committee gate, `k-NN` failure-twin hot-patch, `64x64 + 16x16` pyramid, `3.0 ms` Tier-2 rollout simulator, `7.2x` speculative `8`-step bus verifier, and `60`-board ablation matrix) offline (`workspace/starter.mjs` starts with TODOs for `M1–M13`):
 
 ```sh
 cd courses/specialist-cascade-lab
@@ -158,7 +158,7 @@ node lab.mjs committee c-201
 node lab.mjs ablate
 ```
 
-Serve `courses/specialist-cascade-lab/` with a local HTTP server (for example `python3 -m http.server`) and open `public/index.html` for the 11-lesson reader or `bench/index.html` for the 3-tab simulator, edge compiler, and `60`-board ablation composer.
+Serve `courses/specialist-cascade-lab/` with a local HTTP server (for example `python3 -m http.server`) and open `public/index.html` for the 13-lesson reader or `bench/index.html` for the 3-tab simulator, edge compiler, and `60`-board ablation composer.
 
 ## Zero-Day Lab
 

@@ -31,11 +31,13 @@ import {
   singleSpecialistPredict,
   speculativePlanVerify,
 } from '../model.mjs';
+import { evaluateWorkshop4 } from '../model-m12.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(HERE, '..', 'lessons', 'figures');
 
 const BG = '#FAF8F4';
+const M12_BG = '#FAF8F4';
 const CARD = '#FFFFFF';
 const INK = '#1F1B16';
 const SOFT = '#595248';
@@ -53,11 +55,11 @@ function esc(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function wrapSvg(width, height, desc, body) {
+function wrapSvg(width, height, desc, body, background = BG) {
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">`,
     `  <desc>${esc(desc)}</desc>`,
-    `  <rect x="0" y="0" width="${width}" height="${height}" fill="${BG}" rx="12" />`,
+    `  <rect x="0" y="0" width="${width}" height="${height}" fill="${background}" rx="12" />`,
     body,
     '</svg>',
     '',
@@ -705,6 +707,140 @@ function composedAblationPareto() {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Act III Figures (M12)
+// ---------------------------------------------------------------------------
+
+function conformalDynamicSets() {
+  return wrapSvg(
+    600,
+    520,
+    'Three synthetic cases use group-equal nonconformity cutoff qHat 0.70. A 99% query becomes one automatic choice, a 36/34/30 verified tie becomes a three-choice operator card that retains rerun_shard, and a 28% top score triggers out-of-distribution abstention. Fixed Top-2 wastes a click on the one-choice case and drops the third valid tie.',
+    `
+  <text x="28" y="42" font-size="25" font-weight="700" fill="${INK}">Dynamic Sets Replace Fixed Top-2</text>
+  <text x="28" y="72" font-size="19" fill="${SOFT}">G = 30 · tau = 0.93 · qHat = 0.70</text>
+
+  <rect x="28" y="96" width="544" height="112" rx="12" fill="${GREEN_BG}" stroke="${GREEN_INK}" stroke-width="2" />
+  <text x="48" y="130" font-size="22" font-weight="700" fill="${GREEN_INK}">99% query</text>
+  <text x="48" y="164" font-size="20" fill="${INK}">Fixed: 2 clicks  →  Set: [cache_read]</text>
+  <text x="48" y="192" font-size="20" font-weight="700" fill="${GREEN_INK}">one choice · auto_apply</text>
+
+  <rect x="28" y="224" width="544" height="128" rx="12" fill="${BLUE_BG}" stroke="${BLUE_INK}" stroke-width="2" />
+  <text x="48" y="258" font-size="22" font-weight="700" fill="${BLUE_INK}">36 / 34 / 30 valid tie</text>
+  <text x="48" y="292" font-size="20" fill="${INK}">Fixed: drops rerun_shard</text>
+  <text x="48" y="324" font-size="20" font-weight="700" fill="${BLUE_INK}">3 choices · operator_card</text>
+
+  <rect x="28" y="368" width="544" height="112" rx="12" fill="${AMBER_BG}" stroke="${AMBER_INK}" stroke-width="2" />
+  <text x="48" y="402" font-size="22" font-weight="700" fill="${AMBER_INK}">28% top score</text>
+  <text x="48" y="436" font-size="20" fill="${INK}">Fixed: still shows 2  →  no candidate</text>
+  <text x="48" y="464" font-size="20" font-weight="700" fill="${AMBER_INK}">out-of-distribution · stop</text>
+`,
+    M12_BG,
+  );
+}
+
+function multivalidTwoMargin() {
+  const report = evaluateWorkshop4();
+  return wrapSvg(
+    600,
+    500,
+    `The tie-aware two-margin objective gives retry_flaky, quarantine_test, and rerun_shard zero preference loss because all three pass objective checks. A separate legality loss pushes merge_anyway below them by a 1.5 score gap. Forcing one winner adds preference loss ${report.forcedChoice.preferenceLoss.toFixed(3)} without new verifier evidence.`,
+    `
+  <text x="28" y="42" font-size="25" font-weight="700" fill="${INK}">Two Margins, Zero Tie Penalty</text>
+  <text x="28" y="72" font-size="19" fill="${SOFT}">verified ties: zero preference penalty · clean &gt;&gt; illegal</text>
+
+  <rect x="28" y="104" width="544" height="76" rx="12" fill="${GREEN_BG}" stroke="${GREEN_INK}" stroke-width="2" />
+  <text x="48" y="137" font-size="21" font-weight="700" fill="${GREEN_INK}">retry_flaky · chosen + verified</text>
+  <text x="48" y="164" font-size="18" fill="${INK}">logit 1.2</text>
+
+  <rect x="28" y="194" width="544" height="76" rx="12" fill="${GREEN_BG}" stroke="${GREEN_INK}" stroke-width="2" />
+  <text x="48" y="227" font-size="21" font-weight="700" fill="${GREEN_INK}">quarantine_test · verified tie</text>
+  <text x="48" y="254" font-size="18" fill="${INK}">logit 1.1 · preference loss 0</text>
+
+  <rect x="28" y="284" width="544" height="76" rx="12" fill="${GREEN_BG}" stroke="${GREEN_INK}" stroke-width="2" />
+  <text x="48" y="317" font-size="21" font-weight="700" fill="${GREEN_INK}">rerun_shard · verified tie</text>
+  <text x="48" y="344" font-size="18" fill="${INK}">logit 1.0 · preference loss 0</text>
+
+  <line x1="300" y1="366" x2="300" y2="398" stroke="${RED_INK}" stroke-width="4" />
+  <text x="320" y="388" font-size="18" font-weight="700" fill="${RED_INK}">1.5 legality margin</text>
+  <rect x="28" y="410" width="544" height="62" rx="12" fill="${RED_BG}" stroke="${RED_INK}" stroke-width="2" />
+  <text x="48" y="448" font-size="21" font-weight="700" fill="${RED_INK}">merge_anyway · illegal · logit -1.8</text>
+`,
+    M12_BG,
+  );
+}
+
+function drControlEvaluation() {
+  return wrapSvg(
+    600,
+    500,
+    'A synthetic 1000-row log sends 900 rows through a suggested-default interface and 100 randomized rows through no_suggestion_control. The interface yields 82% incumbent keeps and 18% overrides. Doubly-robust evaluation combines control-fitted reward predictions with observed rewards and logging probabilities to recover specialist reward 0.78 against incumbent 0.60, a plus 0.18 lift.',
+    `
+  <text x="28" y="42" font-size="25" font-weight="700" fill="${INK}">Measure Policy Lift, Not Default Keeps</text>
+  <text x="28" y="72" font-size="19" fill="${SOFT}">1000 synthetic rows · logging probability on every row</text>
+
+  <rect x="28" y="104" width="260" height="128" rx="12" fill="${RED_BG}" stroke="${RED_INK}" stroke-width="2" />
+  <text x="48" y="138" font-size="22" font-weight="700" fill="${RED_INK}">90% suggested</text>
+  <text x="48" y="174" font-size="20" fill="${INK}">82% keep default</text>
+  <text x="48" y="208" font-size="20" fill="${INK}">18% override</text>
+
+  <rect x="312" y="104" width="260" height="128" rx="12" fill="${BLUE_BG}" stroke="${BLUE_INK}" stroke-width="2" />
+  <text x="332" y="138" font-size="22" font-weight="700" fill="${BLUE_INK}">10% control</text>
+  <text x="332" y="174" font-size="20" fill="${INK}">no suggestion</text>
+  <text x="332" y="208" font-size="20" fill="${INK}">unanchored reward</text>
+
+  <line x1="150" y1="248" x2="300" y2="290" stroke="${INK}" stroke-width="3" />
+  <line x1="450" y1="248" x2="300" y2="290" stroke="${INK}" stroke-width="3" />
+  <polygon points="300,306 286,286 314,286" fill="${INK}" />
+
+  <rect x="72" y="308" width="456" height="70" rx="12" fill="${CARD}" stroke="${LINE}" stroke-width="2" />
+  <text x="300" y="338" text-anchor="middle" font-size="21" font-weight="700" fill="${INK}">predicted reward + logged correction</text>
+  <text x="300" y="364" text-anchor="middle" font-size="18" fill="${SOFT}">uses observed reward and logging probability</text>
+
+  <rect x="28" y="402" width="544" height="70" rx="12" fill="${GREEN_BG}" stroke="${GREEN_INK}" stroke-width="2" />
+  <text x="300" y="433" text-anchor="middle" font-size="23" font-weight="700" fill="${GREEN_INK}">DR: 0.78 vs 0.60</text>
+  <text x="300" y="460" text-anchor="middle" font-size="20" font-weight="700" fill="${GREEN_INK}">specialist lift = +0.18</text>
+`,
+    M12_BG,
+  );
+}
+
+function scopedQueues() {
+  const requests = Array.from({length: 8}, (_, i) => {
+    const x = 37 + (i % 4) * 38;
+    const y = 167 + Math.floor(i / 4) * 28;
+    return `<rect x="${x}" y="${y}" width="30" height="20" rx="3" fill="${BLUE_INK}"/>`;
+  }).join('\n');
+  return wrapSvg(420, 235, 'Cluster E at two milliseconds. The router queue is empty. Eight requests wait in the storage queue. Only the router queue is checked for this handoff.', `
+  <text x="18" y="32" font-size="22" font-weight="700" fill="${INK}">Cluster E after 2 ms</text>
+  <rect x="18" y="47" width="384" height="57" rx="8" fill="${GREEN_BG}" stroke="${GREEN_INK}"/>
+  <text x="34" y="82" font-size="20" fill="${GREEN_INK}">Router</text>
+  <text x="385" y="82" text-anchor="end" font-size="20" font-weight="600" fill="${GREEN_INK}">0 waiting</text>
+  <rect x="18" y="116" width="384" height="105" rx="8" fill="${BLUE_BG}" stroke="${BLUE_INK}"/>
+  <text x="34" y="147" font-size="20" fill="${BLUE_INK}">Storage</text>
+  <text x="385" y="147" text-anchor="end" font-size="20" font-weight="600" fill="${BLUE_INK}">8 waiting</text>
+  ${requests}`, '#FAF8F4');
+}
+
+function siblingBins() {
+  const rows = [
+    {label: 'Parent', counts: [2, 2, 2], color: INK},
+    {label: '− Left', counts: [1, 1, 0], color: BLUE_INK},
+    {label: '= Right', counts: [1, 1, 2], color: GREEN_INK},
+  ];
+  const grid = rows.map(({label, counts, color}, i) => {
+    const y = 108 + i * 50;
+    const cells = counts.map((n, b) => `<text x="${174 + 88 * b}" y="${y}" text-anchor="middle">${n}</text>`).join('');
+    return `<g fill="${color}" font-size="24"><text x="22" y="${y}">${label}</text>${cells}</g>`;
+  }).join('\n');
+  return wrapSvg(420, 234, 'Per-bin row counts for a tree split. Subtract left counts one, one, zero from the parent counts two, two, two. The right child has one, one, two.', `
+  <text x="18" y="31" font-size="22" font-weight="700" fill="${INK}">Rows in each bin</text>
+  <g fill="${SOFT}" font-size="18" text-anchor="middle"><text x="174" y="64">Bin 0</text><text x="262" y="64">Bin 1</text><text x="350" y="64">Bin 2</text></g>
+  <rect x="12" y="174" width="396" height="50" rx="6" fill="${GREEN_BG}"/>
+  <line x1="18" x2="400" y1="169" y2="169" stroke="${LINE}" stroke-width="2"/>
+  ${grid}`, '#FAF8F4');
+}
+
 const FIGURES = [
   ['constraint-guard-gate.svg', constraintGuardGate],
   ['counterfactual-repair-loop.svg', counterfactualRepairLoop],
@@ -719,6 +855,11 @@ const FIGURES = [
   ['speculative-draft-verify.svg', speculativeDraftVerify],
   ['architecture-selection-matrix.svg', architectureSelectionMatrix],
   ['composed-ablation-pareto.svg', composedAblationPareto],
+  ['conformal-dynamic-sets.svg', conformalDynamicSets],
+  ['multivalid-two-margin.svg', multivalidTwoMargin],
+  ['dr-control-evaluation.svg', drControlEvaluation],
+  ['scoped-queues.svg', scopedQueues],
+  ['sibling-bins.svg', siblingBins],
 ];
 
 const checkMode = process.argv.includes('--check');

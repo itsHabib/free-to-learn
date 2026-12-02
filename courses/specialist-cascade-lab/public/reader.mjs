@@ -10,6 +10,8 @@ const LESSONS = [
   { id: '9', file: '../lessons/09.md', title: 'Budgeted Simulator Lookahead' },
   { id: '10', file: '../lessons/10.md', title: 'Speculative Draft and Parallel Verify' },
   { id: '11', file: '../lessons/11.md', title: 'Selecting and Composing Cascade Architectures' },
+  { id: '12', file: '../lessons/12.md', title: 'When a Better Router Loses the Rollout' },
+  { id: '13', file: '../lessons/13.md', title: 'Which Queue Owns the Failure?' },
 ];
 
 const tabs = [...document.querySelectorAll('.lesson-tab')];
@@ -184,10 +186,20 @@ function wireCopyButtons() {
 async function selectLesson(id, { updateHash = true } = {}) {
   const meta = LESSONS.find(l => l.id === id) ?? LESSONS[0];
   activeId = meta.id;
+  const cloudReplay = activeId === '13';
+  const benchPath = cloudReplay ? '../bench/m13.html' : '../bench/index.html';
+  if (benchFrame.getAttribute('src') !== benchPath) benchFrame.src = benchPath;
+  const benchTitle = cloudReplay ? 'Cloud rollout simulator' : 'Cascade workbench';
+  benchFrame.title = benchTitle;
+  document.getElementById('wb-title').textContent = benchTitle;
+  for (const link of document.querySelectorAll('[data-workbench-link]')) link.href = benchPath;
 
   for (const tab of tabs) {
-    tab.setAttribute('aria-selected', String(tab.dataset.id === activeId));
+    const selected = tab.dataset.id === activeId;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
   }
+  document.getElementById('lesson-article').setAttribute('aria-labelledby', `lesson-tab-${activeId}`);
 
   const idx = LESSONS.findIndex(l => l.id === activeId);
   prevBtn.disabled = idx === 0;
@@ -206,9 +218,11 @@ async function selectLesson(id, { updateHash = true } = {}) {
       md = await resp.text();
       cache.set(meta.id, md);
     }
+    if (activeId !== meta.id) return;
     lessonBody.innerHTML = renderMarkdown(md);
     wireCopyButtons();
   } catch (err) {
+    if (activeId !== meta.id) return;
     lessonBody.innerHTML = `<p>Could not load <code>${escHtml(meta.file)}</code> (${escHtml(err.message)}). Serve <code>courses/specialist-cascade-lab/</code> over HTTP or open <a href="../bench/index.html">the workbench</a> directly.</p>`;
   }
 }
@@ -216,6 +230,16 @@ async function selectLesson(id, { updateHash = true } = {}) {
 for (const tab of tabs) {
   tab.addEventListener('click', () => {
     selectLesson(tab.dataset.id);
+  });
+  tab.addEventListener('keydown', event => {
+    const index = tabs.indexOf(tab);
+    const nextIndex = event.key === 'ArrowRight' ? (index + 1) % tabs.length
+      : event.key === 'ArrowLeft' ? (index - 1 + tabs.length) % tabs.length
+        : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    tabs[nextIndex].focus();
+    selectLesson(tabs[nextIndex].dataset.id);
   });
 }
 
@@ -239,8 +263,10 @@ function syncBenchHeight() {
   try {
     const doc = benchFrame.contentDocument;
     if (!doc) return;
-    const h = Math.max(doc.documentElement.scrollHeight, doc.body?.scrollHeight ?? 0);
-    if (h > 400) benchFrame.style.height = `${h + 28}px`;
+    const main = doc.querySelector('main');
+    if (!main) return;
+    const h = Math.ceil(main.getBoundingClientRect().bottom + 28);
+    benchFrame.style.height = `${Math.max(400, h)}px`;
   } catch {
     // Ignore cross-origin frame access if opened via file://.
   }
@@ -252,12 +278,12 @@ benchFrame.addEventListener('load', () => {
     const doc = benchFrame.contentDocument;
     if (doc && typeof ResizeObserver !== 'undefined') {
       const ro = new ResizeObserver(syncBenchHeight);
-      ro.observe(doc.body);
+      ro.observe(doc.querySelector('main') ?? doc.body);
     }
   } catch {
     // Ignore if unavailable.
   }
 });
 
-const hashMatch = location.hash.match(/^#lesson-(1[01]|[1-9])$/);
+const hashMatch = location.hash.match(/^#lesson-(1[0-3]|[1-9])$/);
 selectLesson(hashMatch ? hashMatch[1] : '1', { updateHash: false });

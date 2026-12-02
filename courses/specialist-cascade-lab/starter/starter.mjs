@@ -1,5 +1,5 @@
-// Starter workspace for Specialist Cascade Lab (M1 - M11).
-// Run `node check.mjs m1` .. `node check.mjs m11` (or `node workspace/check.mjs all`).
+// Starter workspace for Specialist Cascade Lab (M1 - M13).
+// Run `node check.mjs m1` .. `node check.mjs m13` (or `node workspace/check.mjs all`).
 import {
   ACT2_ROUTE_IDS,
   ACT2_ROUTE_META,
@@ -46,6 +46,13 @@ import {
   verifyBoardRoute,
   verifyPlanParallel,
 } from '../model.mjs';
+import {
+  M12_CASES,
+  M12_RANKING_EPISODE,
+  M12_RANKING_LOGITS,
+  buildGroupCalibration,
+  buildShadowLogs,
+} from '../model-m12.mjs';
 
 export {
   ACT2_ROUTE_IDS,
@@ -93,6 +100,8 @@ export {
   verifyBoardRoute,
   verifyPlanParallel,
 };
+
+export { M12_CASES, M12_RANKING_EPISODE, M12_RANKING_LOGITS, buildGroupCalibration, buildShadowLogs };
 
 function todo(milestone, hint) {
   throw new Error(`TODO ${milestone}: ${hint}`);
@@ -281,4 +290,52 @@ export function composeCascade(board, cfg = {}) {
  */
 export function runAblationMatrix(boards = BENCHMARK_60) {
   todo('M11', 'Implement runAblationMatrix(boards) in workspace/starter.mjs returning safeCount, teacherCalls, meanLatencyMs for all 7 stacks.');
+}
+
+// ---------------------------------------------------------------------------
+// Act III: Calibrated Decision Sets and Unbiased Evaluation (M12)
+// ---------------------------------------------------------------------------
+
+export function calibratePredictionSets(records = buildGroupCalibration(), cfg = {}) {
+  todo('M12', 'Give each group total weight 1/G, then take the finite-group weighted quantile.');
+}
+
+export function buildDecisionSet(scores, calibration, cfg = {}) {
+  todo('M12', 'Include candidates with 1 - score <= qHat; map set size to apply, card, or abstain.');
+}
+
+export function scoreMultiValidEpisode(logits = M12_RANKING_LOGITS, episode = M12_RANKING_EPISODE, cfg = {}) {
+  todo('M12', 'Add the legality margin and tie-aware preference terms without penalizing objective ties.');
+}
+
+export function evaluateShadowPolicy(records = buildShadowLogs()) {
+  todo('M12', 'Compute anchoring rates and specialist-vs-incumbent doubly-robust lift from logged propensities.');
+}
+
+// M13 — Stage ownership and training evidence
+// Each cluster has {stage, capacity, chains}. A chain has {name, steps, latency, nodes}.
+// Each node has {owner, residual}. The broken mode scores latency + lambda * max residual.
+// Set code to UNSCOPED_STAGE_OBJECTIVE for foreign nodes, INFEASIBLE_RESIDUAL_CAP
+// for an impossible owned limit, or null. Return chain: null if infeasible.
+export function rankStage(cluster, { scoped = true, lambda = 2 } = {}) {
+  todo('M13', 'Compare each chain using its worst residual. In scoped mode apply the capacity limit to owned nodes, then minimize latency. Return {chain, latency, residual, code}.');
+}
+
+// Rows have {step, seconds, low, high, degraded, corroborated, catastrophic?}.
+// Return one {action, classification, hits, filled} per input, in time order.
+// Start a fresh window for each call. Actions are HOLD, CONTINUE and ABORT.
+export function guardStream(stream) {
+  todo('M13', 'Check catastrophic failure first. Hold warmup and wide intervals outside the window. Count only corroborated reliable hits.');
+}
+
+// Rows carry {stage, planned, applied, target, passed, operations}. Optional evidence
+// includes hostError, remaining and alternativeSucceeded. Return {category, train, signature}.
+// For a host error the signature is stage + ':' + hostError. For a faithful row it is null.
+export function classifyEpisode(row) {
+  todo('M13', 'Check remaining work, host apply fidelity and visible effects before assigning a model label.');
+}
+
+// Each bin has {g, h, count}. Return the unseen sibling in the same shape.
+export function subtractHist(parent, small) {
+  todo('M13', 'Subtract the smaller child from the parent separately for each sum and count in every bin.');
 }

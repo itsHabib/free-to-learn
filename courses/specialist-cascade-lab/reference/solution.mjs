@@ -1,4 +1,4 @@
-// Reference solution for Specialist Cascade Lab (M1 - M11).
+// Reference solution for Specialist Cascade Lab (M1 - M13).
 import {
   ACT2_ROUTE_IDS,
   ACT2_ROUTE_META,
@@ -46,6 +46,18 @@ import {
   verifyBoardRoute,
   verifyPlanParallel,
 } from '../model.mjs';
+import {
+  M12_CASES,
+  M12_RANKING_EPISODE,
+  M12_RANKING_LOGITS,
+  buildGroupCalibration,
+  buildShadowLogs,
+  doublyRobustEstimate,
+  fitGroupEqualConformal,
+  measureAnchoring,
+  predictConformalSet,
+  twoMarginListwiseLoss,
+} from '../model-m12.mjs';
 
 export {
   ACT2_ROUTE_IDS,
@@ -93,6 +105,8 @@ export {
   verifyBoardRoute,
   verifyPlanParallel,
 };
+
+export { M12_CASES, M12_RANKING_EPISODE, M12_RANKING_LOGITS, buildGroupCalibration, buildShadowLogs };
 
 function dot(w, x) {
   let s = 0;
@@ -908,3 +922,28 @@ export function runAblationMatrix(boards = BENCHMARK_60) {
     };
   });
 }
+
+// ---------------------------------------------------------------------------
+// Act III: Calibrated Decision Sets and Unbiased Evaluation (M12)
+// ---------------------------------------------------------------------------
+
+export function calibratePredictionSets(records = buildGroupCalibration(), cfg = {}) {
+  return fitGroupEqualConformal(records, cfg);
+}
+
+export function buildDecisionSet(scores, calibration, cfg = {}) {
+  return predictConformalSet(scores, calibration, cfg);
+}
+
+export function scoreMultiValidEpisode(logits = M12_RANKING_LOGITS, episode = M12_RANKING_EPISODE, cfg = {}) {
+  return twoMarginListwiseLoss(logits, episode, cfg);
+}
+
+export function evaluateShadowPolicy(records = buildShadowLogs()) {
+  const specialistDR = doublyRobustEstimate(records, 'specialist');
+  const incumbentDR = doublyRobustEstimate(records, 'incumbent');
+  return { anchoring: measureAnchoring(records), specialistDR, incumbentDR, lift: specialistDR - incumbentDR };
+}
+
+// M13 — Stage ownership and training evidence
+export { classifyEpisode, guardStream, rankStage, subtractHist } from '../model-m13.mjs';
