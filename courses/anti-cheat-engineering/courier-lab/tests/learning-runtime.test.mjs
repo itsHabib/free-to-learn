@@ -132,6 +132,40 @@ test('old items retain their original definitions when course generation changes
   assert.equal((await call('state')).units[0].objectives[0].text, modules[0].unit.objectives[0].text);
 });
 
+test('restored teaching uses the saved version without leaking worked answers or changing exports', async (t) => {
+  const { call, item, directory, state } = await fixture(t);
+  const issued = (await item()).item;
+  await call('hint', { itemId: issued.id });
+  await call('submit', { itemId: issued.id, answer: '0', assistance: ['QA first attempt'] });
+  await call('submit', { itemId: issued.id, answer: String(issued.seed), assistance: ['QA revision'] });
+  const before = await call('export');
+  const file = join(directory, `${state.sessionId}.json`);
+  const originalBytes = await readFile(file);
+  const changed = structuredClone(modules.map(({ unit }) => unit));
+  changed[0].sections[0].worked = { prompt: 'Changed current prompt', steps: ['Unrequested current steps'], answer: 'Unrequested current answer' };
+  const next = createLearningService({ modules: modules.map((module, i) => ({ ...module, unit: changed[i] })), directory });
+  const restored = await next.request('/learning/state', { sessionId: state.sessionId });
+  assert.equal(restored.courseVersionChanged, true);
+  assert.equal(restored.catalog[0].sections[0].worked.prompt, modules[0].unit.sections[0].worked.prompt);
+  assert.deepEqual(Object.keys(restored.catalog[0].sections[0].worked), ['prompt']);
+  assert.equal('unitSnapshots' in restored, false);
+  assert.equal('hints' in restored.catalog[0].support, false);
+  assert.equal(JSON.stringify(restored.catalog).includes('Unrequested current'), false);
+  assert.deepEqual(await next.request('/learning/export', { sessionId: state.sessionId }), before);
+  await assert.rejects(next.request('/learning/item', { sessionId: state.sessionId, unitId: 'spatial', key: 'boundary', mode: 'practice' }), (error) => error.status === 409 && error.code === 'course-version-changed');
+  assert.deepEqual(await readFile(file), originalBytes);
+  const exposure = await next.request('/learning/worked', { sessionId: state.sessionId, unitId: 'spatial', key: 'boundary', prediction: 'Prediction for saved prompt', skipReason: '' });
+  assert.deepEqual(exposure.exposure.worked, modules[0].unit.sections[0].worked);
+  const after = await next.request('/learning/export', { sessionId: state.sessionId });
+  assert.deepEqual(after.items, before.items);
+  assert.equal('catalog' in after, false);
+  assert.equal('courseVersionChanged' in after, false);
+  const current = await next.request('/learning/session');
+  assert.equal(current.courseVersionChanged, false);
+  assert.equal(current.catalog[0].sections[0].worked.prompt, 'Changed current prompt');
+  assert.deepEqual(Object.keys(current.catalog[0].sections[0].worked), ['prompt']);
+});
+
 test('helper-only source changes invalidate new generation while historical feedback remains readable', async (t) => {
   const { item, directory, state } = await fixture(t); const issued = (await item()).item;
   const changed = modules.map((module) => ({ ...module, sourceVersion: `${module.sourceVersion}-helper-edited` }));

@@ -2,18 +2,18 @@
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-import { admitInput } from '../project/admission.mjs';
-import { repair } from '../project/capstone/policy.mjs';
-import { addActor, initialState } from '../project/capstone/state.mjs';
-import { interactionDenial } from '../project/defense.mjs';
-import { classify } from '../project/evaluation/policy.mjs';
-import { checkPackage } from '../project/integrity/policy.mjs';
-import { selectRecovery } from '../project/recovery/policy.mjs';
-import { retain } from '../project/retention/policy.mjs';
-import { cases as telemetryCases } from '../project/telemetry/fixtures.mjs';
-import { createReplayEngine } from '../project/telemetry/runtime.mjs';
-import { replayWindow } from '../project/telemetry/policy.mjs';
-import { investigations, runInvestigation } from '../project/timing/runtime.mjs';
+import { admitInput } from '../courier-lab/admission.mjs';
+import { repair } from '../courier-lab/capstone/policy.mjs';
+import { addActor, initialState } from '../courier-lab/capstone/state.mjs';
+import { interactionDenial } from '../courier-lab/defense.mjs';
+import { classify } from '../courier-lab/evaluation/policy.mjs';
+import { checkPackage } from '../courier-lab/integrity/policy.mjs';
+import { selectRecovery } from '../courier-lab/recovery/policy.mjs';
+import { retain } from '../courier-lab/retention/policy.mjs';
+import { cases as telemetryCases } from '../courier-lab/telemetry/fixtures.mjs';
+import { createReplayEngine } from '../courier-lab/telemetry/runtime.mjs';
+import { replayWindow } from '../courier-lab/telemetry/policy.mjs';
+import { investigations, runInvestigation } from '../courier-lab/timing/runtime.mjs';
 
 const digest = (letter) => letter.repeat(64);
 const print = (value) => process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);

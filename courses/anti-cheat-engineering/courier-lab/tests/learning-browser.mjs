@@ -67,9 +67,9 @@ try {
     await page.waitForFunction(() => document.activeElement === document.querySelector('.ref-link'));
     await page.getByRole('link', { name: 'Mastery check', exact: true }).click();
     await click(page, 'Start the three-item check'); await answerMastery(page, 1);
-    assert.match(await page.locator('.status-box').textContent(), /Current status: needs practice/);
+    assert.match(await page.locator('section.status-box').textContent(), /Current status: needs practice/);
     await click(page, 'Start a fresh three-item set'); await answerMastery(page);
-    assert.match(await page.locator('.status-box').textContent(), /Current status: mastered/);
+    assert.match(await page.locator('section.status-box').textContent(), /Current status: mastered/);
     assert.equal(await page.getByRole('button', { name: /^Request hint/ }).count(), 0);
     await page.screenshot({ path: join(output, `${name}-mastery.png`), fullPage: true });
     const exported = await page.evaluate(async () => { const sessionId = document.querySelector('#session-id').value; return (await fetch('/learning/export', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId }) })).json(); });

@@ -1,6 +1,6 @@
-# Build a time-travel debugger
+# Build a time-travel debugger: from JavaScript state to a WebAssembly game
 
-Build a debugger for a small deterministic virtual machine, then diagnose an unfamiliar program. You own control, inspection, stopping rules, tracing, replay and reverse state search. The supplied VM is original teaching infrastructure. It has no access to native processes.
+Build a debugger for a small deterministic JavaScript machine, then keep deepening the same tool until it can investigate a compiled WebAssembly game. Across 13 lessons you own control, inspection, stopping rules, tracing, replay, reverse state search, compact snapshots, value provenance, names and call stacks. The supplied machines are original teaching infrastructure. They have no access to native processes.
 
 
 ## Entry skills and boundaries
@@ -16,12 +16,42 @@ Use Node.js. The local construction run uses **v26.5.1 on macOS**; other Node ve
 3. Read contracts.md and lesson 01. Edit only project/solution.mjs for target logic.
 4. Run `node lab.mjs check project 01 --help-used none`. The untouched starter is expected to fail with named unfinished methods.
 5. Work through lessons 01–07 and the matching checks. Run your debugger with `node debug.mjs project/solution.mjs programs/counter.json`.
+6. Keep that `project/` folder. Lessons 08–13 use the WebAssembly files that `lab.mjs start` created beside `solution.mjs`, then measure your Act I debugger on Lob before replacing full-state copies with page snapshots and indexes.
 
-Navigation stays open. The chapters are one cumulative tool, not seven unrelated projects. You may implement and check any milestone directly; tests run cumulatively to preserve earlier behavior. Earlier learner code is reused by design within this one project. The explicit start-for route below supplies prior layers for an independent unit attempt; the cumulative route still builds your own complete tool.
+Navigation stays open. The chapters are one cumulative climb, not 13 unrelated projects. You may implement and check any milestone directly; tests run cumulatively within each machine to preserve earlier behavior. Lesson 08 adapts your own Act I debugger to the compiled game, while a labelled fallback supports a learner who begins at Act II. The assistance routes supply prior layers for an independent unit attempt; the cumulative route keeps your own code.
 
-## Builds you keep
+## Act I · Make state reversible in JavaScript
 
 01 inspector; 02 conditional loop runner; 03 memory-change investigator; 04 trace recorder; 05 replay viewer; 06 reverse state search; 07 diagnosis tool and report. Read capstone.md for the less-guided final investigation and learner-owned extension. Timings are estimates until tried by people.
+
+## Act II · Put the debugger inside WebAssembly
+
+- **08 A machine worth debugging.** Run the 62 WebAssembly instructions used by Lob and Lob II, compare every call with Node's engine, then measure your Act I debugger copying 131,072 memory bytes on every step.
+- **09 Record and replay.** Save every answer from outside the game, replay without that outside world, and bisect memory hashes to the first divergence.
+- **10 Run backwards.** Copy only changed memory pages into snapshots, then implement step back, continue back and last write.
+- **11 Question a recording.** Build one replay index for last writers and the stores, arguments and initial bytes behind a value.
+- **12 Stack and names.** Read function names from the binary, show the call stack, stop at named functions and attach compiler line numbers.
+- **13 The ladder.** Use your debugger to find one planted bug in each of six compiled game builds within a replay budget.
+
+Lesson 08 starts with the existing `project/`. Its blank WebAssembly files were placed there by the original `node lab.mjs start project`; no second clone or course download is needed. The type-in and supplied routes can still create a separate practice folder when you want to compare without touching your cumulative work.
+
+## What was measured
+
+Numbers from the worked solution on the authoring Mac, 2026-11-13. The author-only numbers check re-derives every count from the course files. Timings vary with the computer and its load, so the ranges below include both idle and busy runs.
+
+- Agreement with Node's engine: 33 runs of both games in every mode, 37,620 calls and 34,647,332 instructions on the worked solution's machine. After every call its result, every getter and the memory hash agree with Node's.
+- Part one's debugger on the real game (`node lab.mjs wall`, the fallback debugger on the worked solution's machine): a run of 1,043,331 instructions that the machine alone finishes in 20 to 500 ms (about 50 ms on the idle authoring Mac). Copying the whole state, 131,072 bytes of memory, on every step makes each step 100 to 800 times slower than the machine alone (about 240 times on the idle authoring Mac): 5 to 150 microseconds instead of 0.02 to 0.5 (about 12 instead of about 0.05). So one pass takes 5 to 150 seconds instead of a fraction of a second (about 12 seconds), and one backward question at the end of the run, with its answer 1,000 ticks back, is estimated at 1.5 to 50 hours (about 3 hours).
+- Replay budgets, counted as calls to your machine's `step`: in unit 09, finding where a tampered recording parts may run three times what the worked solution runs (1,025,000 to 1,362,000 instructions on the checks' recordings). In unit 10, each backward question near the end of a 654,610-instruction run may replay 20,000 instructions, and the worked solution, with a snapshot every 1,000 instructions, needs at most 1,872.
+- The ladder: the first bad writes lie 3,611 to 370,147 instructions before the end of their recordings. The worked investigations replay 278,551 to 1,308,230 instructions, and the budgets are 856,000 to 2,617,000.
+
+## What this course does not claim
+
+- No person has taken all 13 lessons yet. Fresh AI agents worked through each act from learner copies. Those runs show that instructions can be followed, not that the course teaches people.
+- The time estimates, roughly 40 to 60 hours for Lessons 08–13, are guesses.
+- Checks cover their named cases. In a test run before release, an AI agent working from API.md, the supplied files and the check output passed every check in about 27 minutes without opening a lesson. A pass shows that code met those cases, not that the learner understood the mechanism.
+- The C sources of Lob and Lob II are author-only. Sightline asks learners to work out what they say from the compiled code. `targets/MANIFEST.json` lists their hashes so the author build can verify the compiled targets.
+
+The checks run your JavaScript with your normal permissions. They are not a sandbox, so run code you understand.
 
 `node lab.mjs question 01a` shows a prediction. `node lab.mjs predict project 01a ANSWER --help-used none` commits it before feedback; 01b is a changed case. Each coding check saves source, report, question/version, assistance and actual results in project/attempts before execution. Editing code does not revise earlier attempts. Local receipts are editable records, not credentials.
 
@@ -43,9 +73,9 @@ The runner executes your trusted local JavaScript with your normal process permi
 
 ## Earlier-layer assistance
 
-To attempt a unit independently, run `node lab.mjs start-for NEW_DIRECTORY NN --use-prior`. This creates a new project with completed earlier layers and unfinished current logic. It refuses existing destinations and records exactly which layers were supplied in PROJECT.json and every check receipt. support.json intentionally contains readable earlier-layer worked source; it is assistance, not hidden assessment material or a submission you can claim to have implemented. Stage07 provides a practice tool/engine, not a learner-owned full implementation or capstone report. Keep and repair your cumulative project if you want your own complete artifact. No staff or model reply is required.
+For Lessons 01–07, run `node lab.mjs start-for NEW_DIRECTORY NN --use-prior` to attempt a unit with completed earlier layers. For Lessons 08–13, each lesson names its `examples/start-*.mjs` route and the fallback used when Act I code is unavailable. These routes refuse existing destinations and record what was supplied in `PROJECT.json` and each check receipt. Supplied source is assistance, not hidden assessment material or a submission you can claim to have implemented. Keep and repair your cumulative project if you want your own complete artifact. No staff or model reply is required.
 
-Human effectiveness and difficulty are unverified. The launch route uses learner-run checks and optional critique from the learner's own account; it introduces no staffed/human-trial requirement. Independent engineering, packaging/download and actual platform acceptance remain separate.
+Human effectiveness and difficulty have not been measured. The launch route uses learner-run checks and optional critique from the learner's own account; it introduces no staffed/human-trial requirement. Independent engineering, packaging/download and actual platform acceptance remain separate.
 
 ## Browser fallback and its limits
 

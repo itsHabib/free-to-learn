@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Question a recording · Free to Learn</title>
+  <link rel="stylesheet" href="../public/chapter.css">
+  <link rel="stylesheet" href="../public/code-example.css">
+</head>
+<body>
+  <a class="skip" href="#chapter">Skip to chapter</a>
+  <header class="book-header"><a href="../README.md">Free to Learn · Time-travel debugger</a><span>Lesson 11 of 13</span></header>
+  <aside class="reading-note">Run terminal commands from the course folder containing <code>lab.mjs</code>. This page works offline; it does not execute or grade your code. <a href="11.md">Read the Markdown source</a>.</aside>
+  <nav aria-label="Chapter contents"><details><summary>In this chapter</summary><ol><li><a href="#start">Start</a></li>
+<li><a href="#last-writers-indexed">Last writers, indexed</a></li>
+<li><a href="#where-a-value-came-from">Where a value came from</a></li>
+<li><a href="#how-to-follow-a-value">How to follow a value</a></li>
+<li><a href="#cost">Cost</a></li>
+<li><a href="#decisions-are-not-followed">Decisions are not followed</a></li>
+<li><a href="#follow-an-address-then-repair-it">Follow an address, then repair it</a></li>
+<li><a href="#use-it-on-a-new-case-where-a-value-in-memory-came-from">Use it on a new case: where a value in memory came from</a></li>
+<li><a href="#keep-the-working-tool">Keep the working tool</a></li>
+<li><a href="#earlier-ideas-new-cases">Earlier ideas, new cases</a></li></ol></details></nav>
+  <main id="chapter"><h1 id="11-question-a-recording">11 · Question a recording</h1>
+<p>Build an <strong>index</strong>, a saved lookup table, that explains values in a <strong>recording</strong>, a saved execution with game requests and server results, without running it again.</p>
+<p>A <strong>tick</strong> counts finished <strong>instructions</strong>, numbered machine operations. At tick 89,345, instruction 89,345 changes the shell position <strong>bytes</strong>, stored numbers from 0 to 255, during <code>game_tick</code>, the function advancing one game frame. You might expect one earlier change. The real <code>sources(89345)</code> lookup lists 16 earlier <strong>stores</strong>, instructions that write bytes, plus results from <code>cos</code>, a math function, and <code>server_wind</code>, the server function supplying wind.</p>
+<h2 id="start">Start</h2>
+<p>First prove that the machine, recorder and reverse debugger still work:</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs check project 08</span>
+<span class="cex-line">node lab.mjs check project 09</span>
+<span class="cex-line">node lab.mjs check project 10</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>If a prerequisite fails, create a supplied project and record a run:</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node examples/start-chapter.mjs project11 supplied</span>
+<span class="cex-line">node examples/start-recorder.mjs project11 supplied</span>
+<span class="cex-line">node examples/start-debugger.mjs project11 supplied</span>
+<span class="cex-line">node lab.mjs record project11 --world 42 --out project11/run42.json</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Use <code>project11</code> below if you took that route.</p>
+<p>Choose how to create <code>project/query.mjs</code>:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Route</th><th>Command</th><th>What you receive</th></tr></thead><tbody>
+<tr><td>Type in</td><td><code>node examples/start-query.mjs project write</code></td><td>Ten unfinished regions with support code</td></tr>
+<tr><td>Inspect working code</td><td><code>node examples/start-query.mjs project supplied</code></td><td>The working checkpoint to test and break</td></tr>
+<tr><td>Build from the contract</td><td>No setup command</td><td>The stub from <code>lab.mjs start</code>; use <code>API.md</code></td></tr>
+</tbody></table></div>
+<p>The setup command refuses to replace an edited file. Both setup routes create unfinished <code>project/value-sources.mjs</code>. The ten regions are <code>keep-writes</code>, <code>by-byte</code>, <code>last-writer</code>, <code>leaves</code>, <code>producers</code>, <code>frames</code>, <code>follow</code>, <code>memory</code>, <code>replay</code> and <code>sources</code>.</p>
+<p>Run the first check with the description matching where you started:</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line"># Type-in route (write), including AI users before requesting changes:</span>
+<span class="cex-line">node lab.mjs check project 11 --help-used &quot;chapter write starter; ten regions unfinished&quot;</span>
+<span class="cex-line"># Supplied route:</span>
+<span class="cex-line">node lab.mjs check project 11 --help-used &quot;supplied query checkpoint; initial baseline&quot;</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>The route command records <code>write</code> or <code>supplied</code> in <code>PROJECT.json</code>, and every check receipt keeps it as <code>unit11_start_route</code>. That says where you began, not who wrote your current code; keep using <code>--help-used</code> to say what helped each attempt. The type-in route fails every unit 11 check with <code>not written yet</code>, and the supplied route passes them all. Either result is a baseline, not evidence of understanding.</p>
+<p>Keep the <code>// region: NAME</code> and <code>// endregion: NAME</code> markers. A listing replaces <strong>everything between its matching pair</strong>, including the line there that throws &quot;not written yet&quot;. The listings omit the marker lines. To recover later without losing edits, run the supplied setup commands above from the course folder with <code>project-recovery</code> in place of <code>project11</code>, then run <code>node examples/start-query.mjs project-recovery supplied</code> and compare its <code>query.mjs</code> with yours. Don&#39;t copy the checkpoint over your attempt.</p>
+<p>The index reads two machine fields that <code>API.md</code> does not name:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Field</th><th>Meaning</th><th>Regions that read it</th></tr></thead><tbody>
+<tr><td><code>state.stack</code></td><td>Values waiting for instructions</td><td><code>follow</code>, <code>memory</code></td></tr>
+<tr><td><code>state.result</code></td><td>Value returned by a finished call</td><td><code>replay</code></td></tr>
+</tbody></table></div>
+<p>Lesson 08&#39;s machine uses those names. If yours differs, change those reads.</p>
+<h2 id="last-writers-indexed">Last writers, indexed</h2>
+<p>Build the index during one replay:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Kept data</th><th>Use</th></tr></thead><tbody>
+<tr><td>Each byte&#39;s write ticks, in order</td><td>Binary search for the last tick below <code>beforeTick</code></td></tr>
+<tr><td>Function and instruction number <code>at</code></td><td>Report the writing instruction</td></tr>
+<tr><td>Write start and size</td><td>Report the whole write</td></tr>
+</tbody></table></div>
+<p>A 4-byte store adds four byte entries. Lesson 09&#39;s recording makes 65,859 entries. Growing typed arrays hold them in a few megabytes. A byte written 1,000 times needs about ten comparisons.</p>
+<p>Tour the supplied <code>List</code> near the top of your <code>query.mjs</code> now. It is that growing typed array: <code>push</code> doubles the array when it is full, and <code>done()</code> returns a copy of exactly what was pushed. Then tour the supplied lines at the start of <code>buildIndex</code>. They make one machine whose imports answer from the recording, as lesson 09&#39;s <code>replay</code> did, and <code>prepared</code>, which gives every instruction of every function a kind from the table <code>KIND</code> (<code>&#39;load&#39;</code>, <code>&#39;binary&#39;</code>, <code>&#39;call&#39;</code> and so on), so the replay looks up how an instruction moves values without reading its name again. An instruction outside the table stops the index before it runs anything.</p>
+<h3 id="keep-every-write">Keep every write</h3>
+<p>In <code>project/query.mjs</code>, replace the <code>keep-writes</code> region:</p>
+<figure class="code-example"><figcaption><strong>Keep each write, and who last wrote each byte so far</strong><span class="cex-location">examples/query-checkpoint.mjs · keep-writes</span></figcaption><p class="cex-change">Replace the keep-writes region.</p><pre tabindex="0" aria-label="Keep each write, and who last wrote each byte so far; code scrolls horizontally when needed"><code><span class="cex-line">  <span class="cex-comment">// Every write, one entry in each list, in tick order.</span></span>
+<span class="cex-line">  <span class="cex-keyword">const</span> wTick = <span class="cex-keyword">new</span> List(Int32Array);</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> wFunc = <span class="cex-keyword">new</span> List(Int32Array);</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> wAt = <span class="cex-keyword">new</span> List(Int32Array);</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> wAddress = <span class="cex-keyword">new</span> List(Int32Array);</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> wSize = <span class="cex-keyword">new</span> List(Int32Array);</span>
+<span class="cex-line">  <span class="cex-comment">// Per byte: the tick of the store that last wrote it so far, 0 if none.</span></span>
+<span class="cex-line">  <span class="cex-keyword">const</span> writer = <span class="cex-keyword">new</span> Int32Array(memorySize);</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> keepWrites = (event, t) =&gt; {</span>
+<span class="cex-line">    <span class="cex-keyword">for</span> (<span class="cex-keyword">const</span> w <span class="cex-keyword">of</span> event.writes) {</span>
+<span class="cex-line">      wTick.push(t);</span>
+<span class="cex-line">      wFunc.push(event.func);</span>
+<span class="cex-line">      wAt.push(event.at);</span>
+<span class="cex-line">      wAddress.push(w.address);</span>
+<span class="cex-line">      wSize.push(w.size);</span>
+<span class="cex-line">      writer.fill(t, w.address, w.address + w.size);</span>
+<span class="cex-line">    }</span>
+<span class="cex-line">  };</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>The replay calls <code>keepWrites</code> after every instruction with the instruction&#39;s event and tick. Each write goes into five lists at the same position, so write number <code>w</code> is <code>wTick[w]</code>, <code>wFunc[w]</code>, <code>wAt[w]</code>, <code>wAddress[w]</code> and <code>wSize[w]</code>. The replay runs in tick order, so the lists are in tick order without any sorting. <code>writer</code> is different: it holds, for every byte, only the latest store that wrote it. <code>lastWriter</code> doesn&#39;t use it. The chains later in this lesson do, because a load needs to know which store wrote each byte it reads at the moment it reads it.</p>
+<h3 id="group-the-writes-by-byte">Group the writes by byte</h3>
+<p>After the replay, <code>makeIndex</code> turns the writes into one list per byte. Replace the <code>by-byte</code> region:</p>
+<figure class="code-example"><figcaption><strong>One list of writes per byte, still in tick order</strong><span class="cex-location">examples/query-checkpoint.mjs · by-byte</span></figcaption><p class="cex-change">Replace the by-byte region.</p><pre tabindex="0" aria-label="One list of writes per byte, still in tick order; code scrolls horizontally when needed"><code><span class="cex-line">  <span class="cex-comment">// Per byte, the writes that touched it in tick order:</span></span>
+<span class="cex-line">  <span class="cex-comment">// byteWrites[byteStart[a]] up to byteWrites[byteStart[a + 1]].</span></span>
+<span class="cex-line">  <span class="cex-keyword">const</span> byteStart = <span class="cex-keyword">new</span> Int32Array(memorySize + <span class="cex-number">1</span>);</span>
+<span class="cex-line">  <span class="cex-keyword">for</span> (<span class="cex-keyword">let</span> w = <span class="cex-number">0</span>; w &lt; writes.tick.length; w++)</span>
+<span class="cex-line">    <span class="cex-keyword">for</span> (<span class="cex-keyword">let</span> i = <span class="cex-number">0</span>; i &lt; writes.size[w]; i++)</span>
+<span class="cex-line">      byteStart[writes.address[w] + i + <span class="cex-number">1</span>]++;</span>
+<span class="cex-line">  <span class="cex-keyword">for</span> (<span class="cex-keyword">let</span> a = <span class="cex-number">0</span>; a &lt; memorySize; a++) byteStart[a + <span class="cex-number">1</span>] += byteStart[a];</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> byteWrites = <span class="cex-keyword">new</span> Int32Array(byteStart[memorySize]);</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> next = byteStart.slice(<span class="cex-number">0</span>, memorySize);</span>
+<span class="cex-line">  <span class="cex-keyword">for</span> (<span class="cex-keyword">let</span> w = <span class="cex-number">0</span>; w &lt; writes.tick.length; w++)</span>
+<span class="cex-line">    <span class="cex-keyword">for</span> (<span class="cex-keyword">let</span> i = <span class="cex-number">0</span>; i &lt; writes.size[w]; i++)</span>
+<span class="cex-line">      byteWrites[next[writes.address[w] + i]++] = w;</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>All the per-byte lists live in one <code>Int32Array</code>, <code>byteWrites</code>, one after another, and <code>byteStart[a]</code> is where byte <code>a</code>&#39;s list begins. The first loop counts how many writes cover each byte, the second turns the counts into starting places, and the third puts each write&#39;s number at the next free place of every byte it covers. Writes are placed in tick order, so each byte&#39;s list is in tick order too, which is what the binary search needs.</p>
+<h3 id="binary-search-one-byte-s-list">Binary search one byte&#39;s list</h3>
+<p>Replace the <code>last-writer</code> region:</p>
+<figure class="code-example"><figcaption><strong>lastWriter: the greatest tick below beforeTick</strong><span class="cex-location">examples/query-checkpoint.mjs · last-writer</span></figcaption><p class="cex-change">Replace the last-writer region.</p><pre tabindex="0" aria-label="lastWriter: the greatest tick below beforeTick; code scrolls horizontally when needed"><code><span class="cex-line">  <span class="cex-keyword">const</span> lastWriter = (address, beforeTick) =&gt; {</span>
+<span class="cex-line">    <span class="cex-keyword">if</span> (!Number.isInteger(address) || address &lt; <span class="cex-number">0</span> || address &gt;= memorySize)</span>
+<span class="cex-line">      <span class="cex-keyword">throw</span> Error(</span>
+<span class="cex-line">        <span class="cex-string">`lastWriter: ${address} is not an address in memory (0 to ${memorySize - 1})`</span>,</span>
+<span class="cex-line">      );</span>
+<span class="cex-line">    <span class="cex-keyword">if</span> (typeof beforeTick !== <span class="cex-string">&#39;number&#39;</span> || Number.isNaN(beforeTick))</span>
+<span class="cex-line">      <span class="cex-keyword">throw</span> Error(<span class="cex-string">`lastWriter: beforeTick must be a number, got ${beforeTick}`</span>);</span>
+<span class="cex-line">    <span class="cex-comment">// Binary search for the first write at or after beforeTick.</span></span>
+<span class="cex-line">    <span class="cex-keyword">let</span> lo = byteStart[address];</span>
+<span class="cex-line">    <span class="cex-keyword">let</span> hi = byteStart[address + <span class="cex-number">1</span>];</span>
+<span class="cex-line">    while (lo &lt; hi) {</span>
+<span class="cex-line">      <span class="cex-keyword">const</span> mid = (lo + hi) &gt;&gt; <span class="cex-number">1</span>;</span>
+<span class="cex-line">      <span class="cex-keyword">if</span> (writes.tick[byteWrites[mid]] &lt; beforeTick) lo = mid + <span class="cex-number">1</span>;</span>
+<span class="cex-line">      <span class="cex-keyword">else</span> hi = mid;</span>
+<span class="cex-line">    }</span>
+<span class="cex-line">    <span class="cex-keyword">if</span> (lo === byteStart[address]) <span class="cex-keyword">return</span> <span class="cex-keyword">null</span>;</span>
+<span class="cex-line">    <span class="cex-keyword">const</span> w = byteWrites[lo - <span class="cex-number">1</span>];</span>
+<span class="cex-line">    <span class="cex-keyword">return</span> {</span>
+<span class="cex-line">      tick: writes.tick[w],</span>
+<span class="cex-line">      func: writes.func[w],</span>
+<span class="cex-line">      at: writes.at[w],</span>
+<span class="cex-line">      address: writes.address[w],</span>
+<span class="cex-line">      size: writes.size[w],</span>
+<span class="cex-line">    };</span>
+<span class="cex-line">  };</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>The loop narrows <code>lo</code> and <code>hi</code> to the first write at or after <code>beforeTick</code>, so the write just before it, at <code>lo - 1</code>, is the answer. If there is none, nothing wrote the byte before that tick. The answer is the whole write, its start and size, even when the byte is inside a wider store. The debugger&#39;s <code>lastWrite</code> at position <code>p</code> is <code>lastWriter(address, p + 1)</code>, because the instruction at tick <code>p</code> has already run at position <code>p</code>.</p>
+<p>Question 11a: in Lob, seed 3, mode 0 (no defences), how many times is the byte at the address <code>g + 72</code> written during <code>game_init</code> and the first 10 game frames, where <code>g</code> is the 4 bytes at 78,112? <code>g + 72</code> is the lowest byte of the game-frame counter. Commit:</p>
+<figure class="code-example"><figcaption><strong>Observed output</strong></figcaption><pre tabindex="0" aria-label="Observed output; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 11a YOUR_ANSWER</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Check <code>11.last-writer</code> asks generated questions about recordings you haven&#39;t seen and compares with a scan of every write. It and the other checks this lesson names make up unit 11&#39;s checks, which one command runs:</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs check project 11 --help-used &quot;describe what helped&quot;</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>On the type-in route they still fail with &quot;not written yet&quot; at this point, because <code>buildIndex</code> runs the regions that follow values before it returns. Run the command again once the <code>sources</code> region is filled.</p>
+<h2 id="where-a-value-came-from">Where a value came from</h2>
+<p>A store copies a value off the stack, and that value was computed by an earlier instruction from its operands. Those came from loads, constants, locals or calls, and each load read bytes that an earlier store wrote or that still held their initial value. Following those links backward from a store gives the <strong>chain</strong> of the stored value.</p>
+<figure><img src="figures/value-chain.svg" alt="The chain of the shell position stored at g + 40 at tick 89,345, in call 20 of lesson 09&#39;s recording. It comes from the position and the horizontal speed stored in call 19 and from answer 3, server_wind. The position comes from the cannon position stored by game_init and from answer 1, cos; the speed comes from answer 1 and from 11 presses of up, each storing the power from the one before, back to the key and the angle and power stored by game_init."></figure>
+<p>A box is a store, named by the field of <code>g</code> it wrote, with its tick and call. An oval is an outside answer, named by its recording index. An arrow points to an input value.</p>
+<p><code>sources(tick)</code> takes a store tick and returns four sorted lists:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>List</th><th>Contents</th></tr></thead><tbody>
+<tr><td><code>stores</code></td><td>Earlier stores on the chain, by tick</td></tr>
+<tr><td><code>answers</code></td><td>Outside answers, by <code>recording.answers</code> index</td></tr>
+<tr><td><code>args</code></td><td>Game-call arguments as <code>[call, index]</code></td></tr>
+<tr><td><code>initial</code></td><td>Bytes loaded before any store wrote them</td></tr>
+</tbody></table></div>
+<p>The chain follows values, not addresses. A load depends on bytes read, while a store passes on its value. Otherwise every chain would include the pointer <code>g</code>.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Producer</th><th>Inputs followed</th></tr></thead><tbody>
+<tr><td>Arithmetic or <code>select</code></td><td>Every value operand</td></tr>
+<tr><td>Load or store</td><td>Data bytes or stored value, never the address</td></tr>
+<tr><td>Local, global or defined call</td><td>The value passed through</td></tr>
+<tr><td>Outside function</td><td>Its recorded answer</td></tr>
+<tr><td>Constant</td><td>None</td></tr>
+</tbody></table></div>
+<p><code>API.md</code> settles the cases that could go either way: <code>select</code> depends on its condition as well as both values, a one-byte store on the whole value it was given, and a load of bytes written by several stores on all of them.</p>
+<p>Question 11f: a store at <code>g + 8</code> writes the <code>i32.add</code> of two operands: a load of the 4 bytes at <code>g + 4</code>, which the store at tick 5,000 last wrote, and <code>i32.const 3</code>. The address <code>g</code> came from a load at 78,112, which the store at tick 1,000 wrote. Which of these stores are on the stored value&#39;s chain: (a) tick 5,000 only, (b) tick 1,000 only, or (c) both? Answer <code>a</code>, <code>b</code> or <code>c</code>, and commit:</p>
+<figure class="code-example"><figcaption><strong>Observed output</strong></figcaption><pre tabindex="0" aria-label="Observed output; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 11f YOUR_ANSWER</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<h2 id="how-to-follow-a-value">How to follow a value</h2>
+<p>Replay once and give every value a <strong>producer</strong>, the tick of the instruction that made it. Keep a producer beside stack values, locals, globals and memory bytes.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Instruction</th><th>Producer movement</th></tr></thead><tbody>
+<tr><td>Arithmetic</td><td>Pop operand producers; push this tick</td></tr>
+<tr><td>Constant</td><td>Push a value with no inputs</td></tr>
+<tr><td>Local or global</td><td>Move the producer with the value</td></tr>
+<tr><td>Load</td><td>Record each read byte&#39;s producer; push this tick</td></tr>
+<tr><td>Store</td><td>Record the value producer; mark written bytes with this tick</td></tr>
+<tr><td>Outside call</td><td>Push the recorded answer&#39;s producer</td></tr>
+<tr><td>Defined call</td><td>Move argument producers into parameters; return the result producer</td></tr>
+<tr><td>Game-call argument</td><td>Create a producer reported as <code>[call, index]</code></td></tr>
+</tbody></table></div>
+<p>Branches cut the stack back, so cut the producers back with it, keeping a block&#39;s result.</p>
+<p>Record, for each tick, the producers it took as inputs. <code>sources(tick)</code> then walks backward from the store&#39;s input. Visit a tick, add its inputs to the walk, note each store, answer and argument met, and never visit a tick twice. The walk only touches the chain, so most questions finish in a few thousand steps whatever the recording&#39;s length.</p>
+<p>The seven listings below build that procedure. Three of their choices save memory without changing any answer: a constant gets the producer &quot;nothing&quot; instead of its own tick, since nothing can be on its chain; a value computed from a single producer takes that producer instead of a tick of its own, since its chain is the same; and an import call&#39;s value takes its answer&#39;s producer directly.</p>
+<h3 id="number-the-leaves">Number the leaves</h3>
+<p>A producer has to fit in one slot of an <code>Int32Array</code>. Replace the <code>leaves</code> region:</p>
+<figure class="code-example"><figcaption><strong>One whole number for every kind of producer</strong><span class="cex-location">examples/query-checkpoint.mjs · leaves</span></figcaption><p class="cex-change">Replace the leaves region.</p><pre tabindex="0" aria-label="One whole number for every kind of producer; code scrolls horizontally when needed"><code><span class="cex-line">  <span class="cex-comment">// A producer is one whole number: 0 is nothing (a constant), t &gt; 0 is the</span></span>
+<span class="cex-line">  <span class="cex-comment">// instruction at tick t, and the leaves are negative: the answers first, then</span></span>
+<span class="cex-line">  <span class="cex-comment">// every argument of every call, then the initial bytes by address.</span></span>
+<span class="cex-line">  <span class="cex-keyword">const</span> nAnswers = recording.answers.length;</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> argBase = [];</span>
+<span class="cex-line">  <span class="cex-keyword">let</span> nArgs = <span class="cex-number">0</span>;</span>
+<span class="cex-line">  <span class="cex-keyword">for</span> (<span class="cex-keyword">const</span> c <span class="cex-keyword">of</span> calls) {</span>
+<span class="cex-line">    argBase.push(nArgs);</span>
+<span class="cex-line">    nArgs += c.args.length;</span>
+<span class="cex-line">  }</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> argCall = <span class="cex-keyword">new</span> Int32Array(nArgs);</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> argPos = <span class="cex-keyword">new</span> Int32Array(nArgs);</span>
+<span class="cex-line">  calls.forEach((c, k) =&gt;</span>
+<span class="cex-line">    c.args.forEach((_, i) =&gt; {</span>
+<span class="cex-line">      argCall[argBase[k] + i] = k;</span>
+<span class="cex-line">      argPos[argBase[k] + i] = i;</span>
+<span class="cex-line">    }),</span>
+<span class="cex-line">  );</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> answerId = (a) =&gt; -<span class="cex-number">1</span> - a;</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> argId = (k, i) =&gt; -<span class="cex-number">1</span> - nAnswers - argBase[k] - i;</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> initialId = (address) =&gt; -<span class="cex-number">1</span> - nAnswers - nArgs - address;</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>The <strong>leaves</strong> are the producers a chain ends at: an answer, an argument of a call into the game, or an initial byte. Ticks are positive, so the leaves take the negative numbers, one range after another: answer <code>a</code> is <code>-1 - a</code>, then every argument of every call, in call order, then every byte of memory by address. <code>argBase[k]</code> is where call <code>k</code>&#39;s arguments start in that range, and <code>argCall</code> and <code>argPos</code> turn an argument&#39;s number back into <code>[call, index]</code> when <code>sources</code> reports it. The number 0 is left for nothing.</p>
+<h3 id="producers-beside-the-machine-s-values">Producers beside the machine&#39;s values</h3>
+<p>Replace the <code>producers</code> region:</p>
+<figure class="code-example"><figcaption><strong>What the index records per tick, and the producers of what the machine holds</strong><span class="cex-location">examples/query-checkpoint.mjs · producers</span></figcaption><p class="cex-change">Replace the producers region.</p><pre tabindex="0" aria-label="What the index records per tick, and the producers of what the machine holds; code scrolls horizontally when needed"><code><span class="cex-line">  <span class="cex-comment">// Per tick: where its inputs start in deps, and whether it was a store.</span></span>
+<span class="cex-line">  <span class="cex-keyword">const</span> depStart = <span class="cex-keyword">new</span> List(Int32Array);</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> deps = <span class="cex-keyword">new</span> List(Int32Array);</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> isStore = <span class="cex-keyword">new</span> List(Uint8Array);</span>
+<span class="cex-line">  depStart.push(<span class="cex-number">0</span>); <span class="cex-comment">// tick 0 is no instruction</span></span>
+<span class="cex-line">  isStore.push(<span class="cex-number">0</span>);</span>
+<span class="cex-line"></span>
+<span class="cex-line">  <span class="cex-comment">// The producers of what the machine holds right now: one per stack value,</span></span>
+<span class="cex-line">  <span class="cex-comment">// one per global, and the frames with one per local.</span></span>
+<span class="cex-line">  <span class="cex-keyword">let</span> P = <span class="cex-keyword">new</span> Int32Array(<span class="cex-number">1024</span>);</span>
+<span class="cex-line">  <span class="cex-keyword">let</span> sp = <span class="cex-number">0</span>;</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> G = <span class="cex-keyword">new</span> Int32Array(program.globals.length);</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> frames = []; <span class="cex-comment">// { func, locals, base, labels: [{ height, arity, loop }] }</span></span>
+<span class="cex-line">  <span class="cex-keyword">const</span> push = (id) =&gt; {</span>
+<span class="cex-line">    <span class="cex-keyword">if</span> (sp === P.length) {</span>
+<span class="cex-line">      <span class="cex-keyword">const</span> bigger = <span class="cex-keyword">new</span> Int32Array(P.length * <span class="cex-number">2</span>);</span>
+<span class="cex-line">      bigger.set(P);</span>
+<span class="cex-line">      P = bigger;</span>
+<span class="cex-line">    }</span>
+<span class="cex-line">    P[sp++] = id;</span>
+<span class="cex-line">  };</span>
+<span class="cex-line"></span>
+<span class="cex-line">  <span class="cex-comment">// A computed value. With no operand producer it is nothing; with one, it</span></span>
+<span class="cex-line">  <span class="cex-comment">// carries that operand&#39;s chain, so it takes its producer; with more, it is</span></span>
+<span class="cex-line">  <span class="cex-comment">// tick t, whose inputs are the operands&#39; producers.</span></span>
+<span class="cex-line">  <span class="cex-keyword">const</span> scratch = <span class="cex-keyword">new</span> Int32Array(<span class="cex-number">8</span>);</span>
+<span class="cex-line">  <span class="cex-keyword">let</span> nScratch = <span class="cex-number">0</span>;</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> add = (id) =&gt; {</span>
+<span class="cex-line">    <span class="cex-keyword">if</span> (id === <span class="cex-number">0</span>) <span class="cex-keyword">return</span>;</span>
+<span class="cex-line">    <span class="cex-keyword">for</span> (<span class="cex-keyword">let</span> i = <span class="cex-number">0</span>; i &lt; nScratch; i++) <span class="cex-keyword">if</span> (scratch[i] === id) <span class="cex-keyword">return</span>;</span>
+<span class="cex-line">    scratch[nScratch++] = id;</span>
+<span class="cex-line">  };</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> made = (t) =&gt; {</span>
+<span class="cex-line">    <span class="cex-keyword">if</span> (nScratch === <span class="cex-number">0</span>) <span class="cex-keyword">return</span> <span class="cex-number">0</span>;</span>
+<span class="cex-line">    <span class="cex-keyword">if</span> (nScratch === <span class="cex-number">1</span>) <span class="cex-keyword">return</span> scratch[<span class="cex-number">0</span>];</span>
+<span class="cex-line">    <span class="cex-keyword">for</span> (<span class="cex-keyword">let</span> i = <span class="cex-number">0</span>; i &lt; nScratch; i++) deps.push(scratch[i]);</span>
+<span class="cex-line">    <span class="cex-keyword">return</span> t;</span>
+<span class="cex-line">  };</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p><code>depStart</code>, <code>deps</code> and <code>isStore</code> are what the index keeps for the questions. Tick <code>t</code>&#39;s inputs run from <code>deps[depStart[t]]</code> up to, but not including, <code>deps[depStart[t + 1]]</code>, so every tick costs one number in <code>depStart</code> and one byte in <code>isStore</code>, however many inputs it has. <code>P</code> and <code>sp</code> mirror the machine&#39;s value stack, one producer per value, <code>G</code> mirrors the globals, and each frame will hold one producer per local. These last only as long as the replay.</p>
+<p><code>add</code> and <code>made</code> make a computed value&#39;s producer. <code>add</code> collects the operands&#39; producers, skipping 0, which means no producer, and any producer already collected. <code>made(t)</code> returns 0 if none was collected, the one producer if only one was, and otherwise records them all as tick <code>t</code>&#39;s inputs and returns <code>t</code>. An <code>i32.add</code> of a loaded value and a constant therefore passes on the load&#39;s producer, and its chain is the load&#39;s chain, as the rules ask.</p>
+<h3 id="branches-returns-and-calls">Branches, returns and calls</h3>
+<p>Replace the <code>frames</code> region:</p>
+<figure class="code-example"><figcaption><strong>Cut the producers back as the stack is cut back</strong><span class="cex-location">examples/query-checkpoint.mjs · frames</span></figcaption><p class="cex-change">Replace the frames region.</p><pre tabindex="0" aria-label="Cut the producers back as the stack is cut back; code scrolls horizontally when needed"><code><span class="cex-line">  <span class="cex-comment">// A branch keeps its target&#39;s results and cuts the producers back with the</span></span>
+<span class="cex-line">  <span class="cex-comment">// stack; a loop&#39;s label stays, because the loop can be branched to again.</span></span>
+<span class="cex-line">  <span class="cex-keyword">const</span> branch = (frame, depth) =&gt; {</span>
+<span class="cex-line">    <span class="cex-keyword">const</span> label = frame.labels[frame.labels.length - <span class="cex-number">1</span> - depth];</span>
+<span class="cex-line">    <span class="cex-keyword">for</span> (<span class="cex-keyword">let</span> i = <span class="cex-number">0</span>; i &lt; label.arity; i++)</span>
+<span class="cex-line">      P[label.height + i] = P[sp - label.arity + i];</span>
+<span class="cex-line">    sp = label.height + label.arity;</span>
+<span class="cex-line">    frame.labels.length -= label.loop ? depth : depth + <span class="cex-number">1</span>;</span>
+<span class="cex-line">  };</span>
+<span class="cex-line">  <span class="cex-comment">// A return hands the results&#39; producers back to the caller; the outermost</span></span>
+<span class="cex-line">  <span class="cex-comment">// call&#39;s result leaves the machine.</span></span>
+<span class="cex-line">  <span class="cex-keyword">const</span> leave = () =&gt; {</span>
+<span class="cex-line">    <span class="cex-keyword">const</span> frame = frames.pop();</span>
+<span class="cex-line">    <span class="cex-keyword">const</span> n = prepared.get(frame.func).results;</span>
+<span class="cex-line">    <span class="cex-keyword">for</span> (<span class="cex-keyword">let</span> i = <span class="cex-number">0</span>; i &lt; n; i++) P[frame.base + i] = P[sp - n + i];</span>
+<span class="cex-line">    sp = frame.base + (frames.length ? n : <span class="cex-number">0</span>);</span>
+<span class="cex-line">  };</span>
+<span class="cex-line">  <span class="cex-comment">// A call&#39;s arguments become the new frame&#39;s first locals; the other locals</span></span>
+<span class="cex-line">  <span class="cex-comment">// start as nothing.</span></span>
+<span class="cex-line">  <span class="cex-keyword">const</span> enter = (func, args) =&gt; {</span>
+<span class="cex-line">    <span class="cex-keyword">const</span> locals = <span class="cex-keyword">new</span> Int32Array(args.length + prepared.get(func).locals);</span>
+<span class="cex-line">    locals.set(args);</span>
+<span class="cex-line">    frames.push({ func, locals, base: sp, labels: [] });</span>
+<span class="cex-line">  };</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p><code>branch</code>, <code>leave</code> and <code>enter</code> follow lesson 08&#39;s branch, return and call. A label remembers the stack&#39;s height when its block began and how many results the block leaves. <code>branch</code> copies those results&#39; producers down to that height and cuts <code>sp</code> there, so the values a branch drops take their producers with them. A branch to a <code>loop</code> keeps the loop&#39;s label, because the loop can be branched to again. <code>leave</code> does the same for a function&#39;s results, and <code>enter</code> starts a frame whose first locals are the producers of the call&#39;s arguments and whose other locals are nothing.</p>
+<h3 id="move-the-producers-instruction-by-instruction">Move the producers instruction by instruction</h3>
+<p>Replace the <code>follow</code> region:</p>
+<figure class="code-example"><figcaption><strong>follow: one case per kind of instruction</strong><span class="cex-location">examples/query-checkpoint.mjs · follow</span></figcaption><p class="cex-change">Replace the follow region.</p><pre tabindex="0" aria-label="follow: one case per kind of instruction; code scrolls horizontally when needed"><code><span class="cex-line">  <span class="cex-comment">// Move the producers as the instruction at tick t is about to move values.</span></span>
+<span class="cex-line">  <span class="cex-comment">// stack is the machine&#39;s value stack before the instruction runs.</span></span>
+<span class="cex-line">  <span class="cex-keyword">const</span> follow = (kind, ins, frame, t, stack) =&gt; {</span>
+<span class="cex-line">    switch (kind) {</span>
+<span class="cex-line">      case <span class="cex-string">&#39;block&#39;</span>:</span>
+<span class="cex-line">        frame.labels.push({ height: sp, arity: ins[<span class="cex-number">1</span>] ? <span class="cex-number">1</span> : <span class="cex-number">0</span>, loop: <span class="cex-keyword">false</span> });</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      case <span class="cex-string">&#39;loop&#39;</span>:</span>
+<span class="cex-line">        frame.labels.push({ height: sp, arity: <span class="cex-number">0</span>, loop: <span class="cex-keyword">true</span> });</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      case <span class="cex-string">&#39;br&#39;</span>:</span>
+<span class="cex-line">        branch(frame, ins[<span class="cex-number">1</span>]);</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      case <span class="cex-string">&#39;br_if&#39;</span>:</span>
+<span class="cex-line">        sp--; <span class="cex-comment">// the condition is a decision: on no chain</span></span>
+<span class="cex-line">        <span class="cex-keyword">if</span> (stack[stack.length - <span class="cex-number">1</span>] !== <span class="cex-number">0</span>) branch(frame, ins[<span class="cex-number">1</span>]);</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      case <span class="cex-string">&#39;end&#39;</span>:</span>
+<span class="cex-line">        <span class="cex-keyword">if</span> (frame.labels.length) frame.labels.pop();</span>
+<span class="cex-line">        <span class="cex-keyword">else</span> leave();</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      case <span class="cex-string">&#39;return&#39;</span>:</span>
+<span class="cex-line">        leave();</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      case <span class="cex-string">&#39;call&#39;</span>: {</span>
+<span class="cex-line">        <span class="cex-keyword">const</span> n = program.typeOf(ins[<span class="cex-number">1</span>]).params.length;</span>
+<span class="cex-line">        <span class="cex-keyword">if</span> (ins[<span class="cex-number">1</span>] &lt; nImports) {</span>
+<span class="cex-line">          sp -= n; <span class="cex-comment">// an import&#39;s arguments are not followed</span></span>
+<span class="cex-line">          <span class="cex-keyword">if</span> (program.typeOf(ins[<span class="cex-number">1</span>]).results.length)</span>
+<span class="cex-line">            push(answerId(answered.position()));</span>
+<span class="cex-line">        } <span class="cex-keyword">else</span> {</span>
+<span class="cex-line">          <span class="cex-keyword">const</span> args = P.slice(sp - n, sp);</span>
+<span class="cex-line">          sp -= n;</span>
+<span class="cex-line">          enter(ins[<span class="cex-number">1</span>], args);</span>
+<span class="cex-line">        }</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      }</span>
+<span class="cex-line">      case <span class="cex-string">&#39;local.get&#39;</span>:</span>
+<span class="cex-line">        push(frame.locals[ins[<span class="cex-number">1</span>]]);</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      case <span class="cex-string">&#39;local.set&#39;</span>:</span>
+<span class="cex-line">        frame.locals[ins[<span class="cex-number">1</span>]] = P[--sp];</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      case <span class="cex-string">&#39;local.tee&#39;</span>:</span>
+<span class="cex-line">        frame.locals[ins[<span class="cex-number">1</span>]] = P[sp - <span class="cex-number">1</span>];</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      case <span class="cex-string">&#39;global.get&#39;</span>:</span>
+<span class="cex-line">        push(G[ins[<span class="cex-number">1</span>]]);</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      case <span class="cex-string">&#39;global.set&#39;</span>:</span>
+<span class="cex-line">        G[ins[<span class="cex-number">1</span>]] = P[--sp];</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      case <span class="cex-string">&#39;const&#39;</span>:</span>
+<span class="cex-line">        push(<span class="cex-number">0</span>);</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      case <span class="cex-string">&#39;unary&#39;</span>:</span>
+<span class="cex-line">        break; <span class="cex-comment">// the same operand, so the same chain</span></span>
+<span class="cex-line">      case <span class="cex-string">&#39;binary&#39;</span>:</span>
+<span class="cex-line">        nScratch = <span class="cex-number">0</span>;</span>
+<span class="cex-line">        add(P[sp - <span class="cex-number">2</span>]);</span>
+<span class="cex-line">        add(P[sp - <span class="cex-number">1</span>]);</span>
+<span class="cex-line">        sp -= <span class="cex-number">1</span>;</span>
+<span class="cex-line">        P[sp - <span class="cex-number">1</span>] = made(t);</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      case <span class="cex-string">&#39;select&#39;</span>:</span>
+<span class="cex-line">        nScratch = <span class="cex-number">0</span>;</span>
+<span class="cex-line">        add(P[sp - <span class="cex-number">3</span>]);</span>
+<span class="cex-line">        add(P[sp - <span class="cex-number">2</span>]);</span>
+<span class="cex-line">        add(P[sp - <span class="cex-number">1</span>]);</span>
+<span class="cex-line">        sp -= <span class="cex-number">2</span>;</span>
+<span class="cex-line">        P[sp - <span class="cex-number">1</span>] = made(t);</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      case <span class="cex-string">&#39;load&#39;</span>:</span>
+<span class="cex-line">        load(ins, t, stack);</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">      case <span class="cex-string">&#39;store&#39;</span>:</span>
+<span class="cex-line">        store();</span>
+<span class="cex-line">        break;</span>
+<span class="cex-line">    }</span>
+<span class="cex-line">  };</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p><code>follow</code> runs just before the machine runs the instruction, while the operands are still on the machine&#39;s stack, and does to <code>P</code> what the instruction is about to do to the stack. <code>br_if</code> drops its condition&#39;s producer without recording it anywhere, because a branch&#39;s condition is on no chain (&quot;Decisions are not followed&quot; below says why); it reads the condition&#39;s value from the machine&#39;s stack only to know whether the branch will be taken. An import call drops its arguments&#39; producers and pushes the leaf of the answer the machine is about to use. A call to a defined function moves its arguments&#39; producers into the new frame. Loads and stores go to the next region.</p>
+<h3 id="loads-and-stores-bytes-not-addresses">Loads and stores: bytes, not addresses</h3>
+<p>Replace the <code>memory</code> region:</p>
+<figure class="code-example"><figcaption><strong>A load depends on the bytes it reads; a store on its value</strong><span class="cex-location">examples/query-checkpoint.mjs · memory</span></figcaption><p class="cex-change">Replace the memory region.</p><pre tabindex="0" aria-label="A load depends on the bytes it reads; a store on its value; code scrolls horizontally when needed"><code><span class="cex-line">  <span class="cex-comment">// A load depends on the bytes it read, each on the store that last wrote</span></span>
+<span class="cex-line">  <span class="cex-comment">// it, or on the byte itself if no store has. Its address is not followed.</span></span>
+<span class="cex-line">  <span class="cex-keyword">const</span> load = (ins, t, stack) =&gt; {</span>
+<span class="cex-line">    <span class="cex-keyword">const</span> address = (stack[stack.length - <span class="cex-number">1</span>] &gt;&gt;&gt; <span class="cex-number">0</span>) + ins[<span class="cex-number">2</span>];</span>
+<span class="cex-line">    nScratch = <span class="cex-number">0</span>;</span>
+<span class="cex-line">    <span class="cex-keyword">for</span> (<span class="cex-keyword">let</span> i = <span class="cex-number">0</span>; i &lt; LOAD_SIZE[ins[<span class="cex-number">0</span>]]; i++) {</span>
+<span class="cex-line">      <span class="cex-keyword">if</span> (address + i &gt;= memorySize) break;</span>
+<span class="cex-line">      <span class="cex-keyword">const</span> w = writer[address + i];</span>
+<span class="cex-line">      add(w !== <span class="cex-number">0</span> ? w : initialId(address + i));</span>
+<span class="cex-line">    }</span>
+<span class="cex-line">    P[sp - <span class="cex-number">1</span>] = made(t);</span>
+<span class="cex-line">  };</span>
+<span class="cex-line">  <span class="cex-comment">// A store&#39;s only input is its value&#39;s producer; its address is not</span></span>
+<span class="cex-line">  <span class="cex-comment">// followed. keepWrites then makes this tick the writer of every byte.</span></span>
+<span class="cex-line">  <span class="cex-keyword">const</span> store = () =&gt; {</span>
+<span class="cex-line">    <span class="cex-keyword">const</span> value = P[--sp];</span>
+<span class="cex-line">    sp--;</span>
+<span class="cex-line">    <span class="cex-keyword">if</span> (value !== <span class="cex-number">0</span>) deps.push(value);</span>
+<span class="cex-line">  };</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>A load reads its address from the machine&#39;s stack and looks up, in <code>writer</code>, the store that last wrote each byte it is about to read. A byte no store has written gives its initial leaf. The load&#39;s result replaces the address&#39;s producer on top of <code>P</code>, so the address is never an input. A store pops its value&#39;s producer and records it as its only input, then drops the address&#39;s producer. After the machine runs it, <code>keepWrites</code> makes this tick the writer of every byte it wrote, so the next load of those bytes depends on this store.</p>
+<h3 id="replay-once">Replay once</h3>
+<p>Replace the <code>replay</code> region:</p>
+<figure class="code-example"><figcaption><strong>Replay every call, keeping the producers in step with the machine</strong><span class="cex-location">examples/query-checkpoint.mjs · replay</span></figcaption><p class="cex-change">Replace the replay region.</p><pre tabindex="0" aria-label="Replay every call, keeping the producers in step with the machine; code scrolls horizontally when needed"><code><span class="cex-line">  <span class="cex-keyword">for</span> (<span class="cex-keyword">let</span> k = <span class="cex-number">0</span>; k &lt; calls.length; k++) {</span>
+<span class="cex-line">    m.begin(calls[k].name, calls[k].args);</span>
+<span class="cex-line">    enter(</span>
+<span class="cex-line">      program.exportIndex(calls[k].name),</span>
+<span class="cex-line">      calls[k].args.map((_, i) =&gt; argId(k, i)),</span>
+<span class="cex-line">    );</span>
+<span class="cex-line">    while (m.running) {</span>
+<span class="cex-line">      <span class="cex-keyword">const</span> top = s.frames[s.frames.length - <span class="cex-number">1</span>];</span>
+<span class="cex-line">      <span class="cex-keyword">const</span> frame = frames[frames.length - <span class="cex-number">1</span>];</span>
+<span class="cex-line">      <span class="cex-keyword">const</span> fn = prepared.get(top.func);</span>
+<span class="cex-line">      <span class="cex-keyword">const</span> ins = fn.code[top.at];</span>
+<span class="cex-line">      <span class="cex-keyword">const</span> kind = fn.kinds[top.at];</span>
+<span class="cex-line">      <span class="cex-keyword">const</span> t = s.tick + <span class="cex-number">1</span>;</span>
+<span class="cex-line">      depStart.push(deps.n);</span>
+<span class="cex-line">      isStore.push(kind === <span class="cex-string">&#39;store&#39;</span> ? <span class="cex-number">1</span> : <span class="cex-number">0</span>);</span>
+<span class="cex-line">      follow(kind, ins, frame, t, s.stack);</span>
+<span class="cex-line">      <span class="cex-keyword">const</span> asked = answered.position();</span>
+<span class="cex-line">      <span class="cex-keyword">const</span> event = m.step();</span>
+<span class="cex-line">      keepWrites(event, t);</span>
+<span class="cex-line">      <span class="cex-comment">// The producers must still match the machine: its stack, its frames and</span></span>
+<span class="cex-line">      <span class="cex-comment">// the answers it has used.</span></span>
+<span class="cex-line">      <span class="cex-keyword">const</span> used = kind === <span class="cex-string">&#39;call&#39;</span> &amp;&amp; ins[<span class="cex-number">1</span>] &lt; nImports ? <span class="cex-number">1</span> : <span class="cex-number">0</span>;</span>
+<span class="cex-line">      <span class="cex-keyword">if</span> (</span>
+<span class="cex-line">        frame.func !== top.func ||</span>
+<span class="cex-line">        sp !== s.stack.length ||</span>
+<span class="cex-line">        frames.length !== s.frames.length ||</span>
+<span class="cex-line">        answered.position() !== asked + used ||</span>
+<span class="cex-line">        (event.writes.length !== <span class="cex-number">0</span>) !== (kind === <span class="cex-string">&#39;store&#39;</span>)</span>
+<span class="cex-line">      )</span>
+<span class="cex-line">        <span class="cex-keyword">throw</span> Error(</span>
+<span class="cex-line">          <span class="cex-string">`buildIndex: lost track of the machine at tick ${t} (${ins[0]} at (${event.func}, ${event.at}))`</span>,</span>
+<span class="cex-line">        );</span>
+<span class="cex-line">    }</span>
+<span class="cex-line">    <span class="cex-keyword">const</span> result = s.result === <span class="cex-keyword">undefined</span> ? <span class="cex-keyword">null</span> : s.result;</span>
+<span class="cex-line">    <span class="cex-keyword">if</span> (!Object.<span class="cex-keyword">is</span>(result, recording.results[k]))</span>
+<span class="cex-line">      <span class="cex-keyword">throw</span> Error(</span>
+<span class="cex-line">        <span class="cex-string">`buildIndex: call ${k} returned ${result}, the recording says ${recording.results[k]}`</span>,</span>
+<span class="cex-line">      );</span>
+<span class="cex-line">  }</span>
+<span class="cex-line">  depStart.push(deps.n);</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Each call begins with a frame whose locals are the call&#39;s argument leaves. Then, for every instruction, the loop records where its inputs start, moves the producers with <code>follow</code>, lets your machine run it and keeps its writes. After each instruction it compares the producers with the machine: the same stack height, the same number of frames, one answer used by an import call and none otherwise, and writes exactly when the instruction was a store. A mistake in <code>follow</code> then stops the replay at the first tick where one of these disagrees, instead of giving wrong chains later. After each call, the result must be the recorded one, as in lesson 09.</p>
+<h3 id="walk-back-from-a-store">Walk back from a store</h3>
+<p>Replace the <code>sources</code> region:</p>
+<figure class="code-example"><figcaption><strong>sources: visit each producer on the chain once</strong><span class="cex-location">examples/query-checkpoint.mjs · sources</span></figcaption><p class="cex-change">Replace the sources region.</p><pre tabindex="0" aria-label="sources: visit each producer on the chain once; code scrolls horizontally when needed"><code><span class="cex-line">  <span class="cex-comment">// seenTick[t] === epoch: tick t was visited during the current question.</span></span>
+<span class="cex-line">  <span class="cex-keyword">const</span> { nAnswers, nArgs, argCall, argPos } = leaves;</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> seenTick = <span class="cex-keyword">new</span> Int32Array(end + <span class="cex-number">1</span>);</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> seenLeaf = <span class="cex-keyword">new</span> Int32Array(nAnswers + nArgs + memorySize);</span>
+<span class="cex-line">  <span class="cex-keyword">let</span> epoch = <span class="cex-number">0</span>;</span>
+<span class="cex-line">  <span class="cex-keyword">const</span> sources = (tick) =&gt; {</span>
+<span class="cex-line">    <span class="cex-keyword">if</span> (!Number.isInteger(tick) || tick &lt; <span class="cex-number">1</span> || tick &gt; end || !isStore[tick])</span>
+<span class="cex-line">      <span class="cex-keyword">throw</span> Error(</span>
+<span class="cex-line">        <span class="cex-string">`sources: tick ${tick} is not the tick of a store instruction`</span>,</span>
+<span class="cex-line">      );</span>
+<span class="cex-line">    epoch++;</span>
+<span class="cex-line">    <span class="cex-keyword">const</span> stores = [];</span>
+<span class="cex-line">    <span class="cex-keyword">const</span> answers = [];</span>
+<span class="cex-line">    <span class="cex-keyword">const</span> args = [];</span>
+<span class="cex-line">    <span class="cex-keyword">const</span> initial = [];</span>
+<span class="cex-line">    <span class="cex-keyword">const</span> todo = [];</span>
+<span class="cex-line">    <span class="cex-keyword">for</span> (<span class="cex-keyword">let</span> i = depStart[tick]; i &lt; depStart[tick + <span class="cex-number">1</span>]; i++)</span>
+<span class="cex-line">      todo.push(deps[i]);</span>
+<span class="cex-line">    while (todo.length) {</span>
+<span class="cex-line">      <span class="cex-keyword">const</span> id = todo.pop();</span>
+<span class="cex-line">      <span class="cex-keyword">if</span> (id &gt; <span class="cex-number">0</span>) {</span>
+<span class="cex-line">        <span class="cex-keyword">if</span> (seenTick[id] === epoch) continue;</span>
+<span class="cex-line">        seenTick[id] = epoch;</span>
+<span class="cex-line">        <span class="cex-keyword">if</span> (isStore[id]) stores.push(id);</span>
+<span class="cex-line">        <span class="cex-keyword">for</span> (<span class="cex-keyword">let</span> i = depStart[id]; i &lt; depStart[id + <span class="cex-number">1</span>]; i++)</span>
+<span class="cex-line">          todo.push(deps[i]);</span>
+<span class="cex-line">        continue;</span>
+<span class="cex-line">      }</span>
+<span class="cex-line">      <span class="cex-keyword">const</span> leaf = -<span class="cex-number">1</span> - id;</span>
+<span class="cex-line">      <span class="cex-keyword">if</span> (seenLeaf[leaf] === epoch) continue;</span>
+<span class="cex-line">      seenLeaf[leaf] = epoch;</span>
+<span class="cex-line">      <span class="cex-keyword">if</span> (leaf &lt; nAnswers) answers.push(leaf);</span>
+<span class="cex-line">      <span class="cex-keyword">else</span> <span class="cex-keyword">if</span> (leaf &lt; nAnswers + nArgs) args.push(leaf - nAnswers);</span>
+<span class="cex-line">      <span class="cex-keyword">else</span> initial.push(leaf - nAnswers - nArgs);</span>
+<span class="cex-line">    }</span>
+<span class="cex-line">    <span class="cex-keyword">const</span> up = (a, b) =&gt; a - b;</span>
+<span class="cex-line">    <span class="cex-keyword">return</span> {</span>
+<span class="cex-line">      stores: stores.sort(up),</span>
+<span class="cex-line">      answers: answers.sort(up),</span>
+<span class="cex-line">      args: args.sort(up).map((x) =&gt; [argCall[x], argPos[x]]),</span>
+<span class="cex-line">      initial: initial.sort(up),</span>
+<span class="cex-line">    };</span>
+<span class="cex-line">  };</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>The walk starts from the store&#39;s value producer. It visits each tick once, adds that tick&#39;s inputs, and sorts each leaf into its output list. <code>seenTick</code> and <code>seenLeaf</code> hold an <code>epoch</code> number that changes for every question, so the arrays need no clearing. The requested store stays out of its own chain.</p>
+<p>For <code>sources(89345)</code>, the first flight gives this state trace:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Value</th><th>Earlier source</th></tr></thead><tbody>
+<tr><td>New shell position</td><td>Prior position, horizontal speed, answer 3 (<code>server_wind</code>)</td></tr>
+<tr><td>Horizontal speed</td><td>Power, a constant, answer 1 (<code>cos</code>)</td></tr>
+<tr><td>Power</td><td>11 key-press stores, then <code>game_init</code></td></tr>
+<tr><td>First position</td><td>Cannon position at <code>g + 20</code></td></tr>
+<tr><td>Stored power key</td><td><code>game_init</code> store at <code>g + 92</code></td></tr>
+</tbody></table></div>
+<p>The result holds 16 stores and 2 answers. <code>game_init</code> wrote the starting angle and power together in one 8-byte store. Mode 4 is off, so the XOR key at <code>g + 92</code> is 0.</p>
+<p>By rule, the angle isn&#39;t on the chain, because it reached the outside world only as the argument of <code>cos</code>, and an import&#39;s arguments aren&#39;t followed. Nor is the pointer <code>g</code>, because it was only ever an address.</p>
+<p>Question 11b: in lesson 09&#39;s recording, made with the server defences on, the shell&#39;s position is stored at <code>g + 40</code> on every game frame of a flight. How many <code>server_wind</code> answers are on the chain of the position stored on the tenth game frame of the first flight? Commit:</p>
+<figure class="code-example"><figcaption><strong>Observed output</strong></figcaption><pre tabindex="0" aria-label="Observed output; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 11b YOUR_ANSWER</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Checks <code>11.sources-lob</code> and <code>11.sources-lob2</code> ask generated questions about Lob and Lob II recordings, and <code>11.sources-rules</code> asks about a small program built to use the rules Lob never needs: a global that carries a value, a function that takes arguments and returns a result, a block that leaves a value, a branch that drops values. Every address that small program loads from or stores to is a constant, or computed only from constants, such as a loop counter that starts at a constant. Each check compares your four lists one by one. The lists it expects were worked out by a brute force that carries every value&#39;s full set of sources forward through the whole recording, a different method from the walk above, so the same mistake is unlikely in both.</p>
+<p>All ten regions are filled. Run the unit&#39;s checks, describing what you did:</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line"># After filling the type-in route&#39;s starter from the listings:</span>
+<span class="cex-line">node lab.mjs check project 11 --help-used &quot;filled ten regions from chapter listings&quot;</span>
+<span class="cex-line"># After following the supplied route:</span>
+<span class="cex-line">node lab.mjs check project 11 --help-used &quot;supplied query checkpoint; followed the explanations and tours&quot;</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Every unit 11 check should pass. If one fails, its first mismatch names the section to reread. Keep the failing attempt and your explanation before you edit.</p>
+<h2 id="cost">Cost</h2>
+<p><code>buildIndex</code> may replay the recording once or twice, and after that no question may replay it. Check <code>11.no-replay</code> counts the instructions your machine runs while hundreds of questions are answered, and expects none.</p>
+<p>See what your index kept for lesson 09&#39;s recording, and what asking it costs:</p>
+<figure class="code-example"><figcaption><strong>Observed output</strong></figcaption><pre tabindex="0" aria-label="Observed output; code scrolls horizontally when needed"><code><span class="cex-line">node examples/show-index.mjs project project/run42.json</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<figure class="code-example"><figcaption><strong>What the index holds, and the instructions run to ask it</strong><span class="cex-location">examples/index-output.txt</span></figcaption><pre tabindex="0" aria-label="What the index holds, and the instructions run to ask it; code scrolls horizontally when needed"><code><span class="cex-line">project/run42.json: 652927 instructions in 759 calls</span>
+<span class="cex-line">building the index ran 652927 instructions on your machine</span>
+<span class="cex-line">per-byte lists: 65859 entries, for 12301 bytes written at least once</span>
+<span class="cex-line">the most written byte is 65508, written 2944 times; a binary search in its list takes at most 12 comparisons</span>
+<span class="cex-line">sources asked about all 36810 stores: the longest chain holds 739 stores</span>
+<span class="cex-line">instructions run while answering those questions: 0</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Building the index ran exactly one replay of the run. The per-byte lists hold the 65,859 entries counted earlier, for 12,301 bytes. The most written byte lies in the C stack just below 65,536, and a binary search finds any write in its list in at most 12 comparisons. The script then asked <code>sources</code> about every store of the run, and your machine ran no instruction while it did: everything a question needs was kept during the replay.</p>
+<figure class="code-example"><figcaption><strong>Observed output</strong></figcaption><pre tabindex="0" aria-label="Observed output; code scrolls horizontally when needed"><code><span class="cex-line">node debug.mjs project project/run42.json</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>As in lesson 10, you can also put the commands in a file, one per line, and pass it as the last argument, for a session with no keyboard.</p>
+<p>In <code>debug.mjs</code>, <code>who ADDR</code> asks your index for the last writer, and <code>sources</code> asks for the chain of the store at the current tick. Stand right after a store with <code>who</code> or <code>last-write</code>, then ask <code>sources</code>. It prints how many stores the chain holds and the newest 8 of them, newest first, each with its tick, its function and instruction, and the address it wrote. <code>sources N</code> shows the newest N, and <code>sources all</code> shows every one. Then come the chain&#39;s answers, call arguments and initial bytes.</p>
+<p><code>examples/query-session.txt</code> asks for the worked chain of tick 89,345 twice:</p>
+<figure class="code-example"><figcaption><strong>Observed output</strong></figcaption><pre tabindex="0" aria-label="Observed output; code scrolls horizontally when needed"><code><span class="cex-line">node debug.mjs project project/run42.json examples/query-session.txt</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<figure class="code-example"><figcaption><strong>The worked chain, asked twice</strong><span class="cex-location">examples/query-session-output.txt</span></figcaption><pre tabindex="0" aria-label="The worked chain, asked twice; code scrolls horizontally when needed"><code><span class="cex-line">project/run42.json: 759 calls, 652927 instructions. Type help for commands.</span>
+<span class="cex-line">&gt; seek 89345</span>
+<span class="cex-line">tick 89345, call 20 (game_tick), next: function 8, instruction 539: local.get 1</span>
+<span class="cex-line">&gt; sources</span>
+<span class="cex-line">stores: 16 on the chain; the newest 8, newest first (sources N shows N, sources all every one):</span>
+<span class="cex-line">  tick 88553: function 7, instruction 181: f32.store 2 48 wrote 4 bytes at 65952</span>
+<span class="cex-line">  tick 88529: function 7, instruction 157: f32.store 2 40 wrote 4 bytes at 65944</span>
+<span class="cex-line">  tick 83439: function 7, instruction 91: i32.store 2 4 wrote 4 bytes at 65908</span>
+<span class="cex-line">  tick 82713: function 7, instruction 91: i32.store 2 4 wrote 4 bytes at 65908</span>
+<span class="cex-line">  tick 81987: function 7, instruction 91: i32.store 2 4 wrote 4 bytes at 65908</span>
+<span class="cex-line">  tick 81261: function 7, instruction 91: i32.store 2 4 wrote 4 bytes at 65908</span>
+<span class="cex-line">  tick 80535: function 7, instruction 91: i32.store 2 4 wrote 4 bytes at 65908</span>
+<span class="cex-line">  tick 79809: function 7, instruction 91: i32.store 2 4 wrote 4 bytes at 65908</span>
+<span class="cex-line">answers: 1 (cos) 3 (server_wind)</span>
+<span class="cex-line">call arguments: none</span>
+<span class="cex-line">initial bytes: none</span>
+<span class="cex-line">&gt; cost</span>
+<span class="cex-line">1306199 instructions run by your machine so far, 652927 of them while your Debugger opened the recording</span>
+<span class="cex-line">&gt; sources 3</span>
+<span class="cex-line">stores: 16 on the chain; the newest 3, newest first (sources N shows N, sources all every one):</span>
+<span class="cex-line">  tick 88553: function 7, instruction 181: f32.store 2 48 wrote 4 bytes at 65952</span>
+<span class="cex-line">  tick 88529: function 7, instruction 157: f32.store 2 40 wrote 4 bytes at 65944</span>
+<span class="cex-line">  tick 83439: function 7, instruction 91: i32.store 2 4 wrote 4 bytes at 65908</span>
+<span class="cex-line">answers: 1 (cos) 3 (server_wind)</span>
+<span class="cex-line">call arguments: none</span>
+<span class="cex-line">initial bytes: none</span>
+<span class="cex-line">&gt; cost</span>
+<span class="cex-line">1306199 instructions run by your machine so far, 652927 of them while your Debugger opened the recording</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>The listed stores are the ones the worked chain named: the speed and the position stored by firing, then the presses of up storing the power at <code>g + 4</code>. The first <code>cost</code> counts the replay your Debugger made when it opened the recording, the short replay <code>seek</code> made from the snapshot at 89,000, and one more replay of the whole run, for the index, which <code>debug.mjs</code> builds the first time you ask <code>who</code> or <code>sources</code>. The second <code>cost</code> is the same number: the second question ran no instruction.</p>
+<p>Question 11c: in <code>project/run42.json</code> the second shot is fired by call 396, and as it fires the game adds 1 to its shot counter and stores it. How many stores are on the chain of the value that store writes? Lesson 08&#39;s loop that clears memory is part of the answer. Commit before you check with <code>who</code> and <code>sources</code>:</p>
+<figure class="code-example"><figcaption><strong>Observed output</strong></figcaption><pre tabindex="0" aria-label="Observed output; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 11c YOUR_ANSWER</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Now follow a chain from the status line. The getter <code>r_line_ptr</code> returns its address, and <code>read ADDR text</code> shows the bytes as text. Character <code>i</code> lives at the returned address plus <code>i</code>.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Character</th><th>What its chain reaches</th></tr></thead><tbody>
+<tr><td>Fixed letter</td><td>A constant</td></tr>
+<tr><td>Angle, power or score digit</td><td>Earlier stores, back to <code>game_init</code></td></tr>
+<tr><td>Wind arrow <code>&gt;</code> or <code>&lt;</code></td><td>An outside answer in <code>project/run42.json</code></td></tr>
+</tbody></table></div>
+<p>Use <code>who</code> on one wind-arrow byte, then ask <code>sources</code>. In <code>project/report.md</code>, record each store&#39;s tick, function and address. Name the final answer and its outside function. Explain why a character chosen from constants still has a chain. <code>listing FUNC:AT 30</code> shows the choosing instructions around the store.</p>
+<h2 id="decisions-are-not-followed">Decisions are not followed</h2>
+<p>A <code>br_if</code> pops a condition and branches, and the branch decides which instructions run, but no value flows from the condition into what those instructions compute.</p>
+<p>Question 11d: in <code>project/run42.json</code> the first shell lands in call 148, and the game stores 0 in its flying flag at <code>g + 36</code> (tick 192,256). The store runs only because a <code>br_if</code> found the shell below the ground. How many entries does <code>sources(192256)</code> list, in all four lists together? Commit:</p>
+<figure class="code-example"><figcaption><strong>Observed output</strong></figcaption><pre tabindex="0" aria-label="Observed output; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 11d YOUR_ANSWER</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>A store of a constant has an empty chain even when it ran only because of a long computation before it. When a store&#39;s chain is empty or doesn&#39;t explain a wrong value, the cause may be a decision, so look at the branch that led to the store, with <code>back</code> and <code>listing</code> (<code>listing FUNC:AT N</code> prints the instructions from N before AT to N after it).</p>
+<h2 id="follow-an-address-then-repair-it">Follow an address, then repair it</h2>
+<p>In your project only, make a load depend on its address as well. In the <code>load</code> function of the <code>memory</code> region, add this line right after <code>nScratch = 0;</code>, so that the address&#39;s producer, the top of <code>P</code>, is collected with the bytes&#39;:</p>
+<figure class="code-example"><figcaption><strong>JavaScript</strong></figcaption><pre tabindex="0" aria-label="JavaScript; code scrolls horizontally when needed"><code><span class="cex-line">add(P[sp - <span class="cex-number">1</span>]);</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Question 11e: with this change, how many of unit 11&#39;s five checks fail? Before you run anything, write in <code>project/report.md</code> which ones you expect to fail and why, and what you expect <code>sources</code> at tick 89,345 to show, then commit the number. Then run the check with <code>--help-used</code> describing this prescribed change, and open <code>debug.mjs</code> and ask <code>sources all</code> at tick 89,345 (<code>seek 89345</code>, then <code>sources all</code>; as in lesson 10, those two commands can also go in a file passed as the last argument):</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 11e YOUR_ANSWER</span>
+<span class="cex-line">node lab.mjs check project 11 --help-used &quot;prescribed change: a load also follows its address&quot;</span>
+<span class="cex-line">node debug.mjs project project/run42.json</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Compare the checks that failed, and the chain at tick 89,345, with what the lab said after your prediction. Explain in <code>project/report.md</code> which entries the change added to that chain, and why one rule can add the same entries to many chains. Remove the line and rerun the check, keeping both attempts:</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs check project 11 --help-used &quot;prescribed change removed&quot;</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>This guided change alters an existing rule. The next application combines the index&#39;s rules in a new way.</p>
+<h2 id="use-it-on-a-new-case-where-a-value-in-memory-came-from">Use it on a new case: where a value in memory came from</h2>
+<p><code>sources</code> starts from a store tick. Memory inspection starts from bytes at a position. Write <code>valueSources(index, { address, size, position })</code> in <code>project/value-sources.mjs</code>. The setup routes created it. Otherwise, copy <code>starter/value-sources.mjs</code> there first.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Contract part</th><th>Requirement</th></tr></thead><tbody>
+<tr><td>Result</td><td><code>{ stores, answers, args, initial }</code> for the bytes after <code>position</code> instructions</td></tr>
+<tr><td>Written byte</td><td>Include its last store and that store&#39;s chain</td></tr>
+<tr><td>Unwritten byte</td><td>Include its address in <code>initial</code></td></tr>
+<tr><td>Ordering</td><td>Increasing, without repeats; <code>args</code> by call then index</td></tr>
+<tr><td>Invalid input</td><td>Refuse non-whole values, bad sizes, positions or memory ranges</td></tr>
+<tr><td>Memory bound</td><td>Addresses 0 through 131,071; two 64 KiB WebAssembly pages</td></tr>
+<tr><td>Budget</td><td>Run no machine instruction</td></tr>
+<tr><td>Allowed index data</td><td><code>end</code>, <code>lastWriter</code> and <code>sources</code> only</td></tr>
+</tbody></table></div>
+<p>Before you write code, answer two questions in <code>project/report.md</code>. Which <code>beforeTick</code> do you pass to <code>lastWriter</code> for a value at position <code>p</code>, and what goes wrong with the other choice? Two bytes of a 4-byte value were written by one store: how many times does that store appear in your answer, and why? Keep that first reasoning. Then run the checker on the unfinished file, implement, and run it again, describing assistance honestly each time:</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node examples/check-value-sources.mjs project --help-used &quot;initial attempt; nothing written&quot;</span>
+<span class="cex-line">node examples/check-value-sources.mjs project --help-used &quot;describe what helped your implementation&quot;</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Every question, including a refused one, must run zero machine instructions. The checker counts <code>step</code> calls around each <code>valueSources</code> call. Building its indexes is outside that count, and the whole check has 120 seconds.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Evidence saved</th><th>Cases asked</th></tr></thead><tbody>
+<tr><td>Source, <code>PROJECT.json</code>, report and <code>vsources-receipt.json</code> in a new attempt folder</td><td>Invalid inputs and <code>g</code> after <code>game_init</code></td></tr>
+<tr><td>Earlier attempts stay intact</td><td>Four one-byte stores and unwritten bytes</td></tr>
+<tr><td>Expected lists kept as length plus salted hash</td><td>A store&#39;s own tick, the tick before, and a Lob II value</td></tr>
+</tbody></table></div>
+<p>Your <code>query.mjs</code> must pass unit 11 first because every expected answer uses its index.</p>
+<p>As a stretch, add a <code>value ADDR SIZE</code> command to your own copy of <code>debug.mjs</code> that asks <code>valueSources</code> about the bytes at the current position.</p>
+<h2 id="keep-the-working-tool">Keep the working tool</h2>
+<p><code>project/query.mjs</code> now builds an index of a recording in one replay and answers, without replaying, who last wrote any byte before any tick and which stores, answers, arguments and initial bytes a stored value was computed from. <code>debug.mjs</code> uses it for <code>who</code> and <code>sources</code>. Its end-of-unit checkpoint is <code>examples/query-checkpoint.mjs</code>; recover from it with a new project, as in &quot;Start&quot;, never by copying it over your file. Lesson 12 gives the debugger function names, the call stack and line numbers, and lesson 13&#39;s investigations use <code>who</code> and <code>sources</code> to find planted bugs.</p>
+<h2 id="earlier-ideas-new-cases">Earlier ideas, new cases</h2>
+<p>Question 08b3: a loop starts with local 1 at 150, subtracts 5 from it each time round, and ends with <code>br_if 0</code>, which branches back while local 1 isn&#39;t zero. How many times does <code>br_if 0</code> branch back?</p>
+<figure class="code-example"><figcaption><strong>Observed output</strong></figcaption><pre tabindex="0" aria-label="Observed output; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 08b3 YOUR_ANSWER</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Question 09a3: record lesson 09&#39;s game (Lob, seed 5) in mode 0, with no server defences, and with three shots instead of two. How many answers does the recording hold?</p>
+<figure class="code-example"><figcaption><strong>Observed output</strong></figcaption><pre tabindex="0" aria-label="Observed output; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 09a3 YOUR_ANSWER</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Question 10b3: snapshots are every 2,000 instructions, at ticks 0, 2,000, 4,000 and so on. You stand at position 96,568 and call <code>stepBack(600)</code>. How many instructions does the debugger replay?</p>
+<figure class="code-example"><figcaption><strong>Observed output</strong></figcaption><pre tabindex="0" aria-label="Observed output; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 10b3 YOUR_ANSWER</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure></main>
+  <footer><a href="#chapter">Back to the beginning</a> · <a href="12.html">Next: Stack and names</a></footer>
+</body>
+</html>

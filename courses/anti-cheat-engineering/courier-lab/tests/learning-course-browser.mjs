@@ -67,7 +67,7 @@ try {
         await action(page, 'Start the three-item check');
         const current = await state(page);
         for (const id of current.masterySets.at(-1).itemIds) await answer(page, module, current.items.find((item) => item.id === id));
-        assert.match(await page.locator('.status-box').textContent(), /Current status: mastered/, `${name} ${unit.id} objective coverage`);
+        assert.match(await page.locator('section.status-box').textContent(), /Current status: mastered/, `${name} ${unit.id} objective coverage`);
       }
       const saved = await state(page);
       assert.equal(saved.units.filter((unit) => unit.status === 'mastered').length, 10);

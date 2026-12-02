@@ -70,3 +70,11 @@ One test should cover the exact `400` mm edge. Another should retry after moving
 The checker runs the scenario against two correct policies and several named faults. A timeout or process error means the check did not finish. It is not evidence that the scenario detected a faulty policy.
 
 Transfer: a printer spends quota when it accepts a job. Define the request identity, receipt fields, bound, and restart rule. Explain how a retry distinguishes a completed job from a refusal.
+
+## Carry the boundary onto a network
+
+You now have a server-owned decision, an ordered request, a receipt and a restart rule.
+Keep those four ideas. In [lesson 10](10.md), the client is no longer a browser beside
+your server: it is an untrusted network peer sending artillery controls. Before you open
+the next lesson, write one sentence naming which of the four ideas should reject an old
+or repeated shot. Then test that prediction against Lob's admission rule.

@@ -53,7 +53,7 @@ export async function prepareSpatialWorkspace({ root }) {
   scaffold['lab/response.md'] = bundle['lab/response-template.md'];
   scaffold['package.json'] = JSON.stringify({
     name: 'courier-spatial-learner-workspace', private: true, type: 'module', engines: { node: '>=22' },
-    scripts: { start: 'node server.mjs', 'lab:check': 'node lab/check.mjs', 'lab:practice': 'node lab/check.mjs --fresh' },
+    scripts: { start: 'node server.mjs --source-workspace', 'lab:check': 'node lab/check.mjs', 'lab:practice': 'node lab/check.mjs --fresh' },
   }, null, 2) + '\n';
   scaffold['lab/session.json'] = JSON.stringify({
     created: new Date().toISOString(), reference: reference.sha256, referenceRoot,

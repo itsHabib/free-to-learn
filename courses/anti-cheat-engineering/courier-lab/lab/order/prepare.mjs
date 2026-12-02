@@ -31,7 +31,7 @@ try {
   scaffold['response.md'] = bundle['lab/order/response-template.md'];
   scaffold['package.json'] = JSON.stringify({
     name: 'courier-order-learner-workspace', private: true, type: 'module', engines: { node: '>=22' },
-    scripts: { start: 'node server.mjs', 'order:check': 'node lab/order/check.mjs', 'order:practice': 'node lab/order/check.mjs --fresh' },
+    scripts: { start: 'node server.mjs --source-workspace', 'order:check': 'node lab/order/check.mjs', 'order:practice': 'node lab/order/check.mjs --fresh' },
   }, null, 2) + '\n';
   scaffold['lab/order/help.json'] = Buffer.from(JSON.stringify({ consulted: [], note: 'Record hints, AI help, worked examples or reference consultation here.' }, null, 2) + '\n');
   await mkdir(destination, { recursive: true });

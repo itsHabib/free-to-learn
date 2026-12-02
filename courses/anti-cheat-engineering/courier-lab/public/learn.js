@@ -29,7 +29,16 @@ async function api(route, body) {
   return data;
 }
 function session(body = {}) { return { sessionId: record.sessionId, ...body }; }
-async function refresh() { record = await api('state', session()); $('#session-id').value = record.sessionId; }
+function useRecord(saved) {
+  if (!Array.isArray(saved.catalog) || saved.catalog.length === 0 || typeof saved.courseVersionChanged !== 'boolean') throw new Error('The saved course teaching is unavailable. Keep your session ID and export before starting a separate session.');
+  record = saved;
+  units = saved.catalog;
+  $('#session-id').value = record.sessionId;
+  const notice = $('#version-notice');
+  notice.hidden = !saved.courseVersionChanged;
+  notice.textContent = saved.courseVersionChanged ? 'This session uses an earlier course version. You are viewing its saved teaching and answers. Review or export your existing work; start a separate session for new items in this installation.' : '';
+}
+async function refresh() { useRecord(await api('state', session())); }
 async function enterSection() {
   const { unit, key } = selected();
   if (key !== 'mastery') await api('visit', session({ unitId: unit.id, key }));
@@ -222,10 +231,10 @@ function renderMastery(root, unit) {
 async function start() {
   try {
     localStorage.setItem(`${STORAGE}-probe`, '1'); localStorage.removeItem(`${STORAGE}-probe`);
-    const catalog = await api('catalog'); units = catalog.units; $('#boundary').textContent = catalog.boundary;
+    const catalog = await api('catalog'); $('#boundary').textContent = catalog.boundary;
     const saved = localStorage.getItem(STORAGE);
-    record = saved ? await api('state', { sessionId: saved }) : await api('session', {});
-    localStorage.setItem(STORAGE, record.sessionId); $('#session-id').value = record.sessionId;
+    useRecord(saved ? await api('state', { sessionId: saved }) : await api('session', {}));
+    localStorage.setItem(STORAGE, record.sessionId);
     await enterSection(); render(); status();
   } catch (error) { status(`Could not start learning: ${error.message} Your existing session ID and records have not been replaced.`, true); }
 }
@@ -243,9 +252,9 @@ $('#export').addEventListener('click', () => run(async () => {
 }));
 $('#restore').addEventListener('click', () => run(async () => {
   const restored = await api('state', { sessionId: $('#session-id').value.trim() });
-  localStorage.setItem(STORAGE, restored.sessionId); record = restored; await enterSection(); render();
+  useRecord(restored); localStorage.setItem(STORAGE, restored.sessionId); await enterSection(); render();
 }));
 $('#new-session').addEventListener('click', () => run(async () => {
-  const created = await api('session', {}); localStorage.setItem(STORAGE, created.sessionId); record = created; $('#session-id').value = record.sessionId; await enterSection(); render();
+  const created = await api('session', {}); useRecord(created); localStorage.setItem(STORAGE, created.sessionId); await enterSection(); render();
 }));
 await start();

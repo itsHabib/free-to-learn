@@ -1,11 +1,12 @@
 # Free to Learn course projects
 
-Source for Time-travel Debugger, Recoverable Storage, Small Language-model
-Runtime, Firmware Forensics (terminal route), Adaptive Decision Engine, Inside
-the Shot, Compiler and Optimizer, Anti-cheat Engineering (beta), Tiny Browser Engine,
-portable Sandbox Model, Advanced Storage, Blockchain Laboratory, Onion Routing,
-Game-Playing Agent League, Sightline, Time-travel Debugger part two and
-Anti-cheat Engineering part two.
+Source for Time-travel Debugger (13-lesson JavaScript and WebAssembly edition),
+Recoverable Storage, Small Language-model Runtime (including the Branching
+KV-Cache Divergence Lab), Firmware Forensics (terminal route), Adaptive Decision
+Engine, Inside the Shot, Compiler and Optimizer, Anti-cheat Engineering (15-lesson
+Courier Lab and networked Lob server edition), Tiny Browser Engine, portable
+Sandbox Model, Advanced Storage, Blockchain Laboratory, Onion Routing,
+Game-Playing Agent League and Sightline.
 Canonical development remains private; this learner snapshot has one clean
 initial commit and contains no private development history.
 

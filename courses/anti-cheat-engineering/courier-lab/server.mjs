@@ -64,6 +64,10 @@ function optionsFrom(argv) {
       options.test = true;
       continue;
     }
+    if (flag === '--source-workspace') {
+      options.sourceWorkspace = true;
+      continue;
+    }
     if (flag === '--port') {
       options.port = numericOption(argv[++index], 'port', 65_535);
       continue;
@@ -306,8 +310,11 @@ async function main() {
       try {
         const { ticks } = clock.sample(performance.now());
         if (ticks > 0) recording.advance(ticks);
-      } catch {
-        process.stderr.write('Clock failure.\n');
+      } catch (error) {
+        const message = error?.code === 'INCOMPLETE_ADMISSION_POLICY'
+          ? 'Incomplete learner policy in admission.mjs. Implement admitInput and movementActive, then run npm run order:check before npm start. See lab/order/LEARNER.md.\n'
+          : 'Clock failure.\n';
+        process.stderr.write(message);
         void shutdown(1);
       }
     }, TICK_MS);
@@ -342,7 +349,11 @@ async function main() {
 
   const ready = { type: 'ready', port };
   process.stdout.write(`${JSON.stringify(ready)}\n`);
-  if (!options.test) process.stdout.write(`Open http://127.0.0.1:${port}/learn for the guided course.\n`);
+  if (!options.test) {
+    const path = options.sourceWorkspace ? '/' : '/learn';
+    const purpose = options.sourceWorkspace ? 'source workspace' : 'guided course';
+    process.stdout.write(`Open http://127.0.0.1:${port}${path} for the ${purpose}.\n`);
+  }
   await sendOwner(ready);
 }
 
