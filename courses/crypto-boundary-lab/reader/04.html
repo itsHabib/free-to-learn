@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Can this station install it? | Crypto Boundary Lab</title>
+  <title>Can this station install release 42? | Crypto Boundary Lab</title>
   <link rel="stylesheet" href="reader.css">
   <script src="copy.js" defer></script>
 </head>
@@ -15,20 +15,21 @@
   </header>
   <main class="frame">
     <article>
-<h1>Can this station install it?</h1>
-<p>The publisher has shipped release 42. A station already running it should wait for a newer release. You will write the installer’s last decision in C and use it to resolve a fresh dispatch.</p>
+<h1>Can this station install release 42?</h1>
+<p>The weather-station publisher sends release 42 twice. The first delivery finds release 41 installed and succeeds. An hour later, the same station receives the same bytes. Its installed release now reads 42. Predict the second decision before you check it.</p>
+<div class="listing"><pre tabindex="0"><code>python3 lab.py inspect stale</code></pre><button type="button" hidden>Copy command</button></div>
+<p>Look for <code>signature</code>, the check that the publisher signed these bytes, and <code>policy</code>, the station&#39;s decision about this installation. Which changed since the first delivery? You will write the decision that tells an installer when it may proceed.</p>
+<h2>Find the comparison that changes</h2>
+<figure><img src="../figures/device-admission.svg" alt="The same signed update, product 7 release 42, installs on product 7 at 41. Product 7 at 42 and product 8 at 41 both hold it."></figure>
+<div class="listing"><pre tabindex="0"><code>signed_release &gt; installed_release</code></pre><button type="button" hidden>Copy code</button></div>
+<p>In C, this expression is true only when the incoming release is newer. Try the same two release numbers with a station built for product 8. What other comparison does the installer need?</p>
+<p>Open <code>policy.c</code>. The receiver calls <code>allow_update</code> after it verifies the publisher&#39;s product and release. Your function also gets the station&#39;s product and installed release. A return value of 1 allows installation. Zero holds the update.</p>
 <div class="listing"><pre tabindex="0"><code>python3 lab.py check</code></pre><button type="button" hidden>Copy command</button></div>
-<p>The starter holds every release. Save the first result. Which inputs should distinguish a needless reinstall from a valid update? Which input decides whether the update belongs on this station at all?</p>
-<h2>Repair the release gate</h2>
-<p>Open <code>policy.c</code>. The receiver has verified the signed product and release before it calls your function. It also passes the station’s product and installed release. Both product codes must match. The signed release must be strictly newer. Returning 1 admits a candidate; returning 0 holds it.</p>
-<div class="listing"><pre tabindex="0"><code>python3 lab.py check</code></pre><button type="button" hidden>Copy command</button></div>
-<figure><img src="../figures/device-admission.svg" alt="One signed release compared against different station requirements"></figure>
-<p>The signature can still pass after the station has installed that release or a newer one. Installing an earlier version is a <strong>rollback</strong>. A check that accepts equal release numbers also permits repeated installation. In this lab the installed version is a trusted input. A real device needs to preserve that state across a reboot.</p>
-<h2>Take the dispatch</h2>
+<p>Save the starter&#39;s output before editing. It holds every release. Implement your two comparisons and rerun the check. Find one row that tests equality and one that tests a different product. Record the decision on each.</p>
+<h2>Decide for Pier and Ridge</h2>
 <div class="listing"><pre tabindex="0"><code>python3 dispatch.py open</code></pre><button type="button" hidden>Copy command</button></div>
-<p>Read the signed issue details and the two station records. Your decisions are <code>install</code> or <code>hold</code>, in station order. Predict both before asking for the check. Give a reason that names a field from the update and a field from the station. The command prints how to submit.</p>
-<p>After the check, compare the first stage that differs between the two result records printed by the receiver. Keep your original prediction. If it missed, submit a revision and explain which comparison changed your mind.</p>
-<p>Give the maintainer your <code>boundaries.py</code> from lessons 1 and 2, your <code>policy.c</code>, and the files in <code>attempts/</code>. Include the course revision printed by <code>git rev-parse HEAD</code> if you used Git. They should be able to reproduce the decision and explain which state change would reverse it.</p>
+<p>The command shows the update the publisher signed and the release installed on each of two stations. Write your decisions in station order, using <code>install</code> or <code>hold</code>. Give a reason using each station&#39;s numbers. Follow the printed command to submit your prediction and record any help.</p>
+<p>Compare the stations&#39; result records. Find the earliest check where their outcomes differ. If you revise a decision, save the revision beside your first attempt. Give the maintainer both records, your <code>boundaries.py</code>, and your <code>policy.c</code>. For the station you held, name one change to its installed state that would reverse your decision.</p>
     </article>
     <nav class="progress" aria-label="Continue reading">
 <a href="03.html" rel="prev">Previous lesson</a>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>One number per key | Crypto Boundary Lab</title>
+  <title>Can the sender use 12 again? | Crypto Boundary Lab</title>
   <link rel="stylesheet" href="reader.css">
   <script src="copy.js" defer></script>
 </head>
@@ -15,22 +15,23 @@
   </header>
   <main class="frame">
     <article>
-<h1>One number per key</h1>
-<p>A weather station gets its updates from a sender that sometimes restarts. You will fix the sender’s journal so it remembers which numbers it has used. Each number is called a <strong>nonce</strong>. The sender may use it only once with a given encryption key. From the course directory, read the four requests waiting to be sealed.</p>
+<h1>Can the sender use 12 again?</h1>
+<p>A weather station needs an update. Its sender used secret key <code>north</code> and the number 12 to hide the contents and protect them from changes. Here <code>north</code> is the permanent ID for this key. Reusing a number with the same key can expose information about the sealed contents. Each key needs a fresh number. The sender restarts. Two requests ask for 12 again, one with <code>north</code> and one with a new key, <code>south</code>, that has never sent an update. Should both wait? Write down which you would let through.</p>
+<p>The method that seals the update is called <strong>AES-GCM</strong>. The public number that must be fresh for that key is its <strong>nonce</strong>. You will repair the file that records used pairs, the sender&#39;s <strong>journal</strong>, so the next run remembers them.</p>
 <div class="listing"><pre tabindex="0"><code>python3 workshop.py queue</code></pre><button type="button" hidden>Copy command</button></div>
-<p>Write down which requests should succeed. What should happen if the sender restarts and asks for the same number again? Would your answer change if the sender used a different key?</p>
+<p>Run this from the course directory. The sender prints each number in base 16, where the last digit <code>c</code> means twelve. Mark all four requests “allow” or “hold” before you run the starter.</p>
 <div class="listing"><pre tabindex="0"><code>python3 workshop.py nonce</code></pre><button type="button" hidden>Copy command</button></div>
-<p>The starter refuses all four requests. Keep its output alongside your prediction.</p>
-<h2>Read the envelope</h2>
-<p>Open the course file <code>index.html</code>, the <a href="../index.html">byte bench</a>. Find the first and last byte of the nonce. Click a byte next to it. Which field owns that byte?</p>
-<figure><img src="../figures/envelope-fields.svg" alt="Fields in one sealed record, with byte offsets taken from the lab"></figure>
-<p>The sender uses <strong>AES-GCM</strong> to seal an update. It produces <strong>ciphertext</strong>, the encrypted bytes, and a <strong>tag</strong> that lets the receiver check the record. Reusing a nonce under one key can expose relationships between messages and damage their protection against changes. Each tag can pass even if the sender has already used this nonce with the same key.</p>
-<h2>Repair the sender</h2>
-<p>Open <code>boundaries.py</code>. The supplied <code>insert_new</code> asks a small <strong>SQLite</strong> database to add one row. Its primary key covers both the key identity and the nonce. A second insert of the same pair leaves the row count unchanged. A successful insert commits before the function returns.</p>
-<p>Finish <code>reserve</code> so its caller learns whether the journal saved a new pair. Try your own change before opening the <a href="nonce-hint.html">optional repair hint</a>.</p>
-<p>Run <code>python3 workshop.py nonce</code> again. Each request reopens the same database. If you kept only an in-memory set, which line would turn from a refusal into permission?</p>
-<div class="listing"><pre tabindex="0"><code>python3 lab.py inspect repeat-other-key</code></pre><button type="button" hidden>Copy command</button></div>
-<p>Compare your prediction with the evidence for a second key. Giving the same key a second name does not let the sender use its old nonces again. This exercise gives each actual key one stable identity. Keep the original output and your repair.</p>
+<p>The unfinished sender holds all four. Find one request it got right by accident and one it should have allowed. Save your predictions beside that output.</p>
+<h2>Read the pair in the update</h2>
+<p>Open <a href="../index.html">the page that shows each byte</a> in your browser. From the course folder, this page is <code>index.html</code>. Choose “Queued delivery B.” Its keys are named <code>fleet-a</code> and <code>fleet-b</code>. Start counting at byte zero. Byte 2 says which key to use. Bytes 10 through 21 hold the nonce.</p>
+<figure><img src="../figures/envelope-fields.svg" alt="The twelve nonce bytes stay the same. Byte 2 changes from 01 for fleet-a to 02 for fleet-b."></figure>
+<div class="listing"><pre tabindex="0"><code>key_slot = frame[2]
+nonce = frame[10:22]</code></pre><button type="button" hidden>Copy code</button></div>
+<p>Here <code>frame</code> holds all the bytes of one update. The slice stops one byte before 22. Select byte 21 on that page, then move right once. Which of those bytes belongs in the journal?</p>
+<h2>Make a restart keep its history</h2>
+<p>In <code>boundaries.py</code>, the supplied <code>insert_new</code> saves a row in a database file. The first row pairs the key ID <code>north</code> with the twelve bytes for 12. The sender must keep that ID with the same secret even if its display name changes. If that pair is already on disk, the database skips it. If the pair is new, the database saves it before returning.</p>
+<p>Finish <code>reserve</code> so its caller learns whether a new row was saved. Try before opening the <a href="nonce-hint.html">optional repair hint</a>. Run the nonce check again. It closes the database after each row and opens the same file for the next.</p>
+<p>The operator changes the display name from Weather Station to Harbor Station. The secret bytes and the saved ID <code>north</code> stay the same. Can Harbor Station use 12 with that key? Give the operator the journal entry that should settle that question. Record any help next to your repair.</p>
     </article>
     <nav class="progress" aria-label="Continue reading">
 <a href="02.html" rel="next">Next lesson</a>
