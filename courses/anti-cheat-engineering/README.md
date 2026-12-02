@@ -1,119 +1,197 @@
-# Anti-cheat Engineering — Courier Lab
+# Anti-cheat engineering: build and defend the game
 
-Build defensive server-owned rules for an original toy game: authority and
-proximity, ordered inputs, independent tests, timing, integrity, replay,
-detector evaluation, retention, compatible recovery and a new-mechanic capstone.
-This is an educational beta, not production anti-cheat or a security guarantee.
+A courier is close enough according to the browser and too far away according to the
+server. Predict which result should decide the move. That disagreement is the first of a
+connected set of failures: late messages, forged runtime files, incomplete replays,
+leaking views, unfair detectors, latency lies and crash-broken trades.
 
-## Clone and start
+This course is for an engineer who can read JavaScript and wants to defend a multiplayer
+game without trusting the client or overclaiming what a detector proves. You begin with a
+small courier arena, make its authority and evidence explicit, then carry those decisions
+into a networked artillery game. At the end you can run one scoreboard against the whole
+defence and explain both its protection and its cost.
 
-Use Node.js 22 or later and npm (included with Node). No dependency installation,
-account, API key, paid service or private repository access is needed.
+Lob is the course's small WebAssembly artillery game. Sightline is a separate course that
+builds an engine which plays Lob by reading its memory and pressing its keys; it is useful
+background, not a prerequisite. Lesson 15 includes an optional exercise for that engine.
 
-```sh
-git clone https://github.com/itsHabib/free-to-learn.git
-cd free-to-learn
-git rev-parse HEAD
-cd courses/anti-cheat-engineering/courier-lab
-node --version
-npm start
+## The two games
+
+Lob is an artillery game. Each round you set an angle and a power and fire one shell, the
+wind pushes it sideways, and a landing within 12 paces of the flag is a hit (a pace is
+Lob's unit of distance). Every round brings a new wind and a new flag position, the flag
+keeps moving while you aim, and the screen shows the wind only as one of seven arrow
+bands, from `<<<` through `~` to `>>>`. A session is one player's 12 rounds. Players see
+the game through the official client, the game's own client program, which draws the
+screen from the server's messages.
+
+The courier arena is part one's game. A player steers a courier around a floor in 250 mm
+steps, picks up a parcel at the core and delivers it to the depot, each with a press of
+interact within 250 mm of the place, and every delivery scores a point. After an
+interaction counts, the courier's cooldown makes the next one wait 4 ticks. Both games'
+servers run in ticks of 50 ms.
+
+## What you will build
+
+The lessons form two acts in one sequence. The first act establishes the server-owned
+rules and evidence in Courier Lab:
+
+- **01 · Authority and proximity.** Decide distance from server-owned coordinates.
+- **02 · Order and expiry.** Refuse stale input without undoing newer state.
+- **03 · Time and reconnect.** Bound how much work a pause can buy.
+- **04 · Runtime integrity.** Verify paths and bytes, not a package label.
+- **05 · Replay and causality.** Refuse a history with a missing event.
+- **06 · Frozen evaluation.** Separate evidence used to tune from evidence used to judge.
+- **07 · Bounded retention.** Keep the evidence window finite and export only what is needed.
+- **08 · Compatible recovery.** Match code, configuration and state before restoring.
+- **09 · Capstone mechanic.** Combine the rules in a retry-safe repair station.
+
+The second act puts Courier and Lob behind server boundaries and measures the tradeoffs:
+
+- **10 · Lob behind a server.** The server runs the game. A client may send a version,
+  a sequence number, an angle, a power and "fire", nothing else. Your admission refuses everything
+  outside that: unknown fields, values out of range, old and repeated messages, a second
+  shot in a round. Your recorder writes each session down, and your replay re-runs a
+  record from its seed to check it.
+- **11 · Hide what the client doesn't draw.** The server owns the wind and the flag's
+  motion. Your view, the message the server sends each client after every tick, holds only
+  what the screen draws, to the nearest pace. Your leak finder changes one hidden value at
+  a time and compares the messages byte for byte. You measure what hiding costs an honest
+  player as latency grows.
+- **12 · Meet the limit, then detect.** A client that aims for the player sends legal
+  inputs, so the server can't refuse them. You build a detector over whole sessions,
+  set its threshold on development sessions (the ones you tune on) for a budget of false
+  flags (legal sessions the detector flags), freeze it, measure it once on held-out
+  sessions (kept back until then), and work
+  out what its flags would mean in a game where one session in 100 is a cheat. Its findings
+  are advice for a person. Nothing in this course bans anyone.
+- **13 · Latency on the courier game.** Players on slow connections press at the right
+  moment and arrive late. Your server judges a press at the moment the player saw, but
+  no further back than a window (a limit in ticks that you choose) and than that player's
+  measured round trip. You measure honest presses refused against lies accepted for each
+  window, and choose one.
+- **14 · The duplicated item.** A trade between two players crashes midway. Your
+  request keys, which let the server recognise a retry, and your recovery keep every item
+  in exactly one inventory through a crash after any write, including writes made during
+  recovery.
+- **15 · The scoreboard.** One command plays the course's cheating clients and legal
+  player models against your whole defence and prints, for each: hit rate, sessions
+  refused, sessions flagged. Then it marks each budget PASS or MISS.
+
+Defence only, on the course's own games. The cheating clients are fixtures for these two
+games: the protocol cheats (clients that each break one rule of the protocol), a client that
+searches angle and power with its own copy of the game, and two clients that lie about
+latency. The searching client's variants that add human-like delay and deliberate misses
+exist only as recorded sessions.
+
+## Start
+
+You need Node 22 or later. Nothing to install. You should be comfortable with medians and
+quartiles. The lessons define the rest (recall, false positive rate, precision, the
+standard error of a rate, the median absolute deviation).
+
+Open `lessons/01-authority-and-proximity.md` first. Its predictions use Courier Lab's
+browser model, while its source exercises live under `courier-lab/`; `courier-lab/README.md`
+starts the local server and names its checks. Work through lesson 09 before continuing:
+the capstone makes the authority, replay and recovery rules one system instead of a bag
+of filters.
+
+Then open `lessons/10.md`. Its section "Choose your starting
+point" gives the command that makes your project folder, `defence-project/`. That command creates
+the folder and refuses one that already exists, so don't make `defence-project/` yourself before
+you reach it. Every lesson with code to walk through offers two routes into it: type in
+the important parts from listings the lesson prints in full, or start from working code.
+Lesson 10's command makes the project for the route you choose, and each later lesson's
+command sets up its unit inside that same project. The code you design yourself is the
+same on every route: each lesson's new application, your detector's score in lesson 12
+and your rewind window in lesson 13.
+
+Lesson 10 also names a blank start, `node lab.mjs init defence-project`, which copies `starter/`
+into `defence-project/` with every function throwing "not written yet" until you write it. Use it
+instead of a route's command, not before one.
+
+`lab.mjs` runs everything in this course, and a check is an automated test of one
+contract, named like `10.parse-accepts`. Once lesson 10 has made your project, `check`
+runs all of a unit's checks:
+
+```
+node lab.mjs check defence-project 10
 ```
 
-Open the complete loopback `/learn` URL printed by the server and keep that
-terminal open. `/course` links the guided lessons to the source exercises.
-Stop with Ctrl-C. Keep the listener on loopback; do not expose it publicly.
-The original web introduction remains at
-https://freetolearn.world/courses/anti-cheat-engineering/ and the original ZIP
-remains at https://freetolearn.world/courses/anti-cheat-engineering/courier-lab.zip.
-This Git edition preserves all 228 project files from that published ZIP.
+To run one check, name it with `--case`, and `--case list` prints a unit's checks with
+their titles:
 
-## Make your own source project
-
-From `courier-lab`, use another terminal while taking the guided lessons:
-
-```sh
-npm run lab:prepare
-npm run order:prepare
-npm run core:prepare -- timing --name first
+```
+node lab.mjs check defence-project 12 --case 12.features
+node lab.mjs check defence-project 12 --case list
 ```
 
-Each command prints its new workspace and exact next command. Existing
-workspaces are refused, not overwritten. M1 is the proximity guard; M2/M3 share
-the ordering workspace. Read the generated `LEARNER.md`, keep each prediction
-question unchanged, fill either an answer or an explicit skip reason in
-`predictions.json`, edit the learner source and record your explanation/help.
-For example, inside the printed timing workspace:
+Lessons ask you to predict before you run something:
 
-```sh
-npm run core:check -- --assistance "describe the help you actually used"
+```
+node lab.mjs predict defence-project 10a YOUR_ANSWER
 ```
 
-Untouched templates are intentionally incomplete. Blank prediction drafts are
-refused before grading; that is different from a failed implementation. Revise
-in the same workspace to retain first failures and later feedback. Do not copy
-worked solutions and describe them as your own unassisted work.
+Your first answer is kept, and later answers are added after it. After a wrong answer the lab points to the section that teaches the idea and gives you a fresh case to try. When no fresh case is left, `status` lists the question as due for another try later.
 
-Follow `courier-lab/README.md` for all ten software modules (M1–M7, M9–M11)
-and their exact preparation/check commands. M8 native work is optional/excluded.
-The final capstone requires your own policy and independent HTTP scenario.
-The `author/`, `controls.mjs`, reference policies and labelled examples inside
-this published teaching project are intentional public grader/calibration and
-worked-example material. They are not private learner submissions or a new
-blind-test fixture. They stay outside generated learner workspaces; consulting
-them is assistance to disclose.
+lab.mjs keeps your receipt in `defence-project/attempts/`. It adds a new folder there for every
+check run, prediction, freeze and held-out run, and for every run of the new-application
+checkers of lesson 10, lesson 11, lesson 12, lesson 13, lesson 14 and lesson 15
+(`examples/check-resume.mjs`, `examples/check-spectator.mjs`, `examples/check-kind-budget.mjs`,
+`examples/check-moved.mjs`, `examples/check-swap.mjs` and `examples/check-gain.mjs`), and it
+never overwrites one. In lesson 12, `freeze` records the sha256 hashes of your detector's
+files there with a copy of each, which `node lab.mjs restore-frozen defence-project` puts back,
+and `heldout` records each result it gives, the first one marked as first. That
+first held-out result is the number you report. Each check run's receipt also names the
+starting route of every unit it checked (`write`, `supplied`, `capstone` for lesson 15, or
+`blank` for a unit begun from the starter), and the folder keeps a copy of
+`defence-project/PROJECT.json` as it was then, so a later route command or edit changes no earlier
+receipt. `node lab.mjs status defence-project` lists the receipt in order, with each check run's
+starting route and declared help.
 
-## Safe offline checks and the HTTP route
+## What is where
 
-These public deterministic checks need no listener or package installation:
+- `lessons/`: one lesson per unit.
+- `index.html` and `movement.html`: the Courier Lab introduction and browser model used
+  by the opening act.
+- `courier-lab/`: the Courier Lab source exercises and their local HTTP checks.
+- `API.md`: every function you write, its exact contract, and the supplied modules.
+- `RESULTS.md`: the course's measured numbers on its worked solution, each with the lab
+  command that prints it. It gives away answers the lessons ask you to predict, so read
+  it after lesson 15.
+- `practice.json`: the prediction questions with their answers, which the lab reads on
+  your own computer. Leave it unread until you've committed your own answers.
+- `public/`: the supplied modules: Lob and its server loop, the network simulation, the
+  official client, the legal player models, the cheating clients, the courier arena and
+  the trade store, which holds the players' items and coins and can crash between writes.
+- `checks/`: the checks. Read them when a failure is unclear.
+- `examples/` and `walkthrough/`: the walkthroughs of every lesson. `walkthrough/server/`,
+  `walkthrough/detect/`, `walkthrough/courier/` and `walkthrough/trade/` hold the starting
+  files of the route that types in the important parts (the `write` route), and `walkthrough/capstone/` lesson 15's new application;
+  `examples/` holds the end-of-unit checkpoints, the probes the lessons run and the outputs
+  they show. `examples/start-chapter.mjs` makes a new project for lesson 10, and
+  `examples/start-unit11.mjs` to `examples/start-unit15.mjs` set up each later lesson inside
+  the project you already have. Lesson 15 has no new code: its walkthrough,
+  `examples/courier-row.mjs`, reads one row of the scoreboard with the scoreboard's own code.
+- `reader/`: the script and stylesheet of the code display some courses use. This course's
+  lessons are plain Markdown and read the same without them.
+- `recordings/`: the recorded sessions of the searching client's variants (above), for
+  lesson 12.
 
-```sh
-node --test tests/admission.test.mjs tests/clock.test.mjs tests/engine.test.mjs tests/timing.test.mjs tests/recovery.test.mjs
-```
+The opening and advanced acts are shipped together in this directory; there is no second
+course to install or catalog entry to find.
 
-They check the supplied runtime and labelled controls, not your completion of
-all projects. `npm run ci`, M1/order/capstone checking and browser exercises
-also start the real loopback HTTP server. Browser author tests additionally
-require their separately installed tools; do not run npm install just to take
-the course. Repository CI deliberately runs only the safe offline/setup
-contract. Complete HTTP/browser learner execution was not rerun for this Git
-publication because the validation environment has a retained listener
-restriction. Source access is delivered; full course completion is not claimed.
+## What it doesn't show
 
-## Save and recover your work
+The legal players are models written for this course, and the network is simulated.
+A detector that flags none of the model players hasn't been shown to flag no people.
+Human learning and the time the course takes haven't been measured.
 
-A Git clone contains starters, not your generated work. Stop the local server
-and all checks, keep the original clone, and back up the whole course directory
-including hidden files and `courier-lab/artifacts`. From the repository root,
-use a NEW archive name in a location you own:
-
-```sh
-tar -cf /absolute/path/to/new-courier-backup.tar courses/anti-cheat-engineering
-tar -tf /absolute/path/to/new-courier-backup.tar
-```
-
-Keep that archive and a separate copy. Do not overwrite your only backup or
-extract over existing work. Prepared sessions contain absolute paths to their
-trusted reference and history: an unchanged full-session restore must retain
-its original absolute location. Moving only a workspace or replacing its
-session metadata does not migrate history.
-
-For another machine/location, retain the complete original backup as evidence,
-clone again and prepare a NEW named workspace. Copy your own policy/scenario
-and explanation into that workspace, complete its exact prediction draft, and
-declare prior work/help when checking. It is a new attempt; do not claim the
-old session or first-response status moved. The old backup/history remains
-readable and unchanged. Browser notebook export/import is separate and belongs
-to the original loopback origin. Export it before clearing that origin's data.
-See the original README for interrupted-check maintenance; never remove locks
-or evidence to force a check through.
-
-## Scope and licenses
-
-Human learning/time, native 200% zoom and VoiceOver remain unvalidated. Historical
-generator model IDs were not exposed and are not guessed. Written explanations
-need review; the local editable mastery labels are not proctored credentials.
-See `provenance.json` and `NOTICE.md`. Original software is MIT; original lesson
-prose/illustrations are CC BY 4.0, attributed to Free to Learn. Explicit
-third-party terms remain intact in the repository notices. No third-party game,
-kernel component, external credential, real player data or private assessment
-is included.
+Passing the checks shows that your code meets API.md's contracts on the checks' cases and
+that your defence meets the scoreboard's budgets. It doesn't show that you've learned what
+the lessons teach. In a test run before release, an AI agent working from the README,
+API.md, the supplied modules and the check output passed every check in about 15 minutes
+without opening a lesson. The lessons' reasoning (why each defence works,
+what it costs, how a base rate changes what a flag means, how to choose a window against
+a budget) is practised in the prediction questions and the lab's measurements, and no
+check grades it.

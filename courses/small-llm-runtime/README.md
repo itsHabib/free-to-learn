@@ -26,6 +26,12 @@ consumer-delivery loop.
 No install, GPU, learner model download, API key, account or inference bill is needed. The two pinned trained assets are already inside the offline package.
 Node executes code with normal local permissions; inspect what you choose to run.
 
+
+Lesson 08 includes a separate branching-cache lab. From
+`branching-kv-lab/`, commit `identical` or `different` before the trace is
+revealed, repair `starter.mjs`, then run its `selftest.mjs` and
+`check-numbers.mjs`. Keep the first failing trace with your project evidence.
+
 ```sh
 node lab.mjs status ./work
 node lab.mjs export ./work ./my-runtime-project.zip
@@ -110,7 +116,8 @@ Source-cited programming risks and their later checks are recorded in MISCONCEPT
 
 Regenerate supplied prior layers after a reference change with `node author/make-support.mjs`, then run `node --test author/support.test.mjs`. Human learning outcomes remain unverified; learner use has no staffed review dependency.
 
-The lesson 08 extension is your own `beamDecode` in project.mjs. It compares
+Lesson 08 begins with the branching KV-cache divergence lab, then extends your
+own `project.mjs`. Its `beamDecode` compares
 short whole-sequence scores under a width 1..4 and token 1..4 budget; API.md and
 the lesson specify the policy. The public checks expose finite synthetic test
 expectations. They supply no search implementation and do not replace your

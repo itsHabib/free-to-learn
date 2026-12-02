@@ -2,7 +2,7 @@ import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
 import { randomBytes, randomInt } from 'node:crypto';
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { catalog, evidenceExport, hint, issueFresh, issueMastery, loadUnits, newSession, problem, referenceExposure, revealWorked, SCHEMA, sessionView, submit, visitSection } from './runtime.mjs';
+import { catalog, catalogVersion, evidenceExport, hint, issueFresh, issueMastery, loadUnits, newSession, problem, referenceExposure, revealWorked, SCHEMA, sessionView, submit, visitSection } from './runtime.mjs';
 
 const PROJECT = fileURLToPath(new URL('../', import.meta.url));
 const MAX_RECORD = 16 * 1024 * 1024;
@@ -33,6 +33,13 @@ export function createLearningService({ modules = loadUnits, directory = process
   }
   async function save(state) {
     try { await persist(fileFor(state.sessionId), state); } catch { throw problem(507, 'record-not-saved', 'The record could not be saved. No new feedback or answer has been revealed. Keep your answer and retry after storage is available.'); }
+  }
+  function view(state, all) {
+    return {
+      ...sessionView(state, all),
+      catalog: catalog(state.unitSnapshots.map((unit) => ({ unit }))),
+      courseVersionChanged: state.catalogVersion !== catalogVersion(all),
+    };
   }
   async function mutate(id, operation) {
     const previous = locks.get(id) ?? Promise.resolve();
@@ -65,9 +72,9 @@ export function createLearningService({ modules = loadUnits, directory = process
       if (route === '/learning/session') {
         const state = newSession(randomBytes(32).toString('base64url'), await getModules(), now());
         await save(state);
-        return sessionView(state, await getModules());
+        return view(state, await getModules());
       }
-      if (route === '/learning/state') return sessionView(await readState(input.sessionId), await getModules());
+      if (route === '/learning/state') return view(await readState(input.sessionId), await getModules());
       if (route === '/learning/export') return evidenceExport(await readState(input.sessionId), await getModules());
       return mutate(input.sessionId, async (state, all) => {
         if (route === '/learning/item') {

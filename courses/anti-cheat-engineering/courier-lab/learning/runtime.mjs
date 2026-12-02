@@ -47,7 +47,7 @@ export function newSession(sessionId, modules, now) {
   return { schema: SCHEMA, sessionId, createdAt: now, catalogVersion: catalogVersion(modules), unitSnapshots: structuredClone(modules.map(({ unit }) => unit)), events: [], items: [], masterySets: [] };
 }
 
-function catalogVersion(modules) { return createHash('sha256').update(JSON.stringify(modules.map(({ unit, makeItem, sourceVersion }) => [unit, sourceVersion ?? String(makeItem)]))).digest('hex'); }
+export function catalogVersion(modules) { return createHash('sha256').update(JSON.stringify(modules.map(({ unit, makeItem, sourceVersion }) => [unit, sourceVersion ?? String(makeItem)]))).digest('hex'); }
 
 function findUnit(modules, id) {
   const module = modules.find(({ unit }) => unit.id === id);

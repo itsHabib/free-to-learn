@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { withServer } from './harness.mjs';
+import { startServer, withServer } from './harness.mjs';
 import { join as joinGame, state, request } from '../clients/http-client.mjs';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
@@ -67,7 +67,7 @@ test('spatial preparation has an explicit answer-free inventory and the game sti
   assert.equal((await readFile(join(workspace, 'defense.mjs'), 'utf8')).includes(guard), false);
   const bootstrap = await readFile(join(workspace, 'lab/check.mjs'), 'utf8');
   assert.doesNotMatch(bootstrap, /OWNER_CHECK|export async function checkSubmission|captureBundle|spatial boundary reasons|62,500|tests\/proximity\.test/);
-  assert.deepEqual(JSON.parse(await readFile(join(workspace, 'package.json'), 'utf8')).scripts, { start: 'node server.mjs', 'lab:check': 'node lab/check.mjs', 'lab:practice': 'node lab/check.mjs --fresh' });
+  assert.deepEqual(JSON.parse(await readFile(join(workspace, 'package.json'), 'utf8')).scripts, { start: 'node server.mjs --source-workspace', 'lab:check': 'node lab/check.mjs', 'lab:practice': 'node lab/check.mjs --fresh' });
   const guide = await readFile(join(workspace, 'lab/LEARNER.md'), 'utf8');
   const firstPrediction = guide.indexOf('Record the required first answers');
   assert.ok(firstPrediction >= 0 && firstPrediction < guide.indexOf('npm run lab:check'));
@@ -149,9 +149,65 @@ test('prepared order package exposes start, submission and fresh practice withou
   assert.equal((await cli(root, 'lab/order/prepare.mjs')).code, 0);
   const workspace = join(root, 'artifacts/order-workspace');
   const manifest = JSON.parse(await readFile(join(workspace, 'package.json')));
-  assert.deepEqual(manifest.scripts, { start: 'node server.mjs', 'order:check': 'node lab/order/check.mjs', 'order:practice': 'node lab/order/check.mjs --fresh' });
+  assert.deepEqual(manifest.scripts, { start: 'node server.mjs --source-workspace', 'order:check': 'node lab/order/check.mjs', 'order:practice': 'node lab/order/check.mjs --fresh' });
   assert.equal((await files(workspace)).some((path) => path.startsWith('tests/')), false);
   await assert.rejects(execute('npm', ['test'], { cwd: workspace }), /Missing script/);
   await assert.rejects(execute('npm', ['run', 'ci'], { cwd: workspace }), /Missing script/);
   for (const command of Object.values(manifest.scripts)) assert.ok((await files(workspace)).includes(command.split(' ')[1]));
+});
+
+test('normal startup in prepared source workspaces prints the usable arena URL', async (t) => {
+  const root = await reference(t);
+  for (const [prepare, directory] of [
+    ['lab/prepare.mjs', 'workspace'],
+    ['lab/order/prepare.mjs', 'order-workspace'],
+  ]) {
+    assert.equal((await cli(root, prepare)).code, 0);
+    const workspace = join(root, 'artifacts', directory);
+    const { scripts } = JSON.parse(await readFile(join(workspace, 'package.json')));
+    const [node, entry, ...extraArgs] = scripts.start.split(' ');
+    assert.equal(node, 'node');
+    await withServer(async (server) => {
+      assert.match(server.diagnostics().stdout, new RegExp(`Open ${server.base}/ for the source workspace\\.`));
+      assert.doesNotMatch(server.diagnostics().stdout, /\/learn for the guided course/);
+      assert.equal((await request(server.base, '/')).status, 200);
+      const player = await joinGame(server.base);
+      assert.equal((await state(server.base, player.token)).actor.id, player.id);
+    }, { entry: join(workspace, entry), testMode: false, extraArgs });
+  }
+});
+
+test('unfinished order policy exits with the learner action instead of a clock diagnosis', async (t) => {
+  const root = await reference(t);
+  assert.equal((await cli(root, 'lab/order/prepare.mjs')).code, 0);
+  const workspace = join(root, 'artifacts/order-workspace');
+  const server = await startServer({ entry: join(workspace, 'server.mjs'), testMode: false, extraArgs: ['--source-workspace'] });
+  try {
+    await joinGame(server.base);
+    assert.equal((await server.waitForExit()).code, 1);
+    assert.match(server.diagnostics().stderr, /Incomplete learner policy in admission\.mjs/);
+    assert.match(server.diagnostics().stderr, /admitInput and movementActive/);
+    assert.match(server.diagnostics().stderr, /npm run order:check/);
+    assert.doesNotMatch(server.diagnostics().stderr, /Clock failure/);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('completed order policy keeps the normal-clock learner arena running after joining', async (t) => {
+  const root = await reference(t);
+  assert.equal((await cli(root, 'lab/order/prepare.mjs')).code, 0);
+  const workspace = join(root, 'artifacts/order-workspace');
+  // Declared author calibration, not a learner-created implementation.
+  await writeFile(join(workspace, 'admission.mjs'), await readFile(join(root, 'admission.mjs')));
+  await withServer(async (server) => {
+    const player = await joinGame(server.base);
+    const first = await state(server.base, player.token);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const second = await state(server.base, player.token);
+    assert.ok(second.tick > first.tick);
+    assert.equal(second.actor.id, player.id);
+    assert.equal(server.diagnostics().exited, false);
+    assert.equal(server.diagnostics().stderr, '');
+  }, { entry: join(workspace, 'server.mjs'), testMode: false, extraArgs: ['--source-workspace'] });
 });

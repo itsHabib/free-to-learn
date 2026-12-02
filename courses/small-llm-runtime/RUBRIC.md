@@ -24,6 +24,13 @@ or model opinion is required. Separate numeric agreement from explanation.
   controlled repair with prompt/model/seed held fixed. A component name without
   observed evidence and a mechanism is insufficient. Unresolved causes should
   lead to a discriminating experiment, not certainty.
+- **Branching cache lab:** commit the identical-or-divergent prediction before
+  the first run. Preserve the first mismatching step, full-recompute logits,
+  cached logits, visible attention mask, logical token position and physical
+  slot. Show which slot mutation or eviction made two branches collide, then
+  rerun with branch-owned state. A passing `selftest.mjs` must include mutation
+  controls for the wrong mask, position and slot behavior; `check-numbers.mjs`
+  must reproduce every numeric value printed in the lab guide and trace.
 - **Portability and help:** rerun from a new extraction folder. Preserve source,
   input and original attempt identities and declare chosen assistance. Optional
   LLM advice is a hypothesis; it cannot replace execution results.

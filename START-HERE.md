@@ -47,16 +47,17 @@ Implement work/optimizer.mjs through01-09 and the cumulative optimization and
 miscompilation investigation. The first TODO is expected. Follow README.md for
 export/restore and preserve all original code/help/results before revising.
 
-## Anti-cheat Engineering (beta)
+## Anti-cheat Engineering
 
-Enter courses/anti-cheat-engineering and read README.md, then enter courier-lab.
-Use Node22+; npm start opens the printed loopback /learn route. No npm install
-is needed. Prepare your own source exercises with lab:prepare/order:prepare/
-core:prepare. Preserve predictions, help, first failures and all artifacts.
-Its Git publication has safe offline/setup checks; the real HTTP/browser
-learner route remains not newly qualified. Labelled public controls/reference
-examples are assistance. Recovery details and absolute-path limits are explicit
-in its README. Existing browser introduction and ZIP remain available.
+Enter `courses/anti-cheat-engineering` and read `README.md`. Lessons 01–09 run
+in `courier-lab` (`npm start` opens the printed loopback `/learn` route; no `npm install`
+is needed, and `lab:prepare` / `order:prepare` / `core:prepare` create your
+source workspaces). Lessons 10–15 continue from `courses/anti-cheat-engineering`
+using `lab.mjs` (`node lab.mjs init defence-project` for a blank project or
+`node examples/start-chapter.mjs defence-project write` from Lesson 10, checked
+with `node lab.mjs check defence-project 10`). Preserve predictions, help, first
+failures and all artifacts. Labelled public controls/reference examples are
+assistance. Existing browser introduction and ZIP remain available.
 
 ## Six additional terminal projects
 
@@ -83,30 +84,22 @@ gives a non-overwriting terminal copy route; it is not a new built-in course com
 Browser workbenches, native Linux confinement, real TCP/anonymity and hardware
 durability remain outside these supported terminal claims.
 
-## Sightline and two part-two courses
+## Sightline
 
-These three terminal courses need only installed Node. They were tested with
-Node 26.5.1 on macOS arm64. Run each command from the listed directory and follow
-that course's README and API.md. The untouched starter's first check should fail
-with a named "not written yet" message, not a missing import or tool.
+Sightline needs only installed Node (tested with Node 26.5.1 on macOS arm64).
+Run each command from `courses/sightline` and follow `README.md` and `API.md`.
+The untouched starter's first check should fail with a named "not written yet"
+message, not a missing import or tool.
 
 | Course | Git directory | Setup | First check |
 | --- | --- | --- | --- |
 | Sightline | courses/sightline | node lab.mjs start ./work | node lab.mjs check 01 ./work |
-| Time-travel Debugger, part two | courses/time-travel-debugger-part-two | node lab.mjs start project | node lab.mjs check project 08 |
-| Anti-cheat Engineering, part two | courses/anti-cheat-engineering-part-two | node lab.mjs init project | node lab.mjs check project 12 |
 
-The two part-two setups above make a blank project. Each of their lessons also opens
-with a route command, node examples/start-chapter.mjs project write (type in the
-important parts) or node examples/start-chapter.mjs project supplied (start from
-working code). A route command makes the project folder itself and refuses one that
-exists, so choose a route in the first lesson before you run a setup command.
-
-Sightline's README also has you run node lab.mjs serve and read the lessons in a
-browser. That page was opened once for this release. Its optional live decision model
-needs Ollama, and no check uses it. Your work lives in each course's work/ or
-project/ folder. None of the three has an export command, so keep your own copy
-of that folder.
+Sightline's `README.md` also has you run `node lab.mjs serve` and read the lessons in a
+browser. Its optional live decision model needs Ollama, and no check uses it.
+Your work lives in `work/`; keep your own copy of that folder.
+(Time-travel Debugger Lessons 08–13 and Anti-cheat Engineering Lessons 10–15 are
+now unified directly into `courses/time-travel-debugger` and `courses/anti-cheat-engineering`.)
 
 ## JIT compiler and live query engine
 
