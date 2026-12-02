@@ -98,7 +98,7 @@ scene with WebGL, sends the pixels back, and the lab prints where the two pictur
 If you have Python 3 and want to explore the fill rule and shader warps in your browser,
 run `python3 -m http.server 8000 --bind 127.0.0.1 --directory bench` from this folder and
 open `http://127.0.0.1:8000/`. Predict the result before changing each sketch. The bench
-is optional. The terminal lessons use Node.js only.
+also includes [Which pixels have to wait?](lessons/06-warp-banks.md), a deeper lesson on why lanes and memory banks take turns. Follow its link from the bench index. The bench is optional. The terminal lessons use Node.js only.
 
 `node lab.mjs help` lists every command. `node lab.mjs status` shows your routes, what you
 have written and your saved attempts.

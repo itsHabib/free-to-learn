@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which pixels have to wait? · Build a tiny GPU</title>
+<link rel="icon" href="icon.svg"><link rel="stylesheet" href="warp-banks.css">
+</head>
+<body><main>
+<nav><a href="index.html">Build a tiny GPU</a> / Pixel workbench</nav>
+<header><h1>Which pixels have to wait?</h1>
+<p>Shade a strip of <strong>32 pixels</strong> on a graphics processor. Each pixel has a worker called a <strong>lane</strong>. In the old program, all 32 lanes read neighboring corrections in one cycle, a single tick of our model. Will one tick still do when the pixels on the left get brighter and each pixel reads a different row?</p></header>
+<section aria-labelledby="kernel-title">
+<h2 id="kernel-title">One strip of pixels</h2>
+<figure class="strip"><div aria-hidden="true"></div><figcaption><span>Pixels 0–15 · brighten</span><span>Pixels 16–31 · darken</span></figcaption></figure>
+<p>Here is the little program each lane runs, called a <strong>kernel</strong>. The pixel number is <code>x</code>, and <code>shade</code> is its brightness. At the dividing line <code>y = 16</code>, the colour adjustment changes sign. The table stores corrections in numbered slots called <strong>words</strong>. Each pixel needs the first word in its own row.</p>
+<pre aria-label="Pixel kernel"><code>if (x &lt; y)    shade = shade + 1
+else          shade = shade - 1
+correction = table[x * 32]</code></pre>
+<p>The rows sit end to end, 32 words apart. Count from the first adjustment through the last correction read. Stop before applying the correction to the shade.</p>
+<form id="opening"><label for="guess" id="opening-question">How many cycles will this strip need?</label>
+<div class="actions"><input id="guess" type="number" min="1" step="1" required aria-labelledby="opening-question"><button>Save prediction &amp; step through</button></div></form>
+<p id="error" role="alert"></p>
+<noscript>Turn on JavaScript to step through the cycles.</noscript></section>
+<div id="work" hidden>
+<section aria-labelledby="trace-title"><h2 id="trace-title" tabindex="-1">Follow the strip</h2>
+<p id="verdict"></p>
+<p>These lanes form a <strong>warp</strong>. It issues one instruction to many lanes at once, each working on its own pixel. This is <strong>SIMT</strong> (single instruction, multiple threads of work). When lanes choose different sides, the warp spends a turn on each occupied side. That split is <strong>warp divergence</strong>.</p>
+<p>The table sits in <strong>shared memory</strong>, storage the lanes can read together. Its 32 <strong>banks</strong> work side by side. Each bank supplies one word per cycle to every lane asking for that word. Different words at one bank must take turns. That wait is a <strong>bank conflict</strong>.</p>
+<fieldset><legend>Change the kernel</legend><div class="settings">
+<label>Dividing line (y)<select id="split"><option>0</option><option>1</option><option selected>16</option><option>31</option><option>32</option></select></label>
+<label>Words between reads (stride)<select id="stride"><option value="0">0 · same word</option><option>1</option><option>2</option><option>4</option><option>6</option><option>8</option><option>16</option><option selected>32</option><option value="33">33 · padded row</option></select></label></div></fieldset>
+<div class="sheet">
+<div class="sheet-head"><h3 id="cycle"></h3><span id="phase"></span></div>
+<pre aria-label="Current kernel"><code id="live-code"></code></pre>
+<div class="stepper"><button type="button" id="prev">Previous</button><label class="slider">Cycle<input id="seek" type="range" min="1" value="1"></label><button type="button" id="next">Next</button></div>
+<p id="action" class="caption" aria-live="polite"></p>
+<h4>Pixel lanes <small>number / state</small></h4><div id="lanes" class="grid" aria-hidden="true"></div>
+<h4>Memory banks <small>number / words left after this tick</small></h4><div id="banks" class="grid" aria-hidden="true"></div>
+<label class="inspect">Follow pixel <select id="pixel"></select></label><p id="detail"></p>
+</div><p id="bill"></p>
+<details><summary>What counts as a cycle?</summary><p>Allow one tick for each occupied arithmetic instruction and one per round of bank service. The comparison, address calculation and return to a common instruction have no separate charge here. We serve words in order of the first lane requesting them. A real GPU can schedule or compile this kernel differently. Its clock time needs a measurement.</p></details>
+</section>
+<section><h2>Move the rows, keep the pixels</h2>
+<p>Return to a stride of 32 and a dividing line of 16. Follow pixel 1 into the first read. Its word number is 32. Count around the banks from 0 to 31, then start again. Where does word 32 land? Move one step forward to see who gets served next.</p>
+<p>Suppose you can change the table layout. Slip an unused word onto the end of each row when you lay out the data. The first words still hold the same pixel corrections. Predict how many cycles will disappear, then set the stride to 33. Compare pixel 1 in the two layouts.</p>
+<p>Keep that padded layout and set the dividing line to 1. Does making one side tiny save its turn? Now move the line to 0. Explain which change removed an instruction and which change freed a bank.</p></section>
+<section><h2>Read a camera table</h2>
+<p>A camera gives eight neighboring pixels the same correction. Its four groups, in pixel order, ask for words 0, 32, 1 and 33. Keep the dividing line at 16. In the camera trace, <code>cameraWord[x]</code> gives the word for pixel <code>x</code>. Some pixels now want the very same word. Which banks have to serve twice?</p>
+<form id="transfer"><label for="answer" id="transfer-question">How many cycles for the camera strip, including the adjustments?</label><div class="actions"><input id="answer" type="number" min="1" step="1" required><button>Test my count</button></div></form>
+<p id="transfer-feedback" role="status"></p><button id="camera" type="button" hidden>Trace the camera strip</button>
+</section><details id="history"><summary>Saved predictions on this device</summary><ol id="attempts"></ol><button type="button" id="export">Download predictions</button></details>
+</div>
+</main><script type="module" src="warp-banks-ui.mjs"></script></body></html>

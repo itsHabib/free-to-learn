@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Two screens, one wall · Frame Perfect</title>
+<link rel="stylesheet" href="lab.css">
+</head>
+<body>
+<main>
+  <header>
+    <p class="book">Free to Learn &nbsp;/&nbsp; Frame Perfect</p>
+    <h1>Two screens, one wall</h1>
+    <p>Welcome to a two-player test room. Copper jumps, then Blue jumps. Each computer, or <b>peer</b>, draws both runners. Crossing the wall counts only if both computers put Copper beyond the wall’s right edge. Both have received the jumps.</p>
+    <p>A message takes 90 milliseconds to go there and back. That round trip is the <b>ping</b>. Here each direction takes 45 milliseconds. One game step, or <b>frame</b>, takes 1/60 of a second.</p>
+  </header>
+  <section aria-label="Two views of the same race">
+    <div class="strip"><strong id="scene-label">One step before impact</strong><span id="frame-label">Game frame 47 of 48</span></div>
+    <div class="screens">
+      <figure><figcaption>Peer A <span>Copper’s computer</span></figcaption><svg id="screen-a" viewBox="0 0 138 66" role="img" aria-label="Copper and Blue approaching a wall"></svg><p id="readout-a"></p></figure>
+      <figure><figcaption>Peer B <span>Blue’s computer</span></figcaption><svg id="screen-b" viewBox="0 0 138 66" role="img" aria-label="Copper and Blue approaching a wall"></svg><p id="readout-b"></p></figure>
+    </div>
+    <p class="scale">Distances count pixels from the room’s left edge. The wall starts at 976. Its dashed line marks halfway through.</p>
+  </section>
+  <noscript>Turn on JavaScript to step the two copies of the game and compare their numbers.</noscript>
+  <form id="opening">
+    <fieldset><legend>After the next step, will both screens put Copper on the same side of the wall?</legend>
+    <button name="answer" value="same">On the same side</button><button name="answer" value="apart">On opposite sides</button></fieldset>
+  </form>
+  <p id="save-status" role="alert"></p>
+  <div id="workbench" hidden>
+    <p id="verdict" class="finding" role="status" tabindex="-1"></p>
+    <section aria-labelledby="tape-title">
+      <h2 id="tape-title">Replay the exchange</h2>
+      <p>The room runs 60 steps a second. A clock tick marks one step’s worth of real time. The game frame counts steps actually played. With input delay it trails the clock. The tape is a recording you can drag back one tick at a time.</p>
+      <div class="transport">
+        <label for="tick">Clock tick <output id="clock" for="tick"></output></label>
+        <input type="range" id="tick" min="0" step="1" value="48">
+        <div class="steps"><button id="back">Previous tick</button><button id="next">Next tick</button></div>
+      </div>
+      <p id="positions" class="scale"></p>
+      <div class="stops" aria-label="Jump to an event"><button id="initial">Start</button><button id="press">Copper presses jump</button><button id="arrival">Blue gets the jump</button><button id="finish">All inputs received</button></div>
+      <p id="exchange" class="trace"></p>
+      <fieldset><legend>When should a button take effect?</legend>
+        <label><input type="radio" name="mode" value="rollback" checked> Rollback · act now</label>
+        <label><input type="radio" name="mode" value="delay"> Input delay · wait</label>
+      </fieldset>
+      <p><b>Rollback</b> draws the local jump at once. For a missing button it repeats the last one received. If the guess was wrong, it loads the saved game from before the mistake and plays those steps again. <b>Input delay</b> holds both buttons until both are known.</p>
+      <p>Try “Copper presses jump” with each rule. Then try “All inputs received.” Which difference can waiting fix?</p>
+    </section>
+    <section aria-labelledby="inspect-title">
+      <h2 id="inspect-title">Find the first difference</h2>
+      <p>A <b>state checksum</b>, or hash, is a short number calculated from the saved frame and both runners’ positions and speeds. Different numbers prove some saved value differs. The digits 0–9 and letters a–f write that number compactly. Use the rows to find the changed value.</p>
+      <p>A confirmed frame has both players’ actual buttons on both computers. Compare their latest confirmed frame, or inspect the guesses they drew at this tick.</p>
+      <label for="sample">Compare <select id="sample"><option value="settled">After both inputs are known</option><option value="shown">As drawn at this tick</option></select></label>
+      <p id="hash-summary" class="trace"></p>
+      <table>
+        <caption id="units"></caption>
+        <thead><tr><th scope="col">Saved value</th><th scope="col">Peer A</th><th scope="col">Peer B</th></tr></thead>
+        <tbody id="diff"></tbody>
+      </table>
+      <p id="impact" class="trace" hidden></p>
+      <form id="diagnose">
+        <label for="cause">Which saved value first differs on a confirmed frame in this run?</label>
+        <select id="cause" required><option value="">Choose a value…</option><option value="none">All values match</option></select>
+        <button>Check my diagnosis</button>
+      </form>
+      <p id="diagnosis-result" role="status"></p>
+      <p>Copper is six pixels wide. Its front edge is six pixels to the right of the left edge in the table. The wall sends Copper to the far side only if the front edge goes <em>past</em> its midpoint. A tie sends Copper back.</p>
+      <fieldset><legend>How should the room store movement?</legend>
+        <label><input type="radio" name="precision" value="float" checked> Keep the fraction</label>
+        <label><input type="radio" name="precision" value="fixed"> Count sixteenths of a pixel</label>
+      </fieldset>
+      <p>A <b>float</b> can store a fraction of a pixel. On the original tape, Blue’s computer loads one extra 1/4096 of a pixel per step into Copper’s speed. The <b>fixed-point</b> repair rounds each starting speed to the nearest sixteenth of a pixel, then moves both runners in whole counts of that unit. Replay the jumps. Check whether both computers reach the same saved state for every frame with known inputs. Getting the same state from the same start and buttons is <b>determinism</b>.</p>
+    </section>
+    <section aria-labelledby="new-title">
+      <h2 id="new-title">Try the other side of the midpoint</h2>
+      <p>In a fresh run, Blue’s copy of Copper starts a tiny bit <em>slower</em>. Copper’s computer still lands exactly on the midpoint. Keep the fraction. Predict two things before running the tape.</p>
+      <form id="transfer">
+        <label>Starting checksums <select name="start" required><option value="">Choose…</option><option value="same">Match</option><option value="apart">Differ</option></select></label>
+        <label>Final sides of the wall <select name="wall" required><option value="">Choose…</option><option value="same">Same side</option><option value="apart">Opposite sides</option></select></label>
+        <button>Run my prediction</button>
+      </form>
+      <p id="transfer-result" role="status"></p>
+      <button id="original" hidden>Return to the faster copy</button>
+    </section>
+    <details><summary>Your predictions on this browser</summary><ol id="attempts"></ol><button id="download">Download predictions</button></details>
+    <footer>This dash room models the save, predict and replay rules used by GGPO, a library for online games. <a href="https://www.ggpo.net/">Read how GGPO handles late inputs</a>.</footer>
+  </div>
+</main>
+<script type="module" src="lab.mjs"></script>
+</body>
+</html>
