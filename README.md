@@ -63,6 +63,8 @@ or extract their two ZIPs side by side.
 
 [Crypto Boundary Lab](courses/crypto-boundary-lab) builds a durable sender nonce journal, an authenticate-before-parse AES-256-GCM receipt check, an Ed25519 manifest check, and a C device-admission policy for signed firmware updates.
 
+[Raytracer & BVH Shader Lab](courses/raytracer-bvh-lab) builds an interactive JavaScript raytracer and SAH bounding volume hierarchy across eight prediction-first lessons covering shadow acne, sphere discriminants, Lambertian shadows, Fresnel glass, NaN-safe AABB slabs, and stratified antialiasing.
+
 ## Watch & Poke Studio Audio Walkthroughs
 
 Try five 50-second interactive audio walkthroughs with synced 16px live code, auto-pausing prediction gates, and hands-on variable sandboxes at [https://freetolearn.world/live-tutor.html](https://freetolearn.world/live-tutor.html):

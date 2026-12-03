@@ -12,9 +12,9 @@
 <section aria-labelledby="kernel-title">
 <h2 id="kernel-title">One strip of pixels</h2>
 <figure class="strip"><div aria-hidden="true"></div><figcaption><span>Pixels 0–15 · brighten</span><span>Pixels 16–31 · darken</span></figcaption></figure>
-<p>Here is the little program each lane runs, called a <strong>kernel</strong>. The pixel number is <code>x</code>, and <code>shade</code> is its brightness. At the dividing line <code>y = 16</code>, the colour adjustment changes sign. The table stores corrections in numbered slots called <strong>words</strong>. Each pixel needs the first word in its own row.</p>
-<pre aria-label="Pixel kernel"><code>if (x &lt; y)    shade = shade + 1
-else          shade = shade - 1
+<p>Here is the little program each lane runs, called a <strong>kernel</strong>. The pixel number is <code>x</code>, and <code>shade</code> is its brightness. At the dividing line <code>split = 16</code>, the colour adjustment changes sign. The table stores corrections in numbered slots called <strong>words</strong>. Each pixel needs the first word in its own row.</p>
+<pre aria-label="Pixel kernel"><code>if (x &lt; split) shade = shade + 1
+else           shade = shade - 1
 correction = table[x * 32]</code></pre>
 <p>The rows sit end to end, 32 words apart. Count from the first adjustment through the last correction read. Stop before applying the correction to the shade.</p>
 <form id="opening"><label for="guess" id="opening-question">How many cycles will this strip need?</label>
@@ -27,7 +27,7 @@ correction = table[x * 32]</code></pre>
 <p>These lanes form a <strong>warp</strong>. It issues one instruction to many lanes at once, each working on its own pixel. This is <strong>SIMT</strong> (single instruction, multiple threads of work). When lanes choose different sides, the warp spends a turn on each occupied side. That split is <strong>warp divergence</strong>.</p>
 <p>The table sits in <strong>shared memory</strong>, storage the lanes can read together. Its 32 <strong>banks</strong> work side by side. Each bank supplies one word per cycle to every lane asking for that word. Different words at one bank must take turns. That wait is a <strong>bank conflict</strong>.</p>
 <fieldset><legend>Change the kernel</legend><div class="settings">
-<label>Dividing line (y)<select id="split"><option>0</option><option>1</option><option selected>16</option><option>31</option><option>32</option></select></label>
+<label>Dividing line (split)<select id="split"><option>0</option><option>1</option><option selected>16</option><option>31</option><option>32</option></select></label>
 <label>Words between reads (stride)<select id="stride"><option value="0">0 · same word</option><option>1</option><option>2</option><option>4</option><option>6</option><option>8</option><option>16</option><option selected>32</option><option value="33">33 · padded row</option></select></label></div></fieldset>
 <div class="sheet">
 <div class="sheet-head"><h3 id="cycle"></h3><span id="phase"></span></div>
