@@ -85,12 +85,15 @@ or extract their two ZIPs side by side.
 
 [HTTP/2 & QUIC Head-of-Line Blocking Lab](courses/http2-quic-lab) explores TCP head-of-line blocking, 9-byte binary framing, HPACK vs. QPACK table ordering, stream/connection flow-control stalls, QUIC per-stream buffers, 0-RTT replay guards, and Wi-Fi-to-cell connection migration across eight interactive lessons.
 
+[Post-Quantum Cryptography: Lattices, ML-KEM & Hybrid TLS Lab](courses/post-quantum-cryptography) explores quantum period-finding vs AES-256, mod-17 LWE noise vs Gaussian elimination, good vs skewed lattice bases, negacyclic polynomial rings & NTT (`q = 3329`), clock reconciliation, Fujisaki-Okamoto implicit rejection, ML-DSA rejection sampling, SLH-DSA WOTS+ trees, and hybrid `X25519MLKEM768` TLS 1.3 channels across ten interactive lessons and 65 tests.
+
 ## Watch & Poke Studio Audio Walkthroughs
 
-Try five 50-second interactive audio walkthroughs with synced 16px live code, auto-pausing prediction gates, and hands-on variable sandboxes at [https://freetolearn.world/live-tutor.html](https://freetolearn.world/live-tutor.html):
+Try six 50-second interactive audio walkthroughs with synced 16px live code, auto-pausing prediction gates, and hands-on variable sandboxes at [https://freetolearn.world/live-tutor.html](https://freetolearn.world/live-tutor.html):
 
 - [Tiny GPU — Shared-Edge Double-Draw](https://freetolearn.world/live-tutor.html?lesson=tiny-gpu)
 - [Specialist Cascade Lab — Why 30% Fallback Loses](https://freetolearn.world/live-tutor.html?lesson=specialist-cascade-lab)
 - [Frame Perfect — Rollback Netcode & Subpixel Checksums](https://freetolearn.world/live-tutor.html?lesson=frame-perfect)
 - [Time-Travel Debugger — Replay Determinism & Clock Skews](https://freetolearn.world/live-tutor.html?lesson=time-travel-debugger)
 - [Anti-Cheat Engineering — Server Movement Authority](https://freetolearn.world/live-tutor.html?lesson=anti-cheat-engineering)
+- [Post-Quantum Cryptography — ML-KEM Clock Reconciliation](https://freetolearn.world/live-tutor.html?lesson=post-quantum-cryptography)
