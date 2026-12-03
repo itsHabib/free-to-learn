@@ -79,6 +79,12 @@ or extract their two ZIPs side by side.
 
 [Reed-Solomon Erasure-Coding & RAID-6 Lab](courses/erasure-coding-lab) builds GF(256) arithmetic (`0x11D`), Vandermonde/Cauchy encoding, Gaussian inversion, P/Q syndrome recovery, CRC-32 checksum gates, and multi-drive rebuilds across eight interactive lessons.
 
+[Concurrent Garbage Collector & Tri-Color Write-Barrier Lab](courses/gc-tricolor-lab) builds live tri-color marking, Dijkstra incremental-update and Yuasa snapshot write barriers, card-table remembered sets, copying evacuation with forwarding pointers, and pause-budget stress runs across nine interactive lessons.
+
+[SQL Query Optimizer & Join-Order Cost Lab](courses/query-optimizer-lab) explores independence-trap cardinality blows, B+tree scan crossovers, MCV lists and equi-depth histograms, Grace Hash Join spill cliffs, Selinger dynamic programming, predicate pushdown, and `ANALYZE` recovery across eight interactive lessons.
+
+[HTTP/2 & QUIC Head-of-Line Blocking Lab](courses/http2-quic-lab) explores TCP head-of-line blocking, 9-byte binary framing, HPACK vs. QPACK table ordering, stream/connection flow-control stalls, QUIC per-stream buffers, 0-RTT replay guards, and Wi-Fi-to-cell connection migration across eight interactive lessons.
+
 ## Watch & Poke Studio Audio Walkthroughs
 
 Try five 50-second interactive audio walkthroughs with synced 16px live code, auto-pausing prediction gates, and hands-on variable sandboxes at [https://freetolearn.world/live-tutor.html](https://freetolearn.world/live-tutor.html):
