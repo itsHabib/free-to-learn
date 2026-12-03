@@ -65,6 +65,10 @@ or extract their two ZIPs side by side.
 
 [Raytracer & BVH Shader Lab](courses/raytracer-bvh-lab) builds an interactive JavaScript raytracer and SAH bounding volume hierarchy across eight prediction-first lessons covering shadow acne, sphere discriminants, Lambertian shadows, Fresnel glass, NaN-safe AABB slabs, and stratified antialiasing.
 
+[Raft Consensus & Split-Brain Fault Injector](courses/raft-consensus-lab) explores distributed leader elections, split votes, Figure 8 durability, log backtracking, snapshots, joint consensus, and recovery programs across nine interactive trace investigations.
+
+[Zero-Allocation Lock-Free Ring Buffer & Order-Book Matcher](courses/lockfree-orderbook-lab) teaches 64-byte cache-line false sharing, power-of-two SPSC rings, release/acquire visibility, CAS backoff, epoch reclamation, price-time matching, backpressure, and P99 tail latency across eight browser labs and Node exercises.
+
 ## Watch & Poke Studio Audio Walkthroughs
 
 Try five 50-second interactive audio walkthroughs with synced 16px live code, auto-pausing prediction gates, and hands-on variable sandboxes at [https://freetolearn.world/live-tutor.html](https://freetolearn.world/live-tutor.html):
