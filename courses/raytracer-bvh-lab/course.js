@@ -47,9 +47,11 @@ function sliderRow(label, min, max, step, value, oninput, show = (v) => v) {
 }
 function toggle(options, value, onchange) {
   const wrap = el('div', { class: 'toggle', role: 'group' });
-  const buttons = options.map(([v, text]) => el('button', { type: 'button', text, 'aria-pressed': String(v === value), onclick: () => { for (const b of buttons) b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-pressed', 'true'); onchange(v); } }));
+  const buttons = options.map(([v, text]) => {
+    const btn = el('button', { type: 'button', text, 'aria-pressed': String(v === value), onclick: () => { for (const o of buttons) o.setAttribute('aria-pressed', 'false'); btn.setAttribute('aria-pressed', 'true'); onchange(v); } });
+    return btn;
+  });
   buttons.forEach((b) => wrap.append(b));
-  const b = buttons;
   return wrap;
 }
 
@@ -329,7 +331,9 @@ const interactives = {
     const draw = () => {
       const { floats, ms } = paint(canvas, scene, cam, { samples, sampling, seed: 1 });
       const err = RT.imageDiff(floats, reference);
-      readout.innerHTML = `samples per pixel: <b>${samples}</b>, mode: <b>${sampling}</b><br>mean error vs 64-sample reference: <b class="big">${err.toFixed(5)}</b>render: ${ms.toFixed(0)} ms`;
+      const used = sampling === 'center' ? 1 : samples;
+      const note = sampling === 'center' && samples > 1 ? ' (centre mode fires 1 ray)' : '';
+      readout.innerHTML = `samples per pixel: <b>${used}</b>${note}, mode: <b>${sampling}</b><br>mean error vs 64-sample reference: <b class="big">${err.toFixed(5)}</b>render: ${ms.toFixed(0)} ms`;
     };
     root.append(el('div', { class: 'lab-row' }, [canvas, el('div', { class: 'controls' }, [
       el('span', { text: 'Samples per pixel' }),
