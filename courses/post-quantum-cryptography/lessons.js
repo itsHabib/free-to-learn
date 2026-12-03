@@ -311,7 +311,7 @@ export const lessons = [
     id: 'capstone',
     title: '10. Capstone: Hybrid X25519 + Baby-ML-KEM Channel & Project',
     hook: `<p>Now connect every layer into one runnable encrypted channel: <b>X25519</b> + <b>Baby-ML-KEM</b> key agreement, <b>FO tamper rejection</b>, <b>HKDF-SHA256</b> key combination, <b>ML-DSA</b> transcript authentication, and <b>HMAC-SHA256</b> encrypted messages.</p>
-<p>You can test live fault injections right here, then download the complete zero-dependency Node.js project archive with <b>64 unit tests</b>.</p>`,
+<p>You can test live fault injections right here, then download the complete zero-dependency Node.js project archive with <b>65 unit tests</b>.</p>`,
     predict: {
       q: 'Suppose an attacker uses a quantum computer to recover X25519 shared secret ecdh_ss, while ML-KEM stays unbroken. Does HKDF(ecdh_ss || mlkem_ss) leak the session key?',
       options: [
