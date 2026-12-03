@@ -62,3 +62,13 @@ or extract their two ZIPs side by side.
 [Zero-Day Lab](courses/zero-day-lab) traces wire bytes `fc ff` (`len = -4`) from C11 source to Apple Silicon `arm64` `NZCV` flags, 32-byte `diag_arena_t` stack-frame diffs, step-by-step `lldb` instruction scrubs, and an exhaustive 65,536-input proof.
 
 [Crypto Boundary Lab](courses/crypto-boundary-lab) builds a durable sender nonce journal, an authenticate-before-parse AES-256-GCM receipt check, an Ed25519 manifest check, and a C device-admission policy for signed firmware updates.
+
+## Watch & Poke Studio Audio Walkthroughs
+
+Try five 50-second interactive audio walkthroughs with synced 16px live code, auto-pausing prediction gates, and hands-on variable sandboxes at [https://freetolearn.world/live-tutor.html](https://freetolearn.world/live-tutor.html):
+
+- [Tiny GPU — Shared-Edge Double-Draw](https://freetolearn.world/live-tutor.html?lesson=tiny-gpu)
+- [Specialist Cascade Lab — Why 30% Fallback Loses](https://freetolearn.world/live-tutor.html?lesson=specialist-cascade-lab)
+- [Frame Perfect — Rollback Netcode & Subpixel Checksums](https://freetolearn.world/live-tutor.html?lesson=frame-perfect)
+- [Time-Travel Debugger — Replay Determinism & Clock Skews](https://freetolearn.world/live-tutor.html?lesson=time-travel-debugger)
+- [Anti-Cheat Engineering — Server Movement Authority](https://freetolearn.world/live-tutor.html?lesson=anti-cheat-engineering)
