@@ -11,6 +11,9 @@ import {
   simulateTlsWire, runHybridHandshake,
 } from './pqc-engine.js';
 import { lessons } from './lessons.js';
+import { mountPqc3dStage } from './pqc-3d-stage.js';
+
+let activeStage3D = null;
 
 const el = (tag, attrs = {}, children = []) => {
   const n = document.createElement(tag);
@@ -58,6 +61,9 @@ function slider(label, min, max, step, value, oninput, show = (v) => String(v)) 
 
 const labs = {
   'quantum-cycles'(root) {
+    const stageHost = el('div');
+    const stage3d = mountPqc3dStage(stageHost, { mode: 'shor', shorMode: 'rsa', basisMode: 'both' });
+    activeStage3D = stage3d;
     const pic = svg('svg', { viewBox: '0 0 640 240', role: 'img', 'aria-label': 'Sequence values and QFT spectrum' });
     const readout = el('div', { class: 'readout' });
     let mode = 'rsa', pair = '2,15';
@@ -66,6 +72,7 @@ const labs = {
     const draw = () => {
       const [a, N] = pairs[pair];
       const res = analyzeCycleVsAes({ a, N, length: 32, mode });
+      stage3d.update({ mode: 'shor', shorMode: mode });
       pic.replaceChildren();
       pic.append(
         svg('text', { x: 18, y: 24, class: 'lbl' }, mode === 'rsa' ? `Sequence: ${a}^x mod ${N}` : `AES-256 / SHA-256 Output mod ${N}`),
@@ -86,7 +93,7 @@ const labs = {
         : `period: <span class="ok">none</span> | first 8 values: [${res.seq.slice(0, 8).join(', ')}]<br>QFT peak-to-mean ratio: <span class="ok">${res.peakRatio}x</span> (flat spectrum: Grover gets only sqrt(N))`;
     };
 
-    root.append(pic, el('div', { class: 'controls' }, [
+    root.append(stageHost, pic, el('div', { class: 'controls' }, [
       toggle('Target System', [['rsa', 'Modular Power (RSA/DH)'], ['aes', 'AES-256 Output']], mode, (v) => { mode = v; draw(); }),
       toggle('Parameters (a, N)', [['2,15', 'a=2, N=15 (r=4)'], ['2,21', 'a=2, N=21 (r=6)'], ['3,35', 'a=3, N=35 (r=12)']], pair, (v) => { pair = v; draw(); }),
       readout,
@@ -135,6 +142,9 @@ const labs = {
   },
 
   'lattice-basis'(root) {
+    const stageHost = el('div');
+    const stage3d = mountPqc3dStage(stageHost, { mode: 'lattice', basisMode: 'good', noiseRadius: 1.25 });
+    activeStage3D = stage3d;
     const pic = svg('svg', { viewBox: '0 0 640 300', role: 'img', 'aria-label': '2D lattice basis grid' });
     const readout = el('div', { class: 'readout' });
     let basisMode = 'good', radius = 1.25, noise = [0.9, -0.8];
@@ -146,6 +156,7 @@ const labs = {
       const basis = basisMode === 'good' ? GOOD_BASIS_2D : BAD_BASIS_2D;
       const res = testLatticeDecode({ basis, originInt: [1, 1], noise });
       const stats = latticeSuccessRate(basis, radius, 200);
+      stage3d.update({ mode: 'lattice', basisMode, noiseRadius: radius, hit: res.hit });
       pic.replaceChildren();
 
       // Draw lattice points
@@ -179,7 +190,8 @@ const labs = {
       pic.append(
         svg('line', { x1: tx, y1: ty, x2: sx, y2: sy, stroke: res.hit ? '#1a6b2f' : '#8a1c1c', 'stroke-width': 2, 'stroke-dasharray': '4 3' }),
         svg('circle', { cx: tx, cy: ty, r: 5.5, fill: '#b45309', stroke: '#1d1b16', 'stroke-width': 1.5 }),
-        svg('text', { x: 14, y: 24, class: 'lbl' }, `${basisMode === 'good' ? 'Good Basis [(4,1),(1,4)]' : 'Skewed Public [(16,19),(11,14)]'} · 200-trial hit rate: ${stats.pct}%`),
+        svg('rect', { x: 8, y: 6, width: 590, height: 26, rx: 6, fill: '#FAF8F4', stroke: '#d9d3c6' }),
+        svg('text', { x: 16, y: 24, class: 'lbl' }, `${basisMode === 'good' ? 'Good Basis [(4,1),(1,4)]' : 'Skewed Public [(16,19),(11,14)]'} · 200-trial hit rate: ${stats.pct}%`),
       );
 
       readout.innerHTML = `true lattice point: (${res.truePoint.join(', ')}) | noisy target: (${res.target.map((n) => n.toFixed(2)).join(', ')})<br>` +
@@ -197,7 +209,7 @@ const labs = {
       draw();
     });
 
-    root.append(pic, el('div', { class: 'controls' }, [
+    root.append(stageHost, pic, el('div', { class: 'controls' }, [
       toggle('Basis Choice', [['good', 'Good Basis (Orthogonal)'], ['bad', 'Skewed Public Basis']], basisMode, (v) => { basisMode = v; draw(); }),
       slider('Noise Radius', 0.3, 1.8, 0.05, radius, (v) => { radius = v; noise = [Number((v * 0.72).toFixed(2)), Number((-v * 0.64).toFixed(2))]; draw(); }, (v) => v.toFixed(2)),
       readout,
@@ -239,12 +251,16 @@ const labs = {
   },
 
   'mlkem-clock'(root) {
+    const stageHost = el('div');
+    const stage3d = mountPqc3dStage(stageHost, { mode: 'clock', basisMode: 'good' });
+    activeStage3D = stage3d;
     const pic = svg('svg', { viewBox: '0 0 640 280', role: 'img', 'aria-label': 'ML-KEM mod 3329 reconciliation clock' });
     const readout = el('div', { class: 'readout' });
     let bit = 1, noise = 47;
 
     const draw = () => {
       const res = mlkemClockStep({ bit, noise });
+      stage3d.update({ mode: 'clock', clockRes: res, hit: res.match, noiseRadius: Math.min(1.8, Math.abs(noise) / 550) });
       pic.replaceChildren();
       const cx = 190, cy = 140, R = 104;
       const angleFor = (v) => ((v / Q_KEM) * 2 * Math.PI) - Math.PI / 2;
@@ -278,7 +294,7 @@ const labs = {
         (res.match ? `<span class="ok">decoded ${res.decoded} (correct)</span>` : `<b>BIT FLIP! decoded ${res.decoded} instead of ${res.bit}</b>`);
     };
 
-    root.append(pic, el('div', { class: 'controls' }, [
+    root.append(stageHost, pic, el('div', { class: 'controls' }, [
       toggle('Alice Shared Bit', [[0, 'Bit 0 (0)'], [1, 'Bit 1 (1665)']], bit, (v) => { bit = v; draw(); }),
       slider('Channel Noise', -1000, 1000, 1, noise, (v) => { noise = v; draw(); }, (v) => (v >= 0 ? '+' : '') + v),
       readout,
@@ -465,11 +481,15 @@ const labs = {
   },
 
   capstone(root) {
+    const stageHost = el('div');
+    const stage3d = mountPqc3dStage(stageHost, { mode: 'hybrid', basisMode: 'both' });
+    activeStage3D = stage3d;
     const readout = el('div', { class: 'readout' });
     let breakX25519 = false, breakMlkem = false, tamperCiphertext = false, tamperSig = false;
 
     const draw = () => {
       const r = runHybridHandshake({ breakX25519, breakMlkem, tamperCiphertext, tamperSig });
+      stage3d.update({ mode: 'hybrid', x25519Broken: breakX25519, mlkemBroken: breakMlkem, hit: !r.attackerCanDeriveSessionKey });
       readout.innerHTML =
         `X25519 match: ${r.ecdhMatch} | ML-KEM FO rejected: <b>${r.kemRejected}</b> | ML-DSA sig valid: <b>${r.sigValid}</b><br>` +
         `Alice HKDF key: <code>${r.aliceKeyHex}</code> | Bob HKDF key: <code>${r.bobKeyHex}</code><br>` +
@@ -486,7 +506,7 @@ const labs = {
       text: 'Download Runnable Hybrid Project (.zip · 65 Node Tests)',
     });
 
-    root.append(el('div', { class: 'controls' }, [
+    root.append(stageHost, el('div', { class: 'controls' }, [
       toggle('Break X25519 (Quantum)', [[false, 'Intact'], [true, 'Broken']], breakX25519, (v) => { breakX25519 = v; draw(); }),
       toggle('Break Baby-ML-KEM', [[false, 'Intact'], [true, 'Broken']], breakMlkem, (v) => { breakMlkem = v; draw(); }),
       toggle('Tamper Ciphertext Byte', [[false, 'Clean'], [true, 'Flip v[0]+1']], tamperCiphertext, (v) => { tamperCiphertext = v; draw(); }),
@@ -523,7 +543,22 @@ function step(label, ...children) {
   return el('section', { class: 'step' }, [el('span', { class: 'label', text: label }), ...children]);
 }
 
+function welcomeBanner() {
+  const wrap = el('section', { class: 'pqc-welcome', 'aria-label': 'Course Big Picture Welcome' });
+  wrap.innerHTML =
+    `<span class="pqc-welcome-kicker">Welcome &middot; Zero Cryptography Background Needed</span>` +
+    `<h3>Why Every Website Padlock Needs New Math Before Quantum Computers Arrive</h3>` +
+    `<p>In 10 short visual labs, you will see why future quantum computers shatter today&rsquo;s HTTPS handshake locks&mdash;and how hiding secrets inside noisy 3D grids stops them cold.</p>` +
+    `<div class="pqc-welcome-grid">` +
+      `<div class="pqc-welcome-cell"><strong>1 &middot; Two Locks Today</strong>Your browser agrees on a shared key using repeating clock math, then hands that key to a fast bit scrambler (AES-256).</div>` +
+      `<div class="pqc-welcome-cell"><strong>2 &middot; Harvest Now</strong>Spies can save today&rsquo;s encrypted traffic and wait for a quantum computer&rsquo;s wave filter to find those repeating cycles.</div>` +
+      `<div class="pqc-welcome-cell"><strong>3 &middot; What You&rsquo;ll See in 3D</strong>Compare the blue quantum wave breaking smooth cycles against the noisy 3D lattice shield you will build step by step.</div>` +
+    `</div>`;
+  return wrap;
+}
+
 function render() {
+  if (activeStage3D) { activeStage3D.destroy(); activeStage3D = null; }
   const l = lessons[current];
   history.replaceState(null, '', '#' + l.id);
   nav.replaceChildren(...lessons.map((x, i) => el('button', {
@@ -536,6 +571,7 @@ function render() {
   const labRoot = el('div', { class: 'lab' });
   const art = el('article', {}, [
     el('h2', { text: l.title }),
+    ...(current === 0 ? [welcomeBanner()] : []),
     el('div', { html: l.hook }),
     step('Predict first', quiz(l.predict, 'predict')),
     step('Lab', el('p', { html: l.labIntro }), labRoot),

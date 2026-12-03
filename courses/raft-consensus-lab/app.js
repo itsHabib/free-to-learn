@@ -3,6 +3,7 @@ import { createScenario } from './scenarios.js';
 import { topology, escapeText as esc } from './topology.js';
 import { commands, runExperiment } from './experiment.js';
 import { rules, checkRule } from './rules.js';
+import { mountRaft3dStage } from './3d-stage.js';
 
 const $=id=>document.getElementById(id);
 const put=(id,value)=>{ $(id).textContent=value; };
@@ -15,6 +16,9 @@ try {
 } catch {book=[];storageIssue='Previous browser storage is unavailable. This session can still be exported.';}
 let lesson, scenario, engine, index=0, selected=null, manual=false, playing=0, activeNode='A', traceDone=false, loaded=0, alternate=false;
 let tab='state', busy=false;
+const stageHost=document.createElement('div');
+document.querySelector('.panel.topology .canvas-wrap').before(stageHost);
+const stage3d=mountRaft3dStage(stageHost,{demoMode:true,demoPartition:true});
 
 function keep(kind,data) {
   book.push({lesson:lesson.id,kind,when:new Date().toISOString(),...data});
@@ -64,7 +68,8 @@ function loadLesson(id){
   $('program').value=savedProgram?.code??(id===9?'// Recover the booking desk. Inspect C, then add your repair.\nconst c = lab.node("C");\n':'// Change the groups, run the clock, then inspect the machines.\nlab.split(["AB", "CDE"]);\nlab.ticks(12);');
   $('node-select').innerHTML=engine.ids.map(n=>'<option>'+n+'</option>').join('');
   $('sidebar').classList.remove('open');$('map-toggle').setAttribute('aria-expanded','false');
-  paintChoices();selectTab('state');render();notebook();
+  stage3d.update({demoMode:id===1,demoPartition:true,nodes:engine.nodes,groups:engine.groups,queue:engine.queue});
+  paintChoices();selectTab('state');render(undefined,true);notebook();
 }
 function paintChoices(){
   choices('choices',lesson.choices,selected,i=>{
@@ -136,8 +141,10 @@ function recordAction(message,fn){
   render(engine.events.slice(before).filter(e=>e.kind==='send'));
 }
 function describe(entry){const c=entry.command;return entry.index+'/'+entry.term+' '+(c.type==='set'?c.key+'='+JSON.stringify(c.value):'voters '+c.config.old.join('')+(c.config.new?' + '+c.config.new.join(''):''));}
-function render(activity=[]){
+function render(activity=[],keepDemo=false){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(!keepDemo&&(index>0||manual||alternate)) stage3d.update({demoMode:false,nodes:engine.nodes,groups:engine.groups,queue:engine.queue});
+  else stage3d.update({nodes:engine.nodes,groups:engine.groups,queue:engine.queue});
   $('diagram').innerHTML=topology(engine,activity.length?activity:engine.queue,!activity.length||reduced,lesson.id);
   $('diagram').setAttribute('aria-label',engine.ids.map(i=>i+' '+(engine.nodes[i].alive?engine.nodes[i].role:'stopped')).join(', '));
   put('top-status',engine.groups?engine.groups.map(g=>g.join('')).join(' | '):'Links up');

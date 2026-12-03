@@ -2,7 +2,7 @@
 export const lessons = [
   {
     id: 1, title: 'Can the client count on nine?', shortTitle: 'A write in doubt', topic: 'A write across a broken network',
-    opening: 'Five computers keep copies of one number, X. All show 1. They chose A to accept changes. A can reach the other four when a client sends WRITE X=9, asking A to save 9. Before three computers store 9, the links break. A can reach only B. The client gets no success reply. You’ll trace what happens to its write.',
+    opening: 'Distributed databases copy records across five computers so one crash never loses confirmed data. Only a majority quorum (three of five) can choose a leader for a numbered round (a term) and save changes. Here five computers start at X=1 with A leading. A client sends WRITE X=9, then links break before three store 9, leaving A reaching only B. You’ll trace what happens to its write.',
     question: 'The other three choose C to accept changes. C receives WRITE X=6 and can exchange messages with both partners. When the links return, what will all five show?',
     choices: ['9. A could reach a majority when the client sent the write.', '6. The three on C’s side can make a lasting decision.', 'Each side will keep its own value after the links return.'], answer: 1,
     feedback: ['A had the votes to lead. Those votes never acknowledged this write. Only A and B stored 9.', 'C, D and E stored 6 in the same slot. C could confirm it, and A later replaced its 9.', 'Both sides briefly kept different instructions. A accepted C’s newer leadership and replaced the conflicting instruction.'],

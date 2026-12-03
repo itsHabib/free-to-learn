@@ -6,6 +6,7 @@
   const main = $("#lesson");
   const key = "ftl-orderbook-attempts-v1";
   const version = "1.0";
+  let activeStage3d = null;
   let attempts = [],
     saveWarning = "";
   try {
@@ -258,6 +259,7 @@
       if (!id) return;
       if (id === "reset" || id.startsWith("pad")) {
         if (id.startsWith("pad")) padding = Number(id.slice(3));
+        if (activeStage3d) activeStage3d.update({ ordered: padding === 56 });
         cache = new lab.CacheSim(padding);
         next = 0;
         opCount = 0;
@@ -305,6 +307,53 @@
     if (n === 1) mountCache($("#workspace"));
     else lab.mountWorkspace(n, $("#workspace"));
     renderResponse(n, "transfer");
+  }
+  function mountHero3d(n) {
+    if (activeStage3d) {
+      activeStage3d.destroy();
+      activeStage3d = null;
+    }
+    if (![1, 2, 3, 6].includes(n) || typeof lab.mountLockfree3dStage !== "function") return;
+    const card = document.createElement("section");
+    card.className = "lf-3d-card";
+    card.innerHTML =
+      '<div class="step-label">Interactive 3D Ring Buffer &amp; Order-Book Stage</div>' +
+      '<div class="lf-3d-mount"></div>' +
+      '<div class="lf-3d-controls">' +
+      '<button type="button" data-lf="push">Producer Write (+1)</button>' +
+      '<button type="button" data-lf="pop">Consumer Read (+1)</button>' +
+      '<button type="button" data-lf="barrier" aria-pressed="true">Acquire/Release Barrier</button>' +
+      '<button type="button" data-lf="relaxed" aria-pressed="false">Torn Relaxed Read</button>' +
+      "</div>";
+    const pred = main.querySelector('[data-stage="prediction"]');
+    if (pred) main.insertBefore(card, pred);
+    else main.append(card);
+    let head = 5, tail = 2, ordered = n !== 3;
+    const stage3d = lab.mountLockfree3dStage(card.querySelector(".lf-3d-mount"), {
+      capacity: 8, head, tail, ordered, bids: [3, 2, 1], asks: [2, 3, 1],
+    });
+    activeStage3d = stage3d;
+    const syncButtons = () => {
+      card.querySelector('[data-lf="barrier"]').setAttribute("aria-pressed", String(ordered));
+      card.querySelector('[data-lf="relaxed"]').setAttribute("aria-pressed", String(!ordered));
+    };
+    syncButtons();
+    card.addEventListener("click", (e) => {
+      const act = e.target.closest("[data-lf]")?.dataset.lf;
+      if (!act) return;
+      if (act === "push") {
+        if ((head - tail) < 8) head++;
+        else tail++;
+      } else if (act === "pop") {
+        if (tail < head) tail++;
+      } else if (act === "barrier") {
+        ordered = true;
+      } else if (act === "relaxed") {
+        ordered = false;
+      }
+      syncButtons();
+      stage3d.update({ head, tail, ordered });
+    });
   }
   function display(focus = false) {
     const n = lessonNumber(),
@@ -395,6 +444,7 @@
         : '<a href="#lesson-1">Return to lesson 1</a>') +
       '</div><div class="course-footer"><details><summary>About this course &amp; sources</summary><p>Free to Learn: Build a Zero-Allocation Lock-Free Ring Buffer &amp; Order-Book Matcher. For programmers familiar with arrays and variables. Every lesson runs offline. Progress counts completed transfer questions. The exam also requires a successful repair.</p><p>All three engine files and an optional editable starter ship with the course. See <a href="README.md">the course guide and technical sources</a>.</p></details><p id="storage"></p></div>';
     $("#storage").textContent = saveWarning;
+    mountHero3d(n);
     if (history(n, "prediction").length) {
       renderResponse(n, "prediction");
       openLab(n);

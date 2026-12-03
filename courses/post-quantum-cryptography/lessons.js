@@ -4,9 +4,9 @@ export const lessons = [
   {
     id: 'quantum-cycles',
     title: '1. Harvest Now, Decrypt Later & Quantum Cycles',
-    hook: `<p>Every encrypted web session uses two tools. A <b>key exchange</b> (like RSA or Diffie-Hellman) agrees on a shared secret. A <b>symmetric cipher</b> (like <code>AES-256</code>) scrambles data with that secret.</p>
-<p>Attackers can record your encrypted traffic today and store it on disk—<b>Harvest Now, Decrypt Later</b>. One future quantum computer can crack recorded key exchanges by finding repeating cycles in <code>a^x mod N</code>.</p>
-<p>Try <code>a = 2</code> and <code>N = 15</code>: computing <code>2^x mod 15</code> gives <code>1, 2, 4, 8, 1, 2, 4, 8...</code>—a repeating loop of length <b>r = 4</b>.</p>`,
+    hook: `<p>Every encrypted web session uses two tools. First, a <b>key exchange</b> (such as RSA or Diffie-Hellman) lets two strangers agree on a shared secret over public Wi-Fi. Then a fast <b>symmetric cipher</b> (such as <code>AES-256</code>) scrambles your actual data with that secret.</p>
+<p>Here is the trap: attackers can record your encrypted traffic today and store it on disk for years (<b>Harvest Now, Decrypt Later</b>). One future quantum computer can crack recorded key exchanges by finding hidden repeating rhythms inside modular powers <code>a^x mod N</code> (remainders around a clock of size <code>N</code>).</p>
+<p>Try a tiny toy clock <code>a = 2</code> and <code>N = 15</code>: computing <code>2^x mod 15</code> gives <code>1, 2, 4, 8, 1, 2, 4, 8...</code>—a clean repeating loop of length <b>r = 4</b>.</p>`,
     predict: {
       q: 'Shor’s quantum Fourier transform (QFT) finds hidden periods. Why does it break RSA key exchange yet leave AES-256 intact?',
       options: [

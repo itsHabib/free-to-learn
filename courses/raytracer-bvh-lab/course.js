@@ -2,6 +2,9 @@
 import * as RT from './raytracer-core.js';
 import * as BVH from './bvh.js';
 import { lessons } from './lessons.js';
+import { mountRaytracer3dStage } from './3d-stage.js';
+
+let activeStages = [];
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, attrs = {}, children = []) => {
@@ -258,6 +261,19 @@ const interactives = {
     const buildOut = el('div', { class: 'readout' });
     let count = 200, split = 'sah', step = 0, rayAngle = 10;
     let tris, bvh;
+    const stageHost = el('div');
+    const stage3d = mountRaytracer3dStage(stageHost, {
+      mode: 'bvh',
+      rayAngleDeg: rayAngle,
+      triCount: count,
+      onRayDrag: (deg) => {
+        rayAngle = deg;
+        if (angleInput) angleInput.value = String(deg);
+        if (angleVal) angleVal.textContent = deg + '°';
+        drawTree();
+      },
+    });
+    activeStages.push(stage3d);
     const rebuild = () => {
       tris = BVH.randomTriangles(count, 11, 3, 0.3);
       bvh = BVH.buildBVH(tris, { split });
@@ -279,6 +295,7 @@ const interactives = {
       const s1 = BVH.newStats(), s2 = BVH.newStats();
       const hit = BVH.intersectBVH(bvh, r, 1e-4, Infinity, s1, trace);
       BVH.intersectBrute(tris, r, 1e-4, Infinity, s2);
+      stage3d.update({ mode: 'bvh', rayAngleDeg: rayAngle, triCount: count, boxTests: s1.boxTests, triTests: s1.triTests });
       const visited = new Map(trace.map((t) => [t.id, t.hit]));
       for (const s of shown) {
         const v = visited.get(s.id);
@@ -306,14 +323,17 @@ const interactives = {
     const stepSlider = el('input', { type: 'range', min: 0, max: 1, step: 1, value: 0 });
     stepSlider.addEventListener('input', () => { step = parseInt(stepSlider.value, 10); drawTree(); });
     const stepLabel = el('label', {}, [el('span', { text: 'Build step (drag to watch boxes split)' }), stepSlider]);
-    root.append(el('div', { class: 'lab-row' }, [diagram, el('div', { class: 'controls' }, [
+    const angleRow = sliderRow('Ray direction', -45, 45, 1, rayAngle, (v) => { rayAngle = v; drawTree(); }, (v) => v + '°');
+    const angleInput = angleRow.querySelector('input');
+    const angleVal = angleRow.querySelector('b');
+    root.append(stageHost, el('div', { class: 'lab-row' }, [diagram, el('div', { class: 'controls' }, [
       el('span', { text: 'Split rule' }),
       toggle([['sah', 'SAH'], ['midpoint', 'Midpoint']], 'sah', (v) => { split = v; rebuild(); drawTree(); drawRender(); }),
       sliderRow('Triangle count', 20, 1000, 20, count, (v) => { count = v; rebuild(); drawTree(); drawRender(); }),
       stepLabel,
       el('button', { type: 'button', class: 'classic-button', text: 'Build all', onclick: () => { step = bvh.steps.length; stepSlider.value = step; drawTree(); } }),
       buildOut,
-      sliderRow('Ray direction', -45, 45, 1, rayAngle, (v) => { rayAngle = v; drawTree(); }, (v) => v + '°'),
+      angleRow,
       readout,
       el('span', { html: 'Blue outline: inner node. Green: leaf. <b class="bvh-hit-box">Orange</b>: box the ray entered. Dashed grey: box the ray skipped, with everything inside it.' }),
     ])]));
@@ -364,7 +384,53 @@ function choiceBlock(spec, kind) {
   return el('div', { class: 'predict' }, [el('p', { class: 'q', text: spec.question }), choices, btn, verdict]);
 }
 
+function mountHeroStage(parent) {
+  const box = el('div', { class: 'lab' });
+  const stageHost = el('div');
+  let mode = 'bvh', rayAngle = 8;
+  const readout = el('div', { class: 'readout' });
+  const angleRow = sliderRow('Laser ray angle', -45, 45, 1, rayAngle, (v) => {
+    rayAngle = v;
+    sync();
+  }, (v) => v + '°');
+  const angleInput = angleRow.querySelector('input');
+  const angleVal = angleRow.querySelector('b');
+  const stage3d = mountRaytracer3dStage(stageHost, {
+    mode,
+    rayAngleDeg: rayAngle,
+    triCount: 2048,
+    onRayDrag: (deg) => {
+      rayAngle = deg;
+      if (angleInput) angleInput.value = String(deg);
+      if (angleVal) angleVal.textContent = deg + '°';
+      sync();
+    },
+  });
+  activeStages.push(stage3d);
+  const sync = () => {
+    const triTests = mode === 'bvh' ? (Math.abs(rayAngle) > 34 ? 0 : 7) : 2048;
+    stage3d.update({ mode, rayAngleDeg: rayAngle, triCount: 2048, triTests });
+    readout.innerHTML = mode === 'bvh'
+      ? `Traversal: <b>BVH Hierarchy</b> · ray ${rayAngle}° · <b>${triTests}</b> triangle checks (sibling box pruned)`
+      : `Traversal: <b>Brute Force</b> · ray ${rayAngle}° · <b>2,048</b> triangle checks across all boxes`;
+  };
+  box.append(
+    el('h3', { text: 'Interactive 3D BVH & Ray Stage' }),
+    stageHost,
+    el('div', { class: 'controls' }, [
+      el('span', { text: 'Traversal mode' }),
+      toggle([['bvh', 'BVH Hierarchy (Prune)'], ['brute', 'Brute Force']], mode, (v) => { mode = v; sync(); }),
+      angleRow,
+      readout,
+    ])
+  );
+  parent.append(box);
+  sync();
+}
+
 function renderLesson(i) {
+  for (const s of activeStages) s.destroy();
+  activeStages = [];
   const L = lessons[i];
   const art = $('#lesson');
   art.innerHTML = '';
@@ -373,6 +439,7 @@ function renderLesson(i) {
   const hook = el('div', { class: 'hook' });
   L.hook.forEach((p) => hook.append(el('p', { html: p })));
   art.append(hook);
+  if (L.id === 1) mountHeroStage(art);
   art.append(el('h3', { text: 'Predict first' }));
   art.append(choiceBlock(L.predict, 'predict'));
   const reveal = el('div', { hidden: '' });

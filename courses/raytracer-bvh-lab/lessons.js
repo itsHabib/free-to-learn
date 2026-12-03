@@ -7,9 +7,8 @@ export const lessons = [
     id: 1,
     title: 'The self-hit speckle bug',
     hook: [
-      'A <b>ray</b> is a start point plus a direction. A raytracer draws a picture by firing one ray through each pixel and asking what it hits first.',
-      'Below, a red ball sits on a floor under one sun. For each visible point, a second ray shoots toward the sun; if blocked, it sits in shadow.',
-      'The hit point rounds to a 32-bit float, like on a GPU, shifting by ~1e-7 in a random direction. A hit counts only past <code>tMin</code>; right now <code>tMin = 0</code>.',
+      'Games and films draw real-looking scenes by tracing light <b>rays</b> backward from each screen pixel. A <b>bounding volume hierarchy (BVH)</b> wraps shapes in nested boxes so each ray skips empty space instead of checking every triangle.',
+      'Below, a red ball sits on a floor under one sun. A <b>primary ray</b> finds the visible surface, then a <b>shader</b> fires a <b>shadow ray</b> toward the light source. Rounding the hit point to 32 bits shifts it by ~1e-7 while <code>tMin = 0</code>.',
     ],
     predict: {
       question: 'The top of the ball faces the sun. What does the render show there?',

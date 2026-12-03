@@ -87,13 +87,16 @@ or extract their two ZIPs side by side.
 
 [Post-Quantum Cryptography: Lattices, ML-KEM & Hybrid TLS Lab](courses/post-quantum-cryptography) explores quantum period-finding vs AES-256, mod-17 LWE noise vs Gaussian elimination, good vs skewed lattice bases, negacyclic polynomial rings & NTT (`q = 3329`), clock reconciliation, Fujisaki-Okamoto implicit rejection, ML-DSA rejection sampling, SLH-DSA WOTS+ trees, and hybrid `X25519MLKEM768` TLS 1.3 channels across ten interactive lessons and 65 tests.
 
-## Watch & Poke Studio Audio Walkthroughs
+## Watch & Poke Studio 3D Audio Walkthroughs
 
-Try six 50-second interactive audio walkthroughs with synced 16px live code, auto-pausing prediction gates, and hands-on variable sandboxes at [https://freetolearn.world/live-tutor.html](https://freetolearn.world/live-tutor.html):
+Try nine interactive 60fps 3D WebGL + studio audio walkthroughs with big-picture context cards, synced 16px live code, auto-pausing prediction gates, and hands-on variable sandboxes at [https://freetolearn.world/live-tutor.html](https://freetolearn.world/live-tutor.html):
 
-- [Tiny GPU — Shared-Edge Double-Draw](https://freetolearn.world/live-tutor.html?lesson=tiny-gpu)
+- [Tiny GPU — Shared-Edge Double-Draw Bug](https://freetolearn.world/live-tutor.html?lesson=tiny-gpu)
 - [Specialist Cascade Lab — Why 30% Fallback Loses](https://freetolearn.world/live-tutor.html?lesson=specialist-cascade-lab)
-- [Frame Perfect — Rollback Netcode & Subpixel Checksums](https://freetolearn.world/live-tutor.html?lesson=frame-perfect)
-- [Time-Travel Debugger — Replay Determinism & Clock Skews](https://freetolearn.world/live-tutor.html?lesson=time-travel-debugger)
-- [Anti-Cheat Engineering — Server Movement Authority](https://freetolearn.world/live-tutor.html?lesson=anti-cheat-engineering)
-- [Post-Quantum Cryptography — ML-KEM Clock Reconciliation](https://freetolearn.world/live-tutor.html?lesson=post-quantum-cryptography)
+- [Frame Perfect — Rollback Netcode & Subpixel Divergence](https://freetolearn.world/live-tutor.html?lesson=frame-perfect)
+- [Time-Travel Debugger — Checkpoint Replay & Clock Skew](https://freetolearn.world/live-tutor.html?lesson=time-travel-debugger)
+- [Anti-Cheat Engineering — Server Time Bank vs Speedhacks](https://freetolearn.world/live-tutor.html?lesson=anti-cheat-engineering)
+- [Post-Quantum Cryptography — 3D Lattice & ML-KEM Key Lock](https://freetolearn.world/live-tutor.html?lesson=post-quantum-cryptography)
+- [Raytracer & BVH — Nested 3D Boxes Beat Brute Force](https://freetolearn.world/live-tutor.html?lesson=raytracer-bvh-lab)
+- [Raft Consensus — Split-Brain Minority vs Majority](https://freetolearn.world/live-tutor.html?lesson=raft-consensus-lab)
+- [TCP Congestion & BBR — Why Buffers Bloat Video Calls](https://freetolearn.world/live-tutor.html?lesson=tcp-bbr-lab)
