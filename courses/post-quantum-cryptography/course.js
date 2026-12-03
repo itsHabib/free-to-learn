@@ -1,0 +1,553 @@
+// course.js — renders all 10 interactive Post-Quantum Cryptography lessons.
+// Strict CSP safe: zero inline styles, zero inline handlers, zero fetch/eval.
+import {
+  Q_LWE, Q_KEM, HALF_Q, DEFAULT_LWE_A, DEFAULT_LWE_S,
+  GOOD_BASIS_2D, BAD_BASIS_2D,
+  analyzeCycleVsAes, solveLwe, testLatticeDecode, latticeSuccessRate,
+  polyMul, nttMul8, mlkemClockStep,
+  kemKeygen, runCcaOracleAttack,
+  mldsaSampleBatch,
+  wotsNibbleKeygen, wotsNibbleSign, wotsAttemptForge, merkleBuild, merkleProof, merkleVerify,
+  simulateTlsWire, runHybridHandshake,
+} from './pqc-engine.js';
+import { lessons } from './lessons.js';
+
+const el = (tag, attrs = {}, children = []) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'html') n.innerHTML = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v);
+  }
+  for (const c of children) n.append(c);
+  return n;
+};
+const svgNS = 'http://www.w3.org/2000/svg';
+const svg = (tag, attrs = {}, text) => {
+  const n = document.createElementNS(svgNS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+
+function toggle(label, options, value, onchange) {
+  const wrap = el('div', { class: 'toggle', role: 'group', 'aria-label': label });
+  const buttons = options.map(([v, text]) => {
+    const btn = el('button', { type: 'button', text, 'aria-pressed': String(v === value), 'data-toggle': label });
+    btn.addEventListener('click', () => {
+      for (const o of buttons) o.setAttribute('aria-pressed', 'false');
+      btn.setAttribute('aria-pressed', 'true');
+      onchange(v);
+    });
+    return btn;
+  });
+  wrap.append(...buttons);
+  return el('div', {}, [el('span', { class: 'toggle-label', text: label }), wrap]);
+}
+
+function slider(label, min, max, step, value, oninput, show = (v) => String(v)) {
+  const input = el('input', { type: 'range', min, max, step, value, 'data-slider': label });
+  const val = el('b', { text: show(value) });
+  input.addEventListener('input', () => {
+    val.textContent = show(Number(input.value));
+    oninput(Number(input.value));
+  });
+  return el('label', {}, [el('span', {}, [document.createTextNode(label + ': '), val]), input]);
+}
+
+const labs = {
+  'quantum-cycles'(root) {
+    const pic = svg('svg', { viewBox: '0 0 640 240', role: 'img', 'aria-label': 'Sequence values and QFT spectrum' });
+    const readout = el('div', { class: 'readout' });
+    let mode = 'rsa', pair = '2,15';
+    const pairs = { '2,15': [2, 15], '2,21': [2, 21], '3,35': [3, 35] };
+
+    const draw = () => {
+      const [a, N] = pairs[pair];
+      const res = analyzeCycleVsAes({ a, N, length: 32, mode });
+      pic.replaceChildren();
+      pic.append(
+        svg('text', { x: 18, y: 24, class: 'lbl' }, mode === 'rsa' ? `Sequence: ${a}^x mod ${N}` : `AES-256 / SHA-256 Output mod ${N}`),
+        svg('text', { x: 18, y: 128, class: 'lbl' }, 'QFT Frequency Spectrum (k = 1..31)'),
+      );
+      const maxSeq = Math.max(...res.seq, 1);
+      res.seq.forEach((v, i) => {
+        const h = Math.max(4, Math.round((v / maxSeq) * 65));
+        pic.append(svg('rect', { x: 18 + i * 19, y: 102 - h, width: 13, height: h, fill: mode === 'rsa' ? '#1d4ed8' : '#6a645a' }));
+      });
+      res.spectrum.slice(1).forEach((m, idx) => {
+        const h = Math.max(2, Math.round(m * 75));
+        const spike = m > 0.6;
+        pic.append(svg('rect', { x: 18 + idx * 19, y: 222 - h, width: 13, height: h, fill: spike ? '#8a1c1c' : '#9a948a' }));
+      });
+      readout.innerHTML = mode === 'rsa'
+        ? `period <b>r = ${res.period}</b> | first 8 values: [${res.seq.slice(0, 8).join(', ')}]<br>QFT peak-to-mean ratio: <b>${res.peakRatio}x</b> (sharp spikes at k/${res.period} leak r to Shor)`
+        : `period: <span class="ok">none</span> | first 8 values: [${res.seq.slice(0, 8).join(', ')}]<br>QFT peak-to-mean ratio: <span class="ok">${res.peakRatio}x</span> (flat spectrum: Grover gets only sqrt(N))`;
+    };
+
+    root.append(pic, el('div', { class: 'controls' }, [
+      toggle('Target System', [['rsa', 'Modular Power (RSA/DH)'], ['aes', 'AES-256 Output']], mode, (v) => { mode = v; draw(); }),
+      toggle('Parameters (a, N)', [['2,15', 'a=2, N=15 (r=4)'], ['2,21', 'a=2, N=21 (r=6)'], ['3,35', 'a=3, N=35 (r=12)']], pair, (v) => { pair = v; draw(); }),
+      readout,
+    ]));
+    draw();
+  },
+
+  'lwe-trap'(root) {
+    const grid = el('div', { class: 'matrix-grid' });
+    const readout = el('div', { class: 'readout' });
+    let e = [0, 0, 0, 0];
+
+    const renderState = () => {
+      const res = solveLwe({ A: DEFAULT_LWE_A, s: DEFAULT_LWE_S, e, q: Q_LWE });
+      grid.replaceChildren();
+      res.recovered.forEach((val, idx) => {
+        const ok = val === res.s[idx];
+        grid.append(el('div', { class: 'matrix-cell ' + (ok ? 'good' : 'bad'), text: `s'[${idx}]=${val} (true ${res.s[idx]})` }));
+      });
+      readout.innerHTML = `secret s = [${res.s.join(', ')}] | noise e = [${res.e.join(', ')}]<br>` +
+        `b = (A*s + e) mod 17 = [${res.b.join(', ')}]<br>` +
+        `A^(-1)*e mod 17 = [${res.amplifiedNoise.join(', ')}]<br>` +
+        (res.exact ? `<span class="ok">EXACT RECOVERY:</span> guess matches s with 0 error` : `<b>CORRUPTED:</b> max coordinate error = ${res.maxErr} mod 17`);
+    };
+
+    const rowControls = el('div', { class: 'stepper' });
+    const makeBump = (idx, delta) => {
+      const btn = el('button', { type: 'button', text: `e[${idx}] ${delta > 0 ? '+1' : '-1'}` });
+      btn.addEventListener('click', () => {
+        e[idx] = Math.max(-1, Math.min(1, e[idx] + delta));
+        renderState();
+      });
+      return btn;
+    };
+    [0, 1, 2, 3].forEach((idx) => rowControls.append(makeBump(idx, 1), makeBump(idx, -1)));
+
+    root.append(grid, el('div', { class: 'controls' }, [
+      toggle('Noise Preset', [['zero', 'e = [0,0,0,0] (Clean)'], ['tiny', 'e = [1,0,-1,1] (±1 LWE)']], 'zero', (v) => {
+        e = v === 'zero' ? [0, 0, 0, 0] : [1, 0, -1, 1];
+        renderState();
+      }),
+      rowControls,
+      readout,
+    ]));
+    renderState();
+  },
+
+  'lattice-basis'(root) {
+    const pic = svg('svg', { viewBox: '0 0 640 300', role: 'img', 'aria-label': '2D lattice basis grid' });
+    const readout = el('div', { class: 'readout' });
+    let basisMode = 'good', radius = 1.25, noise = [0.9, -0.8];
+
+    const toPx = (x, y) => [240 + x * 16, 175 - y * 16];
+    const fromPx = (px, py) => [(px - 240) / 16, (175 - py) / 16];
+
+    const draw = () => {
+      const basis = basisMode === 'good' ? GOOD_BASIS_2D : BAD_BASIS_2D;
+      const res = testLatticeDecode({ basis, originInt: [1, 1], noise });
+      const stats = latticeSuccessRate(basis, radius, 200);
+      pic.replaceChildren();
+
+      // Draw lattice points
+      for (let u = -4; u <= 6; u++) {
+        for (let v = -4; v <= 6; v++) {
+          const lx = GOOD_BASIS_2D[0][0] * u + GOOD_BASIS_2D[1][0] * v;
+          const ly = GOOD_BASIS_2D[0][1] * u + GOOD_BASIS_2D[1][1] * v;
+          const [px, py] = toPx(lx, ly);
+          if (px < 10 || px > 630 || py < 10 || py > 290) continue;
+          const isTrue = lx === res.truePoint[0] && ly === res.truePoint[1];
+          const isSnap = lx === res.point[0] && ly === res.point[1];
+          pic.append(svg('circle', {
+            cx: px, cy: py, r: isTrue || isSnap ? 7 : 3.5,
+            fill: isSnap ? (res.hit ? '#1a6b2f' : '#8a1c1c') : isTrue ? '#1d4ed8' : '#9a948a',
+          }));
+        }
+      }
+
+      // Draw basis vectors from (0, 0)
+      const [ox, oy] = toPx(0, 0);
+      const [v1x, v1y] = toPx(basis[0][0], basis[0][1]);
+      const [v2x, v2y] = toPx(basis[1][0], basis[1][1]);
+      pic.append(
+        svg('line', { x1: ox, y1: oy, x2: v1x, y2: v1y, stroke: basisMode === 'good' ? '#1a6b2f' : '#8a1c1c', 'stroke-width': 3 }),
+        svg('line', { x1: ox, y1: oy, x2: v2x, y2: v2y, stroke: basisMode === 'good' ? '#1a6b2f' : '#8a1c1c', 'stroke-width': 3 }),
+      );
+
+      // Draw noisy target point
+      const [tx, ty] = toPx(res.target[0], res.target[1]);
+      const [sx, sy] = toPx(res.point[0], res.point[1]);
+      pic.append(
+        svg('line', { x1: tx, y1: ty, x2: sx, y2: sy, stroke: res.hit ? '#1a6b2f' : '#8a1c1c', 'stroke-width': 2, 'stroke-dasharray': '4 3' }),
+        svg('circle', { cx: tx, cy: ty, r: 5.5, fill: '#b45309', stroke: '#1d1b16', 'stroke-width': 1.5 }),
+        svg('text', { x: 14, y: 24, class: 'lbl' }, `${basisMode === 'good' ? 'Good Basis [(4,1),(1,4)]' : 'Skewed Public [(16,19),(11,14)]'} · 200-trial hit rate: ${stats.pct}%`),
+      );
+
+      readout.innerHTML = `true lattice point: (${res.truePoint.join(', ')}) | noisy target: (${res.target.map((n) => n.toFixed(2)).join(', ')})<br>` +
+        `basis coords u = [${res.coeffs.map((c) => c.toFixed(2)).join(', ')}] -> rounded [${res.rounded.join(', ')}]<br>` +
+        (res.hit ? `<span class="ok">SNAPPED TO TRUE POINT</span>` : `<b>MISSED BY ${res.errorDist}</b> (landed on (${res.point.join(', ')}))`) +
+        ` | 200-trial success at radius ${radius.toFixed(2)}: <b>${stats.pct}%</b>`;
+    };
+
+    pic.addEventListener('click', (ev) => {
+      const rect = pic.getBoundingClientRect();
+      const px = ((ev.clientX - rect.left) / rect.width) * 640;
+      const py = ((ev.clientY - rect.top) / rect.height) * 300;
+      const [gx, gy] = fromPx(px, py);
+      noise = [Number((gx - 5).toFixed(2)), Number((gy - 5).toFixed(2))];
+      draw();
+    });
+
+    root.append(pic, el('div', { class: 'controls' }, [
+      toggle('Basis Choice', [['good', 'Good Basis (Orthogonal)'], ['bad', 'Skewed Public Basis']], basisMode, (v) => { basisMode = v; draw(); }),
+      slider('Noise Radius', 0.3, 1.8, 0.05, radius, (v) => { radius = v; noise = [Number((v * 0.72).toFixed(2)), Number((-v * 0.64).toFixed(2))]; draw(); }, (v) => v.toFixed(2)),
+      readout,
+    ]));
+    draw();
+  },
+
+  'poly-ntt'(root) {
+    const readout = el('div', { class: 'readout' });
+    let negacyclic = true;
+    const a = [3, 2, 1, 5, 7, 4, 2, 1];
+    const b = [1, 1, 4, 2, 0, 3, 1, 2];
+
+    const draw = () => {
+      const sb = polyMul(a, b, { q: Q_KEM, negacyclic });
+      const ntt = nttMul8(a, b, Q_KEM);
+      const exactMatch = negacyclic && ntt.coeffs.every((v, i) => v === sb.coeffs[i]);
+      readout.innerHTML = `a(X) = [${a.join(', ')}]<br>b(X) = [${b.join(', ')}]<br>` +
+        `schoolbook (${sb.mulOps} scalar muls, X^8 = ${negacyclic ? '-1' : '+1'}):<br>  [${sb.coeffs.join(', ')}]<br>` +
+        `NTT domain (${ntt.mulOps} scalar muls, w = 2642 mod 3329):<br>  [${ntt.coeffs.join(', ')}]<br>` +
+        (negacyclic
+          ? `<span class="ok">EXACT NTT PARITY: ${exactMatch}</span> (8x fewer ops at n=8, 256x fewer at n=256)`
+          : `<b>CYLIC MODE (X^8 = +1):</b> wrapped signs flipped, so negacyclic NTT differs`);
+    };
+
+    const bumpRow = el('div', { class: 'stepper' });
+    const b0 = el('button', { type: 'button', text: 'Inc a[0] (+1)' });
+    b0.addEventListener('click', () => { a[0] = (a[0] + 1) % 20; draw(); });
+    const b1 = el('button', { type: 'button', text: 'Inc b[7] (+1)' });
+    b1.addEventListener('click', () => { b[7] = (b[7] + 1) % 20; draw(); });
+    bumpRow.append(b0, b1);
+
+    root.append(el('div', { class: 'controls' }, [
+      toggle('Wrap Rule', [[true, 'Negacyclic (X^8 = -1)'], [false, 'Cyclic (X^8 = +1)']], negacyclic, (v) => { negacyclic = v; draw(); }),
+      bumpRow,
+      readout,
+    ]));
+    draw();
+  },
+
+  'mlkem-clock'(root) {
+    const pic = svg('svg', { viewBox: '0 0 640 280', role: 'img', 'aria-label': 'ML-KEM mod 3329 reconciliation clock' });
+    const readout = el('div', { class: 'readout' });
+    let bit = 1, noise = 47;
+
+    const draw = () => {
+      const res = mlkemClockStep({ bit, noise });
+      pic.replaceChildren();
+      const cx = 190, cy = 140, R = 104;
+      const angleFor = (v) => ((v / Q_KEM) * 2 * Math.PI) - Math.PI / 2;
+      const pt = (v, r = R) => [cx + r * Math.cos(angleFor(v)), cy + r * Math.sin(angleFor(v))];
+
+      // Draw shaded bit-0 (top) and bit-1 (bottom) semicircles
+      pic.append(
+        svg('circle', { cx, cy, r: R, fill: '#fff', stroke: '#1d1b16', 'stroke-width': 2 }),
+        svg('path', { d: `M ${cx - R} ${cy} A ${R} ${R} 0 0 1 ${cx + R} ${cy} Z`, fill: '#dff0e2', opacity: 0.55 }),
+        svg('path', { d: `M ${cx - R} ${cy} A ${R} ${R} 0 0 0 ${cx + R} ${cy} Z`, fill: '#dbeafe', opacity: 0.55 }),
+        svg('line', { x1: cx - R - 14, y1: cy, x2: cx + R + 14, y2: cy, stroke: '#8a1c1c', 'stroke-width': 2, 'stroke-dasharray': '5 4' }),
+        svg('text', { x: cx, y: cy - R - 10, 'text-anchor': 'middle', class: 'lbl ok' }, '0 (Bit 0)'),
+        svg('text', { x: cx, y: cy + R + 22, 'text-anchor': 'middle', class: 'lbl cobalt' }, '1665 (Bit 1)'),
+        svg('text', { x: cx + R + 18, y: cy + 5, class: 'lbl bad' }, '832'),
+        svg('text', { x: cx - R - 52, y: cy + 5, class: 'lbl bad' }, '2497'),
+      );
+
+      const [ax, ay] = pt(res.encoded, R - 14);
+      const [bx, by] = pt(res.noisy, R - 14);
+      pic.append(
+        svg('circle', { cx: ax, cy: ay, r: 7, fill: '#1d4ed8' }),
+        svg('circle', { cx: bx, cy: by, r: 8, fill: res.match ? '#1a6b2f' : '#8a1c1c', stroke: '#fff', 'stroke-width': 2 }),
+        svg('text', { x: 350, y: 78, class: 'lbl' }, `Alice sent bit: ${res.bit} -> ${res.encoded}`),
+        svg('text', { x: 350, y: 112, class: 'lbl' }, `Noise added: ${res.noise >= 0 ? '+' : ''}${res.noise}`),
+        svg('text', { x: 350, y: 146, class: 'lbl' }, `Bob got: ${res.noisy} mod 3329`),
+        svg('text', { x: 350, y: 184, class: res.match ? 'lbl ok' : 'lbl bad' }, `compress_1(${res.noisy}) = ${res.decoded} (${res.match ? 'MATCH' : 'BIT FLIP!'})`),
+      );
+
+      readout.innerHTML = `Alice sends <code>decompress_1(${res.bit}) = ${res.encoded}</code> | Bob receives <code>v = ${res.noisy}</code><br>` +
+        `dist(v, 0) = ${res.distTo0} | dist(v, 1665) = ${res.distToHalf} -> ` +
+        (res.match ? `<span class="ok">decoded ${res.decoded} (correct)</span>` : `<b>BIT FLIP! decoded ${res.decoded} instead of ${res.bit}</b>`);
+    };
+
+    root.append(pic, el('div', { class: 'controls' }, [
+      toggle('Alice Shared Bit', [[0, 'Bit 0 (0)'], [1, 'Bit 1 (1665)']], bit, (v) => { bit = v; draw(); }),
+      slider('Channel Noise', -1000, 1000, 1, noise, (v) => { noise = v; draw(); }, (v) => (v >= 0 ? '+' : '') + v),
+      readout,
+    ]));
+    draw();
+  },
+
+  'fo-cca'(root) {
+    const readout = el('div', { class: 'readout' });
+    let mode = 'naive', lastRun = null;
+    const kp = kemKeygen('lesson-6-fo-oracle');
+
+    const draw = () => {
+      if (!lastRun) lastRun = runCcaOracleAttack(kp, { mode });
+      readout.innerHTML = `decaps mode: <b>${mode === 'naive' ? 'Naive Explicit Error (CPA-only)' : 'FIPS 203 FO Transform (Implicit Reject)'}</b><br>` +
+        `true secret s[0]:      [${lastRun.trueS0.join(', ')}]<br>` +
+        `recovered by attacker: [${lastRun.recoveredS0.map((v) => (v === null ? '?' : v)).join(', ')}]<br>` +
+        `queries sent: ${lastRun.queries} | ` +
+        (mode === 'naive'
+          ? `<b>KEY LEAKED: ${lastRun.leakedCount}/8 coefficients (${lastRun.leakedBits} secret bits)</b>`
+          : `<span class="ok">0 BITS LEAKED:</span> every forged ct returns pseudorandom H(z || c)`);
+    };
+
+    const runBtn = el('button', { type: 'button', text: 'Run CCA Probe Attack' });
+    runBtn.addEventListener('click', () => { lastRun = runCcaOracleAttack(kp, { mode }); draw(); });
+
+    root.append(el('div', { class: 'controls' }, [
+      toggle('Decapsulation Policy', [['naive', 'Naive Explicit Error'], ['fo', 'FIPS 203 FO (Implicit H(z||c))']], mode, (v) => { mode = v; lastRun = null; draw(); }),
+      el('div', { class: 'stepper' }, [runBtn]),
+      readout,
+    ]));
+    draw();
+  },
+
+  'mldsa-reject'(root) {
+    const pic = svg('svg', { viewBox: '0 0 640 220', role: 'img', 'aria-label': 'ML-DSA signature coefficient histogram' });
+    const readout = el('div', { class: 'readout' });
+    let reject = false, s = 3, seed = 1;
+
+    const draw = () => {
+      const res = mldsaSampleBatch({ count: 1000, reject, gamma1: 100, beta: 12, c: 4, s, seed });
+      pic.replaceChildren();
+      const maxBin = Math.max(...res.bins.map((b) => b.count), 1);
+      pic.append(svg('text', { x: 18, y: 24, class: 'lbl' }, `1,000 Signatures z = y + c*s (c = 4, s = ${s}, bound = ±${res.bound})`));
+      res.bins.forEach((b, i) => {
+        const h = Math.round((b.count / maxBin) * 130);
+        const x = 44 + i * 52;
+        pic.append(
+          svg('rect', { x, y: 176 - h, width: 42, height: h, fill: reject ? '#1a6b2f' : '#8a1c1c' }),
+          svg('text', { x: x + 21, y: 196, 'text-anchor': 'middle', class: 'lbl muted' }, String(Math.round((b.lo + b.hi) / 2))),
+        );
+      });
+      readout.innerHTML = `acceptance rate: ${res.acceptRatePct}% (${res.count}/${res.attempts} tries) | range: [${res.minZ}, ${res.maxZ}]<br>` +
+        `sample mean(z) = <b>${res.meanZ}</b> -> attacker estimate s_est = mean(z)/c = <b>${res.estSecret}</b> (true s = ${s})<br>` +
+        (res.leaksSecret ? `<b>SECRET LEAKED:</b> mean shifts directly with c*s` : `<span class="ok">UNIFORM BOX:</span> mean ~ 0, zero information about s`);
+    };
+
+    const reseed = el('button', { type: 'button', text: 'Sample 1,000 Fresh Signatures' });
+    reseed.addEventListener('click', () => { seed++; draw(); });
+
+    root.append(pic, el('div', { class: 'controls' }, [
+      toggle('Rejection Sampling', [[false, 'OFF (Naive Leak)'], [true, 'ON (|z| < 88)']], reject, (v) => { reject = v; draw(); }),
+      slider('Secret Key s', -4, 4, 1, s, (v) => { s = v; draw(); }),
+      el('div', { class: 'stepper' }, [reseed]),
+      readout,
+    ]));
+    draw();
+  },
+
+  'slh-dsa'(root) {
+    const pic = svg('svg', { viewBox: '0 0 640 190', role: 'img', 'aria-label': '8-leaf Merkle authentication tree' });
+    const readout = el('div', { class: 'readout' });
+    let digit = 6, forgeDigit = 9, useChecksum = true, leafIdx = 2;
+    const kp = wotsNibbleKeygen('lesson-8-wots');
+    const leaves = ['pk0', 'pk1', 'pk2', 'pk3', 'pk4', 'pk5', 'pk6', 'pk7'];
+    const tree = merkleBuild(leaves);
+
+    const draw = () => {
+      const sig = wotsNibbleSign(kp.sk, digit);
+      const forgeRes = wotsAttemptForge(kp.pk, digit, forgeDigit, sig, { useChecksum });
+      const proof = merkleProof(tree, leafIdx);
+      const proofOk = merkleVerify(tree.root, leaves[leafIdx], proof);
+
+      pic.replaceChildren();
+      pic.append(svg('text', { x: 16, y: 22, class: 'lbl' }, `Merkle Root: ${tree.root.slice(0, 12)}... (Click any leaf 0..7)`));
+      const coords = [[], [], []];
+      for (let i = 0; i < 8; i++) coords[0].push([45 + i * 78, 154]);
+      for (let i = 0; i < 4; i++) coords[1].push([84 + i * 156, 98]);
+      for (let i = 0; i < 2; i++) coords[2].push([162 + i * 312, 54]);
+      const rootPos = [318, 22];
+
+      // Draw edges
+      for (let i = 0; i < 8; i++) {
+        const p = coords[1][i >> 1];
+        pic.append(svg('line', { x1: coords[0][i][0], y1: coords[0][i][1], x2: p[0], y2: p[1], stroke: '#9a948a' }));
+      }
+      for (let i = 0; i < 4; i++) {
+        const p = coords[2][i >> 1];
+        pic.append(svg('line', { x1: coords[1][i][0], y1: coords[1][i][1], x2: p[0], y2: p[1], stroke: '#9a948a' }));
+      }
+      const sibSet = new Set([`0:${leafIdx ^ 1}`, `1:${(leafIdx >> 1) ^ 1}`, `2:${(leafIdx >> 2) ^ 1}`]);
+      [0, 1, 2].forEach((lvl) => {
+        coords[lvl].forEach(([cx, cy], idx) => {
+          const isLeaf = lvl === 0 && idx === leafIdx;
+          const isSib = sibSet.has(`${lvl}:${idx}`);
+          const g = svg('g', { class: 'node', role: lvl === 0 ? 'button' : 'img' });
+          g.append(svg('circle', {
+            cx, cy, r: 15,
+            fill: isLeaf ? '#1d4ed8' : isSib ? '#f5e3c6' : '#fff',
+            stroke: isSib ? '#b45309' : '#1d1b16',
+            'stroke-width': isLeaf || isSib ? 2.5 : 1.5,
+          }));
+          g.append(svg('text', {
+            x: cx, y: cy + 5, 'text-anchor': 'middle',
+            class: 'lbl mono',
+            fill: isLeaf ? '#fff' : '#1d1b16',
+          }, lvl === 0 ? `L${idx}` : `H`));
+          if (lvl === 0) g.addEventListener('click', () => { leafIdx = idx; draw(); });
+          pic.append(g);
+        });
+      });
+
+      readout.innerHTML = `signed digit d = ${digit} (checksum = ${15 - digit}) | forging d' = ${forgeDigit} (checksum = ${15 - forgeDigit})<br>` +
+        (forgeRes.valid
+          ? `<b>FORGED!</b> attacker stepped message hash forward from ${digit} to ${forgeDigit} with checksum OFF`
+          : `<span class="ok">FORGERY BLOCKED:</span> msgOk=${forgeRes.msgOk}, csumOk=${forgeRes.csumOk} (cannot invert SHA-256)`) +
+        `<br>Merkle leaf ${leafIdx} auth path: 3 sibling hashes -> verified against root: <span class="ok">${proofOk}</span>`;
+    };
+
+    root.append(pic, el('div', { class: 'controls' }, [
+      toggle('Checksum Chain', [[true, 'ON (15 - d)'], [false, 'OFF (Vulnerable)']], useChecksum, (v) => { useChecksum = v; draw(); }),
+      slider('Signed Digit d', 1, 14, 1, digit, (v) => { digit = v; draw(); }),
+      slider('Attacker Forges d\'', 1, 15, 1, forgeDigit, (v) => { forgeDigit = v; draw(); }),
+      readout,
+    ]));
+    draw();
+  },
+
+  'tls-wire'(root) {
+    const pic = svg('svg', { viewBox: '0 0 640 165', role: 'img', 'aria-label': 'TLS 1.3 wire byte budget vs TCP MSS and initcwnd' });
+    const readout = el('div', { class: 'readout' });
+    let kex = 'hybrid', sig = 'ecdsa';
+
+    const draw = () => {
+      const res = simulateTlsWire({ kex, sig });
+      pic.replaceChildren();
+      const chScale = 580 / 1600;
+      const sfScale = 580 / Math.max(20000, res.serverFlightBytes + 1000);
+      const cwndX = 24 + res.initcwndBytes * sfScale;
+      const mssX = 24 + 1460 * chScale;
+      const certBytes = res.serverFlightBytes - 180 - res.serverShareBytes;
+
+      pic.append(
+        svg('text', { x: 24, y: 22, class: 'lbl' }, `ClientHello (${res.clientHelloBytes} B vs 1,460 B MSS)`),
+        svg('rect', { x: 24, y: 30, width: Math.round(240 * chScale), height: 24, fill: '#6a645a' }),
+        svg('rect', { x: 24 + Math.round(240 * chScale), y: 30, width: Math.round(res.clientShareBytes * chScale), height: 24, fill: '#1d4ed8' }),
+        svg('line', { x1: mssX, y1: 26, x2: mssX, y2: 60, stroke: '#8a1c1c', 'stroke-width': 2, 'stroke-dasharray': '4 3' }),
+        svg('text', { x: mssX - 4, y: 74, 'text-anchor': 'end', class: 'lbl bad' }, '1,460 B MSS'),
+
+        svg('text', { x: 24, y: 102, class: 'lbl' }, `ServerHello + Certs (${res.serverFlightBytes} B vs 14,600 B initcwnd)`),
+        svg('rect', { x: 24, y: 110, width: Math.max(4, Math.round(180 * sfScale)), height: 24, fill: '#6a645a' }),
+        svg('rect', { x: 24 + Math.max(4, Math.round(180 * sfScale)), y: 110, width: Math.max(4, Math.round(res.serverShareBytes * sfScale)), height: 24, fill: '#1d4ed8' }),
+        svg('rect', { x: 24 + Math.max(4, Math.round(180 * sfScale)) + Math.max(4, Math.round(res.serverShareBytes * sfScale)), y: 110, width: Math.round(certBytes * sfScale), height: 24, fill: res.serverExceedsInitcwnd ? '#8a1c1c' : '#1a6b2f' }),
+        svg('line', { x1: cwndX, y1: 106, x2: cwndX, y2: 140, stroke: '#8a1c1c', 'stroke-width': 2, 'stroke-dasharray': '4 3' }),
+        svg('text', { x: Math.min(616, cwndX + 4), y: 155, class: 'lbl bad' }, '14,600 B initcwnd'),
+      );
+
+      readout.innerHTML = `ClientHello: <b>${res.clientHelloBytes} B</b> (${res.clientPackets} TCP packet @ 1,460 B MSS)<br>` +
+        `Server Flight: <b>${res.serverFlightBytes} B</b> (${res.serverPackets} packets vs 10-pkt initcwnd = 14,600 B)<br>` +
+        (res.serverExceedsInitcwnd
+          ? `<b>INITCWND EXCEEDED:</b> stalls for TCP ACK (+1 RTT -> ${res.handshakeRtts} RTTs)`
+          : `<span class="ok">FITS IN 10-PACKET INITCWND:</span> completes in ${res.handshakeRtts} RTT`);
+    };
+
+    root.append(
+      pic,
+      el('div', { class: 'controls' }, [
+        toggle('Key Exchange', [['x25519', 'X25519 (32 B)'], ['mlkem768', 'ML-KEM-768 (1184 B)'], ['hybrid', 'X25519MLKEM768 (1216 B)']], kex, (v) => { kex = v; draw(); }),
+        toggle('Certificate Signatures', [['ecdsa', 'ECDSA P-256 (64 B)'], ['mldsa65', 'ML-DSA-65 (3,309 B)'], ['slhdsa128s', 'SLH-DSA-128s (7,856 B)']], sig, (v) => { sig = v; draw(); }),
+        readout,
+      ]),
+    );
+    draw();
+  },
+
+  capstone(root) {
+    const readout = el('div', { class: 'readout' });
+    let breakX25519 = false, breakMlkem = false, tamperCiphertext = false, tamperSig = false;
+
+    const draw = () => {
+      const r = runHybridHandshake({ breakX25519, breakMlkem, tamperCiphertext, tamperSig });
+      readout.innerHTML =
+        `X25519 match: ${r.ecdhMatch} | ML-KEM FO rejected: <b>${r.kemRejected}</b> | ML-DSA sig valid: <b>${r.sigValid}</b><br>` +
+        `Alice HKDF key: <code>${r.aliceKeyHex}</code> | Bob HKDF key: <code>${r.bobKeyHex}</code><br>` +
+        `Attacker knows X25519=${r.attackerKnowsEcdh}, ML-KEM=${r.attackerKnowsMlkem} -> session key broken: ` +
+        (r.attackerCanDeriveSessionKey ? `<b>YES (both broken)</b>` : `<span class="ok">NO (hybrid safe)</span>`) +
+        `<br>Authenticated channel: ` +
+        (r.channelOk ? `<span class="ok">DECRYPTED: "${r.decrypted}"</span>` : `<b>REJECTED (${r.channelError})</b>`);
+    };
+
+    const dlLink = el('a', {
+      class: 'dl-btn primary',
+      href: 'post-quantum-cryptography.zip',
+      download: 'post-quantum-cryptography.zip',
+      text: 'Download Runnable Hybrid Project (.zip · 65 Node Tests)',
+    });
+
+    root.append(el('div', { class: 'controls' }, [
+      toggle('Break X25519 (Quantum)', [[false, 'Intact'], [true, 'Broken']], breakX25519, (v) => { breakX25519 = v; draw(); }),
+      toggle('Break Baby-ML-KEM', [[false, 'Intact'], [true, 'Broken']], breakMlkem, (v) => { breakMlkem = v; draw(); }),
+      toggle('Tamper Ciphertext Byte', [[false, 'Clean'], [true, 'Flip v[0]+1']], tamperCiphertext, (v) => { tamperCiphertext = v; draw(); }),
+      toggle('Tamper ML-DSA Signature', [[false, 'Clean'], [true, 'Flip z[0]+5']], tamperSig, (v) => { tamperSig = v; draw(); }),
+      readout,
+      el('div', { class: 'stepper' }, [dlLink]),
+    ]));
+    draw();
+  },
+};
+
+const main = document.getElementById('main');
+const nav = document.getElementById('nav');
+let current = Math.max(0, lessons.findIndex((l) => '#' + l.id === location.hash));
+
+function quiz(p, kind) {
+  const box = el('div', { class: 'predict' }, [el('div', { class: 'q', html: p.q })]);
+  const reveal = el('div', { class: 'reveal', html: p.reveal || p.why, hidden: '' });
+  const opts = el('div', { class: 'options' });
+  const buttons = p.options.map((o, i) => {
+    const btn = el('button', { type: 'button', html: o, 'data-quiz': kind });
+    btn.addEventListener('click', () => {
+      buttons.forEach((x, j) => x.setAttribute('data-state', j === p.answer ? 'right' : j === i ? 'wrong' : 'none'));
+      reveal.removeAttribute('hidden');
+    });
+    return btn;
+  });
+  opts.append(...buttons);
+  box.append(opts, reveal);
+  return box;
+}
+
+function step(label, ...children) {
+  return el('section', { class: 'step' }, [el('span', { class: 'label', text: label }), ...children]);
+}
+
+function render() {
+  const l = lessons[current];
+  history.replaceState(null, '', '#' + l.id);
+  nav.replaceChildren(...lessons.map((x, i) => el('button', {
+    type: 'button',
+    text: String(i + 1),
+    'aria-label': x.title,
+    'aria-current': String(i === current),
+    onclick: () => { current = i; render(); window.scrollTo(0, 0); },
+  })));
+  const labRoot = el('div', { class: 'lab' });
+  const art = el('article', {}, [
+    el('h2', { text: l.title }),
+    el('div', { html: l.hook }),
+    step('Predict first', quiz(l.predict, 'predict')),
+    step('Lab', el('p', { html: l.labIntro }), labRoot),
+    step('The code that matters', ...(l.codeNote ? [el('p', { class: 'note', html: l.codeNote })] : []), el('pre', { text: l.code.join('\n') })),
+    step('Flip it', el('p', { html: l.flip })),
+    step('Transfer check', quiz(l.transfer, 'transfer')),
+    el('div', { class: 'pager' }, [
+      el('button', { type: 'button', text: 'Previous lesson', ...(current === 0 ? { disabled: '' } : {}), onclick: () => { current--; render(); window.scrollTo(0, 0); } }),
+      el('button', { type: 'button', text: 'Next lesson', ...(current === lessons.length - 1 ? { disabled: '' } : {}), onclick: () => { current++; render(); window.scrollTo(0, 0); } }),
+    ]),
+  ]);
+  main.replaceChildren(art);
+  labs[l.lab](labRoot);
+}
+render();
