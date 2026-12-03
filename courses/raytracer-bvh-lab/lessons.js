@@ -8,14 +8,14 @@ export const lessons = [
     title: 'The self-hit speckle bug',
     hook: [
       'A <b>ray</b> is a start point plus a direction. A raytracer draws a picture by firing one ray through each pixel and asking what it hits first.',
-      'Below, a red ball sits on a floor under one sun. For each point the camera sees, the code fires a second ray from that point toward the sun. If that ray hits nothing, the point is lit.',
-      'The code keeps a hit only if its distance <code>t</code> is above a floor called <code>tMin</code>. Right now <code>tMin = 0</code>, so any hit in front of the start point counts.',
+      'Below, a red ball sits on a floor under one sun. For each visible point, a second ray shoots toward the sun; if blocked, it sits in shadow.',
+      'The hit point rounds to a 32-bit float, like on a GPU, shifting by ~1e-7 in a random direction. A hit counts only past <code>tMin</code>; right now <code>tMin = 0</code>.',
     ],
     predict: {
       question: 'The top of the ball faces the sun. What does the render show there?',
       options: ['A smooth lit top', 'A dark top', 'A lit top speckled with black dots'],
       answer: 2,
-      reveal: 'Speckles. The start point of the shadow ray is stored as a 32-bit float, so it lands a hair inside or outside the ball. About half the time the ball itself is "hit" at a distance like <code>2e-8</code>, and the point is marked as shadowed by itself.',
+      reveal: 'Speckles. The start point rounds in 32-bit float, landing a hair inside or outside the ball. About half the points re-hit the ball at a distance like <code>2e-8</code> and shadow themselves.',
     },
     interactive: 'acne',
     code: [
@@ -30,7 +30,7 @@ export const lessons = [
       question: 'You switch the hit points to 64-bit floats but keep tMin = 0. The rounding error shrinks to about 1e-16. What happens to the speckles?',
       options: ['They vanish, 64-bit is exact', 'They stay: sign of a tiny error is still random', 'They turn white'],
       answer: 1,
-      explain: 'Smaller error is still error with a random sign. Half the points still land inside the ball. The fix is the floor on t, not more digits.',
+      explain: 'Smaller error is still error with a random sign. In this scene about 1 point in 5 still self-shadows (2,315 of 11,000). The fix is the floor on t, not more digits.',
     },
   },
   {
@@ -52,7 +52,7 @@ export const lessons = [
       'const a = dot(ray.dir, ray.dir);',
       'const b = 2 * dot(oc, ray.dir);',
       'const c = dot(oc, oc) - r * r;',
-      'const disc = b * b - 4 * a * c;      // < 0 miss, = 0 graze, > 0 hit',
+      'const disc = b * b - 4 * a * c; // < 0 miss; >= 0 hit (graze counts)',
       'const t0 = (-b - Math.sqrt(disc)) / (2 * a);',
     ],
     flip: 'Slide the ray up and down. Watch the sign of the discriminant and the two roots.',
@@ -81,7 +81,7 @@ export const lessons = [
       'const n = normalize(sub(hitPoint, sphere.center));',
       'const brightness = Math.max(0, dot(n, sunDir));',
       'const lit = litBySun(scene, hitPoint) ? 1 : 0;   // shadow ray',
-      'colour = scale(albedo, ambient + brightness * lit);',
+      'colour = scale(ballColour, ambient + brightness * lit);',
     ],
     flip: 'Drag the sun around. Then turn shadow rays off and watch the floor under the ball.',
     transfer: {
@@ -126,7 +126,7 @@ export const lessons = [
     title: 'Glass, Snell and Fresnel',
     hook: [
       'Light bends when it enters glass. <b>Snell\'s law</b> gives the bent direction from one number, the <b>index of refraction</b> (<b>IOR</b>): how much slower light moves in the material. Air is 1.0, glass about 1.5, diamond 2.4.',
-      'Glass also reflects. The split between reflected and bent light changes with the viewing angle. <b>Schlick\'s formula</b> approximates that split with one line.',
+      'Glass also reflects. That split between reflected and bent light, called the <b>Fresnel</b> effect, changes with angle. <b>Schlick\'s formula</b> approximates it with one line using <code>eta</code>, the index ratio (from / to).',
     ],
     predict: {
       question: 'You look straight down at a glass pane with IOR 1.5. What fraction of light reflects?',
@@ -162,7 +162,7 @@ export const lessons = [
       question: 'The box test uses invDir = 1 / dir. The ray runs exactly along x, so dir.y = 0 and invDir.y = Infinity. The ray starts exactly on the box\'s y face. What does (min.y − origin.y) × invDir.y give?',
       options: ['Infinity', '0', 'NaN'],
       answer: 2,
-      reveal: '0 × Infinity is NaN. The textbook <code>Math.max(t0, NaN)</code> returns NaN, every comparison with NaN is false, and the ray is reported as a miss through a box it is sitting on. The guarded version uses plain <code>if (tNear &gt; t0)</code>, which NaN never passes.',
+      reveal: '0 × Infinity is NaN. Textbook <code>Math.max(t0, NaN)</code> returns NaN, every comparison with NaN is false, and the ray reports a miss on its own box. Plain <code>if (tNear &gt; t0)</code> ignores NaN. A ray lying in a triangle\'s own plane is the mirror case: its flat box says hit, yet the triangle test sees a zero determinant and reports a miss.',
     },
     interactive: 'brute',
     code: [
@@ -186,13 +186,13 @@ export const lessons = [
     title: 'Building a BVH tree',
     hook: [
       'One box around everything still makes a ray test every triangle once it enters. The cure is boxes inside boxes: a <b>bounding volume hierarchy</b> (<b>BVH</b>). Each node is a box. A node with children splits its triangles into two smaller boxes. A node with no children, a <b>leaf</b>, holds a few triangles.',
-      'Where to cut? <b>Midpoint</b> cuts the longest axis in half. The <b>surface area heuristic</b> (<b>SAH</b>) tries several cuts and keeps the one with the lowest cost: box area × triangle count, summed for both sides.',
+      'Where to cut? <b>Midpoint</b> cuts the longest axis in half. The <b>surface area heuristic</b> (<b>SAH</b>) tries several cuts and picks the first axis/cut with strictly lowest cost (box area × triangle count summed across sides). Ties keep the earlier cut (x, then y, then z), and any zero-width axis is skipped.',
     ],
     predict: {
       question: '1,000 triangles, leaves of 2, a balanced tree. About how many boxes does a ray that hits one triangle test?',
-      options: ['About 1,000', 'About 20 to 80', 'About 2'],
+      options: ['About 1,000', 'About 50 to 100', 'About 2'],
       answer: 1,
-      reveal: 'A balanced tree over 1,000 items is about 10 levels deep. A ray walks down one path, peeking into a few siblings whose boxes it clips. Tens of box tests replace a thousand triangle tests.',
+      reveal: 'A balanced tree over 1,000 items is 10 to 12 levels deep. A ray walks down one path, peeking into siblings whose boxes it clips. About 50 to 100 box tests replace a thousand triangle tests.',
     },
     interactive: 'bvh',
     code: [
@@ -206,7 +206,7 @@ export const lessons = [
     flip: 'Step through the build. Switch midpoint ↔ SAH. Move the ray and compare box tests to brute-force triangle tests.',
     transfer: {
       question: 'All 1,000 triangles are stacked at almost the same spot, so every child box overlaps every other. What happens to the ray count?',
-      options: ['Still about 20 to 80 tests', 'Close to brute force: the boxes stop cutting anything away', 'Zero tests'],
+      options: ['Still about 50 to 100 tests', 'Close to brute force: the boxes stop cutting anything away', 'Zero tests'],
       answer: 1,
       explain: 'A box only helps when a ray can miss it. Overlapping boxes let the ray through everywhere. A tree is as good as its cuts.',
     },
@@ -216,7 +216,7 @@ export const lessons = [
     title: 'Antialiasing and Monte Carlo convergence',
     hook: [
       'One ray per pixel asks the colour at one exact point. Along the ball\'s edge, a pixel that is half ball and half sky comes out all one or all the other: jagged stairs, called <b>aliasing</b>.',
-      'The fix is to average several rays per pixel at different spots inside the pixel. Picking those spots at random is <b>Monte Carlo</b> sampling. <b>Stratified</b> sampling splits the pixel into a grid and jitters one sample inside each cell, so no part of the pixel is left empty.',
+      'The fix is to average several rays per pixel at different spots inside it. Picking spots at random is <b>Monte Carlo</b> sampling, and steady <b>convergence</b> toward the exact colour follows the sample count. <b>Stratified</b> sampling splits the pixel into a grid and jitters one sample inside each cell, so no region is left empty.',
     ],
     predict: {
       question: 'Going from 4 random samples to 16 cuts the error by…',
@@ -229,8 +229,8 @@ export const lessons = [
       'for (const [sx, sy] of sampleOffsets(mode, samples, rnd)) {',
       '  acc = add(acc, shade(scene, cameraRay(cam, x, y, w, h, sx, sy)));',
       '}',
-      'pixel = scale(acc, 1 / samples);',
-      '// stratified: [(i + rnd()) / n, (j + rnd()) / n] for each grid cell',
+      'pixel = scale(acc, 1 / offsets.length);',
+      '// stratified: [(i + rnd()) / n, (j + rnd()) / n] per grid cell',
     ],
     flip: 'Change the sample count and the sampling mode. The number is the mean difference from a 64-sample reference.',
     transfer: {
