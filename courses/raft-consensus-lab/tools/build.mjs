@@ -1,7 +1,7 @@
 // Bundle the course's small, fixed ES module graph into a file://-safe script.
 import { readFileSync, writeFileSync } from 'node:fs';
 const root=new URL('../',import.meta.url);
-const sources=['raft-engine','lessons','scenarios','topology','rules','experiment','app'];
+const sources=['raft-engine','lessons','scenarios','topology','rules','experiment','3d-stage','app'];
 const read=name=>readFileSync(new URL(name+'.js',root),'utf8');
 const modules=sources.map(name=>{
   const exported=[];

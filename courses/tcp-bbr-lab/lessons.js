@@ -4,9 +4,8 @@ export const lessons = [
   {
     id: 'bufferbloat',
     title: '1. Why doubling router RAM freezes video calls',
-    hook: `<p>A home link. Uploads leave the house at <b>10 Mbps</b> (ten million bits a second). A <b>packet</b>, one 1,500-byte chunk of data, takes <b>80 ms</b> to reach the video server and get an answer back when nothing is waiting. That round trip is the <b>RTT</b>.</p>
-<p>The router between the laptop and the slow uplink holds packets in a <b>buffer</b>: a waiting line in front of the <b>bottleneck</b>, the slowest link on the path. An engineer sees dropped packets during a big upload and swaps the 16-packet buffer for a 512-packet one. Fewer drops, smoother calls, they reason.</p>
-<p>The upload uses <b>Cubic</b>, the sender rule in Linux and most phones. It sends faster until a packet is dropped, then slows down.</p>`,
+    hook: `<p>Every video call and file upload on a laptop shares one link to the network. Without pacing, a large upload fills the router's queue and stalls the call.</p>
+<p>Here uploads leave at <b>10 Mbps</b>. Each <b>packet</b> (one 1,500-byte chunk of data) takes an <b>80 ms</b> round trip (<b>RTT</b>) when nothing waits. A <b>buffer</b> (a waiting line) sits in front of the <b>bottleneck</b> (the slowest link). An engineer swaps a 16-packet buffer for 512 packets under <b>Cubic</b> (the sender rule in Linux and phones).</p>`,
     predict: {
       q: 'After the change, what happens to the upload speed and to the video call RTT?',
       options: ['Speed up 30 %, RTT about the same', 'Speed the same, RTT about 8× worse', 'Speed the same, RTT the same, fewer drops'],

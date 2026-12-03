@@ -6,7 +6,7 @@
       title: "Two cores, one cache line.",
       group: "Memory layout",
       intro:
-        "Two CPU cores keep a queue moving. Core A adds 1 to head when work goes in. Core B adds 1 to tail when work comes out. Each counter takes 8 bytes. The cores never write the same variable. You’ll predict whether the two can write at full speed.",
+        "Trading engines pass orders between threads without pausing for locks: one core writes into a fixed ring (head counter) while another core reads out (tail counter). Here Core A adds 1 to head when work goes in, and Core B adds 1 to tail when work comes out. Each counter takes 8 bytes. The cores never write the same variable. You’ll predict whether the two can write at full speed.",
       caption:
         "Each cell is one byte. The CPU keeps these 64 bytes together in a block called a cache line.",
       question: "Can both cores keep writing their own counter at full speed?",

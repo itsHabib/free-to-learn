@@ -2,6 +2,9 @@
 import { simulate, bdpPackets, pktsPerMs, burstQueueTrace, Cubic } from './net-sim.js';
 import { PROBE_BW_GAINS } from './bbr.js';
 import { lessons } from './lessons.js';
+import { mountTcpBbr3dStage } from './3d-stage.js';
+
+let activeStage3d = null;
 
 const el = (tag, attrs = {}, children = []) => {
   const n = document.createElement(tag);
@@ -63,17 +66,22 @@ const stateColors = { startup: '#fde9c9', drain: '#f9d2d2', probe_bw: '#dff0e2',
 // ---------- the labs ----------
 const labs = {
   bufferbloat(root) {
+    const stageHost = el('div');
+    const stage3d = mountTcpBbr3dStage(stageHost, { cc: 'cubic', queuePkts: 16, bufferPkts: 16, rttMs: 80, bwMbps: 10 });
+    activeStage3d = stage3d;
     const queueCanvas = newCanvas('Router queue depth over time'), rttCanvas = newCanvas('Round-trip time over time');
     const readout = el('div', { class: 'readout' });
     let buffer = 16, cc = 'cubic';
     const draw = () => {
       const r = simulate({ bw: 10, rtt: 80, buffer, flows: [{ cc }], durationMs: 12000, sampleEvery: 20 });
       const f = r.flows[0];
+      const peakQ = Math.round(Math.max(...r.trace.queue));
+      stage3d.update({ cc, queuePkts: cc === 'bbr' ? 0 : peakQ, bufferPkts: buffer, rttMs: Math.round(f.steady.avgRtt), bwMbps: 10 });
       chart(queueCanvas, [{ ys: r.trace.queue, color: '#8a1c1c', max: 520, label: 'queue, packets', fill: 'rgba(138,28,28,.12)' }], { xLabel: '0 to 12 s' });
       chart(rttCanvas, [{ ys: f.trace.rtt, color: '#1d1b16', max: 720, label: 'RTT, ms' }], { xLabel: '0 to 12 s', hlines: [{ at: 80, color: '#1a6b2f', label: '80 ms path' }] });
       readout.innerHTML = `buffer <b>${buffer}</b> pkts, controller <b>${cc}</b><br>upload: <b>${f1(f.steady.throughputMbps)} Mbps</b> (link 10)<br>RTT a video packet sees: avg <b>${Math.round(f.steady.avgRtt)} ms</b>, peak <b>${f.maxRtt} ms</b><br>drops in 12 s: ${r.drops}`;
     };
-    root.append(queueCanvas, rttCanvas, el('div', { class: 'controls' }, [
+    root.append(stageHost, queueCanvas, rttCanvas, el('div', { class: 'controls' }, [
       toggle('Router buffer', [[16, '16 pkts'], [64, '64 pkts'], [512, '512 pkts']], buffer, (v) => { buffer = v; draw(); }),
       toggle('Controller', [['cubic', 'Cubic'], ['reno', 'Reno'], ['bbr', 'BBR']], cc, (v) => { cc = v; draw(); }),
       readout]));
@@ -81,12 +89,17 @@ const labs = {
   },
 
   bdp(root) {
+    const stageHost = el('div');
+    const stage3d = mountTcpBbr3dStage(stageHost, { cc: 'cubic', queuePkts: 0, bufferPkts: 67, rttMs: 80, bwMbps: 10 });
+    activeStage3d = stage3d;
     const pic = svg('svg', { viewBox: '0 0 640 200', role: 'img', 'aria-label': 'Pipe and queue box' });
     const readout = el('div', { class: 'readout' });
     let bw = 10, rtt = 80, inflight = 67;
     const draw = () => {
       pic.replaceChildren();
       const bdp = bdpPackets(bw, rtt), inPipe = Math.min(inflight, bdp), queue = Math.max(0, inflight - bdp);
+      const liveRtt = Math.round(rtt + queue / pktsPerMs(bw));
+      stage3d.update({ cc: queue === 0 ? 'bbr' : 'cubic', queuePkts: Math.round(queue), bufferPkts: Math.max(67, Math.round(bdp)), rttMs: liveRtt, bwMbps: bw });
       pic.append(svg('rect', { x: 20, y: 110, width: 600, height: 50, fill: '#fff', stroke: '#1d1b16', 'stroke-width': 2 }));
       pic.append(svg('rect', { x: 22, y: 112, width: 596 * (inPipe / bdp), height: 46, fill: '#8a1c1c', opacity: .35 }));
       const qH = Math.min(100, queue / Math.max(bdp, 1) * 50);
@@ -96,7 +109,7 @@ const labs = {
       t(330, 180, `${bw} Mbps × ${rtt} ms`, {});
       readout.innerHTML = `BDP = ${f1(pktsPerMs(bw))} pkts/ms × ${rtt} ms = <b>${Math.round(bdp)} packets</b> (${Math.round(bdp * 1.5)} KB)<br>in flight ${inflight}: pipe <b>${Math.round(inPipe)}</b>, queue <b>${Math.round(queue)}</b><br>delivery rate <b>${f1(Math.min(bw, bw * inflight / bdp))} Mbps</b>, RTT <b>${Math.round(rtt + queue / pktsPerMs(bw))} ms</b>`;
     };
-    root.append(pic, el('div', { class: 'controls' }, [
+    root.append(stageHost, pic, el('div', { class: 'controls' }, [
       slider('Bottleneck bandwidth, Mbps', 1, 100, 1, bw, (v) => { bw = v; draw(); }),
       slider('No-queue RTT, ms', 10, 300, 10, rtt, (v) => { rtt = v; draw(); }),
       slider('Packets in flight', 0, 400, 1, inflight, (v) => { inflight = v; draw(); }),
@@ -236,6 +249,7 @@ function quiz(p, kind) {
 function step(label, ...children) { return el('section', { class: 'step' }, [el('span', { class: 'label', text: label }), ...children]); }
 
 function render() {
+  if (activeStage3d) { activeStage3d.destroy(); activeStage3d = null; }
   const l = lessons[current];
   history.replaceState(null, '', '#' + l.id);
   nav.replaceChildren(...lessons.map((x, i) => el('button', { type: 'button', text: String(i + 1), 'aria-label': x.title, 'aria-current': String(i === current), onclick: () => { current = i; render(); window.scrollTo(0, 0); } })));
