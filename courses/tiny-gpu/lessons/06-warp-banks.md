@@ -1,14 +1,14 @@
 # Which pixels have to wait?
 
-Welcome to the workbench. Your program sets the brightness of a strip of pixels. Its old job was to read one correction per pixel from a single row. A **cycle** is one tick on the workbench clock. On each tick the group either runs one shared instruction or receives the corrections its memory can supply together. Pixels still waiting for a correction need another tick. All 32 reads fit in 1 model cycle. Now the artist wants a brighter left half and a darker right half. Each pixel also needs the first correction in its own row. You will predict the cost, then change the table so the same picture needs fewer cycles.
+Your program sets the brightness of a strip of pixels. Its old job was to read one correction per pixel from a single row. (Optional browser workbench: units 1–9 run in Node.js via `course.json`, while this unit adds no CLI checks and runs on the local or online workbench.) A **cycle** is one tick on the workbench clock. On each tick the group either runs one shared instruction or receives the corrections its memory can supply together. Pixels still waiting for a correction need another tick. All 32 reads fit in 1 model cycle. Now the artist wants a brighter left half and a darker right half. Each pixel also needs the first correction in its own row. You will predict the cost, then change the table so the same picture needs fewer cycles.
 
 ```text
-if (x < y)    shade = shade + 1
-else          shade = shade - 1
+if (x < split) shade = shade + 1
+else           shade = shade - 1
 correction = table[x * 32]
 ```
 
-Here a **kernel** is the little program each pixel runs. A **lane** does the work for one pixel. Its number is `x` and the dividing line is `y = 16`. A **word** holds one correction. Rows sit end to end in the table. Will the pixels still finish in one tick if all the lanes start together?
+Here a **kernel** is the little program each pixel runs. A **lane** does the work for one pixel. Its number is `x` and the dividing line is `split = 16`. A **word** holds one correction. Rows sit end to end in the table. Will the pixels still finish in one tick if all the lanes start together?
 
 ## Make your prediction
 
@@ -74,7 +74,7 @@ pixel   0  1  2   3   4   5   6   7   8
 bank    0  4  8  12  16  20  24  28   ?
 ```
 
-There is a shortcut for a whole warp reading different words at a fixed stride. For 32 banks and a stride of 4, the sequence visits 8 banks before it repeats. Each of those banks serves 4 words. In general, the number of rounds is the greatest common divisor of the bank count and stride. That is the largest whole number that divides both evenly. Dividing the bank count by that number gives the length of one trip before a bank repeats.
+There is a shortcut for a whole warp reading different words at a fixed stride. For 32 banks and a stride of 4, the sequence visits 8 banks before it repeats. Each of those banks serves 4 words. When the warp has one lane per bank (32 and 32 here), the number of rounds is the greatest common divisor of the bank count and stride. That is the largest whole number that divides both evenly. Dividing the bank count by that number gives the length of one trip before a bank repeats.
 
 Does a stride of six take six read ticks? It visits only even banks. Starting at zero, the lanes visit every even bank once before the sequence returns to zero. Every occupied bank sees two words. Select six in the workbench and follow the first bank across both ticks.
 
@@ -82,7 +82,7 @@ Now try the same-word setting. All lanes ask one bank for the very same correcti
 
 ## Read the camera table
 
-Open the camera problem beneath the trace. Several pixels share a correction, and two banks can be busy at once. Predict the whole strip, then follow a pixel that waits. Explain which other pixels receive its word on the same tick. This time a stride alone cannot tell you the cost.
+Open the camera problem beneath the trace (`cameraWord[x]` maps each 8-pixel group to one of four words: `0`, `32`, `1`, and `33`). Several pixels share a correction, and two banks can be busy at once. Predict the whole strip, then follow a pixel that waits. Explain which other pixels receive its word on the same tick. This time a stride alone cannot tell you the cost.
 
 Lesson 7 counts how reads from a larger memory can be combined into one transfer. Here a bank queue belongs to one instruction reading the small shared store. Keep the two counts separate when explaining a slower kernel.
 

@@ -278,7 +278,7 @@
 <tr><td><code>i32.store8</code>, <code>i32.store16</code></td><td>1 or 2</td><td>Low bytes of an integer</td></tr>
 <tr><td><code>i64.store</code></td><td>8</td><td><code>i64.const</code> value supplied as a <code>BigInt</code></td></tr>
 </tbody></table></div>
-<p>Every store reports a write in its event, <code>{ address, size, before, after }</code>, with <code>before</code> and <code>after</code> as arrays of byte values. Read <code>before</code> from memory before you store. Lesson 10 builds watchpoints, which stop when a watched byte changes, and &quot;who last wrote this address&quot; on these writes, so a store that writes the same value it found still reports a write.</p>
+<p>Every store reports a write in its event, <code>{ address, size, before, after }</code>, with <code>before</code> and <code>after</code> as arrays of byte values. Read <code>before</code> from memory before you store. Lesson 10 rebuilds your Lesson 03 watchpoints, and &quot;who last wrote this address&quot;, on these writes, so a store that writes the same value it found still reports a write.</p>
 <p>Question 08c: an <code>i32.store</code> with offset 0 pops the value 1,000 and then the address 70,000. What is the byte at address 70,001 afterwards? Commit:</p>
 <figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 08c YOUR_ANSWER</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
 <p>Check <code>08.memory</code> runs loads and stores of every width, offsets, byte order and out-of-bounds traps. <code>08.writes</code> checks that every store in a run of Lob reports the bytes it wrote, and that nothing else reports a write.</p>
@@ -338,7 +338,7 @@
 <p>JavaScript stores numbers as 64-bit floats, so the machine must preserve narrower rules.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Guest value</th><th>JavaScript rule</th></tr></thead><tbody>
 <tr><td><code>i32</code>, a 32-bit integer</td><td>Wrap addition with `</td><td>0<code>; multiply with </code>Math.imul<code>; read unsigned with </code>&gt;&gt;&gt; 0`</td></tr>
-<tr><td>Signed division</td><td>Trap on zero and on -2,147,483,648 divided by -1</td></tr>
+<tr><td>Signed division and remainder</td><td>Both trap on zero; only <code>div_s</code> traps on -2,147,483,648 by -1, while <code>rem_s</code> of those gives 0</td></tr>
 <tr><td>Shift count</td><td>Use the low 5 bits, so 33 becomes 1</td></tr>
 <tr><td><code>f32</code>, a 32-bit float</td><td>Round every result with <code>Math.fround</code></td></tr>
 <tr><td><code>f64</code> used by <code>sin</code> and <code>cos</code></td><td>Promote unchanged; demote with <code>Math.fround</code></td></tr>
@@ -399,7 +399,7 @@
 </tbody></table></div>
 <p>A real interface schedules the next slice after its event loop handles input. As a stretch, build a Run/Pause control and measure several budgets during <code>game_init</code>. Keep scheduling outside Machine so instruction behavior stays unchanged.</p>
 <h2 id="the-wall">The wall</h2>
-<p>Now measure the <strong>wall</strong>, the point where copying the whole state on every step stops working. <code>node lab.mjs wall project</code> runs part one&#39;s debugger through <code>public/part-one-vm.mjs</code>. Its <code>execute(program, state)</code> copies all of <code>machine.state</code> with <code>structuredClone</code>, then runs one instruction. Part one&#39;s small machine copied only 8 memory cells per step.</p>
+<p>Now measure the <strong>wall</strong>, the point where copying the whole state on every step stops working. <code>node lab.mjs wall project</code> runs your Lesson 01–07 debugger through <code>public/part-one-vm.mjs</code>. Its <code>execute(program, state)</code> copies all of <code>machine.state</code> with <code>structuredClone</code>, then runs one instruction. Your Lesson 01–07 small machine copied only 8 memory cells per step.</p>
 <p>Question 08e: the lab&#39;s run is 1,043,331 instructions, and each step copies all 131,072 bytes of memory. How many gigabytes, 10^9 bytes, does one pass over the run copy? Round to a whole number, and commit before you run the lab:</p>
 <figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">node lab.mjs predict project 08e YOUR_ANSWER</span>
 <span class="cex-line">node lab.mjs wall project --part-one project/solution.mjs</span>
