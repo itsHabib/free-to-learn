@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Free to Learn: Build a Compiler Register Allocator &amp; Graph-Coloring Spill Lab</title>
+    <link rel="icon" href="art/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+    <script defer src="lab-runtime.js"></script>
+    <script defer src="activities.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#lesson">Skip to lesson</a>
+    <header class="mast">
+      <div class="frame mast-inner">
+        <a class="brand" href="#lesson-1" aria-label="Free to Learn, first lesson"
+          ><svg viewBox="0 0 32 32" aria-hidden="true">
+            <path
+              d="M2 6 14 2v10L2 16zm15-4 12 4v10l-12-4zM2 18l12-4v12L2 30zm15-4 12 4v7l-12-4z"
+              fill="currentColor"
+            />
+          </svg>
+          Free to Learn</a
+        >
+        <span class="mast-divider" aria-hidden="true"></span
+        ><span class="mast-sub">Interactive courses</span>
+        <button class="guide-link" id="open-guide">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            aria-hidden="true"
+          >
+            <path d="M3 4q5-1 9 2 4-3 9-2v15q-5-1-9 2-4-3-9-2zM12 6v15" />
+          </svg>
+          Course guide
+        </button>
+      </div>
+    </header>
+    <main>
+      <section class="hero frame" aria-labelledby="course-name">
+        <div class="hero-copy">
+          <div class="eyebrow hero-eyebrow">
+            <span class="category-mark" aria-hidden="true"></span>Compiler engineering
+          </div>
+          <h1 id="course-name">Register Allocator <span>&amp; Spill Lab</span></h1>
+          <p>
+            A register is a fast slot inside the processor. Decide which values stay there and which
+            spill into memory.
+          </p>
+          <div class="hero-meta">
+            <span
+              ><svg
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.3"
+                aria-hidden="true"
+              >
+                <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
+                <path d="M5 3v10" /></svg
+              >8 lessons</span
+            ><span class="dot" aria-hidden="true">·</span
+            ><span
+              ><svg
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.3"
+                aria-hidden="true"
+              >
+                <path d="m2 5 3 3-3 3m6 0h5" /></svg
+              >Interactive lab</span
+            >
+          </div>
+        </div>
+        <figure class="hero-art">
+          <img
+            src="art/register-board.svg"
+            alt="Four small register slots on the processor chip connect to a separate memory bank."
+          />
+        </figure>
+      </section>
+      <div class="course frame">
+        <aside class="sidebar">
+          <div class="side-heading">
+            <span class="eyebrow">Course contents</span
+            ><span class="side-count" id="side-count">01 / 08</span>
+          </div>
+          <nav class="desktop-nav" aria-label="Lessons" id="nav"></nav>
+          <label class="mobile-nav"
+            ><span class="sr-only">Go to lesson</span
+            ><select id="jump"></select
+          ></label>
+          <div class="progress">
+            <div><span>Your progress</span><strong id="progress-label">0 of 8</strong></div>
+            <div
+              class="progress-track"
+              id="progress-track"
+              role="img"
+              aria-label="0 of 8 completed"
+            ></div>
+          </div>
+        </aside>
+        <article id="lesson" tabindex="-1">
+          <div class="lesson-meta">
+            <span class="eyebrow" id="lesson-num"></span
+            ><span aria-hidden="true" class="tiny-line"></span
+            ><span class="lesson-kind" id="lesson-kind"></span>
+          </div>
+          <h2 id="lesson-title"></h2>
+          <p class="lesson-intro" id="lesson-intro"></p>
+          <div id="visual"></div>
+          <p id="storage-warning" class="error" role="status"></p>
+          <section id="activity" aria-label="Lesson activity"></section>
+          <section class="lab" aria-labelledby="lab-title">
+            <div class="lab-top">
+              <div>
+                <div class="eyebrow">Interactive workbench</div>
+                <h3 id="lab-title">Allocator lab</h3>
+              </div>
+              <span class="live-label"><i></i> Live model</span>
+            </div>
+            <div id="controls"></div>
+            <div class="tabs" role="tablist" aria-label="Workbench views" id="tabs"></div>
+            <div class="lab-body" id="lab-panel" role="tabpanel"></div>
+          </section>
+          <div class="reference-row">
+            <a id="sheet" href="lesson-notes.html#lesson-1" target="_blank" rel="noopener"
+              >Read illustrated lesson notes ↗</a
+            >
+          </div>
+          <div class="lesson-footer">
+            <button id="prev" class="text-button">← Previous lesson</button
+            ><button id="next" class="primary"></button>
+          </div>
+        </article>
+      </div>
+    </main>
+    <footer class="site-footer frame">
+      <span>Free to Learn</span><span>Compiler engineering</span>
+    </footer>
+    <dialog id="guide">
+      <div class="dialog-top">
+        <span class="eyebrow">Course guide</span
+        ><button id="close-guide" aria-label="Close course guide">×</button>
+      </div>
+      <h2>Build a compiler register allocator &amp; graph-coloring spill lab</h2>
+      <p>
+        For programmers who can follow a small loop. A compiler chooses where each value lives as it
+        turns code into instructions. In this lab you make those choices, inspect the record, and repair
+        a new loop.
+      </p>
+      <h3>Using the lab</h3>
+      <p>
+        Start with the picture, make a prediction, then change one thing in the workbench. Each lesson
+        opens independently. The program editor accepts new examples and reports errors beside the
+        source.
+      </p>
+      <h3>What the counter measures</h3>
+      <p>
+        The model counts reads and writes to memory. It charges one read per distinct spilled input and
+        one write per spilled result per instruction, plus explicit memory operations. Each loop level
+        multiplies the modeled visit count by ten. A spilled input can use a memory operand or a
+        temporary outside the four assigned registers. The total estimates memory traffic.
+      </p>
+      <details class="reading-links">
+        <summary>Algorithm background</summary>
+        <p>
+          The coloring and safe-copy exercises draw on
+          <a href="https://doi.org/10.1145/989393.989424">Briggs and colleagues on coloring</a> and
+          <a href="https://www.cs.princeton.edu/research/techreps/198">George and Appel on coalescing</a
+          >. These optional papers require internet access.
+        </p>
+      </details>
+      <h3>Your work</h3>
+      <p>
+        Predictions stay in this browser when local storage is available. Download a copy to keep your
+        answers and edits.
+      </p>
+      <button id="export" class="secondary">Download lab record ↓</button>
+      <p id="save-status" role="status"></p>
+    </dialog>
+    <noscript
+      >This lab needs JavaScript enabled. The eight lesson sheets in the lessons folder are readable
+      offline.</noscript
+    >
+  </body>
+</html>

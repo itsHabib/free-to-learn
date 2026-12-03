@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Register Allocator &amp; Spill Lab · Lesson notes</title><link rel="stylesheet" href="styles.css"><main class="reading"><a href="index.html">← Back to the lab</a><h1>Illustrated lesson notes</h1><section id="lesson-1"><span class="eyebrow">Lesson 01 / 08</span><h2>One harmless variable</h2>
+<p>One trip through your loop is a <strong>lap</strong>. Each lap makes two trips to memory. It reads a sample and writes a result. The machine has four fast places to hold numbers, called <strong>registers</strong>. You will predict the total trips per lap with one extra number.</p>
+<img src="lessons/figures/01.svg" alt="Four registers hold sample, total, head and mask. The loop reads one sample and writes one result each lap.">
+<p>A <strong>busy moment</strong> is a line where the most values must be kept at once. The loop has two. Each builds two values from <code>sample</code> and <code>total</code>, then reads the pair together. Read the four names each moment needs before any edit.</p>
+<pre><code>First   sample  total  head  mask  →  read head and mask
+Later   sample  total  tail  step  →  read tail and step</code></pre>
+<p>Now keep one extra number, <code>debug</code>, so you can check it three times each lap. Reading debug costs nothing while it stays in a register. Pick your prediction in the <a href="index.html">lab</a> before switching debugging on. Will the loop make two, four or six trips per lap?</p>
+<h3>Follow the two busy moments</h3>
+<p>On the first row, only one register is free for head and mask. Later, tail and step face the same choice. Debug still holds its place.</p>
+<p>Turn on the extra value. A <strong>spill</strong> sends a value to memory to free a register. The allocator picks <code>mask</code>, then <code>step</code>; lesson 5 shows how it chooses. The lab counts one rule everywhere: each write of a spilled value is one <strong>store</strong>, and each read is one <strong>load</strong>, every time its line runs. Mask is written once and read once by <code>use head mask</code>. Step is the same.</p>
+<h3>Check the count</h3>
+<p>Add the original read and write to the four extra trips. Six trips replace two. For ten laps the counter changes from 20 to 60. Turn debugging off and check which four trips per lap disappear.</p>
+<p>A <strong>register allocator</strong> chooses which values get the machine’s registers. In the next lesson you will find out how it knows when a value still needs its place.</p><a href="index.html#lesson-1">Open this experiment →</a></section>
+<section id="lesson-2"><span class="eyebrow">Lesson 02 / 08</span><h2>Which values must survive?</h2>
+<p>A <strong>block</strong> is a run of lines that always execute together. Its arrow lists the blocks that can run next. A loop block lists itself. This loop adds a fixed step to its running count. You will find what must already be in place when the addition begins.</p>
+<img src="lessons/figures/02.svg" alt="One instruction reads count and step, writes count, then either repeats or returns the count.">
+<p>Cover the text below. On the first lap, which names must the machine remember before it can run this line?</p>
+<pre><code>count = add count step</code></pre>
+<h3>Walk backwards</h3>
+<p>The right side reads both names. The left side writes a new count. A value is <strong>live</strong> at a point if a later instruction can read it before another write replaces it. The old count and step are both live before this addition.</p>
+<p>In the lab's <strong>Live values</strong> tab, <strong>USE</strong> lists reads and <strong>DEF</strong> lists writes. <strong>LIVE_OUT</strong> holds the names needed just after a line. <strong>LIVE_IN</strong> holds the names needed just before it. Build the second set from the first.</p>
+<pre><code>LIVE_IN = USE ∪ (LIVE_OUT − DEF)</code></pre>
+<p>The minus sign removes names. The cup joins sets, keeping each name once. Follow both exits from the addition. The return needs count. The next lap needs count and step. Join their LIVE_IN sets to get the addition’s LIVE_OUT set.</p>
+<h3>Check another pass</h3>
+<p>In the Live values tab, find step in both LIVE_IN and LIVE_OUT of the addition. Start with empty sets and repeat the backward walk. When a full pass changes nothing, you have reached a <strong>fixed point</strong>. Removing step at the end of the lap would lose a value the next lap reads.</p><a href="index.html#lesson-2">Open this experiment →</a></section>
+<section id="lesson-3"><span class="eyebrow">Lesson 03 / 08</span><h2>Who can share a register?</h2>
+<p>Two inputs feed an addition. You will draw the conflicts that decide which names need different registers. Before and after the addition, circle the names the machine still needs.</p>
+<img src="lessons/figures/03.svg" alt="Left and right are needed before an addition. Sum is needed after it.">
+<p>Does sum need a separate register from both inputs?</p>
+<pre><code>sum = add left right
+return sum</code></pre>
+<h3>Draw one line</h3>
+<p>Just before the addition, the program needs both left and right. If their values differ, one register cannot carry both. Draw a dot for each name and join left to right. Each line is an <strong>edge</strong>. The drawing is an <strong>interference graph</strong>. An edge tells the allocator to give the two names different registers.</p>
+<p>After reading the inputs, the addition can put sum in either register. Sum has no edge to either input in this program.</p>
+<h3>Make sharing unsafe</h3>
+<p>In the lab's <strong>Program</strong> tab, insert the line below just before the return.</p>
+<pre><code>use left</code></pre>
+<p>Now left must survive the write to sum. Find the new edge between left and sum. Right has its last read before the write. Find the pair that can still share. Restore the starting program when you finish.</p><a href="index.html#lesson-3">Open this experiment →</a></section>
+<section id="lesson-4"><span class="eyebrow">Lesson 04 / 08</span><h2>Find a place on the way back</h2>
+<p>Each register has a <strong>color</strong>. A line joins two dots that need different colors. You will take a dot off a crowded graph, then test whether it actually needs memory when it returns.</p>
+<img src="lessons/figures/04.svg" alt="The dot a touches four neighbors named b, c, y and z.">
+<p>With four register colors, does seeing four neighbors prove that all four colors are taken?</p>
+<h3>Take the graph apart</h3>
+<p>A dot’s <strong>degree</strong> is its number of remaining neighbors. Let K stand for the number of registers. A dot with degree below K is safe to remove. Even if each neighbor takes a different color, at least one color remains.</p>
+<p>Each dot touches every other dot except one partner: a and x, b and y, c and z never touch. So each starts with degree four, and no dot is below K. The allocator must still remove one. It marks <code>a</code> as a <strong>possible spill</strong> and removes it. Step once to watch. Follow the next dot. How many neighbors did it lose?</p>
+<pre><code>Remove:  a  b  c  x  y  z
+Restore: z  y  x  c  b  a</code></pre>
+<h3>Put the colors back</h3>
+<p>The <strong>stack</strong> is the pile of removed dots. Its top dot comes back first. The remove phase is called <strong>simplify</strong>. During <strong>select</strong>, each returning dot gets a color its neighbors have left free.</p>
+<p>When <code>a</code> comes back, <code>c</code> and <code>z</code> share one color. The other two neighbors share another. Two colors remain free. This is <strong>optimistic coloring</strong>, the step Briggs added to Chaitin’s allocator. A possible spill still gets a chance to take a register. Here zero values spill.</p><a href="index.html#lesson-4">Open this experiment →</a></section>
+<section id="lesson-5"><span class="eyebrow">Lesson 05 / 08</span><h2>Count trips where they happen</h2>
+<p>A receipt must survive a loop. The loop also needs four values of its own. You will decide which value costs less to move to memory.</p>
+<img src="lessons/figures/05.svg" alt="Receipt has four reads and writes outside the loop. The value a has two on each of ten laps.">
+<p>Each value has four neighbors. Would you give up the register holding <code>receipt</code> or the one holding <code>a</code>?</p>
+<h3>Price the two choices</h3>
+<p>Receipt has one write and three reads in the whole program. Spilling it costs four trips. Value <code>a</code> has one write and one read per lap. Across ten laps that becomes 20 trips. The cheaper choice leaves the busy loop alone.</p>
+<pre><code>receipt   4 × 1 visit   =  4
+a         2 × 10 visits = 20</code></pre>
+<p>The <strong>loop depth</strong> counts how many loops enclose a line. In this model a line at depth zero runs once. At depth one it runs ten times. At depth two it runs 100 times. Those counts are estimates.</p>
+<h3>Change the cost rule</h3>
+<p>For each value, add its reads and writes, weighting each by ten raised to its depth. Divide by the remaining degree. That quotient is the value’s <strong>score</strong>: memory trips per conflict removed. When it cannot simplify any dot, the allocator marks the value with the lowest score.</p>
+<p>Turn off <strong>Weight by loop depth</strong>. The score now counts each of <code>a</code>’s two instructions once, so <code>a</code> looks cheaper than receipt and spills. The counter still charges ten laps: 20 trips. Change the depth and compare the score with the trips.</p><a href="index.html#lesson-5">Open this experiment →</a></section>
+<section id="lesson-6"><span class="eyebrow">Lesson 06 / 08</span><h2>Can one register do both jobs?</h2>
+<p>The program copies a value from seed to kept, and later from kept to final. You will decide whether putting both names in one register saves work. Start with the four values around those names.</p>
+<img src="lessons/figures/06.svg" alt="Seed conflicts with a and b. Kept conflicts with c and d. All four neighbors conflict with one another.">
+<p>If the two names join, which neighbors would the joined dot touch?</p>
+<pre><code>kept = mov seed
+final = mov kept</code></pre>
+<p>The <strong>MOV</strong> instruction copies its source to its destination. Giving the two names one home can remove this instruction. This is <strong>coalescing</strong>. If a conflict edge already joins the two names, they must stay apart.</p>
+<h3>Test the proposed join</h3>
+<p>Here the four neighbors all conflict with each other. They need four different colors. Joining seed to kept would produce a dot that touches all four colors.</p>
+<p>Call a neighbor <strong>crowded</strong> when its current degree is at least K, the register count. The <strong>Briggs check</strong> counts the crowded neighbors of the joined dot. Fewer than K makes the join safe. The <strong>George check</strong> passes when every crowded neighbor of one name already touches the other name. The lab tries seed against kept, then kept against seed.</p>
+<h3>Compare the bill</h3>
+<p>Set <strong>Coalesce copies</strong> to <strong>Guarded</strong>: the lab joins only when a check passes. It keeps the seed copy and removes the copy into <code>final</code>. Now choose <strong>Force join</strong>, which skips the checks. You save the remaining copy, but now <code>a</code> spills. Each of its two values is written once and read once: two stores and two loads make four trips. Saving a copy only pays when the rest of the allocation still fits.</p><a href="index.html#lesson-6">Open this experiment →</a></section>
+<section id="lesson-7"><span class="eyebrow">Lesson 07 / 08</span><h2>What does a faster pass miss?</h2>
+<p>A program reads an old tag and later writes a new one with the same name. You will decide whether another value can use that register in between.</p>
+<img src="lessons/figures/07.svg" alt="Two short tag lifetimes surround four other values. A single long interval bridges the gap.">
+<p>Look at the gap. Does the old tag have a future read there?</p>
+<pre><code>tag read       a, b, c, d used       tag replaced</code></pre>
+<h3>Each name gets a span</h3>
+<p>The old tag has had its last read. The new tag has yet to be written. Look at the graph. Neither tag needs to compete with the four values in the gap.</p>
+<p>A <strong>live interval</strong> records the first and last positions where a name needs storage. This version records one interval per name. A <strong>linear scan</strong> visits interval starts in order. It frees registers for intervals that already ended. With every register full, it <strong>evicts</strong> the interval that ends last: that value goes to memory.</p>
+<h3>Compare the results</h3>
+<p>Switch to linear scan. Its combined interval for tag covers all four middle values. It evicts tag. Each of the two tags is written once and read once: two stores and two loads make four trips. Graph coloring sees the gap and spends zero.</p>
+<p>The gap comes from reusing one name. Many compilers first give every write a fresh name, as in <code>tag1</code> and <code>tag2</code>. This is <strong>static single assignment (SSA)</strong> form. Then each interval is short, and the same scan spends zero.</p>
+<p>A <strong>just-in-time compiler</strong> builds code while a program runs. Time spent choosing registers can delay the program. Scan can avoid building the conflict graph. This lab draws both views for study. Its traffic counter measures memory operations in the resulting program. A claim about compile speed needs a separate timing test.</p><a href="index.html#lesson-7">Open this experiment →</a></section>
+<section id="lesson-8"><span class="eyebrow">Lesson 08 / 08</span><h2>Repair a loop you have not seen</h2>
+<p>A ticket must survive a mixing loop for a later check. Four colors need registers on every lap. You will predict the cost and choose where to move one value out of the way.</p>
+<img src="lessons/figures/08.svg" alt="Ticket arrives before mix. Four colors are needed on each of ten laps. Two later blocks read ticket.">
+<p>Amber spills: it loses its register. It has one write and one read per lap. Predict the total trips for ten laps before making a change.</p>
+<h3>Choose the two boundaries</h3>
+<p>The ticket is needed after the loop. Letting it disappear would lose the result. Which value could stay in memory for the whole loop without anyone reading it? Decide where to save it and where its first read will be after the loop.</p>
+<pre><code>gate → mix (10 laps) → leave → verify (100 visits) → done</code></pre>
+<h3>Check your repair</h3>
+<p>After attempting the repair, follow the two ticket names in the table. At the end of gate, save ticket to one memory slot. At the start of leave, reload that slot into a fresh name that the later checks read. The ticket’s <strong>live range</strong> is the part of the program in which its value must survive. Lesson 7’s interval is its first and last position. This change <strong>splits</strong> the range in two, with memory in between.</p>
+<p>There is now room for all four colors inside mix. Read the counter by block. One store at gate plus one load at leave costs two trips. The original amber spill cost 20. Putting the reload inside verify would repeat it 100 times.</p><a href="index.html#lesson-8">Open this experiment →</a></section></main></html>

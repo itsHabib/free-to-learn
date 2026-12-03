@@ -73,6 +73,12 @@ or extract their two ZIPs side by side.
 
 [TCP Congestion & BBR Bufferbloat Lab](courses/tcp-bbr-lab) explores why deeper router buffers freeze video calls under Cubic, BDP pipe vs. queue separation, Reno AIMD halving, pacing micro-queues, BBR windowed `max_bw`/`min_rtt`, its four states, and shallow/deep bottleneck sharing across eight interactive browser labs.
 
+[Compiler Register Allocator & Spill Lab](courses/register-allocator-lab) builds backward liveness fixed points, Chaitin interference graphs, Briggs/George coalescing, loop-weighted spilling, live-range splitting, and linear-scan allocation across eight interactive browser lessons.
+
+[WebAssembly Stack-Machine Verifier Lab](courses/wasm-verifier-lab) builds polymorphic stack validation, block/loop label depth checks, widened linear-memory bounds guards, indirect table calls, and abstract vs. runtime WebAssembly parity across eight fieldbook chapters.
+
+[Reed-Solomon Erasure-Coding & RAID-6 Lab](courses/erasure-coding-lab) builds GF(256) arithmetic (`0x11D`), Vandermonde/Cauchy encoding, Gaussian inversion, P/Q syndrome recovery, CRC-32 checksum gates, and multi-drive rebuilds across eight interactive lessons.
+
 ## Watch & Poke Studio Audio Walkthroughs
 
 Try five 50-second interactive audio walkthroughs with synced 16px live code, auto-pausing prediction gates, and hands-on variable sandboxes at [https://freetolearn.world/live-tutor.html](https://freetolearn.world/live-tutor.html):
