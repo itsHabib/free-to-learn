@@ -1,4 +1,4 @@
-# Raytracer & BVH Shader Lab — Free to Learn
+# Raytracer & BVH Shader Lab — Free to Learn prototype
 
 Eight interactive lessons that build a raytracer and a bounding volume hierarchy
 in plain JavaScript, taught by prediction first, then a live picture you can flip.

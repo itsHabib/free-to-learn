@@ -1,7 +1,8 @@
-// course.js — renders the lessons and wires up every live control.
+// course.js — Interactive from-zero TCP Congestion & BBR Bufferbloat course.
+// Strict CSP safe: zero inline styles or style-attribute mutations, zero inline handlers, zero fetch/eval.
 import { simulate, bdpPackets, pktsPerMs, burstQueueTrace, Cubic } from './net-sim.js';
 import { PROBE_BW_GAINS } from './bbr.js';
-import { lessons } from './lessons.js';
+import { startHere, lessons } from './lessons.js';
 import { mountTcpBbr3dStage } from './3d-stage.js';
 
 let activeStage3d = null;
@@ -18,9 +19,13 @@ const el = (tag, attrs = {}, children = []) => {
   return n;
 };
 const svgNS = 'http://www.w3.org/2000/svg';
-const svg = (tag, attrs = {}) => { const n = document.createElementNS(svgNS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+const svg = (tag, attrs = {}, text) => {
+  const n = document.createElementNS(svgNS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
 
-// Toggle: each button closes over its own node (no shared `b`).
 function toggle(label, options, value, onchange) {
   const wrap = el('div', { class: 'toggle', role: 'group', 'aria-label': label });
   const buttons = options.map(([v, text]) => {
@@ -31,15 +36,14 @@ function toggle(label, options, value, onchange) {
   wrap.append(...buttons);
   return el('div', {}, [el('span', { class: 'toggle-label', text: label }), wrap]);
 }
-function slider(label, min, max, step, value, oninput, show = (v) => String(v)) {
-  const input = el('input', { type: 'range', min, max, step, value, 'data-slider': label });
+function slider(label, min, max, stepSize, value, oninput, show = (v) => String(v)) {
+  const input = el('input', { type: 'range', min, max, step: stepSize, value, 'data-slider': label });
   const val = el('b', { text: show(value) });
   input.addEventListener('input', () => { val.textContent = show(+input.value); oninput(+input.value); });
   return el('label', {}, [el('span', {}, [document.createTextNode(label + ': '), val]), input]);
 }
 const newCanvas = (label) => el('canvas', { width: 640, height: 240, role: 'img', 'aria-label': label });
 
-// Minimal line chart: series = [{ys, color, max, dash, fill}], all over the same x range.
 function chart(canvas, series, { xLabel = '', bands = [], hlines = [] } = {}) {
   const c = canvas.getContext('2d'); const W = canvas.width, H = canvas.height, L = 44, B = 24, T = 10;
   c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
@@ -62,6 +66,126 @@ function chart(canvas, series, { xLabel = '', bands = [], hlines = [] } = {}) {
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
 
 const stateColors = { startup: '#fde9c9', drain: '#f9d2d2', probe_bw: '#dff0e2', probe_rtt: '#d6e4f7' };
+
+// ---------- worked diagrams ----------
+function workedDiagram(id) {
+  const pic = svg('svg', { viewBox: '0 0 640 160', role: 'img', 'aria-label': `Worked example diagram for ${id}` });
+  if (id === 'bufferbloat') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, '10 Mbps Link (0.83 pkts/ms) + 80 ms Base Path: Bigger Buffer = Pure Lag'),
+      svg('rect', { x: 20, y: 42, width: 270, height: 84, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f' }),
+      svg('text', { x: 34, y: 68, class: 'lbl ok' }, '16-Packet Buffer (Cubic)'),
+      svg('text', { x: 34, y: 92, class: 'lbl mono' }, '10.0 Mbps · Queue wait: 19 ms'),
+      svg('text', { x: 34, y: 114, class: 'lbl ok' }, 'Total RTT: 99 ms (Call Smooth)'),
+      svg('rect', { x: 318, y: 42, width: 302, height: 84, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c' }),
+      svg('text', { x: 332, y: 68, class: 'lbl bad' }, '512-Packet Buffer (Cubic)'),
+      svg('text', { x: 332, y: 92, class: 'lbl mono' }, '10.0 Mbps · Queue wait: 614 ms'),
+      svg('text', { x: 332, y: 114, class: 'lbl bad' }, 'Total RTT: 694 ms (7x Worse Lag)'),
+      svg('text', { x: 20, y: 148, class: 'lbl muted' }, 'Cubic keeps pushing until the buffer overflows—regardless of how big the buffer is.'),
+    );
+  } else if (id === 'bdp') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, '134 Packets in Flight on a 67-Packet Pipe (10 Mbps × 80 ms)'),
+      svg('rect', { x: 20, y: 46, width: 290, height: 48, rx: 4, fill: '#dff0e2', stroke: '#1a6b2f', 'stroke-width': 2 }),
+      svg('text', { x: 165, y: 75, 'text-anchor': 'middle', class: 'lbl ok' }, 'Moving Pipe: 67 pkts (80 ms)'),
+      svg('rect', { x: 318, y: 46, width: 290, height: 48, rx: 4, fill: '#f9d2d2', stroke: '#8a1c1c', 'stroke-width': 2 }),
+      svg('text', { x: 463, y: 75, 'text-anchor': 'middle', class: 'lbl bad' }, 'Router Queue: 67 pkts (+80 ms)'),
+      svg('text', { x: 20, y: 126, class: 'lbl mono' }, 'Total RTT = 80 + 80 = 160 ms · Delivery rate stays capped at 10.0 Mbps'),
+      svg('text', { x: 20, y: 148, class: 'lbl muted' }, 'Any packet beyond 1 BDP sits parked in the waiting box.'),
+    );
+  } else if (id === 'reno') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'Reno on a 512-Packet Buffer (Pipe = 67 pkts): Halving Never Clears the Queue'),
+      svg('rect', { x: 20, y: 44, width: 120, height: 46, rx: 4, fill: '#dff0e2', stroke: '#1a6b2f' }),
+      svg('text', { x: 80, y: 72, 'text-anchor': 'middle', class: 'lbl ok' }, 'Pipe: 67'),
+      svg('rect', { x: 144, y: 44, width: 240, height: 46, rx: 4, fill: '#f9d2d2', stroke: '#8a1c1c' }),
+      svg('text', { x: 264, y: 72, 'text-anchor': 'middle', class: 'lbl bad' }, 'Stuck in Queue: 223 pkts!'),
+      svg('rect', { x: 388, y: 44, width: 230, height: 46, rx: 4, fill: '#fff', stroke: '#9a948a', 'stroke-dasharray': '4 3' }),
+      svg('text', { x: 503, y: 72, 'text-anchor': 'middle', class: 'lbl muted' }, 'Freed by cut: 579 -> 290'),
+      svg('text', { x: 20, y: 124, class: 'lbl bad' }, '290 - 67 = 223 packets still standing in line immediately after halving!'),
+      svg('text', { x: 20, y: 146, class: 'lbl muted' }, 'Only when buffer ≈ BDP (64 pkts) does halving touch the empty-queue floor.'),
+    );
+  } else if (id === 'cubic') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'Cubic Curve W(t) = 0.4(t - K)^3 + W_max for W_max = 1,000'),
+      svg('rect', { x: 20, y: 42, width: 186, height: 84, rx: 6, fill: '#eef4ff', stroke: '#1d4ed8' }),
+      svg('text', { x: 34, y: 68, class: 'lbl cobalt' }, 't = 0 s (After Drop)'),
+      svg('text', { x: 34, y: 92, class: 'lbl mono' }, 'Cut 30% -> 700 pkts'),
+      svg('text', { x: 34, y: 114, class: 'lbl muted' }, 'Climbs fast at first'),
+      svg('rect', { x: 224, y: 42, width: 196, height: 84, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f' }),
+      svg('text', { x: 238, y: 68, class: 'lbl ok' }, 't = K = 9.09 s'),
+      svg('text', { x: 238, y: 92, class: 'lbl mono' }, 'cbrt(1000×0.3/0.4)'),
+      svg('text', { x: 238, y: 114, class: 'lbl muted' }, 'Flat plateau at 1,000'),
+      svg('rect', { x: 438, y: 42, width: 182, height: 84, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c' }),
+      svg('text', { x: 452, y: 68, class: 'lbl bad' }, 't > 9.09 s'),
+      svg('text', { x: 452, y: 92, class: 'lbl mono' }, 'Steep climb > W_max'),
+      svg('text', { x: 452, y: 114, class: 'lbl muted' }, 'Probes higher speeds'),
+      svg('text', { x: 20, y: 148, class: 'lbl muted' }, 'Higher W_max plateau (70% floor vs 50%) keeps deep buffers fuller on average.'),
+    );
+  } else if (id === 'pacing') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'Sending 40 Packets on a 10 Mbps Link with a 16-Packet Buffer'),
+      svg('rect', { x: 20, y: 42, width: 290, height: 84, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c' }),
+      svg('text', { x: 34, y: 68, class: 'lbl bad' }, 'Burst (All 40 at t = 0)'),
+      svg('text', { x: 34, y: 92, class: 'lbl mono' }, '1 leaves + 16 wait = 17 fit'),
+      svg('text', { x: 34, y: 114, class: 'lbl bad' }, '23 Packets DROPPED!'),
+      svg('rect', { x: 330, y: 42, width: 290, height: 84, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f' }),
+      svg('text', { x: 344, y: 68, class: 'lbl ok' }, 'Paced (1 every 2.0 ms)'),
+      svg('text', { x: 344, y: 92, class: 'lbl mono' }, 'Router drains every 1.2 ms'),
+      svg('text', { x: 344, y: 114, class: 'lbl ok' }, 'Queue <= 1 · 0 Drops!'),
+      svg('text', { x: 20, y: 148, class: 'lbl muted' }, 'Same 40 packets, same 80 ms average speed—only spacing changed.'),
+    );
+  } else if (id === 'operating-point') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'Why max_bw and min_rtt Must Be Measured at Different Times'),
+      svg('rect', { x: 20, y: 42, width: 186, height: 84, rx: 6, fill: '#eef4ff', stroke: '#1d4ed8' }),
+      svg('text', { x: 34, y: 68, class: 'lbl cobalt' }, 'Below Knee (< 67)'),
+      svg('text', { x: 34, y: 92, class: 'lbl ok' }, 'min_rtt = 80 ms (TRUE)'),
+      svg('text', { x: 34, y: 114, class: 'lbl bad' }, 'Rate < 10 Mbps (LOW)'),
+      svg('rect', { x: 224, y: 42, width: 186, height: 84, rx: 6, fill: '#dff0e2', stroke: '#1a6b2f', 'stroke-width': 2 }),
+      svg('text', { x: 317, y: 68, 'text-anchor': 'middle', class: 'lbl ok' }, 'KNEE = BDP (67)'),
+      svg('text', { x: 317, y: 94, 'text-anchor': 'middle', class: 'lbl mono' }, '10 Mbps & 80 ms'),
+      svg('text', { x: 317, y: 114, 'text-anchor': 'middle', class: 'lbl ok' }, 'max_bw × min_rtt'),
+      svg('rect', { x: 428, y: 42, width: 192, height: 84, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c' }),
+      svg('text', { x: 442, y: 68, class: 'lbl bad' }, 'Above Knee (200)'),
+      svg('text', { x: 442, y: 92, class: 'lbl ok' }, 'max_bw = 10 Mbps (TRUE)'),
+      svg('text', { x: 442, y: 114, class: 'lbl bad' }, 'RTT = 240 ms (BLOATED)'),
+      svg('text', { x: 20, y: 148, class: 'lbl muted' }, 'BBR tracks max(rate, 10 RTTs) and min(RTT, 10 s), then multiplies them.'),
+    );
+  } else if (id === 'state-machine') {
+    const states = [
+      ['Startup', '2.89× gain', '#fde9c9', '#b45309'],
+      ['Drain', '0.35× gain', '#f9d2d2', '#8a1c1c'],
+      ['ProbeBW', '1.25 / .75 / 1×', '#dff0e2', '#1a6b2f'],
+      ['ProbeRTT', 'cwnd=4 (2%)', '#d6e4f7', '#1d4ed8'],
+    ];
+    pic.append(svg('text', { x: 18, y: 24, class: 'lbl' }, 'BBR Four-State Loop'));
+    states.forEach(([name, sub, fill, stroke], idx) => {
+      const x = 20 + idx * 154;
+      pic.append(
+        svg('rect', { x, y: 44, width: 138, height: 68, rx: 6, fill, stroke, 'stroke-width': 1.5 }),
+        svg('text', { x: x + 69, y: 74, 'text-anchor': 'middle', class: 'lbl' }, name),
+        svg('text', { x: x + 69, y: 98, 'text-anchor': 'middle', class: 'lbl mono' }, sub),
+      );
+      if (idx < 3) pic.append(svg('line', { x1: x + 138, y1: 78, x2: x + 154, y2: 78, stroke: '#1d1b16', 'stroke-width': 2 }));
+    });
+    pic.append(svg('text', { x: 20, y: 142, class: 'lbl muted' }, 'Startup doubles 10 -> 20 -> 40 -> 80 in 3 RTTs; Drain clears queue; ProbeRTT costs 200 ms / 10 s (2%).'));
+  } else {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'Cubic + BBR on a 10 Mbps Bottleneck: Shallow vs. Deep Buffer'),
+      svg('rect', { x: 20, y: 42, width: 290, height: 84, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c' }),
+      svg('text', { x: 34, y: 68, class: 'lbl bad' }, '16-Packet Shallow Buffer'),
+      svg('text', { x: 34, y: 92, class: 'lbl mono' }, 'Cubic cuts 30% on drops'),
+      svg('text', { x: 34, y: 114, class: 'lbl bad' }, 'BBR ~9 Mbps · Cubic ~1 Mbps'),
+      svg('rect', { x: 330, y: 42, width: 290, height: 84, rx: 6, fill: '#eef4ff', stroke: '#1d4ed8' }),
+      svg('text', { x: 344, y: 68, class: 'lbl cobalt' }, '512-Packet Deep Buffer'),
+      svg('text', { x: 344, y: 92, class: 'lbl mono' }, 'Cubic holds queue -> caps BBR'),
+      svg('text', { x: 344, y: 114, class: 'lbl cobalt' }, 'BBR ~6 Mbps · Cubic ~4 Mbps'),
+      svg('text', { x: 20, y: 148, class: 'lbl muted' }, 'Two loss-based Reno flows on 512 pkts share evenly, yet both pay 400-600 ms RTT.'),
+    );
+  }
+  return pic;
+}
 
 // ---------- the labs ----------
 const labs = {
@@ -104,9 +228,9 @@ const labs = {
       pic.append(svg('rect', { x: 22, y: 112, width: 596 * (inPipe / bdp), height: 46, fill: '#8a1c1c', opacity: .35 }));
       const qH = Math.min(100, queue / Math.max(bdp, 1) * 50);
       pic.append(svg('rect', { x: 20, y: 110 - qH, width: 60, height: qH, fill: '#1d1b16', opacity: .5 }));
-      const t = (x, y, s, extra = {}) => { const n = svg('text', { x, y, 'font-size': 16, 'font-family': 'Georgia', ...extra }); n.textContent = s; pic.append(n); };
-      t(24, 180, `pipe holds ${Math.round(bdp)} packets (BDP)`); t(90, 100, `queue box: ${Math.round(queue)} waiting`);
-      t(330, 180, `${bw} Mbps × ${rtt} ms`, {});
+      pic.append(svg('text', { x: 24, y: 180, 'font-size': 16, 'font-family': 'Georgia' }, `pipe holds ${Math.round(bdp)} packets (BDP)`));
+      pic.append(svg('text', { x: 90, y: 100, 'font-size': 16, 'font-family': 'Georgia' }, `queue box: ${Math.round(queue)} waiting`));
+      pic.append(svg('text', { x: 330, y: 180, 'font-size': 16, 'font-family': 'Georgia' }, `${bw} Mbps × ${rtt} ms`));
       readout.innerHTML = `BDP = ${f1(pktsPerMs(bw))} pkts/ms × ${rtt} ms = <b>${Math.round(bdp)} packets</b> (${Math.round(bdp * 1.5)} KB)<br>in flight ${inflight}: pipe <b>${Math.round(inPipe)}</b>, queue <b>${Math.round(queue)}</b><br>delivery rate <b>${f1(Math.min(bw, bw * inflight / bdp))} Mbps</b>, RTT <b>${Math.round(rtt + queue / pktsPerMs(bw))} ms</b>`;
     };
     root.append(stageHost, pic, el('div', { class: 'controls' }, [
@@ -232,7 +356,10 @@ const labs = {
 
 // ---------- lesson rendering ----------
 const main = document.getElementById('main'), nav = document.getElementById('nav');
-let current = Math.max(0, lessons.findIndex((l) => '#' + l.id === location.hash));
+const initialIdx = location.hash === '#start-here'
+  ? -1
+  : lessons.findIndex((l) => '#' + l.id === location.hash);
+let current = initialIdx >= 0 ? initialIdx : -1;
 
 function quiz(p, kind) {
   const box = el('div', { class: 'predict' }, [el('div', { class: 'q', html: p.q })]);
@@ -248,26 +375,221 @@ function quiz(p, kind) {
 }
 function step(label, ...children) { return el('section', { class: 'step' }, [el('span', { class: 'label', text: label }), ...children]); }
 
-function render() {
-  if (activeStage3d) { activeStage3d.destroy(); activeStage3d = null; }
+function renderNav() {
+  const startBtn = el('button', {
+    type: 'button',
+    text: startHere.navLabel,
+    'aria-current': String(current === -1),
+    onclick: () => { current = -1; render(); window.scrollTo(0, 0); },
+  });
+  const lessonBtns = lessons.map((x, i) => el('button', {
+    type: 'button',
+    text: x.navLabel,
+    'aria-label': x.title,
+    'aria-current': String(i === current),
+    onclick: () => { current = i; render(); window.scrollTo(0, 0); },
+  }));
+  nav.replaceChildren(startBtn, ...lessonBtns);
+}
+
+function renderStartHere() {
+  history.replaceState(null, '', '#start-here');
+
+  // Part 1: Why Speed Isn't Lag
+  const p1Svg = svg('svg', { viewBox: '0 0 640 140', role: 'img', 'aria-label': 'Throughput vs latency on a bottleneck pipe' });
+  p1Svg.append(
+    svg('rect', { x: 16, y: 16, width: 292, height: 108, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f', 'stroke-width': 2 }),
+    svg('text', { x: 30, y: 42, class: 'lbl ok' }, 'Full Pipe (Zero Queue)'),
+    svg('text', { x: 30, y: 68, class: 'lbl mono' }, '10 Mbps speed · 80 ms lag'),
+    svg('text', { x: 30, y: 92, class: 'lbl muted' }, 'Uploads fly AND Zoom calls stay crisp'),
+    svg('text', { x: 30, y: 112, class: 'lbl ok' }, 'Target: 67 packets in flight'),
+
+    svg('rect', { x: 332, y: 16, width: 292, height: 108, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c', 'stroke-width': 2 }),
+    svg('text', { x: 346, y: 42, class: 'lbl bad' }, 'Bufferbloat (512-Pkt Queue Full)'),
+    svg('text', { x: 346, y: 68, class: 'lbl mono' }, 'Still 10 Mbps · 694 ms lag!'),
+    svg('text', { x: 346, y: 92, class: 'lbl muted' }, 'Same speed, 8x worse video delay'),
+    svg('text', { x: 346, y: 112, class: 'lbl bad' }, 'Cause: waiting for drops to slow down'),
+  );
+
+  const part1 = el('section', { class: 'primer-section' }, [
+    el('span', { class: 'primer-kicker', text: 'Part 1 · The Real-World Problem' }),
+    el('h3', { text: 'Why Fast Downloads Often Freeze Zoom Calls and Games' }),
+    el('p', { html: 'When you upload a file or start a backup, your laptop wants to use all available speed—without knowing how narrow your internet link is. That guessing game is called <strong>congestion control</strong>.' }),
+    el('p', { html: 'For thirty years, internet senders kept speeding up until packets actually spilled out of a router’s waiting room (a packet drop). When router makers built bigger waiting rooms to prevent drops, speeds stayed flat while lag exploded by 8x—a bug called <strong>bufferbloat</strong>.' }),
+    p1Svg,
+  ]);
+
+  // Part 2: Interactive 4-Stage Packet Journey
+  let stageIdx = 0;
+  const stageSvg = svg('svg', { viewBox: '0 0 640 175', role: 'img', 'aria-label': 'Interactive 4-stage packet bottleneck journey' });
+  const stageCaption = el('div', { class: 'stage-caption' });
+
+  const drawStage = () => {
+    const st = startHere.stages[stageIdx];
+    stageSvg.replaceChildren(
+      svg('rect', { x: 20, y: 46, width: 130, height: 68, rx: 6, fill: '#fff', stroke: '#1d1b16', 'stroke-width': 2 }),
+      svg('text', { x: 85, y: 76, 'text-anchor': 'middle', class: 'lbl' }, 'Your Laptop'),
+      svg('text', { x: 85, y: 98, 'text-anchor': 'middle', class: 'lbl muted' }, '1,000 Mbps Wi-Fi'),
+      svg('rect', { x: 248, y: 36, width: 150, height: 88, rx: 6, fill: stageIdx === 2 ? '#fdf2f2' : '#eef6ef', stroke: stageIdx === 2 ? '#8a1c1c' : '#1a6b2f', 'stroke-width': 2 }),
+      svg('text', { x: 323, y: 70, 'text-anchor': 'middle', class: stageIdx === 2 ? 'lbl bad' : 'lbl ok' }, 'Router Queue'),
+      svg('text', { x: 323, y: 96, 'text-anchor': 'middle', class: 'lbl mono' }, stageIdx === 2 ? '512 waiting!' : stageIdx === 3 ? '0-1 waiting' : '10 Mbps pipe'),
+      svg('rect', { x: 490, y: 46, width: 130, height: 68, rx: 6, fill: '#fff', stroke: '#1d1b16', 'stroke-width': 2 }),
+      svg('text', { x: 555, y: 76, 'text-anchor': 'middle', class: 'lbl' }, 'Remote Server'),
+      svg('text', { x: 555, y: 98, 'text-anchor': 'middle', class: 'lbl muted' }, '80 ms away'),
+      svg('line', { x1: 150, y1: 80, x2: 248, y2: 80, stroke: '#1d4ed8', 'stroke-width': 4 }),
+      svg('line', { x1: 398, y1: 80, x2: 490, y2: 80, stroke: stageIdx === 2 ? '#8a1c1c' : '#1a6b2f', 'stroke-width': 2.5 }),
+      svg('text', { x: 320, y: 154, 'text-anchor': 'middle', class: stageIdx === 2 ? 'lbl bad' : 'lbl cobalt' }, st.badge),
+    );
+    stageCaption.innerHTML = `<strong>${st.title}:</strong> ${st.body}`;
+  };
+
+  const part2 = el('section', { class: 'primer-section' }, [
+    el('span', { class: 'primer-kicker', text: 'Part 2 · How Traffic Flows Through One Bottleneck' }),
+    el('h3', { text: 'Click Each Stage From Laptop Wi-Fi to Google BBR' }),
+    toggle('Packet Stage', startHere.stages.map((s, idx) => [idx, s.label]), stageIdx, (v) => { stageIdx = v; drawStage(); }),
+    stageSvg,
+    stageCaption,
+  ]);
+  drawStage();
+
+  // Part 3: Interactive Highway Pipe vs. Waiting Line (Bufferbloat) Explorer
+  let bufPkts = 256;
+  let algo = 'cubic';
+  const bloatSvg = svg('svg', { viewBox: '0 0 640 135', role: 'img', 'aria-label': 'Interactive bufferbloat pipe vs waiting line meter' });
+  const bloatVerdict = el('div', { class: 'verdict-box' });
+
+  const drawBloatCalc = () => {
+    const qPkts = algo === 'bbr' ? 2 : bufPkts;
+    const extraWait = Math.round(qPkts / pktsPerMs(10));
+    const totalRtt = 80 + extraWait;
+    const barW = Math.min(480, Math.round((totalRtt / 700) * 480));
+
+    bloatSvg.replaceChildren(
+      svg('text', { x: 24, y: 26, class: 'lbl' }, `10 Mbps Link · 80 ms Base Path · Router Buffer Capacity: ${bufPkts} packets`),
+      svg('rect', { x: 24, y: 44, width: 480, height: 26, rx: 4, fill: '#eee9de', stroke: '#d9d3c6' }),
+      svg('rect', { x: 24, y: 44, width: Math.max(24, barW), height: 26, rx: 4, fill: algo === 'bbr' ? '#1a6b2f' : '#8a1c1c' }),
+      svg('text', { x: 514, y: 63, class: algo === 'bbr' ? 'lbl ok' : 'lbl bad' }, `${totalRtt} ms RTT`),
+      svg('text', { x: 24, y: 98, class: 'lbl mono' }, `Upload speed: 10.0 Mbps · Standing queue: ${qPkts} packets (+${extraWait} ms wait)`),
+      svg('text', { x: 24, y: 120, class: 'lbl muted' }, 'Notice: sliding router buffer higher never raises upload speed—it only stretches lag.'),
+    );
+
+    bloatVerdict.className = 'verdict-box ' + (algo === 'bbr' || extraWait < 40 ? 'safe' : 'danger');
+    bloatVerdict.innerHTML = algo === 'bbr'
+      ? `<strong>SMOOTH CALL (${totalRtt} ms RTT):</strong> BBR ignores full-buffer drops and paces right near the <code>67</code>-packet pipe capacity. Even with a huge ${bufPkts}-packet router buffer sitting in front of it, Zoom packets glide straight through.`
+      : `<strong>BUFFERBLOAT (${totalRtt} ms RTT):</strong> Cubic keeps speeding up until all <b>${bufPkts}</b> waiting-room slots overflow. Your upload still runs at <b>10.0 Mbps</b>, yet every voice and game packet sits in line for <b>+${extraWait} ms</b>.`;
+  };
+
+  const part3 = el('section', { class: 'primer-section' }, [
+    el('span', { class: 'primer-kicker', text: 'Part 3 · Interactive Bufferbloat vs. BBR Explorer' }),
+    el('h3', { text: 'Slide Router Queue Size: See Why Bigger Buffers Add Lag, Not Speed' }),
+    el('div', { class: 'controls' }, [
+      toggle('Sender Rule', [['cubic', 'Classic Loss Rule (Cubic)'], ['bbr', 'Google BBR (Smooth Pacing)']], algo, (v) => { algo = v; drawBloatCalc(); }),
+      slider('Router Waiting Line Size (packets)', 16, 512, 16, bufPkts, (v) => { bufPkts = v; drawBloatCalc(); }),
+    ]),
+    bloatSvg,
+    bloatVerdict,
+  ]);
+  drawBloatCalc();
+
+  // Part 4: Plain-English Visual Glossary
+  const part4 = el('section', { class: 'primer-section' }, [
+    el('span', { class: 'primer-kicker', text: 'Part 4 · Four Terms You Will Use Throughout the Course' }),
+    el('h3', { text: 'Zero-Jargon Field Guide' }),
+    el('div', { class: 'primer-grid' }, startHere.glossary.map((g) =>
+      el('div', { class: `primer-card ${g.tone}`, html: `<strong>${g.title}</strong><p>${g.body}</p>` }),
+    )),
+  ]);
+
+  // Part 5: 3-Act Roadmap + Start CTA
+  const part5 = el('section', { class: 'primer-section' }, [
+    el('span', { class: 'primer-kicker', text: 'Your 8-Lesson Roadmap' }),
+    el('h3', { text: 'What You Will Simulate Across Three Acts' }),
+    el('div', { class: 'primer-grid three' }, startHere.acts.map((a) =>
+      el('div', { class: 'primer-card info', html: `<strong>${a.kicker}</strong><p><b>${a.title}</b></p><p>${a.desc}</p>` }),
+    )),
+    el('div', { class: 'cta-row' }, [
+      el('button', {
+        type: 'button',
+        class: 'cta-btn',
+        text: 'Start Lesson 1: Why Bigger Router RAM Freezes Video Calls →',
+        onclick: () => { current = 0; render(); window.scrollTo(0, 0); },
+      }),
+    ]),
+  ]);
+
+  const art = el('article', {}, [
+    el('span', { class: 'act-kicker', text: 'Start Here · 3-Minute Visual Primer' }),
+    el('h2', { text: startHere.title }),
+    el('p', { class: 'lesson-subtitle', text: startHere.subtitle }),
+    part1,
+    part2,
+    part3,
+    part4,
+    part5,
+  ]);
+  main.replaceChildren(art);
+}
+
+function renderLesson() {
   const l = lessons[current];
   history.replaceState(null, '', '#' + l.id);
-  nav.replaceChildren(...lessons.map((x, i) => el('button', { type: 'button', text: String(i + 1), 'aria-label': x.title, 'aria-current': String(i === current), onclick: () => { current = i; render(); window.scrollTo(0, 0); } })));
+
   const labRoot = el('div', { class: 'lab' });
+  const workedCard = el('div', { class: 'worked-card' }, [
+    workedDiagram(l.id),
+    el('div', { class: 'worked-title', text: l.worked.title }),
+    el('ol', { class: 'worked-steps' }, l.worked.steps.map((s) => el('li', { html: s }))),
+    el('div', { class: 'worked-result', html: `<strong>Result:</strong> ${l.worked.result}` }),
+  ]);
+
+  const tryBox = el('div', { class: 'try-box' }, [
+    el('h3', { text: 'Try This 20-Second Experiment' }),
+    el('ol', { class: 'try-steps' }, l.labSteps.map((s) => el('li', { html: s }))),
+  ]);
+
+  const codeWalk = el('ul', { class: 'code-walkthrough' }, l.codeWalkthrough.map((w) =>
+    el('li', { html: `<code>${w.line}</code> — ${w.note}` }),
+  ));
+
+  const takeawayBox = el('div', { class: 'takeaway-box' }, [
+    el('h3', { text: 'Key Takeaway & Next Up' }),
+    el('p', { text: l.takeaway.summary }),
+    el('p', { html: `<strong>Next:</strong> ${l.takeaway.next}` }),
+  ]);
+
   const art = el('article', {}, [
+    el('span', { class: 'act-kicker', text: l.act }),
     el('h2', { text: l.title }),
-    el('div', { html: l.hook }),
-    step('Predict first', quiz(l.predict, 'predict')),
-    step('Lab', el('p', { html: l.labIntro }), labRoot),
-    step('The code that matters', ...(l.codeNote ? [el('p', { class: 'note', html: l.codeNote })] : []), el('pre', { text: l.code.join('\n') })),
-    step('Flip it', el('p', { html: l.flip })),
-    step('Transfer check', quiz(l.transfer, 'transfer')),
+    el('p', { class: 'lesson-subtitle', text: l.subtitle }),
+    step('1 · The Big Idea', el('div', { class: 'teach-prose', html: l.hook + l.teach })),
+    step('2 · Worked Step-by-Step Example', workedCard),
+    step('3 · Hands-On Lab: See It Live', tryBox, el('p', { html: l.labIntro }), labRoot),
+    step('4 · Concept Check', quiz(l.predict, 'predict')),
+    step('5 · How It Looks in Code', el('pre', { text: l.code.join('\n') }), ...(l.codeNote ? [el('p', { class: 'note', html: l.codeNote })] : []), el('p', { class: 'flip', html: l.flip }), codeWalk),
+    step('6 · Apply It to a New Case', quiz(l.transfer, 'transfer'), takeawayBox),
     el('div', { class: 'pager' }, [
-      el('button', { type: 'button', text: 'Previous lesson', ...(current === 0 ? { disabled: '' } : {}), onclick: () => { current--; render(); window.scrollTo(0, 0); } }),
-      el('button', { type: 'button', text: 'Next lesson', ...(current === lessons.length - 1 ? { disabled: '' } : {}), onclick: () => { current++; render(); window.scrollTo(0, 0); } }),
+      el('button', {
+        type: 'button',
+        text: current === 0 ? '← Back to Start Here' : '← Previous lesson',
+        onclick: () => { current--; render(); window.scrollTo(0, 0); },
+      }),
+      el('button', {
+        type: 'button',
+        text: 'Next lesson →',
+        ...(current === lessons.length - 1 ? { disabled: '' } : {}),
+        onclick: () => { current++; render(); window.scrollTo(0, 0); },
+      }),
     ]),
   ]);
   main.replaceChildren(art);
   labs[l.lab](labRoot);
 }
+
+function render() {
+  if (activeStage3d) { activeStage3d.destroy(); activeStage3d = null; }
+  renderNav();
+  if (current === -1) renderStartHere();
+  else renderLesson();
+}
+
 render();

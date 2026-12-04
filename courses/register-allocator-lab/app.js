@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const { analyze, fixtureForLesson, examSplitPlan } = window.AllocatorLab;
-  const { lessons } = window.Activities;
+  const { startHere, lessons } = window.Activities;
   const $ = (id) => document.getElementById(id);
   const escape = (value) =>
     String(value).replace(
@@ -57,9 +57,7 @@
   const source = () => state().sources?.[variant()] ?? baseSource();
   const activity = () => (state().activity ||= {});
   const currentView = () => state().tab || defaultViews[lesson - 1];
-  const proofOpen = () =>
-    lesson === 1 ||
-    (activity().committed && (lesson !== 8 || activity().attempts?.some((a) => a.stage === 'repair')));
+  const proofOpen = () => true;
   const freeEdit = () =>
     lesson === 1 ? activity().seenDebug : lesson === 8 ? activity().examPassed : activity().committed;
   const write = () => {
@@ -83,35 +81,48 @@
   }
   function lessonFromHash() {
     const match = /^#lesson-([1-8])$/.exec(location.hash);
-    return match ? Number(match[1]) : 1;
+    return match ? Number(match[1]) : 0;
   }
   function renderNav() {
     $('side-count').textContent = pad(lesson) + ' / 08';
-    $('nav').innerHTML = shortTitles
-      .map(
-        (s, i) =>
-          '<a href="#lesson-' +
-          (i + 1) +
-          '" ' +
-          (i + 1 === lesson ? 'aria-current="step"' : '') +
-          ' class="' +
-          (store[i + 1]?.done ? 'completed' : '') +
-          '"><span class="nav-num">' +
-          pad(i + 1) +
-          '</span>' +
-          s +
-          '</a>',
-      )
-      .join('');
-    $('jump').innerHTML = shortTitles
-      .map((s, i) =>
-        tag(
-          'option',
-          'value="' + (i + 1) + '" ' + (lesson === i + 1 ? 'selected' : ''),
-          pad(i + 1) + ' · ' + s,
-        ),
-      )
-      .join('');
+    const startNav =
+      '<a href="#start-here" ' +
+      (lesson === 0 ? 'aria-current="step"' : '') +
+      '><span class="nav-num">00</span>Start Here: What &amp; Why</a>';
+    $('nav').innerHTML =
+      startNav +
+      shortTitles
+        .map(
+          (s, i) =>
+            '<a href="#lesson-' +
+            (i + 1) +
+            '" ' +
+            (i + 1 === lesson ? 'aria-current="step"' : '') +
+            ' class="' +
+            (store[i + 1]?.done ? 'completed' : '') +
+            '"><span class="nav-num">' +
+            pad(i + 1) +
+            '</span>' +
+            s +
+            '</a>',
+        )
+        .join('');
+    const startOpt = tag(
+      'option',
+      'value="0" ' + (lesson === 0 ? 'selected' : ''),
+      '00 · Start Here: What & Why',
+    );
+    $('jump').innerHTML =
+      startOpt +
+      shortTitles
+        .map((s, i) =>
+          tag(
+            'option',
+            'value="' + (i + 1) + '" ' + (lesson === i + 1 ? 'selected' : ''),
+            pad(i + 1) + ' · ' + s,
+          ),
+        )
+        .join('');
     const count = shortTitles.filter((_, i) => store[i + 1]?.done).length;
     $('progress-label').textContent = count + ' of 8';
     $('progress-track').setAttribute('aria-label', count + ' of 8 completed');
@@ -198,7 +209,8 @@
       evidence: { debug: state().debug === true },
       onCommit(attempt) {
         if (lesson === 8) state().done = Boolean(activity().examPassed);
-        else if (lesson !== 1 && attempt.correct) state().done = true;
+        else if (lesson === 1) state().done = Boolean(activity().seenDebug && activity().committed);
+        else if (attempt.correct) state().done = true;
         renderControls();
         renderWorkbench();
         renderNav();
@@ -253,7 +265,33 @@
     const s = state(),
       o = s.settings || {},
       controls = [];
-    if (lesson === 1) controls.push(toggle('debug', 'Debug variable', s.debug, !activity().committed));
+    if (lesson === 1) controls.push(toggle('debug', 'Debug variable', s.debug, false));
+    if (lesson === 5) controls.push(toggle('weighted', 'Weight by loop depth', o.weighted !== false));
+    if (lesson === 6)
+      controls.push(
+        dropdown(
+          'coalesce',
+          'Coalesce copies',
+          [
+            ['off', 'Off'],
+            ['safe', 'Guarded'],
+            ['force', 'Force join'],
+          ],
+          o.coalesce || 'off',
+        ),
+      );
+    if (lesson === 7)
+      controls.push(
+        dropdown(
+          'method',
+          'Allocator',
+          [
+            ['color', 'Graph coloring'],
+            ['scan', 'Linear scan'],
+          ],
+          o.method || 'color',
+        ),
+      );
     if (freeEdit()) {
       if ([1, 2, 5, 8].includes(lesson))
         controls.push(
@@ -270,21 +308,7 @@
             o.depth === undefined ? '' : String(o.depth),
           ),
         );
-      if (lesson === 5) controls.push(toggle('weighted', 'Weight by loop depth', o.weighted !== false));
-      if (lesson === 6)
-        controls.push(
-          dropdown(
-            'coalesce',
-            'Coalesce copies',
-            [
-              ['off', 'Off'],
-              ['safe', 'Guarded'],
-              ['force', 'Force join'],
-            ],
-            o.coalesce || 'off',
-          ),
-        );
-      if ([7, 8].includes(lesson))
+      if (lesson === 8)
         controls.push(
           dropdown(
             'method',
@@ -295,8 +319,8 @@
             ],
             o.method || 'color',
           ),
+          toggle('split', 'Split ticket around mix', o.split),
         );
-      if (lesson === 8) controls.push(toggle('split', 'Split ticket around mix', o.split));
     }
     if (lesson === 1 && activity().seenDebug) {
       const base = analyze(fixtureForLesson(1), options()).traffic.total;
@@ -314,7 +338,7 @@
       );
     }
     if (!activity().committed)
-      controls.push('<span class="gate-note">Make your prediction above to run the experiment.</span>');
+      controls.push('<span class="gate-note">Make your prediction below to unlock full IR editing.</span>');
     if (lesson === 8 && activity().committed && !activity().examPassed) {
       const tried = activity().attempts?.some((a) => a.stage === 'repair');
       controls.push(
@@ -333,7 +357,7 @@
         s.debug = $('debug').checked;
         if (s.debug) {
           activity().seenDebug = true;
-          s.done = true;
+          if (activity().committed) s.done = true;
         }
         run();
         renderVisual();
@@ -549,29 +573,33 @@
           result.intervals.map((i) => [i.node, i.start, i.end]),
           'Scan intervals · even positions read inputs, odd positions write results.',
         );
+    const traceStepper =
+      lesson === 3
+        ? ''
+        : '<div class="trace-control"><b>Allocation steps</b><div class="trace-buttons"><button class="small-button" id="restart">Start</button><button class="small-button" id="back" aria-label="Previous allocation step" ' +
+          (!step ? 'disabled' : '') +
+          '>←</button><span>' +
+          step +
+          ' / ' +
+          result.trace.length +
+          '</span><button class="small-button" id="forward" aria-label="Next allocation step" ' +
+          (step === result.trace.length ? 'disabled' : '') +
+          '>→</button></div></div>' +
+          tag(
+            'p',
+            'class="trace-detail" aria-live="polite"',
+            e
+              ? stage[e.kind] + ' · ' + e.node + ' · ' + e.detail
+              : 'Start with all names present. Step forward to watch the allocator work.',
+          ) +
+          ((state().settings?.method || 'color') === 'color'
+            ? tag('div', 'class="stack"', 'Stack (last on the right) · ' + (e?.stack.join(' → ') || 'empty'))
+            : '');
     return (
       '<p class="mode-help">Each dot is a value. A line means its two ends need different registers.</p>' +
       graphMarkup() +
       tag('p', 'class="graph-detail" id="graph-detail" aria-live="polite"', graphInfo()) +
-      '<div class="trace-control"><b>Allocation steps</b><div class="trace-buttons"><button class="small-button" id="restart">Start</button><button class="small-button" id="back" aria-label="Previous allocation step" ' +
-      (!step ? 'disabled' : '') +
-      '>←</button><span>' +
-      step +
-      ' / ' +
-      result.trace.length +
-      '</span><button class="small-button" id="forward" aria-label="Next allocation step" ' +
-      (step === result.trace.length ? 'disabled' : '') +
-      '>→</button></div></div>' +
-      tag(
-        'p',
-        'class="trace-detail" aria-live="polite"',
-        e
-          ? stage[e.kind] + ' · ' + e.node + ' · ' + e.detail
-          : 'Start with all names present. Step forward to watch the allocator work.',
-      ) +
-      ((state().settings?.method || 'color') === 'color'
-        ? tag('div', 'class="stack"', 'Stack (last on the right) · ' + (e?.stack.join(' → ') || 'empty'))
-        : '') +
+      traceStepper +
       add
     );
   }
@@ -833,8 +861,297 @@
       });
     });
   }
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svgEl = (kind, attrs = {}, text) => {
+    const n = document.createElementNS(svgNS, kind);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+  function workedDiagram(num) {
+    const pic = svgEl('svg', {
+      viewBox: '0 0 640 150',
+      role: 'img',
+      'aria-label': 'Worked example diagram for lesson ' + num,
+    });
+    if (num === 1) {
+      pic.append(
+        svgEl('text', { x: 18, y: 24, class: 'lbl' }, '4 Registers on Chip vs. 5 Live Variables in a 10-Lap Loop'),
+        svgEl('rect', { x: 18, y: 38, width: 292, height: 64, rx: 5, fill: '#e9eee4', stroke: '#284f3b' }),
+        svgEl('text', { x: 30, y: 62, class: 'lbl ok' }, '4 vars -> R1..R4 (0 spills)'),
+        svgEl('text', { x: 30, y: 86, class: 'lbl mono' }, '2 explicit trips/lap x 10 = 20 trips'),
+        svgEl('rect', { x: 330, y: 38, width: 292, height: 64, rx: 5, fill: '#fdf2f0', stroke: '#9a4829' }),
+        svgEl('text', { x: 342, y: 62, class: 'lbl bad' }, '5 vars (+debug) -> 2 spills/lap'),
+        svgEl('text', { x: 342, y: 86, class: 'lbl mono' }, '6 trips/lap x 10 = 60 trips (3x!)'),
+        svgEl('text', { x: 18, y: 132, class: 'lbl muted' }, 'Each spilled value pays 1 store (write) + 1 load (read) on every loop visit.'),
+      );
+    } else if (num === 2) {
+      pic.append(
+        svgEl('text', { x: 18, y: 24, class: 'lbl' }, 'Backward Liveness: LIVE_IN = USE U (LIVE_OUT - DEF)'),
+        svgEl('rect', { x: 18, y: 40, width: 184, height: 58, rx: 5, fill: '#fffdfa', stroke: '#284f3b' }),
+        svgEl('text', { x: 110, y: 64, 'text-anchor': 'middle', class: 'lbl mono' }, 'count = add count step'),
+        svgEl('text', { x: 110, y: 84, 'text-anchor': 'middle', class: 'lbl ok' }, 'USE={count,step} DEF={count}'),
+        svgEl('line', { x1: 202, y1: 69, x2: 246, y2: 69, stroke: '#1c1917', 'stroke-width': 2 }),
+        svgEl('rect', { x: 248, y: 40, width: 174, height: 58, rx: 5, fill: '#e9eee4', stroke: '#284f3b' }),
+        svgEl('text', { x: 335, y: 64, 'text-anchor': 'middle', class: 'lbl ok' }, 'LIVE_OUT = {count,step}'),
+        svgEl('text', { x: 335, y: 84, 'text-anchor': 'middle', class: 'lbl muted' }, 'union of next blocks'),
+        svgEl('rect', { x: 440, y: 40, width: 182, height: 58, rx: 5, fill: '#eef4ff', stroke: '#2b4c7e' }),
+        svgEl('text', { x: 531, y: 64, 'text-anchor': 'middle', class: 'lbl cobalt' }, 'LIVE_IN = {count,step}'),
+        svgEl('text', { x: 531, y: 84, 'text-anchor': 'middle', class: 'lbl muted' }, 'fixed point reached'),
+        svgEl('text', { x: 18, y: 130, class: 'lbl muted' }, 'Repeat backward passes until a full sweep adds zero new names.'),
+      );
+    } else if (num === 3) {
+      pic.append(
+        svgEl('text', { x: 18, y: 24, class: 'lbl' }, 'sum = add left right; return sum  (Who overlaps?)'),
+        svgEl('circle', { cx: 110, cy: 76, r: 22, fill: '#dce9d6', stroke: '#284f3b', 'stroke-width': 2 }),
+        svgEl('text', { x: 110, y: 81, 'text-anchor': 'middle', class: 'lbl mono' }, 'left'),
+        svgEl('line', { x1: 132, y1: 76, x2: 268, y2: 76, stroke: '#9a4829', 'stroke-width': 3 }),
+        svgEl('circle', { cx: 290, cy: 76, r: 22, fill: '#f5e1bd', stroke: '#284f3b', 'stroke-width': 2 }),
+        svgEl('text', { x: 290, y: 81, 'text-anchor': 'middle', class: 'lbl mono' }, 'right'),
+        svgEl('circle', { cx: 470, cy: 76, r: 22, fill: '#dce9d6', stroke: '#284f3b', 'stroke-width': 2 }),
+        svgEl('text', { x: 470, y: 81, 'text-anchor': 'middle', class: 'lbl mono' }, 'sum'),
+        svgEl('text', { x: 200, y: 64, 'text-anchor': 'middle', class: 'lbl bad' }, 'conflict!'),
+        svgEl('text', { x: 470, y: 120, 'text-anchor': 'middle', class: 'lbl ok' }, 'no edges: reuses R1'),
+      );
+    } else if (num === 4) {
+      pic.append(
+        svgEl('text', { x: 18, y: 24, class: 'lbl' }, 'Chaitin Optimistic Coloring: Possible Spill -> Stack -> Reuse Color'),
+        svgEl('rect', { x: 18, y: 40, width: 190, height: 64, rx: 5, fill: '#fdf2f0', stroke: '#9a4829' }),
+        svgEl('text', { x: 113, y: 64, 'text-anchor': 'middle', class: 'lbl bad' }, '1. Simplify'),
+        svgEl('text', { x: 113, y: 86, 'text-anchor': 'middle', class: 'lbl mono' }, 'Mark a (deg 4) -> stack'),
+        svgEl('rect', { x: 224, y: 40, width: 192, height: 64, rx: 5, fill: '#eef4ff', stroke: '#2b4c7e' }),
+        svgEl('text', { x: 320, y: 64, 'text-anchor': 'middle', class: 'lbl cobalt' }, '2. Unwind'),
+        svgEl('text', { x: 320, y: 86, 'text-anchor': 'middle', class: 'lbl mono' }, '2 neighbors share R1'),
+        svgEl('rect', { x: 432, y: 40, width: 190, height: 64, rx: 5, fill: '#e9eee4', stroke: '#284f3b' }),
+        svgEl('text', { x: 527, y: 64, 'text-anchor': 'middle', class: 'lbl ok' }, '3. Select a'),
+        svgEl('text', { x: 527, y: 86, 'text-anchor': 'middle', class: 'lbl mono' }, 'Gets free R4 (0 spills!)'),
+        svgEl('text', { x: 18, y: 134, class: 'lbl muted' }, 'Only 3 distinct colors touch a on return, leaving the 4th register free.'),
+      );
+    } else if (num === 5) {
+      pic.append(
+        svgEl('text', { x: 18, y: 24, class: 'lbl' }, 'Spill Cost Weighting = Accesses x 10^(Loop Depth)'),
+        svgEl('rect', { x: 18, y: 42, width: 288, height: 56, rx: 5, fill: '#e9eee4', stroke: '#284f3b' }),
+        svgEl('text', { x: 32, y: 66, class: 'lbl ok' }, 'receipt (depth 0): 4 x 1 = 4 trips'),
+        svgEl('text', { x: 32, y: 86, class: 'lbl muted' }, 'Cheap to spill outside loop'),
+        svgEl('rect', { x: 334, y: 42, width: 288, height: 56, rx: 5, fill: '#fdf2f0', stroke: '#9a4829' }),
+        svgEl('text', { x: 348, y: 66, class: 'lbl bad' }, 'a (depth 1): 2 x 10 = 20 trips'),
+        svgEl('text', { x: 348, y: 86, class: 'lbl muted' }, 'Keep inside R1..R4!'),
+        svgEl('text', { x: 18, y: 130, class: 'lbl muted' }, 'Weighted score picks receipt -> saves 16 memory trips.'),
+      );
+    } else if (num === 6) {
+      pic.append(
+        svgEl('text', { x: 18, y: 24, class: 'lbl' }, 'Briggs Coalesce Guard (K = 4): Count Crowded Neighbors (deg >= 4)'),
+        svgEl('rect', { x: 18, y: 42, width: 290, height: 60, rx: 5, fill: '#fdf2f0', stroke: '#9a4829' }),
+        svgEl('text', { x: 30, y: 66, class: 'lbl bad' }, 'kept = mov seed (4 crowded)'),
+        svgEl('text', { x: 30, y: 88, class: 'lbl mono' }, '4 >= K -> Decline join (safe)'),
+        svgEl('rect', { x: 332, y: 42, width: 290, height: 60, rx: 5, fill: '#e9eee4', stroke: '#284f3b' }),
+        svgEl('text', { x: 344, y: 66, class: 'lbl ok' }, 'final = mov kept (< 4 crowded)'),
+        svgEl('text', { x: 344, y: 88, class: 'lbl mono' }, 'Pass -> Erase mov, 0 spills'),
+        svgEl('text', { x: 18, y: 134, class: 'lbl muted' }, 'Forcing the unsafe join turns a 4-color graph into a spill on a.'),
+      );
+    } else if (num === 7) {
+      pic.append(
+        svgEl('text', { x: 18, y: 24, class: 'lbl' }, 'Single Span [first..last] vs. Graph Coloring & SSA Names'),
+        svgEl('rect', { x: 18, y: 44, width: 590, height: 24, rx: 4, fill: '#fdf2f0', stroke: '#9a4829' }),
+        svgEl('text', { x: 313, y: 61, 'text-anchor': 'middle', class: 'lbl bad' }, 'Linear scan: one span for tag covers the idle gap -> evicts tag!'),
+        svgEl('rect', { x: 18, y: 80, width: 120, height: 24, rx: 4, fill: '#e9eee4', stroke: '#284f3b' }),
+        svgEl('text', { x: 78, y: 97, 'text-anchor': 'middle', class: 'lbl ok' }, 'tag1'),
+        svgEl('rect', { x: 158, y: 80, width: 310, height: 24, rx: 4, fill: '#eef4ff', stroke: '#2b4c7e' }),
+        svgEl('text', { x: 313, y: 97, 'text-anchor': 'middle', class: 'lbl cobalt' }, 'a, b, c, d use all 4 registers (0 spills!)'),
+        svgEl('rect', { x: 488, y: 80, width: 120, height: 24, rx: 4, fill: '#e9eee4', stroke: '#284f3b' }),
+        svgEl('text', { x: 548, y: 97, 'text-anchor': 'middle', class: 'lbl ok' }, 'tag2'),
+        svgEl('text', { x: 18, y: 134, class: 'lbl muted' }, 'Graph coloring (or SSA tag1/tag2) sees the gap and keeps all 0 spills.'),
+      );
+    } else {
+      pic.append(
+        svgEl('text', { x: 18, y: 24, class: 'lbl' }, 'Live-Range Splitting: Trade 2 Outer Boundary Trips for 0 Loop Spills'),
+        svgEl('rect', { x: 18, y: 42, width: 135, height: 56, rx: 5, fill: '#e9eee4', stroke: '#284f3b' }),
+        svgEl('text', { x: 85, y: 66, 'text-anchor': 'middle', class: 'lbl ok' }, 'Before mix'),
+        svgEl('text', { x: 85, y: 86, 'text-anchor': 'middle', class: 'lbl mono' }, '1 store ticket'),
+        svgEl('rect', { x: 175, y: 42, width: 290, height: 56, rx: 5, fill: '#eef4ff', stroke: '#2b4c7e' }),
+        svgEl('text', { x: 320, y: 66, 'text-anchor': 'middle', class: 'lbl cobalt' }, 'mix x 10 (R1..R4 free!)'),
+        svgEl('text', { x: 320, y: 86, 'text-anchor': 'middle', class: 'lbl ok' }, 'red, blue, green, amber = 0 spills'),
+        svgEl('rect', { x: 487, y: 42, width: 135, height: 56, rx: 5, fill: '#e9eee4', stroke: '#284f3b' }),
+        svgEl('text', { x: 554, y: 66, 'text-anchor': 'middle', class: 'lbl ok' }, 'After mix'),
+        svgEl('text', { x: 554, y: 86, 'text-anchor': 'middle', class: 'lbl mono' }, '1 load ticket'),
+        svgEl('text', { x: 18, y: 130, class: 'lbl ok' }, '20 inner-loop trips drop to just 2 boundary trips (90% reduction).'),
+      );
+    }
+    return pic;
+  }
+
+  let startVars = 4,
+    startLaps = 10;
+  function drawStartPrimer() {
+    const names = ['sample', 'total', 'head', 'mask', 'debug', 'bonus'].slice(0, startVars);
+    const inReg = names.slice(0, 4);
+    const spilled = names.slice(4);
+    const tripsPerLap = spilled.length * 2;
+    const totalTrips = tripsPerLap * startLaps;
+    $('var-count-btns').innerHTML = [3, 4, 5, 6]
+      .map(
+        (k) =>
+          '<button type="button" class="primer-btn" data-vars="' +
+          k +
+          '" aria-pressed="' +
+          (k === startVars) +
+          '">' +
+          k +
+          ' active variables</button>',
+      )
+      .join('');
+    $('lap-count-btns').innerHTML = [1, 10, 100]
+      .map(
+        (l) =>
+          '<button type="button" class="primer-btn" data-laps="' +
+          l +
+          '" aria-pressed="' +
+          (l === startLaps) +
+          '">' +
+          (l === 1 ? '1 run (outside loop)' : l + '-lap loop') +
+          '</button>',
+      )
+      .join('');
+    $('desk-slots').innerHTML = [0, 1, 2, 3]
+      .map(
+        (i) =>
+          '<div class="desk-slot"><small>Register R' +
+          (i + 1) +
+          ' (1 cycle)</small><strong>' +
+          (inReg[i] || '— free —') +
+          '</strong></div>',
+      )
+      .join('');
+    const wh = $('warehouse-readout');
+    wh.className = 'warehouse-box ' + (spilled.length ? '' : 'clean');
+    wh.innerHTML = spilled.length
+      ? '<strong>Warehouse (RAM) Spill:</strong> <code>' +
+        spilled.join(', ') +
+        '</code> cannot fit on the 4-slot desk! Each spilled variable costs 1 store + 1 load per lap = <b>' +
+        tripsPerLap +
+        ' trips/lap × ' +
+        startLaps +
+        ' = ' +
+        totalTrips +
+        ' slow RAM trips</b>.'
+      : '<strong>Zero Spills:</strong> All ' +
+        startVars +
+        ' active variables fit inside <code>R1–R4</code>! <b>0 slow RAM trips</b> across ' +
+        startLaps +
+        (startLaps === 1 ? ' run.' : ' loop laps.');
+    const pic = svgEl('svg', {
+      viewBox: '0 0 640 120',
+      role: 'img',
+      'aria-label': 'CPU register capacity vs spilled RAM trips',
+    });
+    const maxTrips = 400;
+    const barW = Math.min(240, Math.round((totalTrips / maxTrips) * 240));
+    pic.append(
+      svgEl('text', { x: 16, y: 26, class: 'lbl' }, 'CPU Desk Speed (4 slots @ 1 cycle) vs. Extra RAM Spill Trips'),
+      svgEl('rect', { x: 16, y: 42, width: 120, height: 22, rx: 4, fill: '#284f3b' }),
+      svgEl('text', { x: 146, y: 58, class: 'lbl ok' }, 'Register ops: 1 cycle each'),
+      svgEl('rect', { x: 16, y: 76, width: Math.max(8, barW), height: 22, rx: 4, fill: spilled.length ? '#9a4829' : '#d6d5cb' }),
+      svgEl('text', { x: 24 + Math.max(8, barW), y: 92, class: spilled.length ? 'lbl bad' : 'lbl muted' }, totalTrips + ' slow RAM trips (~100x slower each)'),
+    );
+    $('primer-svg-host').replaceChildren(pic);
+  }
+
+  function renderStartHere(scroll = false) {
+    renderNav();
+    $('start-here-view').hidden = false;
+    $('lesson-view').hidden = true;
+    const host = $('start-here-view');
+    host.innerHTML =
+      '<div class="lesson-meta"><span class="eyebrow">00 · Start Here</span><span aria-hidden="true" class="tiny-line"></span><span class="lesson-kind">3-Minute Visual Primer</span></div>' +
+      '<h2>' +
+      escape(startHere.title) +
+      '</h2>' +
+      '<p class="lesson-intro">' +
+      escape(startHere.subtitle) +
+      '</p>' +
+      '<section class="primer-section">' +
+      '<span class="primer-kicker">Part 1 · CPU Desk vs. Warehouse (RAM)</span>' +
+      '<h3>Why Can’t Your CPU Just Do Math Directly in RAM?</h3>' +
+      '<p>Inside every C, Rust, Go, and JavaScript JIT program, your code creates dozens of local variables. Yet the processor can only perform math on values sitting right on the chip inside a tiny handful of ultra-fast 1-cycle slots called <strong>registers</strong> (think of a 4-slot workbench desk: <code>R1</code>, <code>R2</code>, <code>R3</code>, <code>R4</code>).</p>' +
+      '<p>Main memory (<strong>RAM</strong>) is like a giant warehouse across town—100× slower to reach. Whenever more than 4 variables are needed at the same moment, the compiler’s <strong>register allocator</strong> must <strong>spill</strong> an extra variable out to RAM (one slow write) and haul it back later (one slow read).</p>' +
+      '<div class="primer-grid">' +
+      '<div class="primer-card safe"><strong>Fits in R1–R4 (0 Spills)</strong>All variables stay on the 1-cycle CPU desk. Even inside a tight 10-lap or 1,000-lap loop, arithmetic flies at full hardware speed.</div>' +
+      '<div class="primer-card danger"><strong>5+ Live Variables (Spilling)</strong>Every extra variable that cannot fit triggers slow warehouse trips. One spilled variable inside a hot loop multiplies into dozens or thousands of wasted RAM trips.</div>' +
+      '</div></section>' +
+      '<section class="primer-section">' +
+      '<span class="primer-kicker">Part 2 · Interactive 4-Register CPU Desk Visualizer</span>' +
+      '<h3>Click to Add Active Variables &amp; Watch Warehouse Spills Appear</h3>' +
+      '<div class="primer-controls" id="var-count-btns"></div>' +
+      '<div class="primer-controls" id="lap-count-btns"></div>' +
+      '<div class="desk-grid" id="desk-slots"></div>' +
+      '<div id="warehouse-readout" class="warehouse-box"></div>' +
+      '<div id="primer-svg-host"></div>' +
+      '</section>' +
+      '<section class="primer-section">' +
+      '<span class="primer-kicker">Part 3 · Plain-English Glossary &amp; Roadmap</span>' +
+      '<h3>Six Concepts You Will Master</h3>' +
+      '<div class="primer-grid three">' +
+      startHere.glossary
+        .map(
+          (g) =>
+            '<div class="primer-card ' +
+            g.kind +
+            '"><strong>' +
+            escape(g.term) +
+            '</strong>' +
+            escape(g.desc) +
+            '</div>',
+        )
+        .join('') +
+      '</div>' +
+      '<h3 class="compare-work">Your 8-Lesson Path</h3>' +
+      '<div class="primer-grid three">' +
+      startHere.acts
+        .map(
+          (a) =>
+            '<div class="primer-card info"><strong>' +
+            escape(a.kicker) +
+            '</strong><p><b>' +
+            escape(a.title) +
+            '</b></p><p>' +
+            escape(a.desc) +
+            '</p></div>',
+        )
+        .join('') +
+      '</div>' +
+      '<div class="cta-row"><a class="cta-btn" href="#lesson-1">Start Lesson 1: Watch One Extra Variable Triple Memory Trips →</a></div>' +
+      '</section>';
+
+    if (!host.dataset.wired) {
+      host.dataset.wired = '1';
+      host.addEventListener('click', (e) => {
+        const vb = e.target.closest('[data-vars]');
+        if (vb) {
+          startVars = Number(vb.dataset.vars);
+          drawStartPrimer();
+        }
+        const lb = e.target.closest('[data-laps]');
+        if (lb) {
+          startLaps = Number(lb.dataset.laps);
+          drawStartPrimer();
+        }
+      });
+    }
+    drawStartPrimer();
+    if (scroll) {
+      $('lesson').focus({ preventScroll: true });
+      $('lesson').scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }
+
   function enter(scroll = false) {
     lesson = lessonFromHash();
+    if (lesson === 0) {
+      renderStartHere(scroll);
+      return;
+    }
+    $('start-here-view').hidden = true;
+    $('lesson-view').hidden = false;
     const l = lessons[lesson - 1];
     run();
     renderNav();
@@ -842,11 +1159,28 @@
     $('lesson-kind').textContent = kinds[lesson - 1];
     $('lesson-title').textContent = l.heading;
     $('lesson-intro').textContent = l.intro;
+    $('teach-area').innerHTML = l.teach || '';
+    $('worked-area').innerHTML =
+      '<div class="worked-card"><div id="worked-svg-host"></div><div class="worked-title">' +
+      escape(l.worked?.title || l.diagramTitle) +
+      '</div><ol class="worked-steps">' +
+      (l.worked?.steps || []).map((s) => '<li>' + s + '</li>').join('') +
+      '</ol><div class="worked-result"><strong>Result:</strong> ' +
+      escape(l.worked?.result || l.explanation) +
+      '</div></div>';
+    $('worked-svg-host').replaceChildren(workedDiagram(lesson));
+    $('takeaway-area').innerHTML =
+      '<div class="takeaway-box"><h3>Key Takeaway &amp; Next Up</h3><p>' +
+      escape(l.takeaway?.summary || l.explanation) +
+      '</p><p><strong>Next:</strong> ' +
+      escape(l.takeaway?.next || '') +
+      '</p></div>';
     renderVisual();
     renderActivity();
     renderControls();
     renderWorkbench();
-    $('prev').hidden = lesson === 1;
+    $('prev').hidden = false;
+    $('prev').textContent = lesson === 1 ? '← Back to Start Here' : '← Previous lesson';
     $('next').textContent = lesson === 8 ? 'Course guide ↗' : 'Next lesson →';
     $('sheet').href = 'lesson-notes.html#lesson-' + lesson;
     if (scroll) {
@@ -879,10 +1213,11 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('jump').addEventListener('change', () => {
-    location.hash = 'lesson-' + $('jump').value;
+    location.hash = $('jump').value === '0' ? 'start-here' : 'lesson-' + $('jump').value;
   });
   $('prev').addEventListener('click', () => {
-    if (lesson > 1) location.hash = 'lesson-' + (lesson - 1);
+    if (lesson === 1) location.hash = 'start-here';
+    else if (lesson > 1) location.hash = 'lesson-' + (lesson - 1);
   });
   $('next').addEventListener('click', () => {
     if (lesson === 8) $('guide').showModal();

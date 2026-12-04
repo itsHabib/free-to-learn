@@ -1,7 +1,58 @@
-// One source for the interactive reader and Ivy's numbered lesson pages.
+// From-zero visual primer + 8 progressive Erasure-Coding & RAID-6 lessons.
+export const startHere = {
+  navLabel: 'Start Here: What & Why',
+  title: 'How Cloud Storage Survives Dead Drives Without 3x Copies',
+  subtitle: 'A 3-minute, zero-jargon guide to erasure coding, RAID-6, and why AWS S3, Backblaze, and Cloudflare replace triple copies with math shards.',
+  modes: [
+    {
+      id: '3x',
+      label: '3x Replication (300% Disk Cost)',
+      overhead: '200% extra storage (30 TB to store 10 TB)',
+      survives: 'Up to 2 dead drives',
+      verdict: 'Safe and simple, but wildly expensive at cloud scale—two-thirds of every hard drive bill goes to duplicate copies.'
+    },
+    {
+      id: 'raid5',
+      label: 'Single Parity · RAID-5 (XOR)',
+      overhead: '25% extra storage (12.5 TB to store 10 TB)',
+      survives: 'Only 1 failure total (fails on 2nd error!)',
+      verdict: 'Redundant drive array level RAID-5 splits each file into data pieces (shards) across drives D0–D3 and adds one odd/even check drive (exclusive OR, written XOR). Each matching slice across all drives is a stripe. Danger: rebuilding a failed 20 TB drive takes hours and often hits one Unrecoverable Read Error (URE) on a survivor—destroying the stripe!'
+    },
+    {
+      id: 'rs',
+      label: 'Reed-Solomon · RAID-6 (Math Shards)',
+      overhead: '50% extra storage (15 TB to store 10 TB)',
+      survives: 'ANY 2 dead drives + catches silent bit flips',
+      verdict: 'Dual-check drive array level RAID-6 splits files into data shards (D0–D3) plus 2 independent math check shards (P and Q) computed with 0..255 byte arithmetic. Survives two simultaneous losses with 4x less overhead than 3x copies!'
+    }
+  ],
+  ureNote: 'Modern 20 TB hard drives specify roughly 1 Unrecoverable Read Error (URE—a small block that refuses to read) every ~12 TB read. During a multi-hour rebuild of a dead drive, reading all remaining drives almost guarantees hitting a URE—turning a 1-drive failure into a 2-loss catastrophe unless you have a second independent math check.',
+  glossary: [
+    { term: 'Byte & Hex (0x31)', desc: 'One byte is 8 on/off switches (0–255). Base-16 hexadecimal writes each byte as two compact digits (0–9 and A–F), prefixed with 0x (such as 0x31 or 0xFF).' },
+    { term: 'Sector & Shard', desc: 'A sector is a small block on one hard drive. A shard is one drive’s piece of a stored file (e.g., Data drives D0–D3).' },
+    { term: 'Stripe', desc: 'The matching slice across all drives at the same position (e.g., byte 0 of Data drives D0–D3 plus checks P and Q).' },
+    { term: 'Parity (P and Q)', desc: 'Extra math check shards computed from the data shards using XOR (odd/even bit check) and 0..255 byte arithmetic so missing pieces solve like algebra equations.' }
+  ]
+};
+
 export const lessons = [
   {
     short: 'The failed rebuild', title: 'Can this file be rebuilt?',
+    teach: [
+      'Imagine splitting a photo across three data hard drives (<strong>A</strong>, <strong>B</strong>, and <strong>C</strong>). Each small block on a drive is called a <strong>sector</strong>, and the matching slice across all drives is a <strong>stripe</strong> (each drive’s piece is a <strong>shard</strong>).',
+      'To protect against one dead drive without storing full copies, single-check <strong>RAID-5</strong> adds one check drive <strong>P</strong> holding <strong>parity</strong> computed with <strong>exclusive OR (XOR)</strong>: for every bit switch, P writes <code>1</code> if an odd number of data drives have <code>1</code>, or <code>0</code> if even. (Later lessons expand this into <strong>GF(2⁸)</strong>, 256-value byte arithmetic.)',
+      'If Drive A dies, P + B + C gives you one algebra equation with one unknown (A). But if a surviving drive hits an <strong>Unrecoverable Read Error (URE)</strong> on a sector of B during rebuild, you now have <em>two</em> unknowns (A and B) and only <em>one</em> equation (P)!'
+    ],
+    workedExample: {
+      title: 'Worked Byte Example: 1 Equation Cannot Solve 2 Unknowns',
+      steps: [
+        'Write each 8-bit byte in base-16 hexadecimal using the <code>0x</code> prefix: suppose drives hold <code>A = 0x31</code>, <code>B = 0x52</code>, <code>C = 0x63</code>. XOR check <code>P = 0x31 XOR 0x52 XOR 0x63 = 0x00</code>.',
+        'If only A is missing: <code>A = P XOR B XOR C = 0x00 XOR 0x52 XOR 0x63 = 0x31</code>. Unique solution!',
+        'Now suppose A is dead AND one sector on B fails to read (<code>??</code>). Knowing <code>C = 0x63</code> and <code>P = 0x00</code> only tells us <code>A XOR B = 0x63</code>.',
+        'Both <code>(A=0x31, B=0x52)</code> AND <code>(A=0x00, B=0x63)</code> satisfy <code>A XOR B = 0x63</code>—256 pairs fit!'
+      ],
+      result: 'To survive two missing shards in the same stripe, you need a second independent check equation (Q)!'
+    },
     intro: 'A customer’s photo is spread across drives A, B and C. At each matching spot, drive P keeps one check recording whether an odd or even number of switches were on across A, B and C. A dies. While its replacement is being filled, one small block on B refuses to read. Decide what you can promise the customer.',
     plate: 'Drive bay during rebuild', caption: 'For the same part of the photo, A is missing, B will not read, and C and the check on P still read.',
     prompt: 'Can the spare drive restore the whole photo?',
@@ -13,6 +64,21 @@ export const lessons = [
   },
   {
     short: 'Two copies, one clue', title: 'Does a second copy help?',
+    teach: [
+      'A <strong>byte</strong> holds 8 on/off switches representing a number from <code>0</code> to <code>255</code> (<code>0x00</code> to <code>0xFF</code> in hexadecimal). <strong>XOR</strong> compares each bit switch: <code>1</code> if different, <code>0</code> if identical.',
+      'To survive two missing drives, you might try adding a second drive holding the exact same XOR check (<code>P′ = A XOR B</code>). That gives you two check drives—but mathematically, both hold the <em>exact same equation</em>.',
+      'To get a second <em>independent</em> equation, check drive <strong>Q</strong> must multiply B by a different weight (such as <code>2</code>): <code>Q = A XOR (2 × B)</code>. Now flipping both A and B leaves P unchanged while changing Q!'
+    ],
+    workedExample: {
+      title: 'Worked Byte Example: Identical P′ vs. Weighted Q = A XOR (2 × B)',
+      steps: [
+        'Compare Pair 1 (<code>A=0x01, B=0x02</code>) vs. Pair 2 (<code>A=0x00, B=0x03</code>).',
+        'Check P (<code>A XOR B</code>): <code>01 XOR 02 = 03</code>, and <code>00 XOR 03 = 03</code>. Identical! A duplicate copy P′ still reads <code>03</code>.',
+        'Now compute weighted Q (<code>A XOR (2 × B)</code>): for Pair 1, <code>01 XOR (2 × 02) = 01 XOR 04 = 0x05</code>.',
+        'For Pair 2, <code>00 XOR (2 × 03) = 00 XOR 06 = 0x06</code>. Different values!'
+      ],
+      result: 'Giving each drive a distinct weight in Q breaks the tie and lets algebra solve both A and B uniquely.'
+    },
     intro: 'Two missing pieces held numbers from 0 to 255. Each number fits in a byte, eight switches that can be on or off. Our check compares matching switches. It writes 1 where they differ and 0 where they match. This is exclusive OR (XOR). Compare two possible pairs below.',
     plate: 'Two possible originals', caption: 'The check columns P and P′ both apply the same rule. Compare their values across the two rows.',
     prompt: 'Both checks read 03. Which original can you rule out?',
@@ -24,6 +90,21 @@ export const lessons = [
   },
   {
     short: 'Arithmetic in a byte', title: 'When a byte spills over',
+    teach: [
+      'Why can’t RAID-6 just use normal integer multiplication like <code>2 × 200 = 400</code>? Because an 8-bit byte holds only <code>2⁸ = 256</code> possible values (<code>0..255</code>)—throwing away the 9th bit throws away data, so you could never divide backward during a rebuild!',
+      'Instead, erasure coding uses <strong>256-value Galois Field byte arithmetic</strong>, written <strong>GF(2⁸)</strong> or <strong>GF(256)</strong>. Addition is simply <strong>XOR</strong> (so adding a byte to itself cancels to 0). Multiplication doubles by shifting bits left by 1 position (written <code>&lt;&lt; 1</code>). Whenever a 9th bit spills out (<code>&gt;= 256</code>), we fold it back in by XORing with the special 9-bit rule <code>0x11D</code>—where <code>x</code> is a bit-position placeholder spelling <code>x⁸ + x⁴ + x³ + x² + 1</code> (positions 8, 4, 3, 2, 0), called a <strong>primitive polynomial</strong>.',
+      'Because <code>0x11D</code> is primitive, multiplying by <code>2</code> repeatedly visits all <code>255</code> nonzero bytes in one loop before wrapping back to <code>1</code>. Using <code>log</code> (the step-number lookup table) and <code>exp</code> (the byte-at-step lookup table) turns any byte multiplication into addition <code>mod 255</code> (wrapping around back to 0 after 255)!'
+    ],
+    workedExample: {
+      title: 'Worked Byte Example: Shifting Left (&lt;&lt; 1) and Folding With 0x11D',
+      steps: [
+        'Start with byte <code>0x80</code> (binary <code>10000000</code> = 128). Double it by shifting all 8 bits left by 1 position (<code>0x80 &lt;&lt; 1</code>) → <code>1 00000000</code> (9 bits, written <code>0x100</code>).',
+        'Instead of dropping the spilled 9th bit, XOR with the reduction rule <code>0x11D</code> (binary <code>1 00011101</code>).',
+        'The 9th bits cancel (<code>1 XOR 1 = 0</code>), leaving 8 bits: <code>00011101</code> = <code>0x1D</code>!',
+        'Verify with the lookup tables: <code>log(0x80) = 7</code>, <code>log(0x02) = 1</code> → <code>(7 + 1) mod 255 = 8</code> → <code>exp(8) = 0x1D</code>.'
+      ],
+      result: 'Every nonzero byte in GF(256) has an exact inverse, so no byte multiplication ever loses data or divides by zero.'
+    },
     intro: 'Trace a doubling by shifting each switch one place left. The leftmost switch alone means 128, written 0x80 in base sixteen (hexadecimal). Another shift would spill into a ninth place. Find out what information our doubling rule needs to keep.',
     plate: 'One byte, eight switches', caption: 'Each box holds one switch. In base sixteen, the two digits 80 stand for the whole row. A–F stand for ten through fifteen.',
     prompt: 'What happens if we just throw away the ninth switch?',
@@ -35,6 +116,21 @@ export const lessons = [
   },
   {
     short: 'Independent checks', title: 'Which four drives will do?',
+    teach: [
+      'A <strong>Reed-Solomon</strong> code takes <code>k</code> data drives (say <code>k = 4</code>) and computes <code>m</code> check drives (say <code>m = 2</code>), storing <code>k + m = 6</code> shards total. Each check drive uses a row of byte weights called a <strong>coding matrix</strong>.',
+      'When any <code>m</code> drives fail (called <strong>erasures</strong> because we know which slots went offline), <code>k</code> surviving rows remain. To guarantee recovery for <em>every</em> possible pair of dead drives, every <code>k × k</code> square made from any <code>k</code> surviving rows must be <strong>invertible</strong> (undoable)!',
+      'Two famous recipes guarantee this in <code>GF(256)</code>: <strong>Vandermonde</strong> matrices (powers of distinct drive labels <code>x⁰, x¹, x², …</code>, like evaluating a <strong>polynomial</strong> at distinct points) and <strong>Cauchy</strong> matrices (reciprocals <code>1 / (row XOR col)</code>, where every square sub-grid is always invertible).'
+    ],
+    workedExample: {
+      title: 'Worked Matrix Example: Systematic 4+2 Coding Matrix',
+      steps: [
+        'Rows 0–3 are the identity matrix (each copies one data shard unchanged: <code>D0, D1, D2, D3</code>).',
+        'Rows 4–5 are math check recipes combining <code>D0..D3</code> with independent <code>GF(256)</code> weights.',
+        'Suppose drives <code>D0</code> and <code>D2</code> die! Keep surviving rows <code>[1, 3, 4, 5]</code> and stack their 4×4 weight grid.',
+        'Invert that 4×4 grid in <code>GF(256)</code> and multiply by the 4 surviving shards → exact <code>D0, D1, D2, D3</code> restored!'
+      ],
+      result: 'Any k surviving shards out of k + m rebuild the file—whether the dead drives held data, checks, or one of each.'
+    },
     intro: 'Four drives hold original pieces. Two more hold checks. Each row below is a recipe. Its four numbers, written in decimal, are weights for the four originals. Multiply each original byte by its weight, then XOR the products. Decide whether two surviving check rows can replace two original rows.',
     plate: 'Rows as recipes', caption: 'The top rows each copy one original. Each bottom row mixes the originals. A set of rows is independent if none can be made from the others.',
     prompt: 'What must be true to survive every pair of drive losses?',
@@ -47,6 +143,21 @@ export const lessons = [
   },
   {
     short: 'Locate a bad byte', title: 'Which drive changed?',
+    teach: [
+      'So far we assumed a dead drive announces itself by stopping. What if every drive says "OK", yet one byte silently flipped on disk (<strong>bit rot</strong>)?',
+      'With RAID-6, check <strong>P</strong> gives every data drive weight <code>1</code> (<code>A XOR B XOR C</code>), while check <strong>Q</strong> gives data drives powers-of-two weights (<code>1×A XOR 2×B XOR 4×C</code>).',
+      'Recompute P and Q from the bytes you read, and XOR them with the saved P and Q. Each difference is called a <strong>syndrome</strong> (<code>ΔP</code> and <code>ΔQ</code>). Because P has weight 1, <code>ΔP</code> equals the exact byte change! Dividing <code>ΔQ / ΔP</code> in <code>GF(256)</code> reveals the drive’s unique weight (1, 2, or 4)—pinpointing the exact guilty drive!'
+    ],
+    workedExample: {
+      title: 'Worked Bit-Rot Example: Pinpointing Drive B From P & Q Syndromes',
+      steps: [
+        'Suppose one byte on Drive B (weight <code>2</code>) silently flips by <code>0x03</code>.',
+        'Recomputed P differs from saved P by <code>ΔP = 0x03</code> (the flip mask itself).',
+        'Recomputed Q differs from saved Q by <code>ΔQ = 2 × 0x03 = 0x06</code>.',
+        'Divide in <code>GF(256)</code>: <code>ΔQ ÷ ΔP = 0x06 × inv(0x03) = 0x02</code> → weight 2 belongs to Drive B! XOR <code>0x03</code> back into Drive B to fix it.'
+      ],
+      result: 'Two syndromes (ΔP, ΔQ) act like GPS coordinates: ΔP tells you WHAT flipped, and ΔQ ÷ ΔP tells you WHERE.'
+    },
     intro: 'Find a changed byte with two checks. P gives each data drive weight 1. Q gives drives A, B and C weights 1, 2 and 4. These two checks make RAID-6. Suppose exactly one data byte changes and both saved checks are sound. XOR each saved check with its newly computed value. Each difference is called a syndrome.',
     plate: 'Two checks point to one drive', caption: 'P differs by 03. Q differs by 06. The drive weights run from left to right.',
     prompt: 'Which drive turned a change of 03 into 06 in Q?',
@@ -58,6 +169,21 @@ export const lessons = [
   },
   {
     short: 'Undo the mix', title: 'Run the repair backwards',
+    teach: [
+      'When both data drives A and B die, only check drives P (<code>[1, 1]</code>) and Q (<code>[1, 2]</code>) survive. How does the storage engine invert that 2×2 matrix to solve for A and B?',
+      'It uses <strong>Gaussian elimination</strong> in <code>GF(256)</code>—the exact row-reduction steps from high-school algebra, except addition is XOR and division multiplies by the <code>GF(256)</code> inverse!',
+      'Write the surviving weight grid on the left and an identity grid (1s on diagonal) on the right: <code>[1 1 | 1 0]</code> and <code>[1 2 | 0 1]</code>. Every reversible row move you apply to turn the left grid into <code>[1 0; 0 1]</code> simultaneously builds the exact decoder inverse on the right!'
+    ],
+    workedExample: {
+      title: 'Worked Inversion: Turning [1 1; 1 2] Into the Decoder Inverse',
+      steps: [
+        'Start: Row 1 = <code>[1, 1 | 1, 0]</code>, Row 2 = <code>[1, 2 | 0, 1]</code>.',
+        'Step 1: XOR Row 1 into Row 2 to clear column 1 → Row 2 becomes <code>[0, 3 | 1, 1]</code> (since <code>2 XOR 1 = 3</code>).',
+        'Step 2: Multiply Row 2 by <code>inv(3) = 0xF6</code> in <code>GF(256)</code> so the pivot becomes <code>1</code> → <code>[0, 1 | F6, F6]</code>.',
+        'Step 3: XOR Row 2 into Row 1 to clear column 2 → Row 1 becomes <code>[1, 0 | F7, F6]</code>. Right side is now the inverse!'
+      ],
+      result: 'Multiplying the right-side inverse matrix by [P, Q] recovers A and B byte-for-byte.'
+    },
     intro: 'Both original drives have gone missing. Two check drives still read. Their rows tell how to mix A and B. You will turn those rows into a recipe for getting A and B back.',
     plate: 'Undo one row at a time', caption: 'The vertical line separates two grids. The right grid starts with 1 on its diagonal and 0 elsewhere. It records what you do to the left grid.',
     prompt: 'Which move removes A from the second row?',
@@ -69,6 +195,21 @@ export const lessons = [
   },
   {
     short: 'Catch silent damage', title: 'When every drive says “OK”',
+    teach: [
+      'A single-error syndrome check breaks if <em>two</em> readable drives silently flip bits at once—two matching flips can even cancel out in XOR check P, fooling a parity scrub into reporting "everything looks fine!"',
+      'To catch silent <strong>bit rot</strong> reliably before rebuilding, storage systems store an independent 32-bit fingerprint called <strong>CRC-32</strong> (a <strong>checksum</strong>) for every single shard when it is first written.',
+      'Before trusting any surviving drive in a matrix rebuild, recompute its CRC-32 and compare against the saved reference. Any drive that mismatches is <strong>quarantined</strong> (treated as an erasure!) so corrupt bytes never poison the algebra.'
+    ],
+    workedExample: {
+      title: 'Worked Integrity Gate: Quarantine Before Rebuilding',
+      steps: [
+        'Two data drives silently flip bit <code>0x01</code> in the same byte position. Their XOR parity <code>P</code> stays unchanged (<code>01 XOR 01 = 00</code>)!',
+        'A parity-only scrub sees zero discrepancy and trusts the corrupt drives.',
+        'Checking each shard’s saved <code>CRC-32</code> fingerprint catches BOTH mismatched shards immediately.',
+        'Mark both corrupted shards as missing (quarantined) and rebuild them cleanly from remaining verified data + parity checks.'
+      ],
+      result: 'Never feed unverified shards into a rebuild—CRC-32 turns silent corruption into a clean, solvable erasure.'
+    },
     intro: 'A drive can return the wrong byte without a read error. This silent damage is called bit rot. Here the same switch flips in two data bytes. The stored XOR check still reads 03. Decide what to compare before using these drives in a rebuild.',
     plate: 'Two flips hide in the check', caption: 'The two original bytes each change by 01. P once again reads 03.',
     prompt: 'Which evidence can identify the changed pieces?',
@@ -80,6 +221,21 @@ export const lessons = [
   },
   {
     short: 'Transfer exam', title: 'Sign off on the rebuild',
+    teach: [
+      'In this final sign-off exam, combine everything from Lessons 1–7 on two real <code>(k = 6, m = 3)</code> incidents (6 data shards + 3 check shards = 9 total).',
+      'Rule 1: Always inspect every readable shard’s <strong>CRC-32</strong> fingerprint first. Any shard whose CRC-32 mismatches must be <strong>quarantined</strong> alongside the offline drives.',
+      'Rule 2: Count how many <em>verified</em> shards remain. You need at least <code>k = 6</code> verified shards to rebuild. If <code>>= 6</code> remain, repair and verify all 9 CRC-32s match; if <code>&lt; 6</code> remain, <strong>hold the release</strong> instead of returning corrupted data!'
+    ],
+    workedExample: {
+      title: 'Worked Triage Checklist: Count Verified Shards Before Signing Off',
+      steps: [
+        'A <code>(6, 3)</code> stripe can tolerate at most <code>m = 3</code> total lost or quarantined shards (leaving at least <code>6</code> verified).',
+        'Incident check: 2 drives offline + 1 readable drive fails CRC-32 = <code>3</code> bad shards → <code>6</code> verified remain → <strong>Recover &amp; Verify!</strong>',
+        'If 3 drives are offline + 1 readable drive fails CRC-32 = <code>4</code> bad shards → only <code>5 &lt; 6</code> verified remain!',
+        'Trying to rebuild with that corrupt readable drive would fail CRC-32—so the only safe engineering call is <strong>Hold release</strong>.'
+      ],
+      result: 'Quarantine silent mismatches first, count >= k verified survivors, and refuse any release that fails post-rebuild CRC-32.'
+    },
     intro: 'Two customers need a decision. Drives are missing and a readable piece may have changed. You will inspect the evidence, choose which pieces to trust and decide whether to return the rebuilt file.',
     plate: 'The repair decision', caption: 'Each drive report leads to a choice. A missing piece is already excluded. Check the readable pieces before selecting inputs.',
     prompt: 'Predict whether each case can be repaired, then test your decision.',

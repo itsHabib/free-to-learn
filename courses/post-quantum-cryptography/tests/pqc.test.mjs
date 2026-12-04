@@ -465,3 +465,14 @@ test('65. sealChannelMessage and openChannelMessage reject single-byte tag or ci
   const badCt = { ...pkt, ctHex: (pkt.ctHex.startsWith('00') ? 'ff' : '00') + pkt.ctHex.slice(2) };
   assert.equal(PQC.openChannelMessage(key, badCt).ok, false);
 });
+
+test('66. Every lesson defines a string lab key matching a handler in course.js labs', () => {
+  const courseSrc = read('course.js');
+  const labsBlock = courseSrc.match(/const labs = \{([\s\S]*?)\n\};/)?.[1] ?? '';
+  for (const l of lessons) {
+    assert.equal(typeof l.lab, 'string', `${l.id} must define string lab`);
+    assert.ok(l.lab.length > 0, `${l.id} lab non-empty`);
+    const keyRe = new RegExp(`(?:'${l.lab}'|\\b${l.lab})\\s*\\(root\\)`);
+    assert.match(labsBlock, keyRe, `course.js labs missing handler for ${l.lab}`);
+  }
+});
