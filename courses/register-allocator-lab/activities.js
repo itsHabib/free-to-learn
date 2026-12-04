@@ -3,12 +3,84 @@
 (function () {
   'use strict';
 
+  const startHere = {
+    navLabel: 'Start Here: What & Why',
+    title: 'What Are CPU Registers & Compiler Register Allocation?',
+    subtitle:
+      'A 3-minute, zero-jargon guide to why every C, Rust, Go, and JavaScript JIT compiler plays high-speed Tetris with a tiny handful of CPU slots.',
+    glossary: [
+      {
+        term: 'CPU Register',
+        kind: 'safe',
+        desc: 'One of a tiny handful of 1-cycle storage slots built directly inside the processor chip (here R1–R4). All arithmetic happens here.',
+      },
+      {
+        term: 'Main Memory (RAM)',
+        kind: 'danger',
+        desc: 'Huge storage sitting outside the CPU core, roughly 100x slower than a register. Reading or writing RAM stalls hot loops.',
+      },
+      {
+        term: 'Spill (Store + Load)',
+        kind: 'danger',
+        desc: 'When too many variables are needed at once, the compiler evicts one to RAM (a store) and fetches it back later (a load).',
+      },
+      {
+        term: 'Live Variable',
+        kind: 'info',
+        desc: 'A variable holding a value that will still be read by a later line before anything overwrites it.',
+      },
+      {
+        term: 'Interference Graph',
+        kind: 'info',
+        desc: 'A map where each dot is a variable and each line connects two variables that are live together and must use different registers.',
+      },
+      {
+        term: 'Coloring vs. Linear Scan',
+        kind: 'safe',
+        desc: 'Graph coloring packs variables carefully for minimal spills (used by GCC and LLVM compilers); linear scan assigns in one fast pass (used by V8 Just-In-Time (JIT) compilers).',
+      },
+    ],
+    acts: [
+      {
+        kicker: 'Lessons 1–3',
+        title: 'Liveness & Conflict Graphs',
+        desc: 'See one extra variable triple RAM trips in a loop, trace backward liveness across branches, and draw who cannot share a register.',
+      },
+      {
+        kicker: 'Lessons 4–6',
+        title: 'Coloring, Loop Costs & Coalescing',
+        desc: 'Pack graphs onto 4 registers with Chaitin coloring, charge spills by loop depth, and eliminate redundant copies safely.',
+      },
+      {
+        kicker: 'Lessons 7–8',
+        title: 'Linear Scan & Range Splitting',
+        desc: 'Compare fast JIT linear scan against graph coloring, then rescue a spilled variable by splitting its live range around a quiet gap.',
+      },
+    ],
+  };
+
   const lessons = [
     {
       name: 'One harmless variable',
       shortName: 'One harmless variable',
       heading: 'One harmless variable',
       category: 'Prediction lab',
+      teach: `<p>Your processor can only do math on numbers sitting inside a tiny handful of 1-cycle slots called <strong>registers</strong> (here <code>R1</code>, <code>R2</code>, <code>R3</code>, <code>R4</code>). Main memory (<strong>RAM</strong>) sits outside the core and is roughly 100× slower.</p>
+<p>When a program needs more variables at the same <strong>busy moment</strong> than there are registers, the compiler must <strong>spill</strong> one variable: it emits a <strong>store</strong> (write to RAM) and later a <strong>load</strong> (read back from RAM). Inside a loop that repeats 10 times, a single spilled variable costs 20 extra trips to RAM!</p>`,
+      worked: {
+        title: 'Worked Example: 4 Registers Handling 4 vs. 5 Live Variables',
+        steps: [
+          '<strong>Baseline (4 variables):</strong> The loop holds <code>sample</code> and <code>total</code>, plus <code>head + mask</code> in row 1 and <code>tail + step</code> in row 2. Peak live count = <code>4</code>, so all 4 fit in <code>R1–R4</code> (0 spill trips; only 2 explicit sample-read + result-write trips/lap).',
+          '<strong>Add 1 debug flag:</strong> Keeping <code>debug</code> alive across both rows raises peak live count from <code>4</code> to <code>5</code> at BOTH busy moments.',
+          'First <code>mask</code> spills to RAM (1 store + 1 load = 2 trips), then <code>step</code> spills to RAM (1 store + 1 load = 2 trips).',
+          'Total per lap jumps from <code>2</code> explicit trips to <code>2 + 4 = 6</code> memory trips (3× slower!).',
+        ],
+        result: 'Even a variable you never compute with steals a register if it stays live across busy moments.',
+      },
+      takeaway: {
+        summary: 'Every live variable occupies a register. Pushing simultaneous demand from 4 to 5 forces spills (store + load) that multiply by every loop lap.',
+        next: 'Next, we learn how the compiler knows exactly which variables are live at each line.',
+      },
       intro:
         'Your loop reads a sample and writes a result on each lap. It has four fast places to hold numbers, called registers. You keep one extra number for debugging. Predict how many trips to memory the loop will make.',
       diagramTitle: 'Four places to keep a number',
@@ -35,6 +107,23 @@
       shortName: 'Liveness',
       heading: 'Which values must survive?',
       category: 'Liveness analysis',
+      teach: `<p>A compiler cannot waste a register on a variable whose value will never be read again. A value is <strong>live</strong> at a point in the code if there is some path forward that reads it before anything overwrites it.</p>
+<p>Programs split into <strong>blocks</strong>—straight-line groups of instructions with one exit jump at the bottom. To find live sets, the compiler walks <strong>backward</strong> from exits toward the start:</p>
+<p>At each block, <code>USE</code> lists names read before being written there, and <code>DEF</code> lists names written there. <code>LIVE_OUT</code> collects everything needed by any next block, and <code>LIVE_IN = USE ∪ (LIVE_OUT − DEF)</code> removes overwritten names while keeping anything read first (here <code>∪</code> means <strong>union</strong> — combine all names from every next block). Repeating this backward sweep until another pass adds zero new names reaches a <strong>fixed point</strong>.</p>`,
+      worked: {
+        title: 'Worked Example: Tracing One Loop Lap Backward',
+        steps: [
+          'Consider <code>count = add count step</code> inside a loop that can either repeat or exit and return <code>count</code>.',
+          'At exit: <code>count</code> is returned, so <code>exit.LIVE_IN = {count}</code>.',
+          'At loop bottom: <code>loop.LIVE_OUT</code> joins next blocks (<code>loop</code> and <code>exit</code>), so it includes <code>count</code>.',
+          'Walking backward across <code>count = add count step</code>: <code>DEF = {count}</code>, <code>USE = {count, step}</code> → <code>LIVE_IN = {count, step}</code>.',
+        ],
+        result: 'Both count and step must sit in registers before the add runs, and repeating until nothing changes reaches the fixed point.',
+      },
+      takeaway: {
+        summary: 'Backward liveness analysis tracks USE, DEF, LIVE_OUT, and LIVE_IN across loops until a full pass adds zero new names.',
+        next: 'Next, we turn those live sets into an interference graph showing which variables cannot share a register.',
+      },
       intro:
         'A register can be reused once its number has had its last read. Trace one lap backwards to find what the next lap still needs. A value with a read ahead of it, before anyone replaces it, is live.',
       diagramTitle: 'Two values cross into the next lap',
@@ -62,6 +151,22 @@
       shortName: 'Interference',
       heading: 'Who can share a register?',
       category: 'Interference graph',
+      teach: `<p>Once we know which variables are live at every line, we can draw an <strong>interference graph</strong> (a conflict map): each variable is a dot, and a line (an <strong>edge</strong>) connects two dots whenever they must hold different values at the same instant.</p>
+<p>When a line writes a new value <code>sum = add left right</code>, look at the moment right <em>before</em> the add: <code>left</code> and <code>right</code> are both waiting to be read, so they interfere and need separate registers.</p>
+<p>Look right <em>after</em> the add: if <code>left</code> is never read again, <code>left</code> is dead! That means <code>sum</code> does NOT interfere with <code>left</code> and can immediately reuse <code>left</code>’s register.</p>`,
+      worked: {
+        title: 'Worked Example: sum = add left right; return sum',
+        steps: [
+          'Before <code>sum = add left right</code>: <code>LIVE_IN = {left, right}</code> → <code>left</code> and <code>right</code> overlap, so add edge <code>left—right</code>.',
+          'The instruction defines <code>sum</code>; <code>LIVE_OUT = {sum}</code> (neither <code>left</code> nor <code>right</code> is needed afterward).',
+          'Because neither <code>left</code> nor <code>right</code> is in <code>LIVE_OUT</code>, <code>sum</code> has zero edges to either input!',
+        ],
+        result: 'Only 1 edge (left—right). Two registers suffice for all three variables because sum reuses left’s or right’s slot.',
+      },
+      takeaway: {
+        summary: 'Two variables interfere only when both must stay alive at the same time; once an input has its last read, the result can reuse its register.',
+        next: 'Next, we learn how Chaitin’s algorithm colors that conflict graph using just 4 registers.',
+      },
       intro:
         'An addition reads two numbers, left and right. Both must survive until it starts. Its result, sum, needs a place after it finishes. Draw a line between names that must keep different values at the same time.',
       diagramTitle: 'Two inputs meet at one addition',
@@ -89,6 +194,23 @@
       shortName: 'Simplify and select',
       heading: 'Find a place on the way back',
       category: 'Optimistic coloring',
+      teach: `<p>Think of the <code>K = 4</code> registers as 4 colors. Assigning registers is <strong>graph coloring</strong>: connected dots must get different colors.</p>
+<p>Chaitin–Briggs coloring works in two phases using a stack. In <strong>Simplify</strong>, whenever a dot has fewer than 4 remaining neighbors (<code>degree &lt; K</code>), we know a color will always be left over for it later—so we remove it and push it onto a stack.</p>
+<p>What if every dot still has 4 or more neighbors? We mark one dot as a <strong>possible spill</strong>, push it anyway, and keep simplifying. Then in <strong>Select</strong>, we pop dots back off in reverse order and pick colors. Often, two neighbors of a marked dot end up sharing a color, leaving a free register after all—that is <strong>optimistic coloring</strong>!</p>`,
+      worked: {
+        title: 'Worked Example: 6 Dots, 4 Colors, Every Dot Has Degree 4',
+        steps: [
+          'Every dot touches 4 neighbors, so Simplify finds zero dots with <code>degree &lt; 4</code>. Mark <code>a</code> as a <strong>possible spill</strong> and push <code>a</code> onto the stack.',
+          'Removing <code>a</code> drops its 4 neighbors to <code>degree 3</code>! Now Simplify pops all remaining dots smoothly onto the stack.',
+          'Select phase: color the neighbors back first. Because two opposite neighbors do not touch each other, they share the same color (say <code>R1</code>).',
+          'Finally <code>a</code> pops off the stack: its 4 neighbors only use 3 distinct colors, so <code>a</code> gets the 4th color—0 real spills!',
+        ],
+        result: 'A possible spill only becomes a real RAM spill if all 4 distinct colors surround the dot during Select.',
+      },
+      takeaway: {
+        summary: 'Simplify pushes low-degree dots (and optimistic possible-spill candidates) onto a stack; Select colors them in reverse order so non-touching neighbors can share colors.',
+        next: 'Next, when a real spill IS unavoidable, how does the compiler decide WHO goes to RAM?',
+      },
       intro:
         'Give each register a color. Joined dots need different colors. To solve a busy graph, take dots off one at a time and keep them on a stack. You will put the last dot back first.',
       diagramTitle: 'Six dots with four neighbors each',
@@ -116,6 +238,23 @@
       shortName: 'Spill cost',
       heading: 'Count trips where they happen',
       category: 'Spill cost',
+      teach: `<p>When 5 variables clash on a 4-register machine and one really must spill to RAM, choosing the wrong variable can make your program 5× slower.</p>
+<p>A compiler estimates each variable’s <strong>spill cost</strong> by counting its reads and writes weighted by loop nesting: a line outside loops (depth 0) runs <code>10⁰ = 1</code> time; a line inside a single loop (depth 1) runs ~<code>10¹ = 10</code> times; a nested loop (depth 2) runs ~<code>10² = 100</code> times.</p>
+<p>It divides that weighted cost by the variable’s neighbor count (<strong>score = cost / degree</strong>) and spills the variable with the lowest score—keeping hot loop variables in fast registers while moving cold outer variables to RAM.</p>`,
+      worked: {
+        title: 'Worked Example: receipt (Outside Loop) vs. a (Inside 10-Lap Loop)',
+        steps: [
+          '<code>receipt</code> has 4 memory operations, all at loop depth 0 → <code>cost = 4 × 1 = 4</code>.',
+          '<code>a</code> has 2 operations per lap (1 write + 1 read) at loop depth 1 → <code>cost = 2 × 10 = 20</code>.',
+          'Both have the same degree (same conflict neighbors), so <code>receipt</code> has the much smaller score.',
+          'Spilling <code>receipt</code> costs <code>4</code> trips; spilling <code>a</code> would cost <code>20</code> trips!',
+        ],
+        result: 'Loop-depth weighting saves 16 RAM trips by keeping the hot-loop variable a in a register.',
+      },
+      takeaway: {
+        summary: 'Spill heuristics weight accesses by 10^(loop depth) so cold outer variables spill instead of hot inner-loop variables.',
+        next: 'Next, we see how to erase redundant copy instructions (mov) without accidentally triggering new spills.',
+      },
       intro:
         'A receipt must survive ten laps of a loop. It has four reads and writes in total, all outside the loop. A value named a has one write and one read inside each lap. Decide which one should give up its register.',
       diagramTitle: 'Two places to pay for a read',
@@ -142,6 +281,23 @@
       shortName: 'Coalescing',
       heading: 'Can one register do both jobs?',
       category: 'Register coalescing',
+      teach: `<p>Compilers generate lots of copy instructions like <code>kept = mov seed</code>. If <code>seed</code> and <code>kept</code> never conflict and get assigned the exact same register, that <code>mov</code> disappears completely (<strong>register coalescing</strong>)!</p>
+<p>There is a catch: merging two dots merges all of their conflict edges into one big dot. If you merge blindly, you can turn a 4-colorable graph into a 5-way jam and cause a brand-new RAM spill!</p>
+<p>Call a neighbor <strong>crowded</strong> if it has <code>K = 4</code> or more neighbors of its own. The <strong>Briggs check</strong> safely merges two copy partners only if their combined dot has fewer than <code>4</code> crowded neighbors. The <strong>George check</strong> safely merges if every crowded neighbor of one dot already touches the other.</p>`,
+      worked: {
+        title: 'Worked Example: Guarded Coalescing vs. Forced Join',
+        steps: [
+          '<code>kept = mov seed</code>: merging <code>seed</code> and <code>kept</code> creates a combined dot with <code>4</code> crowded neighbors.',
+          'Because 4 crowded neighbors could eat all 4 registers, the <strong>Briggs check</strong> declines the join (<code>accepted: false</code>).',
+          '<code>final = mov kept</code> (with fewer crowded neighbors) passes Briggs cleanly (<code>accepted: true</code>).',
+          'If you force the unsafe join on <code>kept = mov seed</code>, variable <code>a</code> spills to RAM (adding <code>4</code> memory trips)!',
+        ],
+        result: 'Guarded coalescing deletes safe copies while protecting the graph from new spills.',
+      },
+      takeaway: {
+        summary: 'Coalescing removes mov copies by merging non-conflicting nodes, guarded by Briggs/George rules so merged nodes do not cause spills.',
+        next: 'Next, we compare slower graph coloring against the fast Linear Scan allocator used in JIT compilers.',
+      },
       intro:
         'A copy moves a number from one name to another. Give the two names one register and the copy can disappear. Call a neighbor crowded when it has at least four neighbors of its own (K = 4 registers). The Briggs check allows a join with fewer than four crowded neighbors.',
       diagramTitle: 'One copy, one proposed join',
@@ -174,6 +330,23 @@
       shortName: 'Linear scan',
       heading: 'What does a faster pass miss?',
       category: 'Allocator comparison',
+      teach: `<p>Web browsers and <strong>just-in-time (JIT)</strong> compilers (like V8 in Chrome) compile code while the user is waiting, so compile speed matters. Instead of building a full interference graph, many JITs use <strong>linear scan</strong>.</p>
+<p>Linear scan flattens the program into numbered line positions, records one single span from each variable’s first appearance to its last, and walks top-to-bottom assigning registers. When all 4 registers are full, it <strong>evicts</strong> (spills) the active span that ends furthest in the future.</p>
+<p>The trade-off: if the same variable name <code>tag</code> is used early, goes completely idle across the middle, and is overwritten by a brand-new <code>tag</code> later, a single first-to-last interval hides that idle gap! Renaming each write uniquely (<strong>static single assignment (SSA)</strong>, e.g. <code>tag1</code> and <code>tag2</code>) closes the gap.</p>`,
+      worked: {
+        title: 'Worked Example: Idle Gap Inside tag (Graph Coloring vs. Linear Scan)',
+        steps: [
+          'Program reads <code>tag</code> early, uses <code>a, b, c, d</code> in the middle (4 variables!), then assigns a fresh <code>tag = input</code> at the end.',
+          '<strong>Graph coloring:</strong> Sees <code>tag</code> is dead in the middle, adds zero conflict edges to <code>a, b, c, d</code> → <code>0</code> spills!',
+          '<strong>Linear scan:</strong> Sees one merged span <code>[first tag .. last tag]</code> covering all 4 middle variables → <code>5</code> spans active → evicts <code>tag</code> (<code>4</code> memory trips)!',
+          'Renaming the two writes to <code>tag1</code> and <code>tag2</code> (SSA) splits the span and drops linear scan spills back to <code>0</code>.',
+        ],
+        result: 'Linear scan trades some precision for speed, while SSA names eliminate false span overlaps.',
+      },
+      takeaway: {
+        summary: 'Linear scan is fast because it tracks single start-to-end spans instead of full conflict graphs, but single spans can hide idle gaps unless split or written in SSA form.',
+        next: 'Finally, put everything together in the Transfer Exam: rescue a loop spill by splitting a live range!',
+      },
       intro:
         'The program reads tag, finishes using it, then writes a new tag much later. Four other values need registers in the gap. Compare two ways to decide whether tag blocks a register there.',
       diagramTitle: 'A gap inside one interval',
@@ -201,6 +374,22 @@
       shortName: 'Transfer exam',
       heading: 'Repair a loop you have not seen',
       category: 'Transfer exam',
+      teach: `<p>Every variable has a <strong>live range</strong>—the stretch of program points from its definition through its last needed read. Sometimes one quiet variable (like <code>ticket</code>) is created before a 10-lap loop, never touched inside the loop, and read again after the loop.</p>
+<p>Because <code>ticket</code> stays live across the loop, it hogs 1 of the 4 registers for all 10 laps—forcing an active loop variable (<code>amber</code>) to spill on every single lap (<code>20</code> memory trips)!</p>
+<p><strong>Live-range splitting</strong> fixes this cleanly: store <code>ticket</code> to RAM once right before the loop (<code>1</code> store), let all 4 registers run the loop with zero spills, and reload <code>ticket</code> once right after the loop (<code>1</code> load)—dropping total trips from <code>20</code> down to <code>2</code>!</p>`,
+      worked: {
+        title: 'Worked Example: Splitting ticket Around the 10-Lap mix Loop',
+        steps: [
+          '<strong>Original:</strong> <code>ticket</code> sits idle in <code>R4</code> across 10 laps of <code>mix</code> while <code>red, blue, green, amber</code> fight for 3 remaining registers → <code>amber</code> spills 10 times = <code>20</code> RAM trips.',
+          '<strong>Linear scan alone:</strong> Evicts <code>ticket</code> across the whole program, causing extra reloads in a later loop.',
+          '<strong>Split live range:</strong> Store <code>ticket</code> once before <code>mix</code> (<code>1</code> trip) and reload it once after <code>mix</code> (<code>1</code> trip). Inside <code>mix</code>, all 4 colors fit cleanly (<code>0</code> trips).',
+        ],
+        result: 'Total RAM trips plummet from 20 down to 2 (90% reduction), verified directly by the live counter.',
+      },
+      takeaway: {
+        summary: 'Splitting a dormant variable’s live range around a hot loop trades two outer boundary trips for freeing a register across every inner lap.',
+        next: 'Try editing any IR block in the Program tab to test your own allocator intuition!',
+      },
       intro:
         'The mix loop needs registers for red, blue, green and amber. A ticket number must survive all ten laps for a later check. With ticket still in a register, amber spills to memory. Count the cost, then try a repair.',
       diagramTitle: 'A ticket must survive the work',
@@ -800,5 +989,5 @@
     if (index === 2) renderGraphBuilder(host, context);
   }
 
-  globalThis.Activities = Object.freeze({ lessons, render, gradeExam, runRuleCheck, testGraphEdges });
+  globalThis.Activities = Object.freeze({ startHere, lessons, render, gradeExam, runRuleCheck, testGraphEdges });
 })();

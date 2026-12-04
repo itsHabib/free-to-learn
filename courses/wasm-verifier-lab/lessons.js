@@ -64,10 +64,120 @@ function transfer(slot = 1, offset = 3) {
   ] };
 }
 
+export const startHere = {
+  navLabel: 'Start Here: What & Why',
+  title: 'What Is WebAssembly (Wasm) & Bytecode Verification?',
+  subtitle:
+    'A 3-minute, zero-jargon guide to how browsers, Cloudflare Workers, and plugin sandboxes run compiled C++ and Rust safely at near-native speed.',
+  stackSteps: [
+    {
+      label: '0. Empty Tray',
+      op: 'Ready',
+      stack: [],
+      ok: true,
+      note: 'WebAssembly uses a push/pop tray (called the operand stack) instead of CPU register names. Right now the tray is empty.',
+    },
+    {
+      label: '1. Push 10',
+      op: 'i32.const 10',
+      stack: ['10 (i32)'],
+      ok: true,
+      note: 'i32.const 10 puts one 32-bit whole number (i32) onto the right end (top) of the tray.',
+    },
+    {
+      label: '2. Push 20',
+      op: 'i32.const 20',
+      stack: ['10 (i32)', '20 (i32)'],
+      ok: true,
+      note: 'i32.const 20 places 20 on top of 10. Now the tray holds two i32 whole numbers.',
+    },
+    {
+      label: '3. Add (i32.add)',
+      op: 'i32.add',
+      stack: ['30 (i32)'],
+      ok: true,
+      note: 'i32.add pops the top two i32 values (10 and 20), adds them, and pushes one i32 result (30) back onto the tray.',
+    },
+    {
+      label: '4. Bad Add (Rejected!)',
+      op: 'i32.add (with only 1 item)',
+      stack: ['30 (i32)'],
+      ok: false,
+      note: 'REJECTED BEFORE RUNNING! If the code tries another i32.add with only 30 on the tray, the verifier spots the missing second i32 in one fast scan and refuses to load the module.',
+    },
+  ],
+  glossary: [
+    {
+      term: 'WebAssembly (Wasm)',
+      kind: 'info',
+      desc: 'A compact, portable binary instruction format that lets C++, Rust, and Go run inside browsers and edge workers at near-native speed.',
+    },
+    {
+      term: 'Operand Stack',
+      kind: 'safe',
+      desc: 'A push/pop tray of typed values. Instructions pop their inputs from the right (top) and push their result back on top.',
+    },
+    {
+      term: 'Value Types (i32 / i64 / f32 / f64)',
+      kind: 'info',
+      desc: 'i means whole integer, f means decimal floating-point, and 32/64 is the bit width. Every slot on the stack carries its exact type tag.',
+    },
+    {
+      term: 'Bytecode Verifier',
+      kind: 'safe',
+      desc: 'A fast pre-flight checker that scans every instruction once BEFORE execution, proving no instruction ever underflows or mismatches stack types.',
+    },
+    {
+      term: '64 KiB Memory Wall',
+      kind: 'danger',
+      desc: 'Each plugin receives its own isolated array of bytes (1 page = 65,536 bytes, indices 0..65535). Any read or write hitting 65536+ traps immediately.',
+    },
+    {
+      term: 'Block & Jump (br 0)',
+      kind: 'info',
+      desc: 'block...end groups instructions; br 0 jumps cleanly out of the nearest enclosing group, skipping any leftover instructions behind it.',
+    },
+  ],
+  acts: [
+    {
+      kicker: 'Chapters 1–4',
+      title: 'Stack Types, Jumps & Unreachable Floors',
+      desc: 'See why Wasm accepts unreachable code behind br 0 while trapping bad writes, enforce i32/f32 stack types, and trace nested loop/block targets.',
+    },
+    {
+      kicker: 'Chapters 5–6',
+      title: '64 KB Memory Walls & Indirect Calls',
+      desc: 'Prevent 32-bit wraparound bugs from sneaking past page bounds, and verify host function signatures at indirect call tables.',
+    },
+    {
+      kicker: 'Chapters 7–8',
+      title: 'Verifier Architecture & Audit Exam',
+      desc: 'Compare single-pass streaming validation against two-pass control-flow graphs, then audit and patch a real plugin before sign-off.',
+    },
+  ],
+};
+
 export const lessons = [
   {
     title: 'A skipped add and a four-byte write',
     shortTitle: 'Jump or trap?',
+    teach: `<p>When a browser or plugin host loads a WebAssembly module, it runs two separate stages: first a <strong>verifier</strong> (type checker) scans every instruction once without executing anything; only if verification passes does the <strong>runner</strong> execute instructions inside an isolated <strong>linear memory page</strong> of <code>65,536</code> bytes (addresses <code>0</code> through <code>65535</code>).</p>
+<p>In WebAssembly, <code>block ... end</code> wraps a group of instructions, <code>br 0</code> means “branch (jump) immediately to the end of the nearest group,” and <code>drop</code> <strong>discards the top value on the stack</strong>. Anything sitting between <code>br 0</code> and <code>end</code> is <strong>unreachable dead code</strong>.</p>
+<p>Here is the famous surprise: <code>i32.add</code> normally requires two 32-bit integers on the <strong>stack</strong> (the push/pop value tray), and every block records its entry height <code>h</code> (for example, <code>h=0</code> means the stack height when the block opened). After <code>br 0</code>, the stack is empty—yet the verifier enters a <strong>polymorphic unreachable state</strong> where missing inputs match any required type, so the module loads cleanly! Then the runner skips the dead add, reaches <code>i32.store</code> (which writes 4 bytes starting at <code>base + offset</code>, where <code>offset</code> is added to the base address), checks whether all 4 bytes fit inside <code>0..65535</code>, and <strong>traps</strong> before modifying a single byte.</p>`,
+    worked: {
+      title: 'Worked Example: Tracing Verifier vs. Runner Step by Step',
+      steps: [
+        '<strong>Step 0–1 (Verifier):</strong> Enter <code>block</code>, then hit <code>br 0</code>. Verifier jumps its model to unreachable mode at stack height <code>0</code>.',
+        '<strong>Step 2–3 (Verifier):</strong> Sees <code>i32.add</code> then <code>drop</code> on an empty unreachable stack → supplies placeholder <code>i32</code> types and accepts the program!',
+        '<strong>Step 1 (Runner):</strong> Executes <code>br 0</code> and skips right over <code>i32.add</code> and <code>drop</code> straight to <code>end</code>.',
+        '<strong>Step 4–6 (Runner):</strong> Pushes base <code>65532</code> + value <code>42</code>, adds <code>offset=1</code> → needs 4 bytes <code>[65533, 65534, 65535, 65536]</code>. Byte <code>65536</code> hits the page wall → <strong>trap! 0 bytes written.</strong>',
+      ],
+      result: 'Verification passes (dead add is behind br 0), then runtime traps cleanly on the out-of-bounds store with zero memory corrupted.',
+    },
+    takeaway: {
+      summary: 'WebAssembly accepts unreachable instructions with an empty polymorphic stack after br 0, then traps at runtime before any out-of-bounds write touches memory.',
+      next: 'Next, we inspect how the verifier checks reachable i32 and f32 types on the stack.',
+    },
     intro: 'Your app gives a plug-in one page of memory, a row of numbered bytes. The plug-in wants to write four bytes. You get to check its instructions before it runs. Its jump, br, skips an add. The add, i32.add, needs two whole numbers from a pile called the stack. That pile is empty. After the jump, the write starts three bytes from the end.',
     figure: { title: 'Four bytes at the page edge', lines: [
       'Empty stack → jump over add → write',
@@ -96,6 +206,23 @@ export const lessons = [
   {
     title: 'What does the add take?',
     shortTitle: 'Stack types',
+    teach: `<p>Unlike assembly languages that name CPU registers, WebAssembly is a <strong>stack machine</strong>: values sit on an ordered tray (top at the right). Every value carries an explicit type tag: <code>i32</code> or <code>i64</code> for whole integers (32 or 64 bits), and <code>f32</code> or <code>f64</code> for floating-point decimals.</p>
+<p>Every instruction declares exact input and output types. For example, <code>f32.add</code> pops two <code>f32</code> values and pushes one <code>f32</code>; <code>drop</code> discards the top item; <code>i32.add</code> pops two <code>i32</code> values and pushes one <code>i32</code>.</p>
+<p>If a reachable instruction asks for an <code>i32</code> when the stack holds only one item (<strong>stack underflow</strong>) or holds an <code>f64</code> (<strong>type mismatch</strong>), the verifier rejects the entire program before a single line runs.</p>`,
+    worked: {
+      title: 'Worked Example: Watching the Stack Through f32.add, drop, i32.add',
+      steps: [
+        '<code>f32.const 1.5</code>, <code>f32.const 2.25</code> → stack is <code>[f32, f32]</code>.',
+        '<code>f32.add</code> pops two <code>f32</code>s and pushes their sum → stack is <code>[f32]</code>.',
+        '<code>drop</code> removes the top value → stack is empty <code>[]</code>.',
+        '<code>i32.const 7</code> pushes one <code>i32</code> → <code>[i32]</code>. Next, <code>i32.add</code> tries to pop two <code>i32</code>s: 1st pop gets <code>i32</code>, 2nd pop hits empty stack → <strong>rejected!</strong>',
+      ],
+      result: 'Pushing i32.const 3 gives [i32, i32] so both pops succeed and runtime returns 10.',
+    },
+    takeaway: {
+      summary: 'Stack typing catches missing operands (underflow) and wrong bit-widths/types (like f64 vs. i32) statically before execution.',
+      next: 'Next, we trace how jumps (br) count nested blocks and loops outward.',
+    },
     intro: 'Build the input check for an add. Picture a stack as a list you fill and empty at the right. The label on a value is its type. In i32 and i64, i means whole number and the number gives its width in bits. In f32 and f64, f means a floating-point number, which can represent fractions. Each add takes two values of its own type.',
     figure: { title: 'Top of stack is on the right', lines: [
       '[1.5 f32, 2.25 f32] → f32.add → [3.75 f32]',
@@ -125,6 +252,23 @@ export const lessons = [
   {
     title: 'Which label receives the jump?',
     shortTitle: 'Branch targets',
+    teach: `<p>WebAssembly has no arbitrary <code>goto</code> to random byte offsets—every jump targets a structured surrounding container (<code>block</code>, <code>loop</code>, or <code>if</code>) counted <strong>outward from the inside</strong> starting at depth <code>0</code>. When <code>if</code> pops its condition off the stack, <code>0</code> chooses <code>else</code>; any non-zero value chooses <code>then</code>.</p>
+<p>Each container pushes a <strong>control label</strong> onto a label stack. Here is the key difference between <code>block</code> and <code>loop</code>:</p>
+<p>Jumping to a <code>block</code> or <code>if</code> exits <strong>forward</strong> past its <code>end</code>, so the jump must carry that block’s promised <strong>result</strong> types. Jumping to a <code>loop</code> jumps <strong>backward</strong> to the loop’s start, so it must carry the loop’s <strong>input parameter</strong> types.</p>`,
+    worked: {
+      title: 'Worked Example: Counting Depths Inside block → loop → if/else',
+      steps: [
+        'Program: <code>block (→ i32) { loop { i32.const 0; if { i32.const 12; br 2 } else { br 2 } } i32.const 99 }</code>. Inside the <code>else</code> arm, count enclosing labels outward: <code>0 = if</code>, <code>1 = loop</code>, <code>2 = block (results: i32)</code>.',
+        '<code>br 1</code> would jump back to the start of <code>loop</code> (takes 0 inputs, loops forever).',
+        '<code>br 2</code> jumps past the outer <code>block</code>’s <code>end</code>, which promises <code>[i32]</code>.',
+        'With an empty stack at <code>br 2</code>, the verifier rejects! Pushing <code>i32.const 23</code> before <code>br 2</code> satisfies the outer block and skips <code>i32.const 99</code>.',
+      ],
+      result: 'Depth 0 = innermost container; blocks/ifs check results on exit, while loops check params on repeat.',
+    },
+    takeaway: {
+      summary: 'Structured branch depths count outward from 0; forward jumps carry exit results while backward loop jumps carry entry parameters.',
+      next: 'Next, we explore the exact boundary of unreachable stack checking when a block starts with data already on the stack.',
+    },
     intro: 'Trace a jump inside three nested regions. A block groups instructions, a loop gives them a place to repeat, and an if chooses a path. A zero chooses else. Each region supplies a label, a destination you can count outward from the current instruction. br 0 chooses the closest label.',
     figure: { title: 'From inside the else arm', lines: [
       'Depth 0 · if → after its end',
@@ -154,6 +298,23 @@ export const lessons = [
   {
     title: 'How far can an empty stack reach?',
     shortTitle: 'Unreachable code',
+    teach: `<p>In Chapter 1, an empty stack after <code>br 0</code> let <code>i32.add</code> pass validation. Does that mean <em>anything</em> after <code>br</code>, <code>return</code>, or <code>unreachable</code> is blindly accepted?</p>
+<p><strong>No!</strong> Every container records its <strong>entry stack height</strong> (the number of values sitting below it when the container opened). Instructions inside that block can never pop below that saved floor, and any concrete value pushed <em>above</em> the floor still carries its real type!</p>
+<p>Only when the stack sits right at the unreachable floor does a missing operand turn polymorphic (matching whatever type is asked). If the dead code pushes a real <code>f32</code> and then runs <code>i32.add</code>, the concrete <code>f32</code> on top still fails the <code>i32</code> check!</p>`,
+    worked: {
+      title: 'Worked Example: Protected i32 (11) Below the Block Floor',
+      steps: [
+        'Push <code>i32.const 11</code> → stack is <code>[i32]</code> (height = <code>1</code>). Open <code>block</code> (floor saved at height <code>1</code>).',
+        'Inside block: push <code>i64.const 9</code>, then execute <code>br 0</code>. Verifier resets the block’s stack back to floor <code>1</code> and marks it <code>unreachable</code>.',
+        'Next dead instruction pushes <code>f32.const 1</code> → stack is <code>[i32 | f32]</code> (1 concrete item above the floor!).',
+        'Dead <code>i32.add</code> pops top item: it finds concrete <code>f32</code> instead of <code>i32</code> → <strong>verifier rejects!</strong> Replacing <code>f32.const 1</code> with <code>i32.const 1</code> pops <code>i32</code> + polymorphic placeholder and passes.',
+      ],
+      result: 'Unreachable polymorphism only invents missing inputs at the block’s floor—it never ignores known concrete types pushed after the jump.',
+    },
+    takeaway: {
+      summary: 'Block entry heights act as a protective floor: unreachable code cannot pop below it, and any concrete types pushed above it are still strictly type-checked.',
+      next: 'Next, we inspect how WebAssembly enforces 64 KiB linear-memory walls without 32-bit wraparound exploits.',
+    },
     intro: 'Find the limit of the skipped-add rule. The stack holds 11 when a block begins. Inside, the program pushes 9 and jumps to the exit. The verifier keeps reading the skipped instructions. One of them puts a floating-point 1 on the stack before an integer add.',
     figure: { title: 'The block’s entry height is one', lines: [
       'On entry: [11 i32] | block starts here',
@@ -184,6 +345,23 @@ export const lessons = [
   {
     title: 'Will the address wrap?',
     shortTitle: 'Page bounds',
+    teach: `<p>In C or C++, a bad pointer can read secrets or corrupt neighboring code. WebAssembly prevents this with <strong>linear memory</strong>: a single isolated byte array starting at index <code>0</code>. One standard memory page is <code>65,536</code> bytes (<code>64 KiB</code>), covering addresses <code>0</code> through <code>65535</code>.</p>
+<p>A store instruction like <code>i32.store offset=1</code> takes a 32-bit base address from the stack and writes <code>4</code> bytes starting at <code>base + offset</code>. What if a malicious plugin passes <code>base = -1</code>?</p>
+<p>WebAssembly treats <code>base</code> as an <strong>unsigned 32-bit integer</strong> (<code>-1 >>> 0 = 4,294,967,295</code>), then widens the arithmetic to 64-bit precision <em>before</em> adding <code>offset</code> and width. That stops <code>4,294,967,295 + 1</code> from wrapping around 32 bits back to byte <code>0</code>!</p>`,
+    worked: {
+      title: 'Worked Example: Widened Addition vs. 32-Bit Wraparound',
+      steps: [
+        'Plugin pushes base <code>-1</code> and runs <code>i32.store offset=1</code> (4 bytes wide).',
+        'Convert base to unsigned 32-bit: <code>(-1) >>> 0 = 4,294,967,295</code>.',
+        'Add offset in widened arithmetic (NO 32-bit wrap!): <code>start = 4,294,967,295 + 1 = 4,294,967,296</code>, <code>end = 4,294,967,300</code>.',
+        'Compare <code>end <= 65536</code> → false! Traps immediately with <code>0</code> bytes modified.',
+      ],
+      result: 'Widening before adding offset guarantees huge addresses never wrap around into valid page 0.',
+    },
+    takeaway: {
+      summary: 'Linear-memory bounds checks widen unsigned base + offset + width before comparing against page size, defeating integer-wrap escapes.',
+      next: 'Next, we verify indirect function calls through a plugin’s host call table.',
+    },
     intro: 'Build the guard for a write near the edge of an address. Linear memory is one row of numbered bytes. A page contains 65,536 bytes, also called 64 KiB. For an address, the runner reads the 32 bits of −1 as the unsigned number 4,294,967,295. This write adds one byte of offset and needs four bytes.',
     figure: { title: 'Count on the full number line', lines: [
       'Page 0 covers 0 through 65535',
@@ -213,6 +391,23 @@ export const lessons = [
   {
     title: 'Which host function can run?',
     shortTitle: 'Indirect calls',
+    teach: `<p>To do useful work (like printing text or sending a network reply), a sandboxed plugin calls functions supplied by the host app—called <strong>host imports</strong>. When calling through a dynamic index (like a function pointer in C or virtual method in C++/Rust), WebAssembly uses <code>call_indirect</code>.</p>
+<p><code>call_indirect</code> looks up a numbered slot inside a fixed <strong>function table</strong> and checks two things in order: first, the verifier checks statically that the stack has the argument types and an <code>i32</code> slot index; second, at runtime the runner checks that the slot exists and that the target function’s actual <strong>signature</strong> (inputs → outputs) matches the requested signature.</p>
+<p>Even if the stack passes verification, calling slot <code>0</code> when slot <code>0</code> expects <code>i64</code> while the caller requested <code>i32</code> traps cleanly before entering the host function.</p>`,
+    worked: {
+      title: 'Worked Example: Reading Slot 0 From Memory and Calling Table[0]',
+      steps: [
+        'Load 4 zero bytes from address <code>65532</code> → pushes argument <code>0 (i32)</code>, then push slot <code>0 (i32)</code>.',
+        '<strong>Verifier:</strong> Sees <code>[i32 arg, i32 slot]</code> matching requested <code>(i32) → (i32)</code> → passes!',
+        '<strong>Runner:</strong> Looks up table slot <code>0</code>, which holds <code>echo64 (i64 → i64)</code>.',
+        'Actual signature <code>i64 → i64</code> ≠ requested <code>i32 → i32</code> → <strong>traps before calling!</strong> Switching to slot <code>1</code> (<code>echo32</code>) succeeds.',
+      ],
+      result: 'Indirect calls enforce both static argument types and exact runtime signature matching on the target table slot.',
+    },
+    takeaway: {
+      summary: 'call_indirect pairs static stack checking with runtime table bounds and signature checks so plugins can never jump into functions with mismatched arguments.',
+      next: 'Next, we compare two classic ways to implement the bytecode verifier itself: one-pass streaming vs. two-pass graphs.',
+    },
     intro: 'Your plug-in may call one of two functions supplied by the app. Such a function is a host import. The sandbox limits the plug-in to the listed functions. A table stores them in numbered slots. call_indirect takes a slot number from the stack and requests a signature, the input and result types it expects. Both functions here return their input.',
     figure: { title: 'A call through a numbered slot', lines: [
       'Read four bytes at 65532 → i32 value 0',
@@ -243,6 +438,23 @@ export const lessons = [
   {
     title: 'Two paths, one result',
     shortTitle: 'Two verifier designs',
+    teach: `<p>Why is WebAssembly verification fast enough to run on every browser page load? Because WebAssembly’s structured control flow (<code>block</code>, <code>loop</code>, <code>if/else/end</code>) lets a browser verify an entire module in a <strong>single linear pass</strong>—reading each byte once and throwing it away!</p>
+<p>Traditional compilers (and Java’s JVM verifier) often use a <strong>two-pass control-flow graph (CFG)</strong>: Pass 1 maps every branch arrow between basic blocks; Pass 2 propagates type stacks along every arrow and checks that paths meeting at a <strong>join point</strong> agree on the exact same types.</p>
+<p>Crucially, both designs check <strong>every</strong> possible path—even an <code>else</code> arm that a constant condition <code>1</code> would skip at runtime!</p>`,
+    worked: {
+      title: 'Worked Example: Condition = 1, Then = i32, Else = f64',
+      steps: [
+        'Condition <code>i32.const 1</code> enters <code>if (results: i32)</code>.',
+        '<strong>Then arm:</strong> pushes <code>7 (i32)</code> → matches promised <code>[i32]</code>.',
+        '<strong>Else arm:</strong> pushes <code>8 (f64)</code> → verifier checks <code>[f64]</code> against promised <code>[i32]</code> → <strong>rejected!</strong>',
+        'Even though runtime condition <code>1</code> would never enter <code>else</code>, static verification checks all paths before running.',
+      ],
+      result: 'Both single-pass and two-pass CFG verifiers reject the mismatched else arm before execution begins.',
+    },
+    takeaway: {
+      summary: 'WebAssembly’s structured labels enable fast single-pass verification that catches type mismatches on every reachable path—including untaken if/else arms.',
+      next: 'Finally, put everything together to audit and patch a brand-new plugin before sign-off!',
+    },
     intro: 'Check both paths through an if. The test value is 1, so a run would choose the first path. The if promises one i32 where the paths meet. A control-flow graph, or CFG, is a drawing of where execution can go. Each arrow carries the types a path leaves on the stack.',
     figure: { title: 'Two arrows into the same join', lines: [
       'Condition 1 → then: push 7 i32 → join',
@@ -272,6 +484,23 @@ export const lessons = [
   {
     title: 'Sign off on a new plug-in',
     shortTitle: 'Transfer exam',
+    teach: `<p>In a real plugin audit, a broken module often has <strong>more than one bug</strong>—and the first runtime trap hides the second defect right behind it!</p>
+<p>To sign off safely, trace two gates independently: first check the <strong>indirect call</strong> (does the table slot hold a function matching the requested <code>(i32) → (i32)</code> signature?); second check the <strong>linear-memory store</strong> (does <code>base + offset</code> plus 4 bytes fit strictly inside <code>0..65535</code>?).</p>
+<p>Remember how <code>i32.store</code> uses stack items: it expects <code>[address, value]</code> underneath, so leaving <code>65530</code> on the stack while <code>call_indirect</code> transforms <code>42</code> through <code>echo32</code> sets up the exact inputs needed by the final store.</p>`,
+    worked: {
+      title: 'Worked Example: Tracing Both Defects in the Plugin Under Review',
+      steps: [
+        'Stack before call: <code>[65530 (addr), 42 (arg), 1 (slot)]</code>. Table: <code>0 → echo32</code>, <code>1 → echo64</code>.',
+        '<strong>Defect 1 (Call):</strong> Slot <code>1</code> points to <code>echo64</code>, which rejects requested <code>(i32) → (i32)</code> → traps with <code>0</code> calls and <code>0</code> writes!',
+        '<strong>Partial fix (Slot 0, keep offset 3):</strong> <code>echo32</code> returns <code>42</code> (<code>1</code> call), then <code>65530 + 3 = 65533</code> tries writing <code>65533..65536</code> → traps on byte <code>65536</code> (<code>0</code> writes)!',
+        '<strong>Complete fix (Slot 0, offset 2):</strong> <code>echo32</code> runs (<code>1</code> call) and store writes <code>42</code> into <code>65532..65535</code> (<code>1</code> write, status <code>done</code>).',
+      ],
+      result: 'Fixing both the table slot (0) and store offset (2) achieves 1 call, 1 write, and clean completion.',
+    },
+    takeaway: {
+      summary: 'Auditing sandboxed Wasm code requires verifying static stack shapes, indirect call signatures, and widened memory bounds end to end.',
+      next: 'Experiment with your own decoded instruction streams in the Edit Bytecode console below!',
+    },
     intro: 'A new plug-in must get 42 back from a host function and save it in the last four bytes of a page. Audit the instructions before approving the change. Predict the first failure. Then choose a patch that completes exactly one call and puts 42 at the promised address.',
     figure: { title: 'The change under review', lines: [
       'Stack before call: [65530 address, 42 argument, 1 slot]',

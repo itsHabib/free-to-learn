@@ -1,10 +1,16 @@
-// course.js — renders the lessons and wires up every live control. No inline styles, no inline handlers.
+// course.js — renders Start Here primer + 8 teaching-first lessons and wires up every live control.
+// Strict CSP safe: zero inline styles, zero inline handlers, zero fetch/eval.
 import * as E from './optimizer-engine.js';
-import { lessons } from './lessons.js';
+import { startHere, lessons } from './lessons.js';
 
 const el = (tag, attrs = {}, children = []) => {
   const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) { if (k === 'html') n.innerHTML = v; else if (k === 'text') n.textContent = v; else n.setAttribute(k, v); }
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'html') n.innerHTML = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v);
+  }
   for (const c of children) n.append(c);
   return n;
 };
@@ -255,36 +261,320 @@ const labs = {
   },
 };
 
-// ---------- lesson rendering ----------
+// ---------- worked example SVG diagrams ----------
+function workedDiagram(id) {
+  const pic = svg('svg', { viewBox: '0 0 640 155', role: 'img', 'aria-label': `Worked example diagram for ${id}` });
+  if (id === 'correlation') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'state = TX (10%) AND city = Austin (2%) on 1,000,000 Rows'),
+      svg('rect', { x: 18, y: 42, width: 290, height: 86, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c' }),
+      svg('text', { x: 32, y: 66, class: 'lbl bad' }, 'Independent Guess: 2,000 rows'),
+      svg('text', { x: 32, y: 90, class: 'lbl mono' }, '0.10 × 0.02 = 0.002 -> Nested Loop'),
+      svg('text', { x: 32, y: 114, class: 'lbl bad' }, 'Actual: 100,000 random reads!'),
+      svg('rect', { x: 332, y: 42, width: 290, height: 86, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f' }),
+      svg('text', { x: 346, y: 66, class: 'lbl ok' }, 'Correlated Stats: 20,000 rows'),
+      svg('text', { x: 346, y: 90, class: 'lbl mono' }, 'Austin implies TX -> exact 2%'),
+      svg('text', { x: 346, y: 114, class: 'lbl ok' }, 'Picks Seq Scan + Hash Join (fast)'),
+    );
+  } else if (id === 'scan-crossover') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, '5% Scattered Matches (50,000 Rows) on 50,000 Pages'),
+      svg('text', { x: 18, y: 60, class: 'lbl ok' }, 'Seq Scan:'),
+      svg('rect', { x: 150, y: 44, width: 115, height: 26, fill: '#1a6b2f' }),
+      svg('text', { x: 278, y: 62, class: 'lbl mono' }, '50,000 pages × 1 = 50,000 units'),
+      svg('text', { x: 18, y: 104, class: 'lbl bad' }, 'Index Scan:'),
+      svg('rect', { x: 150, y: 88, width: 460, height: 26, fill: '#8a1c1c' }),
+      svg('text', { x: 150, y: 136, class: 'lbl bad' }, '50,000 random reads × 4 = 200,000 units (4x slower!)'),
+    );
+  } else if (id === 'histograms') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, '10,000 Rows, 100 Cities: City 7 Holds 60%'),
+      svg('rect', { x: 18, y: 42, width: 288, height: 84, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c' }),
+      svg('text', { x: 32, y: 66, class: 'lbl bad' }, 'Uniform (1 / n_distinct)'),
+      svg('text', { x: 32, y: 90, class: 'lbl mono' }, '1 / 100 = 1% -> 100 rows'),
+      svg('text', { x: 32, y: 112, class: 'lbl bad' }, '60x TOO SMALL'),
+      svg('rect', { x: 332, y: 42, width: 290, height: 84, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f' }),
+      svg('text', { x: 346, y: 66, class: 'lbl ok' }, 'MCV List + Histogram'),
+      svg('text', { x: 346, y: 90, class: 'lbl mono' }, 'MCV[7] = 0.60 -> 6,000 rows'),
+      svg('text', { x: 346, y: 112, class: 'lbl ok' }, 'Exact match (1.0x error)'),
+    );
+  } else if (id === 'join-algorithms') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'Grace Hash Spill Cliff: 10,000-Page Build Side vs. work_mem'),
+      svg('rect', { x: 18, y: 42, width: 288, height: 84, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f' }),
+      svg('text', { x: 32, y: 66, class: 'lbl ok' }, 'work_mem = 16,384 (FITS)'),
+      svg('text', { x: 32, y: 90, class: 'lbl mono' }, '10,000 < 16,384 -> 1 pass'),
+      svg('text', { x: 32, y: 112, class: 'lbl ok' }, '60,000 total pages read'),
+      svg('rect', { x: 332, y: 42, width: 290, height: 84, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c' }),
+      svg('text', { x: 346, y: 66, class: 'lbl bad' }, 'work_mem = 4,000 (SPILLS)'),
+      svg('text', { x: 346, y: 90, class: 'lbl mono' }, '10,000 > 4,000 -> 2 passes'),
+      svg('text', { x: 346, y: 112, class: 'lbl bad' }, 'Write + re-read both -> ~3x I/O!'),
+    );
+  } else if (id === 'join-order') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, '6 Tables = 42 Shapes × 720 Orders = 30,240 Join Trees'),
+      svg('rect', { x: 18, y: 44, width: 170, height: 64, rx: 6, fill: '#eef4ff', stroke: '#1d4ed8' }),
+      svg('text', { x: 103, y: 68, 'text-anchor': 'middle', class: 'lbl cobalt' }, '42 Shapes'),
+      svg('text', { x: 103, y: 90, 'text-anchor': 'middle', class: 'lbl mono' }, 'Catalan(5)'),
+      svg('text', { x: 205, y: 82, 'text-anchor': 'middle', class: 'lbl' }, '×'),
+      svg('rect', { x: 224, y: 44, width: 170, height: 64, rx: 6, fill: '#eef4ff', stroke: '#1d4ed8' }),
+      svg('text', { x: 309, y: 68, 'text-anchor': 'middle', class: 'lbl cobalt' }, '720 Orders'),
+      svg('text', { x: 309, y: 90, 'text-anchor': 'middle', class: 'lbl mono' }, '6! leaves'),
+      svg('text', { x: 411, y: 82, 'text-anchor': 'middle', class: 'lbl' }, '='),
+      svg('rect', { x: 430, y: 44, width: 192, height: 64, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c' }),
+      svg('text', { x: 526, y: 68, 'text-anchor': 'middle', class: 'lbl bad' }, '30,240 Trees'),
+      svg('text', { x: 526, y: 90, 'text-anchor': 'middle', class: 'lbl bad' }, '(28T at 12 tables!)'),
+      svg('text', { x: 18, y: 138, class: 'lbl muted' }, 'Left-deep cuts 6 tables to 720, yet still explodes at 12 tables (479M).'),
+    );
+  } else if (id === 'selinger') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'FROM orders, regions, customers: Written Order vs. Selinger DP'),
+      svg('rect', { x: 18, y: 42, width: 288, height: 84, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c' }),
+      svg('text', { x: 32, y: 66, class: 'lbl bad' }, 'Naive: orders × regions first'),
+      svg('text', { x: 32, y: 90, class: 'lbl mono' }, 'No shared key -> cross product'),
+      svg('text', { x: 32, y: 112, class: 'lbl bad' }, '1M × 50 = 50,000,000 rows!'),
+      svg('rect', { x: 332, y: 42, width: 290, height: 84, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f' }),
+      svg('text', { x: 346, y: 66, class: 'lbl ok' }, 'Selinger DP: skip disconnected'),
+      svg('text', { x: 346, y: 90, class: 'lbl mono' }, 'Joins customers ⋈ regions first'),
+      svg('text', { x: 346, y: 112, class: 'lbl ok' }, 'Only 2^n subsets + sort orders'),
+    );
+  } else if (id === 'pushdown') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'Rank Filters by cost / (1 - sel): P Runs Before Expensive Q'),
+      svg('rect', { x: 18, y: 42, width: 288, height: 84, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f' }),
+      svg('text', { x: 32, y: 66, class: 'lbl ok' }, 'P first (rank 2.0 < 10.1)'),
+      svg('text', { x: 32, y: 90, class: 'lbl mono' }, '1,000×1 + 500×10 = 6,000'),
+      svg('text', { x: 32, y: 112, class: 'lbl ok' }, 'Q only inspects 500 rows'),
+      svg('rect', { x: 332, y: 42, width: 290, height: 84, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c' }),
+      svg('text', { x: 346, y: 66, class: 'lbl bad' }, 'Q first (wrong order)'),
+      svg('text', { x: 346, y: 90, class: 'lbl mono' }, '1,000×10 + 10×1 = 10,010'),
+      svg('text', { x: 346, y: 112, class: 'lbl bad' }, '67% extra CPU wasted'),
+    );
+  } else {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'Stale Stats (200 Est vs. 1M Actual) -> ~100x Slowdown Fixed by ANALYZE'),
+      svg('rect', { x: 18, y: 42, width: 288, height: 84, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c' }),
+      svg('text', { x: 32, y: 66, class: 'lbl bad' }, 'Before ANALYZE (orders=200)'),
+      svg('text', { x: 32, y: 90, class: 'lbl mono' }, 'Nested Loop -> 5M random reads'),
+      svg('text', { x: 32, y: 112, class: 'lbl bad' }, '~100x slower than optimal'),
+      svg('rect', { x: 332, y: 42, width: 290, height: 84, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f' }),
+      svg('text', { x: 346, y: 66, class: 'lbl ok' }, 'After ANALYZE (orders=1M)'),
+      svg('text', { x: 346, y: 90, class: 'lbl mono' }, 'Flips to Hash Join (orders probe)'),
+      svg('text', { x: 346, y: 112, class: 'lbl ok' }, 'Cost drops ~100x instantly'),
+    );
+  }
+  return pic;
+}
+
+// ---------- lesson & start-here rendering ----------
+const main = document.getElementById('main');
+const nav = document.getElementById('nav');
+let current = (() => {
+  if (location.hash === '' || location.hash === '#start-here') return -1;
+  const i = lessons.findIndex((l) => '#' + l.id === location.hash);
+  return i >= 0 ? i : -1;
+})();
+
 function predictBlock(p, label) {
   const box = el('div', { class: 'predict' }, [el('div', { class: 'q', text: p.q })]);
-  const opts = el('div', { class: 'options', role: 'group', 'aria-label': label }); const reveal = el('div', { class: 'reveal', hidden: '' });
+  const opts = el('div', { class: 'options', role: 'group', 'aria-label': label });
+  const reveal = el('div', { class: 'reveal', hidden: '' });
   p.options.forEach((o, i) => {
     const b = el('button', { type: 'button', text: o, 'data-predict': String(i) });
-    b.addEventListener('click', () => { for (const x of opts.children) x.removeAttribute('data-state'); b.setAttribute('data-state', i === p.answer ? 'right' : 'wrong'); reveal.innerHTML = (i === p.answer ? '<b>Right.</b> ' : '<b>Not quite.</b> ') + (p.reveal || p.why); reveal.removeAttribute('hidden'); });
+    b.addEventListener('click', () => {
+      for (const x of opts.children) x.removeAttribute('data-state');
+      b.setAttribute('data-state', i === p.answer ? 'right' : 'wrong');
+      reveal.innerHTML = (i === p.answer ? '<b>Right.</b> ' : '<b>Not quite.</b> ') + (p.reveal || p.why);
+      reveal.removeAttribute('hidden');
+    });
     opts.append(b);
   });
-  box.append(opts, reveal); return box;
+  box.append(opts, reveal);
+  return box;
 }
 const step = (label, children) => el('section', { class: 'step' }, [el('span', { class: 'label', text: label }), ...children]);
-function renderLesson(l) {
-  const main = document.getElementById('main'); main.replaceChildren();
-  const labBox = el('div', { class: 'lab' }, [el('p', { class: 'note', html: l.labIntro })]);
-  const art = el('article', { 'aria-labelledby': 'h-' + l.id }, [
-    el('h2', { id: 'h-' + l.id, text: l.title }),
-    step('Hook', [el('div', { html: l.hook })]),
-    step('Predict', [predictBlock(l.predict, 'Prediction')]),
-    step('Lab', [labBox]),
-    step('The code that decides', [el('pre', { class: 'slice', text: l.code.join('\n') }), el('p', { class: 'note', html: l.codeNote })]),
-    step('Flip', [el('p', { html: l.flip })]),
-    step('Transfer check', [predictBlock(l.transfer, 'Transfer check')]),
+
+function renderNav() {
+  const startBtn = el('button', { type: 'button', text: startHere.navLabel, 'aria-current': String(current === -1), 'data-lesson': 'start-here' });
+  startBtn.addEventListener('click', () => { current = -1; render(); window.scrollTo(0, 0); });
+  const lessonBtns = lessons.map((l, i) => {
+    const b = el('button', { type: 'button', text: l.navLabel, 'aria-label': l.title, 'aria-current': String(i === current), 'data-lesson': l.id });
+    b.addEventListener('click', () => { current = i; render(); window.scrollTo(0, 0); });
+    return b;
+  });
+  nav.replaceChildren(startBtn, ...lessonBtns);
+}
+
+function renderStartHere() {
+  history.replaceState(null, '', '#start-here');
+
+  // Part 1: What Is a SQL Query Optimizer & Where Does It Run Today?
+  const archSvg = svg('svg', { viewBox: '0 0 640 150', role: 'img', 'aria-label': 'How a SQL query optimizer uses table statistics to choose an execution plan' });
+  archSvg.append(
+    svg('rect', { x: 16, y: 24, width: 170, height: 80, rx: 6, fill: '#fff', stroke: '#1d1b16', 'stroke-width': 2 }),
+    svg('text', { x: 101, y: 56, 'text-anchor': 'middle', class: 'lbl' }, 'SQL Query (WHAT)'),
+    svg('text', { x: 101, y: 80, 'text-anchor': 'middle', class: 'lbl muted' }, 'WHERE state=TX...'),
+    svg('line', { x1: 186, y1: 64, x2: 222, y2: 64, stroke: '#1d1b16', 'stroke-width': 2 }),
+    svg('rect', { x: 224, y: 24, width: 182, height: 80, rx: 6, fill: '#eef4ff', stroke: '#1d4ed8', 'stroke-width': 2 }),
+    svg('text', { x: 315, y: 56, 'text-anchor': 'middle', class: 'lbl cobalt' }, 'Cost Optimizer'),
+    svg('text', { x: 315, y: 80, 'text-anchor': 'middle', class: 'lbl muted' }, 'reads table stats'),
+    svg('line', { x1: 406, y1: 64, x2: 442, y2: 64, stroke: '#1a6b2f', 'stroke-width': 2 }),
+    svg('rect', { x: 444, y: 24, width: 180, height: 80, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f', 'stroke-width': 2 }),
+    svg('text', { x: 534, y: 56, 'text-anchor': 'middle', class: 'lbl ok' }, 'Best Plan (HOW)'),
+    svg('text', { x: 534, y: 80, 'text-anchor': 'middle', class: 'lbl muted' }, 'Scan + Join Order'),
+    svg('text', { x: 18, y: 136, class: 'lbl muted' }, 'Runs inside Postgres, DuckDB, MySQL, and Snowflake before reading a single data page.'),
+  );
+
+  const part1 = el('section', { class: 'primer-section' }, [
+    el('span', { class: 'primer-kicker', text: 'Part 1 · What Is This System & Where Does It Run?' }),
+    el('h3', { text: 'What a SQL Query Optimizer Actually Does' }),
+    el('p', { html: 'When you write a SQL query like <code>SELECT * FROM orders WHERE state = \'TX\' AND city = \'Austin\'</code>, you only tell the database <strong>what</strong> rows you want—never <strong>how</strong> to fetch them. Should it scan the whole table sequentially, or jump row-by-row through an index? Which table should it filter and join first?' }),
+    el('p', { html: 'Inside <strong>PostgreSQL</strong>, <strong>DuckDB</strong>, <strong>MySQL</strong>, and <strong>Snowflake</strong>, a <strong>query optimizer</strong> acts like a GPS route planner before any disk I/O (input/output disk reads) begins. It looks at compact summaries of your tables (row counts, histograms, and common-value lists) to price different scan and join plans—choosing the fastest path automatically.' }),
+    archSvg,
   ]);
-  main.append(art); labs[l.lab](labBox);
-  for (const b of document.querySelectorAll('#nav button')) b.setAttribute('aria-current', String(b.dataset.lesson === l.id));
+
+  // Part 2: Interactive 10ms Plan vs 30s Bad-Estimate Disaster Visualizer
+  let planMode = 'bad';
+  let actualRows = 20000;
+  const planSvg = svg('svg', { viewBox: '0 0 640 155', role: 'img', 'aria-label': 'Bad estimate random reads vs fresh stats sequential plan' });
+  const planVerdict = el('div', { class: 'verdict-box' });
+
+  const drawPlanCompare = () => {
+    const randomReads = actualRows * 5;
+    const badCost = randomReads * 4;
+    const goodCost = 50000 + 50000;
+    const badMs = Math.round((badCost / goodCost) * 50);
+    planSvg.replaceChildren();
+    planSvg.append(
+      svg('text', { x: 20, y: 24, class: 'lbl' }, planMode === 'bad'
+        ? `Bad Estimate (Thinks 2,000 rows, Really ${fmt(actualRows)}) -> Index Nested Loop`
+        : `Accurate Stats (Knows ${fmt(actualRows)} rows) -> Sequential Scan + Hash Join`),
+    );
+    if (planMode === 'bad') {
+      const barW = Math.min(540, Math.max(90, Math.round((badCost / 1600000) * 540)));
+      planSvg.append(
+        svg('rect', { x: 20, y: 40, width: barW, height: 30, rx: 4, fill: '#f6e6e6', stroke: '#8a1c1c', 'stroke-width': 2 }),
+        svg('text', { x: 20, y: 94, class: 'lbl bad' }, `${fmt(randomReads)} random disk jumps (~${badMs} ms+)`),
+        svg('text', { x: 20, y: 122, class: 'lbl muted' }, 'Underestimating rows tricks the planner into jumping page-by-page instead of streaming!'),
+      );
+      planVerdict.className = 'verdict-box danger';
+      planVerdict.innerHTML = `<strong>SLOWDOWN DISASTER (~${fmtX(badCost / goodCost)} slower):</strong> Planner guessed 2,000 rows and picked a per-row Index Nested Loop (row-by-row index lookups). At run time <b>${fmt(actualRows)}</b> rows arrive, triggering <b>${fmt(randomReads)}</b> random page reads.`;
+    } else {
+      planSvg.append(
+        svg('rect', { x: 20, y: 40, width: 70, height: 30, rx: 4, fill: '#eef6ef', stroke: '#1a6b2f', 'stroke-width': 2 }),
+        svg('text', { x: 102, y: 61, class: 'lbl ok' }, `1 sequential sweep + Hash Join (~50 ms)`),
+        svg('text', { x: 20, y: 104, class: 'lbl ok' }, 'Planner sees true row count and streams pages sequentially in one pass.'),
+      );
+      planVerdict.className = 'verdict-box safe';
+      planVerdict.innerHTML = `<strong>FAST PLAN (~50 ms):</strong> With accurate statistics, the planner skips random index jumps and streams the table sequentially into a Hash Join (one-pass in-memory hash table match).`;
+    }
+  };
+
+  const part2 = el('section', { class: 'primer-section' }, [
+    el('span', { class: 'primer-kicker', text: 'Part 2 · Why Anyone Cares (Interactive Plan-Disaster Visualizer)' }),
+    el('h3', { text: '50-Millisecond Plan vs. Bad-Estimate Slowdown' }),
+    el('div', { class: 'controls' }, [
+      toggle('Planner Statistics', [['bad', 'Bad Estimate (100,000+ Random Jumps)'], ['good', 'Fresh Stats (Sequential Sweep + Hash Join)']], planMode, (v) => { planMode = v; drawPlanCompare(); }),
+      slider('True Matching Rows (while planner thinks 2,000)', 10000, 80000, 5000, actualRows, (v) => { actualRows = v; drawPlanCompare(); }),
+    ]),
+    planSvg,
+    planVerdict,
+  ]);
+  drawPlanCompare();
+
+  // Part 3: Visual Glossary of 4 Building Blocks
+  const part3 = el('section', { class: 'primer-section' }, [
+    el('span', { class: 'primer-kicker', text: 'Part 3 · Plain-English Visual Glossary' }),
+    el('h3', { text: 'The 4 Building Blocks of Query Optimization' }),
+    el('div', { class: 'primer-grid' }, startHere.glossary.map((g) =>
+      el('div', { class: `primer-card ${g.cls}`, html: `<strong>${g.title}</strong>${g.desc}` }),
+    )),
+  ]);
+
+  // Part 4: Roadmap + Start Lesson 1 CTA
+  const part4 = el('section', { class: 'primer-section' }, [
+    el('span', { class: 'primer-kicker', text: 'Your 8-Lesson Roadmap' }),
+    el('h3', { text: 'What You Will Build Across Three Acts' }),
+    el('div', { class: 'primer-grid three' }, startHere.acts.map((a) =>
+      el('div', { class: 'primer-card info', html: `<strong>${a.kicker}</strong><p><b>${a.title}</b></p><p>${a.desc}</p>` }),
+    )),
+    el('div', { class: 'cta-row' }, [
+      el('button', {
+        type: 'button',
+        class: 'cta-btn',
+        text: 'Start Lesson 1: Trigger the Independence Trap →',
+        onclick: () => { current = 0; render(); window.scrollTo(0, 0); },
+      }),
+    ]),
+  ]);
+
+  main.replaceChildren(el('article', {}, [
+    el('span', { class: 'act-kicker', text: 'Start Here · 3-Minute Visual Primer' }),
+    el('h2', { text: startHere.title }),
+    el('p', { class: 'lesson-subtitle', text: startHere.subtitle }),
+    part1,
+    part2,
+    part3,
+    part4,
+  ]));
+}
+
+function renderLesson(l) {
+  const labBox = el('div', { class: 'lab' });
+  const workedCard = el('div', { class: 'worked-card' }, [
+    workedDiagram(l.id),
+    el('div', { class: 'worked-title', text: l.worked.title }),
+    el('ol', { class: 'worked-steps' }, l.worked.steps.map((s) => el('li', { html: s }))),
+    el('div', { class: 'worked-result', html: `<strong>Result:</strong> ${l.worked.result}` }),
+  ]);
+
+  const tryBox = el('div', { class: 'try-box' }, [
+    el('h3', { text: 'Try This 20-Second Experiment' }),
+    el('ol', { class: 'try-steps' }, l.labSteps.map((s) => el('li', { html: s }))),
+  ]);
+
+  const codeWalk = el('ul', { class: 'code-walkthrough' }, l.codeWalkthrough.map((w) =>
+    el('li', { html: `<code>${w.line}</code> — ${w.note}` }),
+  ));
+
+  const takeawayBox = el('div', { class: 'takeaway-box' }, [
+    el('h3', { text: 'Key Takeaway & Next Up' }),
+    el('p', { text: l.takeaway.summary }),
+    el('p', { html: `<strong>Next:</strong> ${l.takeaway.next}` }),
+  ]);
+
+  const art = el('article', { 'aria-labelledby': 'h-' + l.id }, [
+    el('span', { class: 'act-kicker', text: l.act }),
+    el('h2', { id: 'h-' + l.id, text: l.title }),
+    el('p', { class: 'lesson-subtitle', text: l.subtitle }),
+    step('1 · The Big Idea', [el('div', { class: 'teach-prose', html: l.hook + l.teach })]),
+    step('2 · Worked Step-by-Step Example', [workedCard]),
+    step('3 · Hands-On Lab: See It Live', [tryBox, el('p', { html: l.labIntro }), labBox]),
+    step('4 · Check Your Understanding', [predictBlock(l.predict, 'Prediction')]),
+    step('5 · The Code That Decides', [el('pre', { class: 'slice', text: l.code.join('\n') }), el('p', { class: 'note', html: l.codeNote }), codeWalk, el('p', { class: 'note', html: l.flip })]),
+    step('6 · Apply It to a Fresh Case', [predictBlock(l.transfer, 'Transfer check'), takeawayBox]),
+    el('div', { class: 'pager' }, [
+      (() => { const b = el('button', { type: 'button', text: current === 0 ? '← Back to Start Here' : '← Previous lesson' }); b.addEventListener('click', () => { current--; render(); window.scrollTo(0, 0); }); return b; })(),
+      (() => { const b = el('button', { type: 'button', text: 'Next lesson →', ...(current === lessons.length - 1 ? { disabled: '' } : {}) }); b.addEventListener('click', () => { current++; render(); window.scrollTo(0, 0); }); return b; })(),
+    ]),
+  ]);
+  main.replaceChildren(art);
+  labs[l.lab](labBox);
   if (location.hash !== '#' + l.id) history.replaceState(null, '', '#' + l.id);
 }
-const nav = document.getElementById('nav');
-lessons.forEach((l, i) => { const b = el('button', { type: 'button', text: String(i + 1), 'aria-label': l.title, 'data-lesson': l.id }); b.addEventListener('click', () => { renderLesson(l); window.scrollTo(0, 0); }); nav.append(b); });
-const fromHash = () => renderLesson(lessons.find((l) => '#' + l.id === location.hash) || lessons[0]);
-window.addEventListener('hashchange', fromHash);
-fromHash();
+
+function render() {
+  renderNav();
+  if (current === -1) renderStartHere();
+  else renderLesson(lessons[current]);
+}
+
+window.addEventListener('hashchange', () => {
+  if (location.hash === '' || location.hash === '#start-here') current = -1;
+  else {
+    const i = lessons.findIndex((l) => '#' + l.id === location.hash);
+    if (i >= 0) current = i;
+  }
+  render();
+});
+render();

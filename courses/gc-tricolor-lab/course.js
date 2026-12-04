@@ -1,7 +1,8 @@
-// course.js — renders the lessons and wires up every live control. No inline styles, no inline handlers.
+// course.js — renders Start Here primer + 9 teaching-first lessons and wires up every live control.
+// Strict CSP safe: zero inline styles, zero inline handlers, zero fetch/eval.
 import { Heap, Marker, sweep, invariants, barrierWrite, lostObjectScenario, deleteDuringMarkScenario, insertThenDeleteScenario,
   RefCountHeap, stwPause, buildRandomHeap, GenHeap, copyCollect, stress, WHITE, GREY, BLACK } from './gc-engine.js';
-import { lessons } from './lessons.js';
+import { startHere, lessons } from './lessons.js';
 
 const el = (tag, attrs = {}, children = []) => {
   const n = document.createElement(tag);
@@ -257,9 +258,139 @@ const labs = {
   },
 };
 
-// ---------- lesson rendering ----------
+// ---------- worked example SVG diagrams ----------
+function workedDiagram(id) {
+  const pic = svg('svg', { viewBox: '0 0 640 155', role: 'img', 'aria-label': `Worked example diagram for ${id}` });
+  if (id === 'lost-object') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'Two-Move Lost Object Bug: A.ref = C then B.ref = null'),
+      svg('circle', { cx: 80, cy: 78, r: 24, fill: '#1d1b16', stroke: '#1d1b16', 'stroke-width': 2 }),
+      svg('text', { x: 80, y: 84, 'text-anchor': 'middle', class: 'lbl', fill: '#fff' }, 'A'),
+      svg('circle', { cx: 260, cy: 78, r: 24, fill: '#9a948a', stroke: '#1d1b16', 'stroke-width': 2 }),
+      svg('text', { x: 260, y: 84, 'text-anchor': 'middle', class: 'lbl' }, 'B'),
+      svg('circle', { cx: 450, cy: 78, r: 24, fill: '#fff', stroke: '#8a1c1c', 'stroke-width': 2.5, 'stroke-dasharray': '4 3' }),
+      svg('text', { x: 450, y: 84, 'text-anchor': 'middle', class: 'lbl bad' }, 'C'),
+      svg('path', { d: 'M 98 58 Q 265 18 432 58', fill: 'none', stroke: '#1a6b2f', 'stroke-width': 2.5 }),
+      svg('text', { x: 265, y: 34, 'text-anchor': 'middle', class: 'lbl ok' }, '1. A.ref = C (new)'),
+      svg('line', { x1: 284, y1: 78, x2: 424, y2: 78, stroke: '#8a1c1c', 'stroke-width': 2, 'stroke-dasharray': '5 4' }),
+      svg('text', { x: 354, y: 98, 'text-anchor': 'middle', class: 'lbl bad' }, '2. B.ref = null (cut)'),
+      svg('text', { x: 18, y: 138, class: 'lbl muted' }, 'Barrier OFF: Black A is never re-scanned; C stays White and gets swept!'),
+    );
+  } else if (id === 'reachability') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'Cycle X <-> Y After root = null'),
+      svg('rect', { x: 18, y: 42, width: 284, height: 88, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c' }),
+      svg('text', { x: 32, y: 66, class: 'lbl bad' }, 'Reference Counting: LEAKED'),
+      svg('text', { x: 32, y: 90, class: 'lbl mono' }, 'X.count = 1 (from Y)'),
+      svg('text', { x: 32, y: 112, class: 'lbl mono' }, 'Y.count = 1 (from X) -> 0 freed'),
+      svg('rect', { x: 332, y: 42, width: 290, height: 88, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f' }),
+      svg('text', { x: 346, y: 66, class: 'lbl ok' }, 'Reachability: BOTH FREED'),
+      svg('text', { x: 346, y: 90, class: 'lbl mono' }, 'Trace from roots = {}'),
+      svg('text', { x: 346, y: 112, class: 'lbl ok' }, 'Neither visited -> reclaimed'),
+    );
+  } else if (id === 'stop-the-world') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, '10M Objects: 10% Live (70 ms) vs. 90% Live (230 ms)'),
+      svg('text', { x: 18, y: 58, class: 'lbl muted' }, '10% live:'),
+      svg('rect', { x: 110, y: 42, width: 42, height: 24, fill: '#8a1c1c' }),
+      svg('rect', { x: 152, y: 42, width: 105, height: 24, fill: '#1a6b2f' }),
+      svg('text', { x: 268, y: 60, class: 'lbl mono' }, '20ms mark + 50ms sweep = 70ms'),
+      svg('text', { x: 18, y: 102, class: 'lbl muted' }, '90% live:'),
+      svg('rect', { x: 110, y: 86, width: 378, height: 24, fill: '#8a1c1c' }),
+      svg('rect', { x: 488, y: 86, width: 105, height: 24, fill: '#1a6b2f' }),
+      svg('text', { x: 110, y: 134, class: 'lbl bad' }, '180ms mark + 50ms sweep = 230ms (~3.3x slower!)'),
+    );
+  } else if (id === 'tri-color') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'Strong vs. Weak Tri-Color Invariants'),
+      svg('rect', { x: 18, y: 42, width: 290, height: 90, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c' }),
+      svg('text', { x: 32, y: 66, class: 'lbl bad' }, 'Strong: NO Black -> White'),
+      svg('text', { x: 32, y: 90, class: 'lbl mono' }, 'A (Black) -> C (White)'),
+      svg('text', { x: 32, y: 114, class: 'lbl bad' }, 'Status: BROKEN'),
+      svg('rect', { x: 332, y: 42, width: 290, height: 90, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f' }),
+      svg('text', { x: 346, y: 66, class: 'lbl ok' }, 'Weak: Grey -> ... -> White exists'),
+      svg('text', { x: 346, y: 90, class: 'lbl mono' }, 'B (Grey) -> C (White)'),
+      svg('text', { x: 346, y: 114, class: 'lbl ok' }, 'Status: HOLDS (until B->C cut)'),
+    );
+  } else if (id === 'dijkstra') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'Dijkstra Barrier: Store Shades Target Grey -> Un-store Leaves Floating Garbage'),
+      svg('rect', { x: 18, y: 42, width: 186, height: 60, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f' }),
+      svg('text', { x: 111, y: 66, 'text-anchor': 'middle', class: 'lbl mono' }, '1. A.ref = C'),
+      svg('text', { x: 111, y: 88, 'text-anchor': 'middle', class: 'lbl ok' }, 'Barrier: C = GREY'),
+      svg('line', { x1: 204, y1: 72, x2: 234, y2: 72, stroke: '#1d1b16', 'stroke-width': 2 }),
+      svg('rect', { x: 236, y: 42, width: 186, height: 60, rx: 6, fill: '#fff', stroke: '#b45309' }),
+      svg('text', { x: 329, y: 66, 'text-anchor': 'middle', class: 'lbl mono' }, '2. A.ref = null'),
+      svg('text', { x: 329, y: 88, 'text-anchor': 'middle', class: 'lbl muted' }, 'C stays GREY'),
+      svg('line', { x1: 422, y1: 72, x2: 452, y2: 72, stroke: '#1d1b16', 'stroke-width': 2 }),
+      svg('rect', { x: 454, y: 42, width: 168, height: 60, rx: 6, fill: '#fef3c7', stroke: '#b45309' }),
+      svg('text', { x: 538, y: 66, 'text-anchor': 'middle', class: 'lbl' }, '3. Sweep'),
+      svg('text', { x: 538, y: 88, 'text-anchor': 'middle', class: 'lbl muted' }, 'Floating garbage'),
+      svg('text', { x: 18, y: 134, class: 'lbl muted' }, 'C survives this cycle and is freed cleanly on the very next cycle.'),
+    );
+  } else if (id === 'yuasa') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'Yuasa SATB Barrier: Shades Old Overwritten Slot on Delete'),
+      svg('rect', { x: 18, y: 42, width: 288, height: 84, rx: 6, fill: '#eef4ff', stroke: '#1d4ed8' }),
+      svg('text', { x: 32, y: 66, class: 'lbl cobalt' }, 'Yuasa: A.ref = null'),
+      svg('text', { x: 32, y: 90, class: 'lbl mono' }, 'old = B (White) -> B = GREY'),
+      svg('text', { x: 32, y: 112, class: 'lbl ok' }, 'Kept this cycle (snapshot)'),
+      svg('rect', { x: 332, y: 42, width: 290, height: 84, rx: 6, fill: '#fff', stroke: '#9a948a' }),
+      svg('text', { x: 346, y: 66, class: 'lbl' }, 'Dijkstra: A.ref = null'),
+      svg('text', { x: 346, y: 90, class: 'lbl mono' }, 'target = null (nothing to shade)'),
+      svg('text', { x: 346, y: 112, class: 'lbl muted' }, 'Dead B freed immediately'),
+    );
+  } else if (id === 'card-table') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, '512-Byte Cards: 3 Dirty Cards = At Most 24 of 10,000 Old Objects Scanned'),
+      svg('rect', { x: 18, y: 42, width: 136, height: 58, rx: 4, fill: '#fff', stroke: '#1d1b16' }),
+      svg('text', { x: 86, y: 66, 'text-anchor': 'middle', class: 'lbl muted' }, 'Card 0: Clean'),
+      svg('text', { x: 86, y: 86, 'text-anchor': 'middle', class: 'lbl ok' }, 'SKIPPED'),
+      svg('rect', { x: 172, y: 42, width: 136, height: 58, rx: 4, fill: '#f6e6e6', stroke: '#8a1c1c', 'stroke-width': 2 }),
+      svg('text', { x: 240, y: 66, 'text-anchor': 'middle', class: 'lbl bad' }, 'Card 1: DIRTY'),
+      svg('text', { x: 240, y: 86, 'text-anchor': 'middle', class: 'lbl mono' }, '8 objs scanned'),
+      svg('rect', { x: 326, y: 42, width: 136, height: 58, rx: 4, fill: '#fff', stroke: '#1d1b16' }),
+      svg('text', { x: 394, y: 66, 'text-anchor': 'middle', class: 'lbl muted' }, 'Card 2: Clean'),
+      svg('text', { x: 394, y: 86, 'text-anchor': 'middle', class: 'lbl ok' }, 'SKIPPED'),
+      svg('rect', { x: 480, y: 42, width: 142, height: 58, rx: 4, fill: '#f6e6e6', stroke: '#8a1c1c', 'stroke-width': 2 }),
+      svg('text', { x: 551, y: 66, 'text-anchor': 'middle', class: 'lbl bad' }, 'Card 3: DIRTY'),
+      svg('text', { x: 551, y: 86, 'text-anchor': 'middle', class: 'lbl mono' }, '8 objs scanned'),
+      svg('text', { x: 18, y: 132, class: 'lbl muted' }, 'addr(src) >> 9 finds the 512-byte card in 1 bitshift instruction.'),
+    );
+  } else if (id === 'copying') {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'Forwarding Pointer: A[B, B] Copies 32-Byte B Once'),
+      svg('rect', { x: 18, y: 42, width: 274, height: 74, rx: 6, fill: '#fff', stroke: '#1d1b16' }),
+      svg('text', { x: 32, y: 66, class: 'lbl' }, 'From-space (with garbage)'),
+      svg('text', { x: 32, y: 92, class: 'lbl mono' }, '[A] [G1] [B->@32] [D]'),
+      svg('line', { x1: 292, y1: 79, x2: 338, y2: 79, stroke: '#1a6b2f', 'stroke-width': 2.5 }),
+      svg('rect', { x: 340, y: 42, width: 282, height: 74, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f' }),
+      svg('text', { x: 354, y: 66, class: 'lbl ok' }, 'To-space (compacted, 0 holes)'),
+      svg('text', { x: 354, y: 92, class: 'lbl mono' }, '[A@0: 32,32] [B@32]'),
+      svg('text', { x: 18, y: 142, class: 'lbl muted' }, '64 live bytes copied; G1 and D are never even touched.'),
+    );
+  } else {
+    pic.append(
+      svg('text', { x: 18, y: 24, class: 'lbl' }, 'Pause Budget (0.1 ms = 2 objs/slice) vs. Barrier Safety'),
+      svg('rect', { x: 18, y: 42, width: 290, height: 84, rx: 6, fill: '#fdf2f2', stroke: '#8a1c1c' }),
+      svg('text', { x: 32, y: 66, class: 'lbl bad' }, '0.1 ms + Barrier OFF'),
+      svg('text', { x: 32, y: 90, class: 'lbl mono' }, '20+ hostile mutator turns'),
+      svg('text', { x: 32, y: 112, class: 'lbl bad' }, 'Live objects LOST every seed'),
+      svg('rect', { x: 332, y: 42, width: 290, height: 84, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f' }),
+      svg('text', { x: 346, y: 66, class: 'lbl ok' }, '0.1 ms + Dijkstra / Yuasa'),
+      svg('text', { x: 346, y: 90, class: 'lbl mono' }, 'Max pause 0.10 ms'),
+      svg('text', { x: 346, y: 112, class: 'lbl ok' }, '0 lost objects across 40 seeds'),
+    );
+  }
+  return pic;
+}
+
+// ---------- lesson & start-here rendering ----------
 const main = document.getElementById('main'), nav = document.getElementById('nav');
-let current = Math.max(0, lessons.findIndex((l) => '#' + l.id === location.hash));
+const initialIdx = location.hash === '' || location.hash === '#start-here'
+  ? -1
+  : lessons.findIndex((l) => '#' + l.id === location.hash);
+let current = initialIdx >= 0 ? initialIdx : -1;
 
 function quiz(p, kind) {
   const box = el('div', { class: 'predict' }, [el('div', { class: 'q', html: p.q })]);
@@ -275,25 +406,191 @@ function quiz(p, kind) {
 }
 function step(label, ...children) { return el('section', { class: 'step' }, [el('span', { class: 'label', text: label }), ...children]); }
 
-function render() {
+function renderNav() {
+  const startBtn = el('button', {
+    type: 'button',
+    text: startHere.navLabel,
+    'aria-current': String(current === -1),
+    onclick: () => { current = -1; render(); window.scrollTo(0, 0); },
+  });
+  const lessonBtns = lessons.map((x, i) => el('button', {
+    type: 'button',
+    text: x.navLabel,
+    'aria-label': x.title,
+    'aria-current': String(i === current),
+    onclick: () => { current = i; render(); window.scrollTo(0, 0); },
+  }));
+  nav.replaceChildren(startBtn, ...lessonBtns);
+}
+
+function renderStartHere() {
+  history.replaceState(null, '', '#start-here');
+
+  // Part 1: What Is a Concurrent Garbage Collector & Where Does It Run Today?
+  const archSvg = svg('svg', { viewBox: '0 0 640 150', role: 'img', 'aria-label': 'Application thread, write barrier, and concurrent tri-color garbage collector' });
+  archSvg.append(
+    svg('rect', { x: 16, y: 24, width: 174, height: 80, rx: 6, fill: '#fff', stroke: '#1d1b16', 'stroke-width': 2 }),
+    svg('text', { x: 103, y: 56, 'text-anchor': 'middle', class: 'lbl' }, 'Your App (60 fps)'),
+    svg('text', { x: 103, y: 80, 'text-anchor': 'middle', class: 'lbl muted' }, 'updates pointers'),
+    svg('line', { x1: 190, y1: 64, x2: 226, y2: 64, stroke: '#1d1b16', 'stroke-width': 2 }),
+    svg('rect', { x: 228, y: 24, width: 166, height: 80, rx: 6, fill: '#eef4ff', stroke: '#1d4ed8', 'stroke-width': 2 }),
+    svg('text', { x: 311, y: 56, 'text-anchor': 'middle', class: 'lbl cobalt' }, 'Write Barrier'),
+    svg('text', { x: 311, y: 80, 'text-anchor': 'middle', class: 'lbl muted' }, '2-line color guard'),
+    svg('line', { x1: 394, y1: 64, x2: 430, y2: 64, stroke: '#1a6b2f', 'stroke-width': 2 }),
+    svg('rect', { x: 432, y: 24, width: 192, height: 80, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f', 'stroke-width': 2 }),
+    svg('text', { x: 528, y: 56, 'text-anchor': 'middle', class: 'lbl ok' }, 'Background GC'),
+    svg('text', { x: 528, y: 80, 'text-anchor': 'middle', class: 'lbl muted' }, 'White / Grey / Black'),
+    svg('text', { x: 18, y: 136, class: 'lbl muted' }, 'Used in Go, Java (G1/ZGC), JavaScript (V8), and C# so memory frees without freezing apps.'),
+  );
+
+  const part1 = el('section', { class: 'primer-section' }, [
+    el('span', { class: 'primer-kicker', text: 'Part 1 · What Is This System & Where Does It Run?' }),
+    el('h3', { text: 'What a Concurrent Garbage Collector Actually Does' }),
+    el('p', { html: 'When you write code in <strong>Go</strong>, <strong>Java</strong>, <strong>JavaScript (V8)</strong>, or <strong>C#</strong>, your app constantly creates temporary objects in memory—JSON payloads, UI nodes, request buffers—and drops them moments later. A <strong>garbage collector (GC)</strong> finds objects your code can no longer reach and frees their RAM automatically.' }),
+    el('p', { html: 'A simple collector freezes your entire app (<strong>Stop-the-World</strong>) while scanning memory. On a live web server or 60 fps game, freezing for hundreds of milliseconds stalls user requests and drops frames. A <strong>concurrent</strong> collector marks unused memory in the background <em>while</em> your app keeps changing pointers—using a three-color tracker and tiny <strong>write barriers</strong> so it never deletes live objects.' }),
+    archSvg,
+  ]);
+
+  // Part 2: Interactive Stop-the-World Freeze vs Concurrent Collector Visualizer
+  let mode = 'stw';
+  let liveMillions = 25;
+  const pauseSvg = svg('svg', { viewBox: '0 0 640 155', role: 'img', 'aria-label': 'Stop-the-World freeze vs Concurrent collector frame timeline' });
+  const pauseVerdict = el('div', { class: 'verdict-box' });
+
+  const drawPause = () => {
+    const stwMs = Math.round(liveMillions * 20 + (liveMillions / 0.8) * 5);
+    const framesDropped = Math.max(1, Math.round(stwMs / 16.7));
+    pauseSvg.replaceChildren();
+    pauseSvg.append(
+      svg('text', { x: 20, y: 24, class: 'lbl' }, mode === 'stw' ? `Stop-the-World Pause at ${liveMillions}M Live Objects: ${stwMs} ms Freeze` : `Concurrent Collector at ${liveMillions}M Live Objects: < 1 ms Slices`),
+    );
+
+    if (mode === 'stw') {
+      const freezeW = Math.min(460, Math.max(90, Math.round((stwMs / 1200) * 460)));
+      pauseSvg.append(
+        svg('rect', { x: 20, y: 42, width: 60, height: 38, rx: 4, fill: '#eef6ef', stroke: '#1a6b2f' }),
+        svg('text', { x: 50, y: 66, 'text-anchor': 'middle', class: 'lbl ok' }, 'Run'),
+        svg('rect', { x: 84, y: 42, width: freezeW, height: 38, rx: 4, fill: '#f6e6e6', stroke: '#8a1c1c', 'stroke-width': 2 }),
+        svg('text', { x: 84 + freezeW / 2, y: 66, 'text-anchor': 'middle', class: 'lbl bad' }, 'FROZEN'),
+        svg('text', { x: 20, y: 108, class: 'lbl bad' }, `Stalled ${stwMs} ms (${framesDropped} video frames dropped) while marking & sweeping finish.`),
+      );
+      pauseVerdict.className = 'verdict-box danger';
+      pauseVerdict.innerHTML = `<strong>APP STALLED (${stwMs} ms):</strong> Tracing <b>${liveMillions}M</b> live objects (~20 ns each) freezes the app for <b>${framesDropped}</b> consecutive 60 fps frames. Users see stutter and timed-out requests.`;
+    } else {
+      for (let k = 0; k < 10; k++) {
+        const x = 20 + k * 60;
+        pauseSvg.append(
+          svg('rect', { x, y: 42, width: 48, height: 38, rx: 4, fill: '#eef6ef', stroke: '#1a6b2f' }),
+          svg('text', { x: x + 24, y: 66, 'text-anchor': 'middle', class: 'lbl ok' }, '16ms'),
+          svg('rect', { x: x + 49, y: 42, width: 7, height: 38, rx: 2, fill: '#1d4ed8' }),
+        );
+      }
+      pauseSvg.append(
+        svg('text', { x: 20, y: 112, class: 'lbl ok' }, 'Tiny < 1 ms GC slices + write barriers keep every 16.7 ms frame smooth.'),
+      );
+      pauseVerdict.className = 'verdict-box safe';
+      pauseVerdict.innerHTML = `<strong>SMOOTH 60 FPS (< 1 ms pauses):</strong> Background marking runs alongside your app in tiny slices. Write barriers add ~2 instructions on pointer updates so live objects are never lost.`;
+    }
+  };
+
+  const part2 = el('section', { class: 'primer-section' }, [
+    el('span', { class: 'primer-kicker', text: 'Part 2 · Why Anyone Cares (Interactive Pause Visualizer)' }),
+    el('h3', { text: 'Stop-the-World Pause Freeze vs. Concurrent Background Collector' }),
+    el('div', { class: 'controls' }, [
+      toggle('Collector Strategy', [['stw', 'Stop-the-World (Freezes App)'], ['concurrent', 'Concurrent + Write Barrier (Smooth)']], mode, (v) => { mode = v; drawPause(); }),
+      slider('Live Objects Kept in Memory (millions)', 5, 50, 5, liveMillions, (v) => { liveMillions = v; drawPause(); }, (v) => `${v}M`),
+    ]),
+    pauseSvg,
+    pauseVerdict,
+  ]);
+  drawPause();
+
+  // Part 3: Visual Glossary of 4 Building Blocks
+  const part3 = el('section', { class: 'primer-section' }, [
+    el('span', { class: 'primer-kicker', text: 'Part 3 · Plain-English Visual Glossary' }),
+    el('h3', { text: 'The 4 Building Blocks of Modern Garbage Collection' }),
+    el('div', { class: 'primer-grid' }, startHere.glossary.map((g) =>
+      el('div', { class: `primer-card ${g.cls}`, html: `<strong>${g.title}</strong>${g.desc}` }),
+    )),
+  ]);
+
+  // Part 4: Roadmap + Start Lesson 1 CTA
+  const part4 = el('section', { class: 'primer-section' }, [
+    el('span', { class: 'primer-kicker', text: 'Your 9-Lesson Roadmap' }),
+    el('h3', { text: 'What You Will Build Across Three Acts' }),
+    el('div', { class: 'primer-grid three' }, startHere.acts.map((a) =>
+      el('div', { class: 'primer-card info', html: `<strong>${a.kicker}</strong><p><b>${a.title}</b></p><p>${a.desc}</p>` }),
+    )),
+    el('div', { class: 'cta-row' }, [
+      el('button', {
+        type: 'button',
+        class: 'cta-btn',
+        text: 'Start Lesson 1: Trigger the Lost-Object Bug →',
+        onclick: () => { current = 0; render(); window.scrollTo(0, 0); },
+      }),
+    ]),
+  ]);
+
+  main.replaceChildren(el('article', {}, [
+    el('span', { class: 'act-kicker', text: 'Start Here · 3-Minute Visual Primer' }),
+    el('h2', { text: startHere.title }),
+    el('p', { class: 'lesson-subtitle', text: startHere.subtitle }),
+    part1,
+    part2,
+    part3,
+    part4,
+  ]));
+}
+
+function renderLesson() {
   const l = lessons[current];
   history.replaceState(null, '', '#' + l.id);
-  nav.replaceChildren(...lessons.map((x, i) => el('button', { type: 'button', text: String(i + 1), 'aria-label': x.title, 'aria-current': String(i === current), onclick: () => { current = i; render(); window.scrollTo(0, 0); } })));
   const labRoot = el('div', { class: 'lab' });
+
+  const workedCard = el('div', { class: 'worked-card' }, [
+    workedDiagram(l.id),
+    el('div', { class: 'worked-title', text: l.worked.title }),
+    el('ol', { class: 'worked-steps' }, l.worked.steps.map((s) => el('li', { html: s }))),
+    el('div', { class: 'worked-result', html: `<strong>Result:</strong> ${l.worked.result}` }),
+  ]);
+
+  const tryBox = el('div', { class: 'try-box' }, [
+    el('h3', { text: 'Try This 20-Second Experiment' }),
+    el('ol', { class: 'try-steps' }, l.labSteps.map((s) => el('li', { html: s }))),
+  ]);
+
+  const codeWalk = el('ul', { class: 'code-walkthrough' }, l.codeWalkthrough.map((w) =>
+    el('li', { html: `<code>${w.line}</code> — ${w.note}` }),
+  ));
+
+  const takeawayBox = el('div', { class: 'takeaway-box' }, [
+    el('h3', { text: 'Key Takeaway & Next Up' }),
+    el('p', { text: l.takeaway.summary }),
+    el('p', { html: `<strong>Next:</strong> ${l.takeaway.next}` }),
+  ]);
+
   const art = el('article', {}, [
+    el('span', { class: 'act-kicker', text: l.act }),
     el('h2', { text: l.title }),
-    el('div', { html: l.hook }),
-    step('Predict first', quiz(l.predict, 'predict')),
-    step('Lab', el('p', { html: l.labIntro }), labRoot),
-    step('The code that matters', ...(l.codeNote ? [el('p', { class: 'note', html: l.codeNote })] : []), el('pre', { text: l.code.join('\n') })),
-    step('Flip it', el('p', { html: l.flip })),
-    step('Transfer check', quiz(l.transfer, 'transfer')),
+    el('p', { class: 'lesson-subtitle', text: l.subtitle }),
+    step('1 · The Big Idea', el('div', { class: 'teach-prose', html: l.hook + l.teach })),
+    step('2 · Worked Step-by-Step Example', workedCard),
+    step('3 · Hands-On Lab: See It Live', tryBox, el('p', { html: l.labIntro }), labRoot),
+    step('4 · Check Your Understanding', quiz(l.predict, 'predict')),
+    step('5 · The Code That Matters', el('pre', { text: l.code.join('\n') }), ...(l.codeNote ? [el('p', { class: 'note', html: l.codeNote })] : []), codeWalk, el('p', { class: 'note', html: l.flip })),
+    step('6 · Apply It to a Fresh Case', quiz(l.transfer, 'transfer'), takeawayBox),
     el('div', { class: 'pager' }, [
-      el('button', { type: 'button', text: 'Previous lesson', ...(current === 0 ? { disabled: '' } : {}), onclick: () => { current--; render(); window.scrollTo(0, 0); } }),
-      el('button', { type: 'button', text: 'Next lesson', ...(current === lessons.length - 1 ? { disabled: '' } : {}), onclick: () => { current++; render(); window.scrollTo(0, 0); } }),
+      el('button', { type: 'button', text: current === 0 ? '← Back to Start Here' : '← Previous lesson', onclick: () => { current--; render(); window.scrollTo(0, 0); } }),
+      el('button', { type: 'button', text: 'Next lesson →', ...(current === lessons.length - 1 ? { disabled: '' } : {}), onclick: () => { current++; render(); window.scrollTo(0, 0); } }),
     ]),
   ]);
   main.replaceChildren(art);
   labs[l.lab](labRoot);
+}
+
+function render() {
+  renderNav();
+  if (current === -1) renderStartHere();
+  else renderLesson();
 }
 render();

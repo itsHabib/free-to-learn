@@ -36,7 +36,7 @@ function state(f, program) {
   return '<div class="machine"><section><h4>Bytecode <small>instruction address</small></h4>'+listing(program,f.pc)+'</section><section class="instrument">'+
     '<h4>Operand stack <small>'+ (f.beforeRejection?'before rejection · ':'') +'top at right</small></h4><div class="chips">'+(stack||'<span class="empty">[ ] Empty</span>')+'</div>'+
     '<h4>Control label stack <small>innermost at right</small></h4><div class="chips">'+(labels||'<span class="empty">[ ] Exited</span>')+'</div>'+
-    '<p class="memory-note">Each label keeps its entry height (h).</p>'+memory(f)+'</section></div>';
+    '<p class="memory-note">Each label keeps its entry height (h = stack height when the block opened).</p>'+memory(f)+'</section></div>';
 }
 function stage(id,program,trace,running,ending) {
   const first={pc:-1,op:'Ready',stack:[],labels:[{kind:'function',height:0}],bytes:running?Array(8).fill(0):undefined,
