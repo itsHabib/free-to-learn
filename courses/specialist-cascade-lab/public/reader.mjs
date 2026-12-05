@@ -266,7 +266,7 @@ function syncBenchHeight() {
     const main = doc.querySelector('main');
     if (!main) return;
     const h = Math.ceil(main.getBoundingClientRect().bottom + 28);
-    benchFrame.style.height = `${Math.max(400, h)}px`;
+    benchFrame.height = String(Math.max(400, h));
   } catch {
     // Ignore cross-origin frame access if opened via file://.
   }

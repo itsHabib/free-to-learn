@@ -178,14 +178,14 @@ export const lessons = [
       summary: 'WebAssembly accepts unreachable instructions with an empty polymorphic stack after br 0, then traps at runtime before any out-of-bounds write touches memory.',
       next: 'Next, we inspect how the verifier checks reachable i32 and f32 types on the stack.',
     },
-    intro: 'Your app gives a plug-in one page of memory, a row of numbered bytes. The plug-in wants to write four bytes. You get to check its instructions before it runs. Its jump, br, skips an add. The add, i32.add, needs two whole numbers from a pile called the stack. That pile is empty. After the jump, the write starts three bytes from the end.',
+    intro: 'Browsers and servers close to their users read WebAssembly instructions from strangers once before running them, so they can catch mistakes quickly. Here the program gets 65,536 bytes of its own memory (one 64 KiB page) to keep a bad write from changing anyone else’s data.\n\nYour app gives a plug-in that page, a row of numbered bytes. The plug-in wants to write four bytes. You get to check its instructions before it runs. Its jump, br 0, goes to the end of the innermost block of instructions, numbered 0. That jump skips an add. The add, i32.add, needs two whole numbers from a pile called the stack. That pile is empty. After the jump, the write starts three bytes from the end.',
     figure: { title: 'Four bytes at the page edge', lines: [
       'Empty stack → jump over add → write',
       'Inside: 65533 · 65534 · 65535 | Outside: 65536',
     ] },
     question: 'Where does the plug-in first stop, and how many bytes does it change?',
     choices: [
-      { text: 'While checking the skipped add · 0 bytes', correct: false, feedback: 'Step past br in the checker. At the empty stack it can supply either missing input type. The runner jumps over the add and reaches the write.' },
+      { text: 'While checking the skipped add · 0 bytes', correct: false, feedback: 'Step past br in the checker. The add will be skipped, so the checker accepts the two missing numbers without creating any values. The runner jumps over the add and reaches the write.' },
       { text: 'While running the write · 3 bytes', correct: false, feedback: 'Look at the last four addresses. The runner checks all four before it writes the first. Byte 65536 is outside, so the three inside stay unchanged.' },
       { text: 'While running the write · 0 bytes', correct: true, feedback: 'The checker accepts both missing input types after the jump. The runner skips the add, reaches the write, and stops before changing any byte.' },
     ],

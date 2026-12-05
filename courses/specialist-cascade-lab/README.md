@@ -1,5 +1,18 @@
 # Specialist Cascade Lab: Rule Guards to Composed Multi-Tier Cascades
 
+At a parcel desk, a quick model can print an ordinary label while the slower planner handles a customs return. Which parcels can you hand to the fast model without losing a delivery or overspending the postage budget?
+
+Open the [Watch & Poke studio](public/index.html) and predict what happens to the next parcel. Then use the [five-rung coding project](AGENT-TRACK.md) to check the proposed route, catch a leaked test case, and replay a whole shift against two simple alternatives. The five short films (`films/shorts-ladder/`) introduce the decisions in order.
+
+
+## Three ways in
+
+1. **5-Step Watch & Poke Studio:** Open `public/index.html` (or `/specialist-cascade-lab.html`) to predict and test hard guards, abstain gates, failure-twin patches, and end-to-end replay.
+2. **Interactive Lessons (13 milestones, M1–M13):** Implement `workspace/starter.mjs` across Act I (`M1–M5`), Act II (`M6–M11`), and Act III (`M12–M13`) (`node check.mjs 1`).
+3. **5-Rung Agent Track:** [`AGENT-TRACK.md`](AGENT-TRACK.md) and [`agent-track/`](agent-track/README.md). Build and audit a parcel-dispatch cascade with your coding agent (`cd agent-track && node --test test/*.test.mjs`).
+
+## Take the circuit-board challenge
+
 Build a specialist cascade in `workspace/starter.mjs` across **13 hands-on milestones (`M1–M13`)** organized into three progressive acts:
 
 - **Act I — Core Cascade Foundations (`Lessons 01–05`, `M1–M5`):** Move from unguarded neural guesses to a `< 10 KB` zero-dependency edge cascade with `100%` verifier parity.

@@ -32,7 +32,7 @@ function fileFor(path, course, work) {
   if (path === '/game/view.html' || path === '/game/view.mjs' || path === '/game/draw.mjs' || path === '/game/core.mjs') {
     return join(course, path.slice(1));
   }
-  if (['/bench/rollback/index.html', '/bench/rollback/lab.css', '/bench/rollback/lab.mjs', '/bench/rollback/tape.mjs'].includes(path)) {
+  if (['/bench/rollback/index.html', '/bench/rollback/lab.css', '/bench/rollback/lab.mjs', '/bench/rollback/tape.mjs', '/bench/poke/index.html', '/bench/poke/poke.css', '/bench/poke/poke.mjs'].includes(path)) {
     return join(course, path.slice(1));
   }
   const level = path.match(/^\/game\/levels\/([a-z0-9][a-z0-9-]{0,40})\.txt$/);
@@ -72,7 +72,8 @@ async function serveFile(res, file, ext) {
     if (err.code === 'ENOENT' || err.code === 'EISDIR') return send(res, 404, 'not found\n');
     return send(res, 500, 'could not read the file\n');
   }
-  const policy = file.endsWith('/bench/rollback/index.html') ? PAGE_POLICY.replace("style-src 'unsafe-inline'", "style-src 'self'") : PAGE_POLICY;
+  const selfStyled = file.endsWith('/bench/rollback/index.html') || file.endsWith('/bench/poke/index.html');
+  const policy = selfStyled ? PAGE_POLICY.replace("style-src 'unsafe-inline'", "style-src 'self'") : PAGE_POLICY;
   const extra = ext === 'html' ? { 'Content-Security-Policy': policy } : {};
   send(res, 200, bytes, { 'Content-Type': TYPES[ext], ...extra });
 }

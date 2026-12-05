@@ -96,15 +96,15 @@ function constraintGuardGate() {
   <rect x="340" y="96" width="508" height="108" rx="10" fill="${RED_BG}" stroke="${RED_INK}" stroke-width="2" />
   <text x="358" y="128" font-size="18" font-weight="700" fill="${RED_INK}">Guard OFF: Unmasked Specialist</text>
   <text x="358" y="158" font-size="15" font-family="ui-monospace, Menlo, monospace" fill="${INK}">picks direct_north (0.84) -&gt; clr = 1 &lt; 2</text>
-  <text x="358" y="188" font-size="17" font-weight="700" fill="${RED_INK}">ERR_CLEARANCE_SHORT (22/24 violations)</text>
+  <text x="358" y="188" font-size="17" font-weight="700" fill="${RED_INK}">This board fails the clearance check.</text>
 
   <rect x="340" y="216" width="508" height="108" rx="10" fill="${GREEN_BG}" stroke="${GREEN_INK}" stroke-width="2" />
   <text x="358" y="248" font-size="18" font-weight="700" fill="${GREEN_INK}">Guard ON: maskLegalActions + verifyRoute</text>
   <text x="358" y="278" font-size="15" font-family="ui-monospace, Menlo, monospace" fill="${INK}">masks direct_north -&gt; dual_via_underpass (0.57)</text>
-  <text x="358" y="308" font-size="17" font-weight="700" fill="${GREEN_INK}">OK verified (0/24 hard violations)</text>
+  <text x="358" y="308" font-size="17" font-weight="700" fill="${GREEN_INK}">This board passes the final check.</text>
 
   <rect x="32" y="340" width="816" height="42" rx="8" fill="${BLUE_BG}" stroke="${BLUE_INK}" stroke-width="1.5" />
-  <text x="440" y="367" text-anchor="middle" font-size="16" font-weight="700" fill="${INK}">Filter illegal routes before top-score selection, then run post-output verifier</text>
+  <text x="440" y="367" text-anchor="middle" font-size="16" font-weight="700" fill="${INK}">Boards failing clearance, via or crosstalk rules: 22 of 24 with guard off, 0 with guard on.</text>
 `,
   );
 }

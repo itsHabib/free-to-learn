@@ -1,37 +1,53 @@
 // From-zero visual primer + 8 progressive Erasure-Coding & RAID-6 lessons.
 export const startHere = {
   navLabel: 'Start Here: What & Why',
-  title: 'How Cloud Storage Survives Dead Drives Without 3x Copies',
-  subtitle: 'A 3-minute, zero-jargon guide to erasure coding, RAID-6, and why AWS S3, Backblaze, and Cloudflare replace triple copies with math shards.',
+  title: 'Lose Two Drives, Keep Every File',
+  subtitle: 'A big website keeps its files on hard drives, and hard drives die. Three full copies of every file are safe but triple the bill. The cheaper trick adds two check slices worked out from the data, so survivors rebuild any two dead drives.',
+  names: 'Engineers’ names for these parts: a slice is a shard, and a check slice is parity. A group of drives that shares the work is a RAID; RAID-5 keeps one check drive and RAID-6 keeps two. Large cloud stores, such as Amazon S3, use the same idea.',
   modes: [
     {
       id: '3x',
-      label: '3x Replication (300% Disk Cost)',
-      overhead: '200% extra storage (30 TB to store 10 TB)',
+      label: 'Three full copies',
+      overhead: '200% (3 drives of space for every drive of files)',
       survives: 'Up to 2 dead drives',
-      verdict: 'Safe and simple, but wildly expensive at cloud scale—two-thirds of every hard drive bill goes to duplicate copies.'
+      verdict: 'Safe and simple, but expensive at cloud scale: two of every three drives you buy hold duplicate copies.',
+      diagram: {
+        caption: 'Every file fills three drives',
+        cells: [['Copy 1', 'Full file', 'ok'], ['Copy 2', 'Full file', 'ok'], ['Copy 3', 'Full file', 'ok']],
+        note: 'Two of every three drives hold duplicates.', noteTone: 'bad'
+      }
     },
     {
       id: 'raid5',
-      label: 'Single Parity · RAID-5 (XOR)',
-      overhead: '25% extra storage (12.5 TB to store 10 TB)',
-      survives: 'Only 1 failure total (fails on 2nd error!)',
-      verdict: 'Redundant drive array level RAID-5 splits each file into data pieces (shards) across drives D0–D3 and adds one odd/even check drive (exclusive OR, written XOR). Each matching slice across all drives is a stripe. Danger: rebuilding a failed 20 TB drive takes hours and often hits one Unrecoverable Read Error (URE) on a survivor—destroying the stripe!'
+      label: 'One check drive',
+      overhead: '25% (5 drives of space for 4 drives of files)',
+      survives: 'Only 1 failure (fails on a 2nd error)',
+      verdict: 'Each file is cut into four data slices on drives D0–D3, plus one check slice on a fifth drive. Danger: rebuilding a dead drive takes hours, and one unreadable spot on a survivor leaves two unknowns and only one clue.',
+      diagram: {
+        caption: 'Data drives D0–D3 + 1 check drive',
+        cells: [['D0', 'Dead', 'bad'], ['D1', 'Read error', 'bad'], ['D2', 'OK', 'ok'], ['D3', 'OK', 'ok'], ['Check 1', 'OK', 'check']],
+        note: 'A dead drive plus a read error: one clue, two unknowns.', noteTone: 'bad'
+      }
     },
     {
       id: 'rs',
-      label: 'Reed-Solomon · RAID-6 (Math Shards)',
-      overhead: '50% extra storage (15 TB to store 10 TB)',
-      survives: 'ANY 2 dead drives + catches silent bit flips',
-      verdict: 'Dual-check drive array level RAID-6 splits files into data shards (D0–D3) plus 2 independent math check shards (P and Q) computed with 0..255 byte arithmetic. Survives two simultaneous losses with 4x less overhead than 3x copies!'
+      label: 'Two check drives',
+      overhead: '50% (6 drives of space for 4 drives of files)',
+      survives: 'Any 2 dead drives, and catches silent bit flips',
+      verdict: 'Each file is cut into four data slices (D0–D3) plus two check slices (Check 1 and Check 2), worked out with arithmetic on whole numbers from 0 to 255. The math behind the two checks is called Reed-Solomon coding. Any two drives can die at once, for a quarter of the extra space three copies need: 50% extra instead of 200%.',
+      diagram: {
+        caption: 'Data drives D0–D3 + 2 check drives',
+        cells: [['D0', 'Dead', 'bad'], ['D1', 'OK', 'ok'], ['D2', 'Dead', 'bad'], ['D3', 'OK', 'ok'], ['Check 1', 'OK', 'check'], ['Check 2', 'OK', 'check']],
+        note: 'Any 4 survivors rebuild D0–D3.', noteTone: 'ok'
+      }
     }
   ],
-  ureNote: 'Modern 20 TB hard drives specify roughly 1 Unrecoverable Read Error (URE—a small block that refuses to read) every ~12 TB read. During a multi-hour rebuild of a dead drive, reading all remaining drives almost guarantees hitting a URE—turning a 1-drive failure into a 2-loss catastrophe unless you have a second independent math check.',
+  ureNote: 'A big hard drive today holds about 20 terabytes (TB), the unit for how much a drive stores. Drive makers expect roughly one small block that refuses to read, an unrecoverable read error (URE), for about every 12 TB read. Rebuilding a dead drive means reading every survivor for hours, so a URE is likely. With one check drive, that turns one loss into two; a second, different check drive covers it.',
   glossary: [
     { term: 'Byte & Hex (0x31)', desc: 'One byte is 8 on/off switches (0–255). Base-16 hexadecimal writes each byte as two compact digits (0–9 and A–F), prefixed with 0x (such as 0x31 or 0xFF).' },
     { term: 'Sector & Shard', desc: 'A sector is a small block on one hard drive. A shard is one drive’s piece of a stored file (e.g., Data drives D0–D3).' },
     { term: 'Stripe', desc: 'The matching slice across all drives at the same position (e.g., byte 0 of Data drives D0–D3 plus checks P and Q).' },
-    { term: 'Parity (P and Q)', desc: 'Extra math check shards computed from the data shards using XOR (odd/even bit check) and 0..255 byte arithmetic so missing pieces solve like algebra equations.' }
+    { term: 'Parity (P and Q)', desc: 'The two check slices. P records, for each switch position, whether an odd or even number of data switches are on; engineers call that XOR. Q uses 0–255 byte arithmetic, so two missing pieces solve like two equations.' }
   ]
 };
 
@@ -53,13 +69,13 @@ export const lessons = [
       ],
       result: 'To survive two missing shards in the same stripe, you need a second independent check equation (Q)!'
     },
-    intro: 'A customer’s photo is spread across drives A, B and C. At each matching spot, drive P keeps one check recording whether an odd or even number of switches were on across A, B and C. A dies. While its replacement is being filled, one small block on B refuses to read. Decide what you can promise the customer.',
+    intro: 'Cloud stores keep files on drives that fail every day, so instead of three full copies they split each file into pieces plus a few check pieces that can rebuild a lost one. Here a photo sits on drives A, B and C, and drive P records whether an odd or even number of matching switches are on. A dies. While its replacement fills, one small block on B will not read. Decide what you can promise the customer.',
     plate: 'Drive bay during rebuild', caption: 'For the same part of the photo, A is missing, B will not read, and C and the check on P still read.',
     prompt: 'Can the spare drive restore the whole photo?',
     choices: ['Yes, the check on P covers a failed drive.', 'No, two pieces of this part are unknown.', 'Yes, the rest of drive B still reads.'], correct: 1,
     finding: 'Two missing pieces, one check',
     detail: 'The spare has space for A, but it holds no new evidence. For this part of the photo, you need both A and B. P gives just one relation between them. Many original pairs fit it. Other parts of B may rebuild just fine.',
-    principle: 'A sector is a small block on a drive. A failed read that retries cannot fix is an unrecoverable read error (URE). The pieces at matching positions form a stripe. A piece stored on one drive is a shard. The odd-or-even check is exclusive OR (XOR). RAID-5 spreads data and one such check, called parity, across drives. Later you will build two grids of weights, called Vandermonde and Cauchy. With two check drives either grid recovers any two known losses. With three it recovers any three. The reversible byte arithmetic in those grids is called GF(2⁸). You will try it in lesson 3.',
+    principle: 'A sector is a small block on a drive. A failed read that retries cannot fix is an unrecoverable read error (URE). The pieces at matching positions form a stripe. A piece stored on one drive is a shard. The odd-or-even check is exclusive OR (XOR). RAID-5 spreads data and one such check, called parity, across drives. Later you will build two standard number grids of weights, named Vandermonde and Cauchy after the mathematicians who described them. With two check drives either grid recovers any two known losses. With three it recovers any three. The grids use 256-value byte arithmetic, called GF(2⁸): every byte from 0 to 255 can be added, multiplied and divided back out without leaving that range. You will try it in lesson 3.',
     task: 'The display groups eight switches into a byte. Each byte uses two digits from 0–9 and A–F. ?? marks a failed read. P combines the switches using odd or even, written XOR. Try B readable. Then try both losses with a second check, Q. It mixes B’s switches in different positions.'
   },
   {

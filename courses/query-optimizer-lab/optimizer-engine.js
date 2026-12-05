@@ -216,6 +216,15 @@ export function replan(plan, actualRows, workMemPages) {
 }
 
 // ---------- Lesson 1 plan picker (the hook) ----------
+// Compare the two complete plans on the same count of matching orders.
+export function priceHookPlans(matches, rows = 1000000, customers = 1000000, workMemPages = 16384) {
+  const loop = nestedLoopCost(matches, customers, { innerIndexed: true });
+  const hash = hashJoinCost(Math.min(matches, customers), Math.max(matches, customers), workMemPages).cost;
+  const index = indexScanCost(rows, matches / rows);
+  const seq = seqScanCost(rows);
+  return { loop, hash, index, seq, indexLoop: index + loop, seqHash: seq + hash };
+}
+
 export function hookPlans({ rows = 1000000, stateSel = 0.1, citySel = 0.02, customers = 1000000, mode = 'independent', workMemPages = 16384 } = {}) {
   const preds = [{ col: 'state', sel: stateSel }, { col: 'city', sel: citySel }];
   const est = estimateRows(rows, preds, mode);
@@ -223,8 +232,10 @@ export function hookPlans({ rows = 1000000, stateSel = 0.1, citySel = 0.02, cust
   const sel = est / rows;
   const scan = chooseScan(rows, sel);
   const join = bestJoin(est, customers, workMemPages, { innerIndexed: true });
-  const nlActual = nestedLoopCost(actual, customers, { innerIndexed: true });
-  const hjActual = hashJoinCost(customers, actual, workMemPages).cost;
+  const actualPrices = priceHookPlans(actual, rows, customers, workMemPages);
+  const actualScan = scan.choice === 'Seq Scan' ? actualPrices.seq : actualPrices.index;
+  const actualJoin = join.choice === 'Sort-Merge' ? sortMergeCost(actual, customers, workMemPages).cost
+    : join.choice === 'Nested Loop' ? actualPrices.loop : actualPrices.hash;
   const randomIOs = actual * COST.probeReads; // random page reads if the Nested Loop runs on the real rows
-  return { est, actual, scan: scan.choice, join: join.choice, estCost: Math.round(scan[scan.choice === 'Seq Scan' ? 'seq' : 'idx'] + Math.min(...Object.values(join.costs))), actualCostIfNL: Math.round(nlActual), actualCostIfHJ: Math.round(hjActual), randomIOs, error: cardinalityError(actual, est) };
+  return { est, actual, scan: scan.choice, join: join.choice, estCost: Math.round(scan[scan.choice === 'Seq Scan' ? 'seq' : 'idx'] + Math.min(...Object.values(join.costs))), actualCostIfNL: Math.round(actualPrices.loop), actualCostIfHJ: Math.round(actualPrices.hash), actualJoinCost: Math.round(actualJoin), actualCost: Math.round(actualScan + actualJoin), randomIOs, error: cardinalityError(actual, est) };
 }

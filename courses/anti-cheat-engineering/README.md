@@ -15,6 +15,15 @@ Lob is the course's small WebAssembly artillery game. Sightline is a separate co
 builds an engine which plays Lob by reading its memory and pressing its keys; it is useful
 background, not a prerequisite. Lesson 15 includes an optional exercise for that engine.
 
+Build the referee for a disputed match with your coding agent. Five projects cover movement, shot history, visibility, evidence, and replay review. [Five-rung referee project](AGENT-TRACK.md)
+
+
+## Three ways in
+
+1. **5-Step Interactive Studio:** Open `watch-poke.mjs` on the course overview (`/anti-cheat-engineering.html`) to predict and test five server-authority failures in the browser.
+2. **Interactive Lessons (15 lessons):** Run Courier Lab (`cd courier-lab && npm start`) for Lessons 01–09 and the networked Lob WebAssembly artillery defence scoreboard in Lessons 10–15.
+3. **5-Rung Agent Track:** [`AGENT-TRACK.md`](AGENT-TRACK.md) and [`agent-track/`](agent-track/README.md). Steer your coding agent through five referee modules (`cd agent-track && node --test test/*.test.mjs`).
+
 ## The two games
 
 Lob is an artillery game. Each round you set an angle and a power and fire one shell, the
@@ -91,7 +100,7 @@ quartiles. The lessons define the rest (recall, false positive rate, precision, 
 standard error of a rate, the median absolute deviation).
 
 Open `lessons/01-authority-and-proximity.md` first. Its predictions use Courier Lab's
-browser model, while its source exercises live under `courier-lab/`; `courier-lab/README.md`
+browser model, while its source exercises live under `project/`; `project/README.md`
 starts the local server and names its checks. Work through lesson 09 before continuing:
 the capstone makes the authority, replay and recovery rules one system instead of a bag
 of filters.
@@ -154,7 +163,7 @@ starting route and declared help.
 - `lessons/`: one lesson per unit.
 - `index.html` and `movement.html`: the Courier Lab introduction and browser model used
   by the opening act.
-- `courier-lab/`: the Courier Lab source exercises and their local HTTP checks.
+- `project/`: the Courier Lab source exercises and their local HTTP checks.
 - `API.md`: every function you write, its exact contract, and the supplied modules.
 - `RESULTS.md`: the course's measured numbers on its worked solution, each with the lab
   command that prints it. It gives away answers the lessons ask you to predict, so read

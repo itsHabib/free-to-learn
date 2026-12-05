@@ -20,6 +20,12 @@ test('lesson 1 hook: plan flips from Index Scan + Nested Loop to Seq Scan + Hash
   assert.ok(ind.randomIOs >= 100000, 'at least 100,000 random page reads on the real rows');
   assert.ok(ind.actualCostIfNL > ind.actualCostIfHJ * 2, 'the chosen Nested Loop is far dearer than Hash Join on the real rows');
   const cor = E.hookPlans({ mode: 'correlated' });
+  const prices = E.priceHookPlans(20000);
+  assert.equal(prices.loop, 401200);
+  assert.equal(prices.seqHash, 131400);
+  assert.equal(ind.actualCost, prices.indexLoop);
+  assert.equal(cor.actualCost, cor.estCost);
+  assert.equal(cor.actualCost, prices.seqHash);
   assert.equal(cor.scan, 'Seq Scan'); assert.equal(cor.join, 'Hash Join'); assert.equal(cor.error, 1);
 });
 test('lesson 1 transfer: zip implies city, 500x error', () => {

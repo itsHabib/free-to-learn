@@ -122,3 +122,9 @@ short whole-sequence scores under a width 1..4 and token 1..4 budget; API.md and
 the lesson specify the policy. The public checks expose finite synthetic test
 expectations. They supply no search implementation and do not replace your
 chosen unfamiliar branching example or preserved wrong-control repair.
+
+## Three ways in
+
+- **Watch:** five short videos, one idea each, from re-reading a long chat to draft-and-check. Builder, captions and transcripts are in `films/shorts-ladder/`.
+- **Poke:** `stage.html` opens with five browser experiments that match the videos. Predict first, then run.
+- **Build with a coding agent:** [`AGENT-TRACK.md`](AGENT-TRACK.md) and [`agent-track/`](agent-track/README.md) form a five-rung Node.js project with an architect prompt, a known trap and a test suite per rung. Run `node --test agent-track/test/*.test.mjs` from this folder.

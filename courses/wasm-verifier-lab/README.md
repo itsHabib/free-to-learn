@@ -6,6 +6,13 @@ Open **index.html** in a modern browser. Choose a prediction to open the bytecod
 
 The eight HTML pages include the engine’s computed traces. The predictions, both stepper modes, repair choices, and final exam use native HTML controls and CSS, so they also work when a browser blocks local JavaScript modules. Everything needed to take the course is in this folder. A repeating loop pauses at the engine’s 512-instruction limit. Its lesson shows the first 24 instructions and the measured total.
 
+
+## Three ways in
+
+1. **5-Step Watch & Poke Studio:** Open [`watch-and-poke/index.html`](watch-and-poke/index.html) to predict and step through stack underflows, backward loop jumps, dead code, 32-bit address wrap, and indirect call traps.
+2. **Interactive Lessons (8 chapters):** Open [`index.html`](index.html) in any browser or implement `workshop/starter.mjs` across 8 chapters (`node workshop/check.mjs --all ./my-rules.mjs` and `node --test`).
+3. **5-Rung Agent Track:** [`AGENT-TRACK.md`](AGENT-TRACK.md) and [`agent-track/`](agent-track/README.md). Build a WebAssembly verifier and sandbox runtime with your coding agent against seven planted escape bugs (`cd agent-track && node --test test/*.test.mjs`).
+
 ## Build your checker
 
 From this folder, use Node.js 22 or newer. Copy the starter once and implement one function per lesson. The checker shows the input, expected output, and actual result. An untouched starter reports eight unfinished rules.

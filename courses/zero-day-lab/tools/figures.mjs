@@ -41,8 +41,8 @@ function headerWraparound() {
     390,
     'Wire bytes fc ff decode in little-endian as 0xfffc. Signed int16_t is -4, which passes if (len > 64) and casts to 65532 bytes. Casting to uint16_t before comparing blocks 65532 and returns 0.',
     `
-  <text x="32" y="40" font-size="22" font-weight="700" fill="${INK}">16-bit Wire Header: fc ff (Little-Endian 0xfffc)</text>
-  <text x="32" y="66" font-size="16" fill="${SOFT}">Same 16 bits, two integer interpretations across the length guard</text>
+  <text x="32" y="40" font-size="22" font-weight="700" fill="${INK}">The count takes two bytes of the four-byte header</text>
+  <text x="32" y="66" font-size="16" fill="${SOFT}">Read the same two bytes as a signed count and as an unsigned size.</text>
 
   <!-- Wire bytes box -->
   <rect x="32" y="96" width="210" height="190" rx="10" fill="${CARD}" stroke="${LINE}" stroke-width="2" />

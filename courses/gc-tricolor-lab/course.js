@@ -1,8 +1,16 @@
 // course.js — renders Start Here primer + 9 teaching-first lessons and wires up every live control.
 // Strict CSP safe: zero inline styles, zero inline handlers, zero fetch/eval.
-import { Heap, Marker, sweep, invariants, barrierWrite, lostObjectScenario, deleteDuringMarkScenario, insertThenDeleteScenario,
+import { Heap, Marker, sweep, invariants, barrierWrite, deleteDuringMarkScenario, insertThenDeleteScenario,
   RefCountHeap, stwPause, buildRandomHeap, GenHeap, copyCollect, stress, WHITE, GREY, BLACK } from './gc-engine.js';
 import { startHere, lessons } from './lessons.js';
+import { mountGcTricolor3dStage } from './3d-stage.js';
+
+let activeHeapStage;
+function heapStage(options) {
+  const host = el('div');
+  activeHeapStage = mountGcTricolor3dStage(host, options);
+  return host;
+}
 
 const el = (tag, attrs = {}, children = []) => {
   const n = document.createElement(tag);
@@ -90,16 +98,12 @@ function timeline(root, build, pos, viewBox = '0 0 640 220') {
   root.append(pic, caption, el('div', { class: 'stepper' }, [prev, next, reset, counter]), readout);
   return { load, pic };
 }
-const POS3 = { A: [160, 110], B: [330, 110], C: [500, 110] };
 const POS2 = { A: [200, 110], B: [420, 110] };
 
 // ---------- the labs ----------
 const labs = {
   'lost-object'(root) {
-    let barrier = 'off';
-    const t = timeline(root, () => lostObjectScenario(barrier), POS3);
-    root.append(el('div', { class: 'controls' }, [barrierToggle(barrier, (v) => { barrier = v; t.load(); })]));
-    t.load();
+    root.append(heapStage({ step: 0 }));
   },
 
   reachability(root) {
@@ -168,22 +172,21 @@ const labs = {
   },
 
   dijkstra(root) {
-    const t1 = timeline(root, () => lostObjectScenario('dijkstra'), POS3);
+    root.append(heapStage({ step: 0, barrier: 'dijkstra', fixedBarrier: true }));
     root.append(el('h3', { text: 'Second timeline: store, then un-store' }));
     const box = el('div'); let barrier = 'dijkstra';
     const t2 = timeline(box, () => insertThenDeleteScenario(barrier), { A: [200, 110], C: [420, 110] });
     root.append(box, el('div', { class: 'controls' }, [barrierToggle(barrier, (v) => { barrier = v; t2.load(); })]));
-    t1.load(); t2.load();
+    t2.load();
   },
 
   yuasa(root) {
     let barrier = 'yuasa';
-    const t1 = timeline(root, () => lostObjectScenario(barrier), POS3);
-    root.append(el('h3', { text: 'Second timeline: an object dies during marking' }));
     const box = el('div');
     const t2 = timeline(box, () => deleteDuringMarkScenario(barrier), POS2);
-    root.append(box, el('div', { class: 'controls' }, [barrierToggle(barrier, (v) => { barrier = v; t1.load(); t2.load(); })]));
-    t1.load(); t2.load();
+    const first = heapStage({ step: 0, barrier, onBarrierChange(value) { barrier = value; t2.load(); } });
+    root.append(first, el('h3', { text: 'Second timeline: an object dies during marking' }), box);
+    t2.load();
   },
 
   'card-table'(root) {
@@ -525,7 +528,7 @@ function renderStartHere() {
       el('button', {
         type: 'button',
         class: 'cta-btn',
-        text: 'Start Lesson 1: Trigger the Lost-Object Bug →',
+        text: 'Start Lesson 1: Lose a Live Box →',
         onclick: () => { current = 0; render(); window.scrollTo(0, 0); },
       }),
     ]),
@@ -534,7 +537,7 @@ function renderStartHere() {
   main.replaceChildren(el('article', {}, [
     el('span', { class: 'act-kicker', text: 'Start Here · 3-Minute Visual Primer' }),
     el('h2', { text: startHere.title }),
-    el('p', { class: 'lesson-subtitle', text: startHere.subtitle }),
+    heapStage(),
     part1,
     part2,
     part3,
@@ -589,6 +592,8 @@ function renderLesson() {
 }
 
 function render() {
+  activeHeapStage?.destroy();
+  activeHeapStage = null;
   renderNav();
   if (current === -1) renderStartHere();
   else renderLesson();

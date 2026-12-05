@@ -101,6 +101,7 @@ export const lessons = [
     title: 'Why Multiplexing One TCP Pipe Stalls Six Streams',
     subtitle: 'Why putting all six webpage files onto one TCP connection turns one tiny Wi-Fi drop into a page-wide freeze.',
     teach: [
+      ['Opening one web page means downloading dozens of files at once over one network link, each in small pieces, and one lost piece can freeze the whole page. You will drop one piece and see how many files it holds up.'],
       ['Imagine six people walking through one narrow tunnel single-file. In ', ['strong', 'HTTP/2'], ', a browser asks for six files over ', ['strong', 'one shared TCP (strict single-queue delivery) connection'], ' to avoid opening six separate sockets (network connections).'],
       ['TCP guarantees that bytes come out in the exact order they were sent. That sounds helpful—until packet 12 (belonging to file 2) gets dropped on noisy Wi-Fi. Even though packets 13 through 48 (carrying files 3, 4, 5, and 6) already arrived safely in your laptop’s memory, TCP refuses to hand ANY of them to the browser until packet 12 is re-sent 300 ms later.'],
       ['That logjam is ', ['strong', 'TCP head-of-line blocking'], '. ', ['strong', 'HTTP/3 (over QUIC)'], ' removes the shared line: each file gets its own independent delivery lane inside ', ['strong', 'UDP (raw independent packets)'], ', so only the file with the missing packet waits.'],

@@ -3,7 +3,7 @@
 
 export const startHere = {
   id: 'start-here',
-  navLabel: '0 · Start Here: What & Why',
+  navLabel: '0 · Quick Picture',
   title: 'What Is a Database Storage Engine, and Why Does Pulling the Power Cord Break It?',
   subtitle: 'A 3-minute, zero-jargon guide to how Postgres, SQLite, and MySQL keep millions of rows sorted on disk—and survive sudden power loss.',
   powerStages: [
@@ -16,56 +16,17 @@ export const startHere = {
     },
     {
       id: 'crash-no-wal',
-      label: '2. Power Cut (No WAL)',
+      label: '2. Power Cut (No Journal)',
       title: 'Without a Write-Ahead Log, half-finished writes scramble the file',
       body: 'The operating system chooses which memory block reaches the disk first. Suppose it writes the updated parent index to disk—then someone yanks the power cable before page #2 is written! On reboot, the parent points to page #2, which holds all zeros. Keys 40 and 50 vanish with no error message.',
-      badge: 'Danger: write() returned 0 ("accepted"), yet 40 and 50 were never saved to disk.',
+      badge: 'Danger: the save call said "done", yet 40 and 50 never reached disk.',
     },
     {
       id: 'crash-wal',
-      label: '3. Power Cut (With WAL)',
+      label: '3. Power Cut (With Journal)',
       title: 'With a Write-Ahead Log, an append-only notebook rebuilds page #2',
       body: 'Before changing any data page, the engine writes a tiny receipt ("insert 50; full image of page #2") into a separate append-only file called the Write-Ahead Log and forces it to disk. Now if power dies mid-split, startup recovery reads the log notebook, restores page #2 from its receipt, and brings back all 5 keys intact.',
       badge: 'Safe: Write the receipt to the log first; repair any unfinished split at startup.',
-    },
-  ],
-  glossary: [
-    {
-      title: '1. 4 KB Slotted Page',
-      cls: 'info',
-      desc: 'A fixed 4,096-byte storage block on disk. Tiny 2-byte address slots grow forward from the front while actual variable-length row bytes grow backward from the back—keeping sorted order without rewriting the whole file.',
-    },
-    {
-      title: '2. B+Tree Page Directory',
-      cls: 'info',
-      desc: 'A shallow tree of 4 KB pages. Upper guide pages store only boundary keys and child page numbers; bottom leaf pages store the actual rows and link left-to-right for fast range scans.',
-    },
-    {
-      title: '3. Write-Ahead Log (WAL)',
-      cls: 'safe',
-      desc: 'An append-only crash journal on disk. Before modifying any data page, the engine writes and flushes a numbered log receipt called a Log Sequence Number (LSN). That guarantees every disk byte has an explanation if power fails.',
-    },
-    {
-      title: '4. Crash Recovery (ARIES)',
-      cls: 'danger',
-      desc: 'ARIES (Algorithms for Recovery and Isolation Exploiting Semantics) is the three-step startup repair pass: scan from the last savepoint to find what was in flight (Analysis), replay missing committed changes forward (Redo), and reverse half-finished uncommitted work backward (Undo).',
-    },
-  ],
-  acts: [
-    {
-      kicker: 'Act I · Lessons 1–3',
-      title: 'Pages, Splits & Why write() Lies',
-      desc: 'See how OS memory caching loses keys on power loss, how 4 KB slotted pages pack variable-length rows, and how B+Trees keep millions of rows 3 hops deep.',
-    },
-    {
-      kicker: 'Act II · Lessons 4–6',
-      title: 'The Write-Ahead Log & Fast Commits',
-      desc: 'Enforce the WAL-before-data guard, balance commit speed vs. crash work (steal & no-force: evicting dirty pages early while skipping page flushes at commit), and trim old log files safely using fuzzy checkpoints (non-blocking background savepoints).',
-    },
-    {
-      kicker: 'Act III · Lessons 7–9',
-      title: 'ARIES Recovery & Torn-Page Defense',
-      desc: 'Replay history idempotently (safe to replay more than once), survive crashes mid-recovery with Compensation Log Records (undo-progress log notes), and detect half-written pages with checksums (corruption-detecting fingerprints).',
     },
   ],
 };
@@ -74,11 +35,12 @@ export const lessons = [
   {
     id: 1,
     act: 'Act I · Lesson 1 of 9',
-    navLabel: '1 · write() Lies',
+    navLabel: '1 · Saved, Then Lost',
     title: 'Why write() returning 0 lies on power loss',
     subtitle: 'See why a successful file write still loses data when power cuts out—and how an append-only log fixes it.',
+    stageSetter: 'A database keeps rows in fixed 4 KB blocks, so it can find any row in a few steps. It can also keep a write-ahead log: an append-only log where each change is saved before the blocks themselves are updated. You will cut the power in the middle of a change, once with the log off and once with it on, and see which keeps your data.',
     hook: [
-      'A database keeps rows in fixed 4 KB blocks called <b>pages</b>. One page is the <b>parent</b>: it holds a list of key boundaries and, for each, the number of the child page that holds those keys.',
+      'Each block is called a <b>page</b>. One page is the <b>parent</b>: it holds a list of key boundaries and, for each, the number of the child page that holds those keys.',
       'Below, a <b>leaf</b> (a page that holds the rows) holds keys 10, 20, 30, 40. Inserting 50 does not fit, so the engine <b>splits</b> the leaf: keys 40 and 50 move to a new page, and the parent gets a new entry pointing at it.',
       'Three pages are written. Each <code>write()</code> call returns <code>0</code>, which means "accepted". Then the power cable comes out.',
     ],
@@ -134,7 +96,7 @@ export const lessons = [
   {
     id: 2,
     act: 'Act I · Lesson 2 of 9',
-    navLabel: '2 · Slotted Pages',
+    navLabel: '2 · Numbered Slots',
     title: 'Slotted pages: where 4 KB go',
     subtitle: 'Pack variable-length rows into a fixed 4,096-byte disk block without shuffling bytes on every insert.',
     hook: [
@@ -254,7 +216,7 @@ export const lessons = [
   {
     id: 4,
     act: 'Act II · Lesson 4 of 9',
-    navLabel: '4 · WAL Rule',
+    navLabel: '4 · Journal First',
     title: 'Write-ahead logging: the one rule',
     subtitle: 'Why every page carries a sequence stamp (pageLSN) and must wait for the log to reach disk first.',
     hook: [
@@ -313,7 +275,7 @@ export const lessons = [
   {
     id: 5,
     act: 'Act II · Lesson 5 of 9',
-    navLabel: '5 · Force & Steal',
+    navLabel: '5 · Quick Saves',
     title: 'fsync and the OS page cache',
     subtitle: 'How real databases avoid slow random disk writes at commit—and why that forces recovery to support both Redo and Undo.',
     hook: [
@@ -433,7 +395,7 @@ export const lessons = [
   {
     id: 7,
     act: 'Act III · Lesson 7 of 9',
-    navLabel: '7 · ARIES Redo',
+    navLabel: '7 · Replay Forward',
     title: 'ARIES analysis and redo: repeat history',
     subtitle: 'Why crash recovery replays every record—even losers—and how pageLSN stops double-applying changes.',
     hook: [
@@ -493,7 +455,7 @@ export const lessons = [
   {
     id: 8,
     act: 'Act III · Lesson 8 of 9',
-    navLabel: '8 · ARIES Undo & CLR',
+    navLabel: '8 · Erase Backward',
     title: 'ARIES undo and compensation records',
     subtitle: 'How backward rollback logs its own progress (CLRs) so crashing halfway through recovery never loops forever.',
     hook: [
@@ -552,7 +514,7 @@ export const lessons = [
   {
     id: 9,
     act: 'Act III · Lesson 9 of 9',
-    navLabel: '9 · Torn-Page Lab',
+    navLabel: '9 · Half-Saved Page Lab',
     title: 'Crash lab: two transactions, a torn page, full recovery',
     subtitle: 'Combine full-page checksums, full-page WAL images, Redo, and Undo to survive a half-written disk page.',
     hook: [

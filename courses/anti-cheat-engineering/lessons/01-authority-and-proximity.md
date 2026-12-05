@@ -2,7 +2,9 @@
 
 You will make one trusted program decide **pickup distance** and test the circle's exact edge.
 
-The **server** owns **cargo**, the item a player carries. A position `(x,y)` gives horizontal and vertical millimetres (`mm`). A browser claims a pickup from `(1000,1000)` to `(1250,1250)`. Checking each gap against the `250` mm limit predicts success. The server instead adds the squared gaps. It allows a total at most `250²`; success returns `null`, meaning no refusal, and the game sets cargo to true. This input returns `range`, meaning too far away. Predict whether cargo changes, then run this check with `node` (the Node.js command-line runner):
+**Start here.** In an online game, each player's browser runs its own copy of the game, while one shared computer, the **server**, keeps the official record. A player can change what their browser sends, so the server checks every request against its own record before it accepts the request. In this lesson the request is a pickup: a player asks to grab an item, and the server decides whether they stand close enough.
+
+The server owns **cargo**, the item a player carries. A position `(x,y)` gives horizontal and vertical millimetres (`mm`). A browser claims a pickup from `(1000,1000)` to `(1250,1250)`. Checking each gap against the `250` mm limit predicts success. The server instead adds the squared gaps. It allows a total at most `250²`; success returns `null`, meaning no refusal, and the game sets cargo to true. This input returns `range`, meaning too far away. Predict whether cargo changes, then run this check with `node` (the Node.js command-line runner):
 
 ```sh
 node courses/anti-cheat-engineering/lessons/practice.mjs 01

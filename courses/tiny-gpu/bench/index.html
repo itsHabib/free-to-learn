@@ -3,95 +3,275 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Build a tiny GPU: which pixels does a triangle cover?</title>
-<meta name="description" content="Two triangles share an edge: decide who draws the pixels on it. Then drag a triangle's corners and count the 8-lane warps a GPU launches to shade it.">
+<title>Build a tiny GPU · Watch &amp; Poke</title>
+<meta name="description" content="Predict how a row of 32 workers draws a picture on a graphics chip. Try five interactive steps, then explore the code bench.">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="stylesheet" href="bench.css">
+<link rel="stylesheet" href="studio.css">
 </head>
 <body>
 <main>
   <header>
-    <p class="kicker">Build a tiny GPU</p>
-    <h1>Which pixels does a triangle cover?</h1>
-    <p>A GPU draws a picture as triangles. For each pixel it tests the pixel's centre against the triangle's three edges, and it colours the pixels whose centres fall inside. Every grid on this page is drawn by that test, the same JavaScript the course's learners write in lesson 1.</p>
+    <h1>Build a tiny GPU</h1>
   </header>
 
-  <section aria-labelledby="seam-title" id="seam">
-    <h2 id="seam-title">1. Two triangles, one edge</h2>
-    <p>A square of 8 by 8 pixels is cut along its diagonal into two triangles, blue below and orange above. The diagonal runs exactly through the centres of 8 pixels. For each edge the test gives a number, <code>w</code>, positive on the triangle's side and 0 on the edge itself. For those 8 centres <code>w</code> is 0, so the test can't say which side they are on.</p>
-    <canvas id="seam-canvas" class="grid" role="img" aria-label="A square of 8 by 8 pixels split along its diagonal into two triangles. The 8 pixels on the diagonal are not decided yet."></canvas>
-    <ul class="key" aria-label="Key">
-      <li><span class="sw blue"></span>drawn by the blue triangle</li>
-      <li><span class="sw orange"></span>drawn by the orange triangle</li>
-      <li><span class="sw both"></span>drawn by both</li>
-      <li><span class="sw ring grey"></span>a centre on the diagonal, not decided yet</li>
-      <li id="seam-key-miss" hidden><span class="sw ring"></span>a centre on the diagonal drawn by neither</li>
-    </ul>
-    <form id="seam-predict" class="predict">
-      <fieldset>
-        <legend>Say the inside test is "on an edge counts as inside". Who draws the 8 pixels on the diagonal?</legend>
-        <label><input type="radio" name="guess" value="one"> Exactly one triangle draws each pixel</label>
-        <label><input type="radio" name="guess" value="both"> Both triangles</label>
-        <label><input type="radio" name="guess" value="neither"> Neither triangle</label>
+  <section aria-labelledby="studio-title" id="watch-poke" class="studio">
+    <h2 id="studio-title"><span id="studio">Watch &amp; Poke: 5 steps</span></h2>
+    <p>Your screen repaints millions of dots 60 times every second (16 milliseconds per frame). One worker is too slow — predict how a graphics chip (GPU) directs 32 tiny workers at once.</p>
+
+    <article class="rung" id="rung1" aria-labelledby="rung1-title">
+      <h3 id="rung1-title">Step 1 of 5 · Lockstep row</h3>
+      <p>One conductor calls a line for the row (a <strong>warp</strong>). Each worker (a <strong>lane</strong>) reads its own <code>x</code> from memory, updates it (<code>=</code> saves the result), and writes it back. Line 2 doubles <code>x</code>.</p>
+      <ol id="rung1-code" class="studio-code" aria-label="The program"><li>read x</li><li>x = x * 2</li><li>x = x + 1</li><li>write x</li></ol>
+      <figure class="studio-figure">
+        <svg id="rung1-svg" class="studio-svg" role="img" aria-label="One box per worker. Before line 2, their numbers run from 1 to 32."></svg>
+        <figcaption class="worker-legend">Workers 0–15 on top, 16–31 below.</figcaption>
+      </figure>
+      <form id="rung1-predict" class="predict studio-predict">
+        <fieldset>
+          <legend>The conductor calls line 2. How many different lines do the 32 workers run?</legend>
+          <label><input type="radio" name="r1" value="one"> Just one — line 2</label>
+          <label><input type="radio" name="r1" value="many"> Up to 32 — each picks a line</label>
+          <label><input type="radio" name="r1" value="turns"> One worker at a time, taking turns</label>
+        </fieldset>
+        <button type="submit" class="lock">Lock in prediction</button>
+        <p class="hint" id="rung1-hint" aria-live="polite"></p>
+      </form>
+      <div id="rung1-reveal" class="studio-reveal" hidden>
+        <p id="rung1-verdict" class="verdict" tabindex="-1"></p>
+        <div class="buttons"><button type="button" id="rung1-step">Call the next line</button><button type="button" id="rung1-play">Play</button></div>
+        <p class="status" id="rung1-status" aria-live="polite"></p>
+      </div>
+    </article>
+
+    <details id="rungs" class="studio-menu">
+      <summary>Jump to any step</summary>
+      <ol class="studio-nav" aria-label="The five steps">
+        <li><a href="#rung1">Lockstep row</a></li>
+        <li><a href="#rung2">Split detours</a></li>
+        <li><a href="#rung3">32 memory doors</a></li>
+        <li><a href="#rung4">Shared seam rule</a></li>
+        <li><a href="#rung5">Shared tile</a></li>
+      </ol>
+    </details>
+
+    <article class="rung" id="rung2" aria-labelledby="rung2-title">
+      <h3 id="rung2-title">Step 2 of 5 · Split detours</h3>
+      <p>Sometimes the program says: if your number passes a test, take detour A, otherwise take detour B. One conductor can call only one detour at a time. So it calls A while the B workers stand idle, then calls B while the A workers wait. Each detour here is 4 steps long.</p>
+      <figure class="studio-figure">
+        <svg id="rung2-svg" class="studio-svg" role="img" aria-label="32 lanes coloured by the detour each one needs. After your guess, two bands show each detour's working and waiting lanes."></svg>
+        <figcaption>
+          <ul class="key" aria-label="Key"><li><span class="sw blue"></span>works on detour A</li><li><span class="sw orange"></span>works on detour B</li><li><span class="sw idle"></span>waits</li></ul>
+        </figcaption>
+      </figure>
+      <form id="rung2-predict" class="predict studio-predict">
+        <fieldset>
+          <legend>Workers 0 to 15 take detour A, workers 16 to 31 take detour B. How many steps does the whole row need?</legend>
+          <label><input type="radio" name="r2" value="four"> 4</label>
+          <label><input type="radio" name="r2" value="eight"> 8</label>
+          <label><input type="radio" name="r2" value="sixtyfour"> 64</label>
+        </fieldset>
+        <button type="submit" class="lock">Lock in prediction</button>
+        <p class="hint" id="rung2-hint" aria-live="polite"></p>
+      </form>
+      <div id="rung2-reveal" class="studio-reveal" hidden>
+        <p id="rung2-verdict" class="verdict" tabindex="-1"></p>
+        <div class="studio-controls">
+          <label for="rung2-rule">Which workers take detour A</label>
+          <select id="rung2-rule"><option value="below">a block from worker 0</option><option value="even">every other worker</option><option value="all">every worker</option><option value="none">no worker</option></select>
+          <label for="rung2-n">Workers taking detour A: <output id="rung2-n-out" for="rung2-n">16</output> of 32</label>
+          <input type="range" id="rung2-n" min="0" max="32" step="1" value="16">
+        </div>
+        <p class="note">A worker-turn is one worker during one step. A useful turn does work; an idle turn waits.</p>
+        <p class="status" id="rung2-status" aria-live="polite"></p>
+      </div>
+    </article>
+
+    <article class="rung" id="rung3" aria-labelledby="rung3-title">
+      <h3 id="rung3-title">Step 3 of 5 · 32 memory doors</h3>
+      <p>The workers fetch numbers from a fast shared workbench on the chip. Its 32 doors, called <strong>banks</strong>, lead to numbered items in memory.</p>
+      <p>The items wrap around the doors: item 0 is behind door 0, item 31 behind door 31, and item 32 wraps back to door 0. A door hands out one item per trip, but it can hand that item to many workers at once.</p>
+      <p>The <strong>step size</strong> (programmers say <strong>stride</strong>) is how many items apart adjacent workers read. With step size 2, worker 0 reads item 0, worker 1 reads item 2 and worker 2 reads item 4. The row waits for as many trips as its busiest door needs.</p>
+      <svg id="rung3-svg" class="studio-svg" role="img" aria-label="32 doors in a row. Above each door, one box for each different item it must hand out. The tallest stack is the number of trips."></svg>
+      <form id="rung3-predict" class="predict studio-predict">
+        <fieldset>
+          <legend>Start at step size 1: each worker reads an item behind its own door, so 1 trip. Suppose the step size were 32 instead: worker 0 reads item 0, worker 1 item 32, worker 2 item 64. How many trips would the row wait for?</legend>
+          <label><input type="radio" name="r3" value="one"> 1</label>
+          <label><input type="radio" name="r3" value="two"> 2</label>
+          <label><input type="radio" name="r3" value="thirtytwo"> 32</label>
+        </fieldset>
+        <button type="submit" class="lock">Lock in prediction</button>
+        <p class="hint" id="rung3-hint" aria-live="polite"></p>
+      </form>
+      <div id="rung3-reveal" class="studio-reveal" hidden>
+        <p id="rung3-verdict" class="verdict" tabindex="-1"></p>
+        <div class="studio-controls">
+          <label for="rung3-stride">Step size (stride): <output id="rung3-stride-out" for="rung3-stride">1</output></label>
+          <input type="range" id="rung3-stride" min="0" max="33" step="1" value="1">
+        </div>
+        <p class="note">Try 1, 2, 32, 33 and 0 (every worker reads the same item).</p>
+        <p class="status" id="rung3-status" aria-live="polite"></p>
+      </div>
+    </article>
+
+    <article class="rung" id="rung4" aria-labelledby="rung4-title">
+      <h3 id="rung4-title">Step 4 of 5 · Shared seam rule</h3>
+      <p>Two triangles, blue and orange, share an edge, the seam. It runs exactly through the centres of 8 pixels. A triangle draws a pixel when the pixel’s centre is inside it, so a centre exactly on the seam needs a rule. If both triangles claim it, the pixel is drawn twice and glows. If neither does, a crack appears. The <strong>top-left rule</strong> settles this. As you look at the picture, a seam pixel goes to the triangle whose inside lies to the right of the shared edge; that edge is the triangle’s <strong>left edge</strong>. If the shared edge is flat and horizontal, the pixel goes to the triangle below it, whose <strong>top edge</strong> it is. Here orange lies to the right of the seam, so the seam is orange’s left edge: orange draws those pixels and blue skips them.</p>
+      <svg id="rung4-svg" class="studio-svg studio-square" role="img" aria-label="An 8 by 8 pixel square cut along its diagonal into a blue and an orange triangle. The 8 pixels on the diagonal wait for a rule."></svg>
+      <form id="rung4-predict" class="predict studio-predict">
+        <fieldset>
+          <legend>Under “neither claims it”, how many of the square’s 64 pixels get drawn?</legend>
+          <label><input type="radio" name="r4" value="56"> 56</label>
+          <label><input type="radio" name="r4" value="64"> 64</label>
+          <label><input type="radio" name="r4" value="72"> 72</label>
+        </fieldset>
+        <button type="submit" class="lock">Lock in prediction</button>
+        <p class="hint" id="rung4-hint" aria-live="polite"></p>
+      </form>
+      <div id="rung4-reveal" class="studio-reveal" hidden>
+        <p id="rung4-verdict" class="verdict" tabindex="-1"></p>
+        <ul class="key" aria-label="Key"><li><span class="sw blue"></span>blue draws it</li><li><span class="sw orange"></span>orange draws it</li><li><span class="sw both"></span>both: double glow</li><li><span class="sw ring"></span>neither: a crack</li></ul>
+        <fieldset id="rung4-rules" class="rules">
+          <legend>A centre exactly on the seam</legend>
+          <label><input type="radio" name="r4rule" value="both"> Both claim it</label>
+          <label><input type="radio" name="r4rule" value="neither"> Neither claims it</label>
+          <label><input type="radio" name="r4rule" value="topleft"> Top-left rule</label>
+        </fieldset>
+        <p class="status" id="rung4-status" aria-live="polite"></p>
+      </div>
+    </article>
+
+    <article class="rung" id="rung5" aria-labelledby="rung5-title">
+      <h3 id="rung5-title">Step 5 of 5 · Shared tile</h3>
+      <p>To blur a pixel, a worker averages its brightness with its eight neighbors. Two workers blurring adjacent pixels need some of the same inputs.</p>
+      <p>Main memory is a warehouse outside the chip, hundreds of steps away. Load these 12 pixels (a <strong>tile</strong>) once onto the shared workbench, the small fast memory on the chip from Step 3. In this model, each of its 32 banks can serve a read in one step.</p>
+      <p>The workers each load part of the tile, then pause together at a quick checkpoint, called a <strong>barrier</strong>, until every input has arrived. Only then does anyone start blurring.</p>
+      <fieldset id="tile-choices" class="rules">
+        <legend>Which pixel are you blurring?</legend>
+        <label><input type="radio" name="tile-pixel" value="left" checked> Left pixel</label>
+        <label><input type="radio" name="tile-pixel" value="right"> Right pixel</label>
       </fieldset>
-      <button type="submit" id="seam-commit">Lock in my answer</button>
-      <p class="hint" id="seam-hint" aria-live="polite"></p>
-    </form>
-    <div id="seam-rules" hidden>
-      <fieldset class="rules">
-        <legend>The inside test for a centre exactly on an edge</legend>
-        <label><input type="radio" name="rule" value="ge"> On an edge counts as inside (<code>w &gt;= 0</code>)</label>
-        <label><input type="radio" name="rule" value="gt"> On an edge counts as outside (<code>w &gt; 0</code>)</label>
-        <label><input type="radio" name="rule" value="tie"> The tie rule: the triangle to the right of the edge keeps it</label>
-      </fieldset>
-      <p class="status" id="seam-status" aria-live="polite"></p>
-      <div id="seam-result" class="result" tabindex="-1"></div>
-    </div>
+      <figure class="studio-figure">
+        <svg id="tile-svg" class="studio-svg tile-grid" role="img" aria-label="A tile of 12 brightness values in three rows of four."></svg>
+        <figcaption>The outline marks the nine inputs for one blur. Switch pixels and watch the middle two columns. Both workers read those six values from the workbench after a single load of the tile.</figcaption>
+      </figure>
+      <h4>While the tile is on its way</h4>
+      <p>The part of the chip that runs a row is a <strong>core</strong>. While a row waits for main memory, the <strong>scheduler</strong> gives the core to another ready row. A cycle is one tick of the core’s clock.</p>
+      <p>To make the wait visible, this timeline uses a 10-cycle fetch. Each row does two math steps, starts its fetch, then does two more math steps when its data arrives. Each math step takes one cycle.</p>
+      <figure class="studio-figure">
+        <svg id="rung5-svg" class="studio-svg studio-tall" role="img" aria-label="A timeline that runs downwards, one column per row and a core column on the right. Each box is one cycle: a math step, a fetch, parked, or waiting its turn."></svg>
+        <figcaption>
+          <ul class="key" aria-label="Key"><li><span class="sw blue"></span>quick math step</li><li><span class="sw deep"></span>starts the slow fetch</li><li><span class="sw amber"></span>parked</li><li><span class="sw idle"></span>ready, waiting its turn</li><li><span class="sw coreidle"></span>core idle</li></ul>
+        </figcaption>
+      </figure>
+      <form id="rung5-predict" class="predict studio-predict">
+        <fieldset>
+          <legend>With only 1 row, the core sits idle while that row waits for its fetch. With 4 rows taking turns instead, what happens to the idle cycles?</legend>
+          <label><input type="radio" name="r5" value="fewer"> Fewer idle cycles</label>
+          <label><input type="radio" name="r5" value="same"> The same</label>
+          <label><input type="radio" name="r5" value="more"> More idle cycles</label>
+        </fieldset>
+        <button type="submit" class="lock">Lock in prediction</button>
+        <p class="hint" id="rung5-hint" aria-live="polite"></p>
+      </form>
+      <div id="rung5-reveal" class="studio-reveal" hidden>
+        <p id="rung5-verdict" class="verdict" tabindex="-1"></p>
+        <div class="studio-controls">
+          <label for="rung5-rows">Rows taking turns: <output id="rung5-rows-out" for="rung5-rows">1</output> of 8</label>
+          <input type="range" id="rung5-rows" min="1" max="8" step="1" value="1">
+        </div>
+        <p class="status" id="rung5-status" aria-live="polite"></p>
+      </div>
+    </article>
   </section>
 
-  <section aria-labelledby="warp-title" id="warp">
-    <h2 id="warp-title">2. Drag a corner, count the warps</h2>
-    <p>The course's GPU works out pixel colours, or <strong>shades</strong> them, a 4 by 2 block at a time. Each block is one <strong>warp</strong> of 8 lanes, one lane per pixel, all running the same instructions. Real GPUs use wider warps, 32 or 64 lanes. A lane whose pixel the triangle misses does no work, but the warp still carries it. The faint lines mark the blocks.</p>
-    <canvas id="warp-canvas" class="grid" tabindex="0" role="application" aria-label="A triangle on a 32 by 24 pixel grid. After your guess, pick a corner and use the arrow keys to move it." aria-describedby="warp-status warp-keys"></canvas>
-    <ul class="key" aria-label="Key">
-      <li><span class="sw blue"></span>a pixel the triangle covers: its lane does work</li>
-      <li><span class="sw wait"></span>a lane that waits</li>
-      <li><span class="sw box"></span>one warp, a 4 by 2 block</li>
-    </ul>
-    <p class="status" id="warp-status" aria-live="polite"></p>
-    <form id="warp-predict" class="predict">
-      <fieldset>
-        <legend>The big triangle keeps most of its lanes busy. A thin sliver, one pixel wide, crosses the grid. How busy will its lanes be?</legend>
-        <label><input type="radio" name="guess" value="same"> About as busy as the big triangle's</label>
-        <label><input type="radio" name="guess" value="less"> Much less busy</label>
-        <label><input type="radio" name="guess" value="more"> Busier</label>
-      </fieldset>
-      <button type="submit" id="warp-commit">Lock in and show the sliver</button>
-      <p class="hint" id="warp-hint" aria-live="polite"></p>
-    </form>
-    <div id="warp-result" class="result" tabindex="-1"></div>
-    <div id="warp-play" hidden>
-      <div class="buttons" role="group" aria-label="Corner to move with the arrow keys">
-        <button type="button" class="corner" data-k="0" aria-pressed="true">Corner A</button>
-        <button type="button" class="corner" data-k="1" aria-pressed="false">Corner B</button>
-        <button type="button" class="corner" data-k="2" aria-pressed="false">Corner C</button>
+  <details class="bench-advanced">
+    <summary>Advanced Lesson 6 code bench (3 exercises)</summary>
+    <section aria-labelledby="seam-title" id="seam">
+      <h2 id="seam-title">1. Two triangles, one edge</h2>
+      <p>A GPU draws a picture as triangles. For each pixel it tests the pixel's centre against the triangle's three edges and colours the pixels whose centres fall inside.</p>
+      <p>A square of 8 by 8 pixels is cut along its diagonal into two triangles, blue below and orange above. The diagonal runs exactly through the centres of 8 pixels. For each edge the test gives a number, <code>w</code>, positive on the triangle's side and 0 on the edge itself. For those 8 centres <code>w</code> is 0, so the test can't say which side they are on.</p>
+      <canvas id="seam-canvas" class="grid" role="img" aria-label="A square of 8 by 8 pixels split along its diagonal into two triangles. The 8 pixels on the diagonal are not decided yet."></canvas>
+      <ul class="key" aria-label="Key">
+        <li><span class="sw blue"></span>drawn by the blue triangle</li>
+        <li><span class="sw orange"></span>drawn by the orange triangle</li>
+        <li><span class="sw both"></span>drawn by both</li>
+        <li><span class="sw ring grey"></span>a centre on the diagonal, not decided yet</li>
+        <li id="seam-key-miss" hidden><span class="sw ring"></span>a centre on the diagonal drawn by neither</li>
+      </ul>
+      <form id="seam-predict" class="predict">
+        <fieldset>
+          <legend>Say the inside test is "on an edge counts as inside". Who draws the 8 pixels on the diagonal?</legend>
+          <label><input type="radio" name="guess" value="one"> Exactly one triangle draws each pixel</label>
+          <label><input type="radio" name="guess" value="both"> Both triangles</label>
+          <label><input type="radio" name="guess" value="neither"> Neither triangle</label>
+        </fieldset>
+        <button type="submit" id="seam-commit">Lock in my answer</button>
+        <p class="hint" id="seam-hint" aria-live="polite"></p>
+      </form>
+      <div id="seam-rules" hidden>
+        <fieldset class="rules">
+          <legend>The inside test for a centre exactly on an edge</legend>
+          <label><input type="radio" name="rule" value="ge"> On an edge counts as inside (<code>w &gt;= 0</code>)</label>
+          <label><input type="radio" name="rule" value="gt"> On an edge counts as outside (<code>w &gt; 0</code>)</label>
+          <label><input type="radio" name="rule" value="tie"> The tie rule: the triangle to the right of the edge keeps it</label>
+        </fieldset>
+        <p class="status" id="seam-status" aria-live="polite"></p>
+        <div id="seam-result" class="result" tabindex="-1"></div>
       </div>
-      <p class="note" id="warp-keys">Drag a corner, or pick one with the buttons and press an arrow key. Each press moves it 1/16 of a pixel, the grid the course snaps corners to. Hold Shift to move a whole pixel.</p>
-      <div class="buttons" role="group" aria-label="Try a shape">
-        <button type="button" data-shape="big">A big triangle</button>
-        <button type="button" data-shape="sliver">A thin sliver</button>
-        <button type="button" data-shape="tiny">A tiny triangle</button>
-      </div>
-      <p class="note" id="warp-coords"></p>
-    </div>
-  </section>
+    </section>
 
-  <p><a href="warp-banks.html">Which pixels have to wait? Step through a warp and its memory banks.</a></p>
+    <section aria-labelledby="warp-title" id="warp">
+      <h2 id="warp-title">2. Drag a corner, count the warps</h2>
+      <p>The course's GPU works out pixel colours, or <strong>shades</strong> them, a 4 by 2 block at a time. Each block is one <strong>warp</strong> of 8 lanes, one lane per pixel, all running the same instructions. Real GPUs use wider warps, 32 or 64 lanes. A lane whose pixel the triangle misses does no work, but the warp still carries it. The faint lines mark the blocks.</p>
+      <canvas id="warp-canvas" class="grid" tabindex="0" role="application" aria-label="A triangle on a 32 by 24 pixel grid. After your guess, pick a corner and use the arrow keys to move it." aria-describedby="warp-status warp-keys"></canvas>
+      <ul class="key" aria-label="Key">
+        <li><span class="sw blue"></span>a pixel the triangle covers: its lane does work</li>
+        <li><span class="sw wait"></span>a lane that waits</li>
+        <li><span class="sw box"></span>one warp, a 4 by 2 block</li>
+      </ul>
+      <p class="status" id="warp-status" aria-live="polite"></p>
+      <form id="warp-predict" class="predict">
+        <fieldset>
+          <legend>The big triangle keeps most of its lanes busy. A thin sliver, one pixel wide, crosses the grid. How busy will its lanes be?</legend>
+          <label><input type="radio" name="guess" value="same"> About as busy as the big triangle's</label>
+          <label><input type="radio" name="guess" value="less"> Much less busy</label>
+          <label><input type="radio" name="guess" value="more"> Busier</label>
+        </fieldset>
+        <button type="submit" id="warp-commit">Lock in and show the sliver</button>
+        <p class="hint" id="warp-hint" aria-live="polite"></p>
+      </form>
+      <div id="warp-result" class="result" tabindex="-1"></div>
+      <div id="warp-play" hidden>
+        <div class="buttons" role="group" aria-label="Corner to move with the arrow keys">
+          <button type="button" class="corner" data-k="0" aria-pressed="true">Corner A</button>
+          <button type="button" class="corner" data-k="1" aria-pressed="false">Corner B</button>
+          <button type="button" class="corner" data-k="2" aria-pressed="false">Corner C</button>
+        </div>
+        <p class="note" id="warp-keys">Drag a corner, or pick one with the buttons and press an arrow key. Each press moves it 1/16 of a pixel, the grid the course snaps corners to. Hold Shift to move a whole pixel.</p>
+        <div class="buttons" role="group" aria-label="Try a shape">
+          <button type="button" data-shape="big">A big triangle</button>
+          <button type="button" data-shape="sliver">A thin sliver</button>
+          <button type="button" data-shape="tiny">A tiny triangle</button>
+        </div>
+        <p class="note" id="warp-coords"></p>
+      </div>
+    </section>
+
+    <p><a href="warp-banks.html">Which pixels have to wait? Step through a warp and its memory banks.</a></p>
+
+    <section aria-labelledby="stage3d-title" id="stage3d-section">
+      <h2 id="stage3d-title">3. One warp, eight memory banks</h2>
+      <p>A <strong>warp</strong> is a group of 8 GPU pixel workers, called lanes, running the same instruction together — explored in Lesson 6. When that instruction reads memory, all 8 reads go out at once. Memory is split into 8 <strong>banks</strong>, and each bank hands out one word per round. Pick a reading pattern and count the rounds the whole warp waits. Drag the picture to turn it.</p>
+      <div id="stage3d"></div>
+    </section>
+  </details>
 
   <footer>
     <p>This page and the course are original to Free to Learn. The test is <code>bench/raster.mjs</code>, copied from lesson 1 of the course, where learners write the code that turns a triangle into pixels.</p>
   </footer>
 </main>
 <script type="module" src="bench.mjs"></script>
+<script type="module" src="studio.mjs"></script>
 </body>
 </html>

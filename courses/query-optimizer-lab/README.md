@@ -1,16 +1,25 @@
-# Build a SQL query optimizer: the join-order cost lab
+# Build a database query optimizer
 
-Eight interactive lessons on why a cost-based optimizer that guesses row counts wrong picks a plan
-a hundred times slower, and how it chooses scans, join algorithms and join orders.
-Static HTML, CSS and ES modules. No build step. Strict CSP: no inline script, style or handlers.
+A shop needs ten receipts. One database plan matches a million orders to their receipts before choosing ten. Another chooses the ten orders first. Both return the same receipts. In the studio, predict how much work each plan does, run it, then change the data until the answer changes.
 
-    node serve.mjs 8768        # then open http://localhost:8768/
-    node --test tests/query-optimizer.test.mjs
+**Open the studio locally.** From this directory run `node serve.mjs 8768` and open [localhost:8768](http://localhost:8768/). Each prediction is saved in your browser. The eight original lessons are available from “Explore the eight full lessons.”
 
-Files: `index.html`, `style.css`, `course.js` (labs, plan-tree SVG, rendering), `lessons.js` (text),
-`optimizer-engine.js` (cardinality estimation, scan and join cost models, histograms and MCV lists,
-grace hash spill, Selinger dynamic programming with interesting orders, pushdown, stale-stats capstone).
+| Short and studio step | Decision to try |
+| --- | --- |
+| [1. Filter Early](http://localhost:8768/#part-01) | How many orders need to meet a receipt? |
+| [2. Bookmarks vs All Pages](http://localhost:8768/#part-02) | When is it cheaper to read every page in order? |
+| [3. One Giant Seller](http://localhost:8768/#part-03) | Will a seller’s orders fit in space set aside for an average seller? |
+| [4. Linked Traits](http://localhost:8768/#part-04) | How many cars meet both conditions when the traits tend to occur together? |
+| [5. Best Match Order](http://localhost:8768/#part-05) | Which list should orders meet first to reduce the work that follows? |
 
-Model limits: costs are page units (sequential read 1, random read 4, 20 rows per page, 5 random
-reads per index probe), join cardinality uses the larger distinct-key count, and the Selinger search
-skips cross products. The numbers teach the shape of the trade-offs, not any one database's planner.
+**Build your own planner.** The [agent-guided project](AGENT-TRACK.md) starts with a rewrite that can drop a customer from a billing report. Use Node.js 22 or newer. Each of the five prompts has a runnable case and an independent test for the original bug.
+
+The five Shorts (`films/shorts-ladder/`) have captions, transcripts, keyframes and render sources. The studio and films use synthetic data. The existing lesson engine measures page reads and CPU work in model units. A sequential read costs one unit and a random read costs four. Those costs let you compare plans for the same input.
+
+From this directory, run the lesson and project checks with `node --test tests/*.test.mjs agent-track/test/*.test.mjs`. To rebuild the download linked by the staged studio, run `python3 tools/package-project.py`.
+
+## Three ways in
+
+1. **5-Step Optimizer Studio:** Run `node serve.mjs 8768` and open `http://localhost:8768/` to predict plan work across five live experiments: Filter Early, Bookmarks vs. All Pages, One Giant Seller, Linked Traits, and Best Match Order.
+2. **Interactive Lessons (8 lessons):** Click **Explore the eight full lessons** (`index.html#start-here`) for visual cardinality, histogram, join-cost, and Selinger dynamic-programming labs (`node --test tests/optimizer.test.mjs`).
+3. **5-Rung Agent Track:** [`AGENT-TRACK.md`](AGENT-TRACK.md) and [`agent-track/`](agent-track/README.md). Build a five-rung SQL planner with your coding agent (`cd agent-track && node --test test/*.test.mjs`).

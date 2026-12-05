@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#FAF8F4" />
+    <link rel="icon" href="figures/mark.svg" type="image/svg+xml" />
+    <title>Order Book Studio: five experiments | Free to Learn</title>
+    <link rel="stylesheet" href="studio.css" />
+    <script defer src="studio.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="index.html">Free to Learn · Order book course</a>
+      <h1>Order Book Studio</h1>
+      <p class="lede">An exchange keeps a list of people waiting to buy and sell. Its matching engine pairs them. Five short experiments: predict first, then run it.</p>
+    </header>
+
+    <main>
+      <div class="tabs" role="tablist" aria-label="Studio steps">
+        <button role="tab" id="tab-1" aria-controls="step-1" aria-selected="true">1. Price-Time Line</button>
+        <button role="tab" id="tab-2" aria-controls="step-2" aria-selected="false" tabindex="-1">2. Ring Conveyor</button>
+        <button role="tab" id="tab-3" aria-controls="step-3" aria-selected="false" tabindex="-1">3. Memory Strip Ping-Pong</button>
+        <button role="tab" id="tab-4" aria-controls="step-4" aria-selected="false" tabindex="-1">4. One-Step Cancel</button>
+        <button role="tab" id="tab-5" aria-controls="step-5" aria-selected="false" tabindex="-1">5. Tape Replay</button>
+      </div>
+
+      <section class="step" role="tabpanel" id="step-1" aria-labelledby="tab-1" data-step="1">
+        <p>Three sellers wait in line. Ann asks $101 and arrived first. Ben asks $100 and arrived second. Cal asks $100 and arrived third. Each offers 5 shares. Now a buyer arrives wanting 8 shares and will pay up to $101.</p>
+        <fieldset class="predict">
+          <legend>Who sells to the buyer first?</legend>
+          <label><input type="radio" name="p1" value="ann" /> Ann, because she arrived first</label>
+          <label><input type="radio" name="p1" value="ben" /> Ben, because he has the best price and beat Cal</label>
+          <label><input type="radio" name="p1" value="cal" /> Cal, because the newest order is freshest</label>
+          <button class="lock" type="button">Lock in my prediction</button>
+          <p class="why" role="status"></p>
+        </fieldset>
+        <div class="sim" hidden>
+          <p class="rule">Rule: <code>best price first</code>, then <code>earliest arrival first</code> at the same price.</p>
+          <div class="controls">
+            <button type="button" data-act="next">Match next seller</button>
+            <button type="button" data-act="reset">Start over</button>
+          </div>
+          <ol class="rows" data-view="book"></ol>
+          <p class="note" data-view="log" role="status"></p>
+        </div>
+      </section>
+
+      <section class="step" role="tabpanel" id="step-2" aria-labelledby="tab-2" data-step="2" hidden>
+        <p>Workers inside a chip, called cores, receive orders from traders. Three senders can share one book under a padlock. Or each sender can put orders on its own ring of slots for a single matching core to read. Try the padlock first. Then watch for the moment an order becomes safe to read.</p>
+        <fieldset class="predict">
+          <legend>With one padlock, how many senders can change the shared book at once?</legend>
+          <label><input type="radio" name="p2" value="three" /> All three</label>
+          <label><input type="radio" name="p2" value="one" /> One works, the other two wait</label>
+          <label><input type="radio" name="p2" value="two" /> Two work, one waits</label>
+          <button class="lock" type="button">Lock in my prediction</button>
+          <p class="why" role="status"></p>
+        </fieldset>
+        <div class="sim" hidden>
+          <div class="controls">
+            <button type="button" data-act="mode" aria-pressed="true" data-mode="lock">Use <code>one padlock</code></button>
+            <button type="button" data-act="mode" aria-pressed="false" data-mode="ring">Use <code>ring conveyor</code></button>
+            <button type="button" data-act="tick">Advance one moment</button>
+            <button type="button" data-act="reset">Start over</button>
+          </div>
+          <ul class="lanes" data-view="lanes"></ul>
+          <div data-view="ring" hidden>
+            <p><strong>Sender 1’s ring.</strong> Ready marks the start of the next slot to write. The sender writes the whole order there, then moves Ready past it. The matcher can now read that filled slot and release it for reuse. The other senders keep writing to their own rings.</p>
+            <ol class="ring-slots" aria-label="Slots around sender 1’s ring" data-view="slots"></ol>
+          </div>
+          <p class="note" data-view="log" role="status"></p>
+        </div>
+      </section>
+
+      <section class="step" role="tabpanel" id="step-3" aria-labelledby="tab-3" data-step="3" hidden>
+        <p>Each core keeps a count of the orders it handled. Core A updates Count A. Core B updates Count B. Memory moves between cores in small strips, and a core must hold the whole strip to write on it. What if both counts sit on the same strip?</p>
+        <fieldset class="predict">
+          <legend>If both counters share one strip, what happens to the speed?</legend>
+          <label><input type="radio" name="p3" value="same" /> Nothing, the counters are separate</label>
+          <label><input type="radio" name="p3" value="slow" /> It drops, because the strip bounces between cores</label>
+          <label><input type="radio" name="p3" value="fast" /> It rises, because sharing saves space</label>
+          <button class="lock" type="button">Lock in my prediction</button>
+          <p class="why" role="status"></p>
+        </fieldset>
+        <div class="sim" hidden>
+          <div class="controls">
+            <button type="button" data-act="mode" aria-pressed="true" data-mode="shared">Use <code>same strip</code></button>
+            <button type="button" data-act="mode" aria-pressed="false" data-mode="padded">Use <code>separate strips</code></button>
+            <button type="button" data-act="write">Next write</button>
+            <button type="button" data-act="reset">Start over</button>
+          </div>
+          <p>Here a write takes 5 time units if the core must fetch the strip, or 1 unit if it already holds the strip.</p>
+          <ul class="strips" data-view="strips"></ul>
+          <p class="note" data-view="log" role="status"></p>
+        </div>
+      </section>
+
+      <section class="step" role="tabpanel" id="step-4" aria-labelledby="tab-4" data-step="4" hidden>
+        <p>Eight orders wait at one price. A trader wants to cancel the sixth. Their slot ticket says <strong>slot #6, version 1</strong>. The number gives its storage address. The version identifies which order occupied that slot. Each order also has links to the neighbors ahead of it and behind it.</p>
+        <fieldset class="predict">
+          <legend>Using the slot ticket, how many orders must the matcher check to find the one to remove?</legend>
+          <label><input type="radio" name="p4" value="eight" /> All eight</label>
+          <label><input type="radio" name="p4" value="six" /> Six, counting from the front</label>
+          <label><input type="radio" name="p4" value="one" /> Just the one being removed</label>
+          <button class="lock" type="button">Lock in my prediction</button>
+          <p class="why" role="status"></p>
+        </fieldset>
+        <div class="sim" hidden>
+          <div class="controls">
+            <button type="button" data-act="mode" aria-pressed="true" data-mode="walk">Use <code>walk the line</code></button>
+            <button type="button" data-act="mode" aria-pressed="false" data-mode="links">Use <code>ticket and links</code></button>
+            <button type="button" data-act="step" data-view="advance">Next step</button>
+            <button type="button" data-act="reset">Start over</button>
+          </div>
+          <p class="ticket">Trader’s slot ticket <strong>slot #6, version 1</strong></p>
+          <ol class="queue" aria-label="Storage slots" data-view="queue"></ol>
+          <p class="note" data-view="log" role="status"></p>
+        </div>
+      </section>
+
+      <section class="step" role="tabpanel" id="step-5" aria-labelledby="tab-5" data-step="5" hidden>
+        <p>The engine writes every incoming message on a numbered tape before acting on it. After message 3 it also saved a picture of the book. Then it crashed after message 5. To recover, it loads the picture and replays part of the tape.</p>
+        <fieldset class="predict">
+          <legend>Which messages should it replay on top of the picture?</legend>
+          <label><input type="radio" name="p5" value="all" /> All of them, from message 1</label>
+          <label><input type="radio" name="p5" value="after" /> Only messages 4 and 5</label>
+          <label><input type="radio" name="p5" value="none" /> None, the picture is enough</label>
+          <button class="lock" type="button">Lock in my prediction</button>
+          <p class="why" role="status"></p>
+        </fieldset>
+        <div class="sim" hidden>
+          <ol class="tape" data-view="tape"></ol>
+          <div class="controls">
+            <button type="button" data-act="mode" aria-pressed="true" data-mode="after">Replay <code>after the picture</code></button>
+            <button type="button" data-act="mode" aria-pressed="false" data-mode="all">Replay <code>from message 1</code></button>
+            <button type="button" data-act="recover">Recover</button>
+          </div>
+          <div class="compare" data-view="compare"></div>
+          <p class="note" data-view="log" role="status"></p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>These are teaching models, stepped by hand. Real engines run the same rules millions of times a second. <a href="index.html">Open the full course</a>.</p>
+    </footer>
+    <noscript>Enable JavaScript to run the experiments.</noscript>
+  </body>
+</html>

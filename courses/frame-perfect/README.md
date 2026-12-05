@@ -4,6 +4,13 @@ Kettle is a small platformer: a copper kettle that walks, jumps and tries to rea
 
 A tool-assisted speedrun is a game played from a file, one line of buttons per frame, instead of by hand. You build the toolkit that makes and checks such files: a movie reader and player, savestates, a desync finder, a memory watch, a model of the jump, searches that prove a route is the fastest, a movie minimiser and a way to steer the random generator. You never edit the game. Every claim you make is a movie, and code you did not write replays it on the untouched game.
 
+
+## Three ways in
+
+1. **5-Step Rollback Studio:** Five interactive rollback experiments in `bench/poke/` (and live on `/frame-perfect.html`) where you predict desyncs, input echoes, and rollback rewinds before running each frame.
+2. **Interactive Lessons (8 lessons):** Clone and run `node lab.mjs start ./work` + `node lab.mjs lesson 01 ./work` to build the TAS movie player, savestates, rollback verifier, and level-3 capstone solver.
+3. **5-Rung Agent Track:** [`AGENT-TRACK.md`](AGENT-TRACK.md) and [`agent-track/`](agent-track/README.md). Build a two-player rollback netcode core with your coding agent (`cd agent-track && node --test test/*.test.mjs`).
+
 ## Who it is for
 
 You write JavaScript for Node comfortably: functions, loops, arrays, `Map` and `Set`, and modules. Breadth-first search met once is enough; module 5 builds it without assuming you have written one. No game-development background is assumed: frames, sub-pixels, savestates, hashes and heuristics are each explained where they first appear.
@@ -45,6 +52,9 @@ The lab prints a lesson one part at a time. A part ends at a question; answer it
 - `API.md`: every function of the toolkit and what the checks hold it to.
 - `checks/`: the course's checks and the counts they compare with, level 3's best count among them. They hold answers to things the lessons ask you to find, so leave them unread until you have passed the module.
 - `examples/`: the listings' source (`toolkit.mjs`, the complete toolkit, which the supplied route copies from) and recorded outputs. `toolkit.mjs` is a worked solution; use it as the supplied route says, not as a shortcut past the write route.
+- `AGENT-TRACK.md` and `agent-track/`: a separate five-step project for building a rollback core for a two-player fighter with your coding agent. Each step has a prompt to give the agent, the bug agents tend to write, and tests that fail on that bug. Run them with `node --test agent-track/test/*.test.mjs`.
+- `bench/poke/`: five short rollback experiments, one per step of the video series. Predict, then watch. It also runs on the course page.
+- `films/shorts-ladder/`: the script, captions and scene frames of five YouTube Shorts on rollback. Not needed for the course.
 
 Nobody has taken this course yet, so the times in the lessons are estimates.
 

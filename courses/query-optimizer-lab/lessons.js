@@ -15,7 +15,7 @@ export const startHere = {
     {
       title: '2. Index vs. Sequential Scan',
       cls: 'info',
-      desc: 'Jumping to 1% of scattered rows through a B+Tree index beats reading the whole table. Above ~1.5% scattered matches, sweeping every page in order wins by 4x.',
+      desc: 'Jumping to 1% of scattered rows through a B+Tree index beats reading the whole table. A page is a fixed-size disk block. Above ~1.5% scattered matches, sweeping the pages in order wins by 4x.',
     },
     {
       title: '3. Joins & work_mem Cliffs',
@@ -32,7 +32,7 @@ export const startHere = {
     {
       kicker: 'Act I · Lessons 1–3',
       title: 'How Bad Row Guesses Break Plans',
-      desc: 'See why multiplying correlated filters (TX + Austin) fools planners, find the 1.5% vs. 92% index crossover, and beat data skew with MCV (Most Common Values) lists & histograms.',
+      desc: 'See why multiplying correlated filters (TX + Austin) fools planners, find the 1.5% vs. 92% index crossover, and beat data skew with most-common-values (MCV) lists & histograms.',
     },
     {
       kicker: 'Act II · Lessons 4–6',
@@ -54,12 +54,13 @@ export const lessons = [
     navLabel: '1 · Independence Trap',
     title: '1. Why independence assumptions pick the slowest plan',
     subtitle: 'See why multiplying two filter percentages assumes columns are unrelated—causing 10x–500x estimate errors and slow Nested Loops.',
+    primer: 'A database has milliseconds to choose how to find Austin orders before it reads a table of a million orders. Compare two estimates of the number of matches to see when reading the whole table costs less than looking up each order.',
     hook: `<p>A database table <b>orders</b> holds 1,000,000 rows. Before running a query, the database's <b>optimizer</b> (the part that picks how to run it) guesses how many rows will match. That guess is a <b>cardinality estimate</b>: cardinality just means row count.</p>
 <p>It keeps one number per column, called <b>selectivity</b>: the fraction of rows that pass a filter. Here <code>state = 'TX'</code> passes 10% of rows and <code>city = 'Austin'</code> passes 2%.</p>
 <p>The query asks for both filters at once. The optimizer has no statistic that covers two columns together, so it multiplies: 0.10 × 0.02 = 0.002, about 2,000 rows.</p>`,
     teach: `<p>Because SQL never tells the database <em>which</em> index or join algorithm to use, the planner has to estimate row counts ahead of time. To stay fast, databases usually summarize each column separately: "<code>10%</code> of orders are in Texas" and "<code>2%</code> of orders are in Austin."</p>
 <p>When your query asks for <code>WHERE state = 'TX' AND city = 'Austin'</code>, a planner without multi-column statistics assumes the two columns are <strong>independent</strong> (like coin flips) and multiplies <code>0.10 × 0.02 = 0.002</code> (<code>2,000</code> rows).</p>
-<p>Here is why that 10× error hurts: to read matching rows, the planner picks between an <strong>Index Scan</strong> (jumping to each matching row via an index, where random disk jumps cost <strong>4 cost units</strong> each) and a <strong>Seq Scan</strong> (sweeping the entire table in order at <strong>1 cost unit</strong> per page). And to combine tables, it picks between a <strong>Nested Loop</strong> (probing the second table's index once per matching row) and a <strong>Hash Join</strong> (scanning each table once into an in-memory hash table). Because every Austin row is already in Texas, <code>20,000</code> real rows match—firing <code>100,000</code> random disk reads instead of a fast Hash Join, unless the database keeps an <strong>MCV (Most Common Values)</strong> list of frequent <code>(state, city)</code> pairs.</p>`,
+<p>The database reads a fixed-size disk block called a <strong>page</strong>. To read matching rows, the planner picks between an <strong>Index Scan</strong> (jumping to each matching row via an index, where random disk jumps cost <strong>4 cost units</strong> each) and a <strong>Seq Scan</strong> (sweeping the entire table in order at <strong>1 cost unit</strong> per page). And to combine tables, it picks between a <strong>Nested Loop</strong> (probing the second table's index once per matching row) and a <strong>Hash Join</strong> (scanning each table once into an in-memory hash table). Every Austin order is already in Texas, so <code>20,000</code> orders match. Finding one customer takes five disk reads in this model: four to follow the index and one to read the customer’s row. The Nested Loop makes <code>20,000 × 5 = 100,000</code> random disk reads. A <strong>most-common-values (MCV) list</strong> of frequent state and city pairs lets the planner count those Austin orders correctly.</p>`,
     worked: {
       title: 'Worked Example: state = \'TX\' (10%) AND city = \'Austin\' (2%) on 1M Rows',
       steps: [
@@ -80,7 +81,7 @@ export const lessons = [
     labIntro: 'Switch the statistics mode and watch the plan tree. Independence gives 2,000 rows and a Nested Loop that probes an index 2,000 times (the course model charges each probe 5 random page reads: walk down the index, then fetch the row). The real 20,000 rows turn that into 20,000 × 5 = 100,000 random page reads.',
     labSteps: [
       'Start on <strong>Independence</strong>: tap the red root node in the plan tree and compare <code>est 2k</code> vs. <code>act 20k</code> (off by 10x, <code>100,000</code> random page reads).',
-      'Toggle <strong>Statistics</strong> to <strong>Correlated stats (MCV / dependency)</strong>: watch the estimate jump to <code>20,000</code> and the plan flip green to <code>Seq Scan + Hash Join</code>.',
+      'Toggle <strong>Statistics</strong> to <strong>Correlated Stats (Exact)</strong>: watch the estimate jump to <code>20,000</code> and the plan flip green to <code>Seq Scan + Hash Join</code>.',
       'Drag the <strong>city = Austin selectivity</strong> slider upward under Independence to watch the real random-read penalty climb.',
     ],
     code: [

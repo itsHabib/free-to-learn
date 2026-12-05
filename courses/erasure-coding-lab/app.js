@@ -1,6 +1,13 @@
 import { startHere, lessons } from './lessons.js';
 import { mountExperiment } from './experiments.js';
 import { mountSimulator, mountExam } from './simulator.js';
+import { mountErasure3dStage } from './3d-stage.js';
+
+let stage3d=null;
+function mountRack(parent,opts){
+  const host=el('div');parent.append(host);
+  stage3d=mountErasure3dStage(host,opts);
+}
 
 const main = document.querySelector('main');
 const nav = document.querySelector('#lesson-list');
@@ -220,7 +227,11 @@ function quiz(l,n){
 function renderStartHere() {
   outline(-1);openMenu(false);main.replaceChildren();
   let modeId='rs';
-  const compareSvg=svgEl('svg',{viewBox:'0 0 640 165',role:'img','aria-label':'Comparison of 3x replication, RAID-5 XOR, and Reed-Solomon RAID-6'});
+  const compareFigure=el('figure',undefined,'drive-figure');
+  const compareCaption=el('figcaption',undefined,'drive-caption');
+  const compareGrid=el('div',undefined,'drive-grid');
+  const compareNote=el('p',undefined,'drive-note');
+  compareFigure.append(compareCaption,compareGrid,compareNote);
   const modeVerdict=el('div',undefined,'primer-verdict');
   const toggleGroup=el('div',undefined,'primer-toggles');
   toggleGroup.setAttribute('role','group');
@@ -234,50 +245,21 @@ function renderStartHere() {
   });
   toggleGroup.append(...buttons.map(([,b])=>b));
 
+  function driveCell([name,status,tone]){
+    const cell=el('div',undefined,'drive-cell '+tone);
+    cell.append(el('strong',name),el('span',status));
+    return cell;
+  }
+
   function drawCompare(){
     for(const [id,b] of buttons) b.setAttribute('aria-pressed',String(id===modeId));
     const m=startHere.modes.find(x=>x.id===modeId);
-    compareSvg.replaceChildren();
-    if(modeId==='3x'){
-      compareSvg.append(
-        svgEl('text',{x:18,y:24,class:'svg-lbl'},'Store 10 TB with 3x Replication -> Uses 30 TB of Drives (200% Overhead)'),
-        svgEl('rect',{x:18,y:40,width:186,height:54,rx:5,fill:'#eef6ef',stroke:'#215749'}),
-        svgEl('text',{x:111,y:72,'text-anchor':'middle',class:'svg-lbl ok'},'Copy 1 (10 TB)'),
-        svgEl('rect',{x:226,y:40,width:186,height:54,rx:5,fill:'#eef6ef',stroke:'#215749'}),
-        svgEl('text',{x:319,y:72,'text-anchor':'middle',class:'svg-lbl ok'},'Copy 2 (10 TB)'),
-        svgEl('rect',{x:434,y:40,width:186,height:54,rx:5,fill:'#eef6ef',stroke:'#215749'}),
-        svgEl('text',{x:527,y:72,'text-anchor':'middle',class:'svg-lbl ok'},'Copy 3 (10 TB)'),
-        svgEl('text',{x:18,y:126,class:'svg-lbl bad'},'Two-thirds of your hardware budget buys duplicate copies!')
-      );
-    }else if(modeId==='raid5'){
-      compareSvg.append(
-        svgEl('text',{x:18,y:24,class:'svg-lbl'},'Single Parity RAID-5 (4 Data Drives D0-D3 + 1 XOR Check) -> 12.5 TB Total (25% Overhead)'),
-        ...[0,1,2,3].map(i=>svgEl('rect',{x:18+i*116,y:40,width:102,height:54,rx:5,fill:i<2?'#fdf2f2':'#eef6ef',stroke:i<2?'#8a1c1c':'#215749'})),
-        svgEl('text',{x:69,y:72,'text-anchor':'middle',class:'svg-lbl bad'},'D0 (Dead)'),
-        svgEl('text',{x:185,y:72,'text-anchor':'middle',class:'svg-lbl bad'},'D1 (Read Err)'),
-        svgEl('text',{x:301,y:72,'text-anchor':'middle',class:'svg-lbl ok'},'D2 (OK)'),
-        svgEl('text',{x:417,y:72,'text-anchor':'middle',class:'svg-lbl ok'},'D3 (OK)'),
-        svgEl('rect',{x:482,y:40,width:140,height:54,rx:5,fill:'#eef4ff',stroke:'#1d4ed8'}),
-        svgEl('text',{x:552,y:72,'text-anchor':'middle',class:'svg-lbl cobalt'},'Check P (XOR)'),
-        svgEl('text',{x:18,y:126,class:'svg-lbl bad'},'1 dead drive + 1 Unrecoverable Read Error (URE) = LOST DATA (1 equation, 2 unknowns).')
-      );
-    }else{
-      compareSvg.append(
-        svgEl('text',{x:18,y:24,class:'svg-lbl'},'Reed-Solomon RAID-6 (4 Data Drives D0-D3 + 2 Math Shards) -> 15 TB Total (50% Overhead)'),
-        ...[0,1,2,3].map(i=>svgEl('rect',{x:18+i*96,y:40,width:84,height:54,rx:5,fill:i===0||i===2?'#fdf2f2':'#eef6ef',stroke:i===0||i===2?'#8a1c1c':'#215749'})),
-        svgEl('text',{x:60,y:72,'text-anchor':'middle',class:'svg-lbl bad'},'D0 (Dead)'),
-        svgEl('text',{x:156,y:72,'text-anchor':'middle',class:'svg-lbl ok'},'D1 (OK)'),
-        svgEl('text',{x:252,y:72,'text-anchor':'middle',class:'svg-lbl bad'},'D2 (Dead)'),
-        svgEl('text',{x:348,y:72,'text-anchor':'middle',class:'svg-lbl ok'},'D3 (OK)'),
-        svgEl('rect',{x:402,y:40,width:102,height:54,rx:5,fill:'#eef4ff',stroke:'#1d4ed8'}),
-        svgEl('text',{x:453,y:72,'text-anchor':'middle',class:'svg-lbl cobalt'},'Check P'),
-        svgEl('rect',{x:516,y:40,width:106,height:54,rx:5,fill:'#eef4ff',stroke:'#1d4ed8'}),
-        svgEl('text',{x:569,y:72,'text-anchor':'middle',class:'svg-lbl cobalt'},'Check Q'),
-        svgEl('text',{x:18,y:126,class:'svg-lbl ok'},'Any 4 surviving shards reconstruct Data D0..D3 byte-for-byte (4x cheaper than 3x!).')
-      );
-    }
+    compareCaption.textContent=m.diagram.caption;
+    compareGrid.replaceChildren(...m.diagram.cells.map(driveCell));
+    compareNote.textContent=m.diagram.note;
+    compareNote.className='drive-note '+m.diagram.noteTone;
     modeVerdict.replaceChildren(
-      el('p','Overhead: '+m.overhead+' · Survives: '+m.survives,'primer-stats'),
+      el('p','Extra space: '+m.overhead+' · Survives: '+m.survives,'primer-stats'),
       el('p',m.verdict)
     );
   }
@@ -285,18 +267,18 @@ function renderStartHere() {
 
   const part1=el('section',undefined,'primer-section');
   part1.append(
-    el('p','Part 1 · Storage Economics vs. Safety','eyebrow'),
-    el('h2','Compare 3x Copies vs. Single Parity vs. Reed-Solomon'),
-    toggleGroup,compareSvg,modeVerdict
+    el('p','Part 1 · Cost versus safety','eyebrow'),
+    el('h2','Copies or Check Drives?'),
+    compareFigure,toggleGroup,modeVerdict
   );
 
   const part2=el('section',undefined,'primer-section');
   const ureSvg=svgEl('svg',{viewBox:'0 0 640 110',role:'img','aria-label':'20 TB drive rebuild hitting an unreadable sector mid-copy'});
   ureSvg.append(
-    svgEl('text',{x:18,y:24,class:'svg-lbl'},'Rebuilding a Dead 20 TB Drive: 1 Unreadable Sector Breaks Single Parity'),
+    svgEl('text',{x:18,y:24,class:'svg-lbl'},'Rebuilding a dead 20 TB drive: one unreadable block at 12 TB'),
     svgEl('rect',{x:18,y:40,width:604,height:26,rx:4,fill:'#eef6ef',stroke:'#215749'}),
     svgEl('rect',{x:396,y:40,width:28,height:26,fill:'#8a1c1c'}),
-    svgEl('text',{x:410,y:86,'text-anchor':'middle',class:'svg-lbl bad'},'Unreadable sector (URE) @ 12 TB'),
+    svgEl('text',{x:410,y:86,'text-anchor':'middle',class:'svg-lbl bad'},'Unreadable block (URE) at 12 TB'),
     svgEl('text',{x:18,y:86,class:'svg-lbl muted'},'0 TB read'),
     svgEl('text',{x:622,y:86,'text-anchor':'end',class:'svg-lbl muted'},'20 TB')
   );
@@ -327,16 +309,19 @@ function renderStartHere() {
     el('p','Start Here · 3-Minute Visual Primer','eyebrow location'),
     el('h1',startHere.title),
     el('p',startHere.subtitle,'lede'),
-    part1,part2,part3
+    part1,part2,part3,
+    el('p',startHere.names,'lede-names')
   );
 }
 function render(focus=false) {
+  if(stage3d){stage3d.destroy();stage3d=null;}
   const match=/^#lesson-([1-8])$/.exec(location.hash);
   const sim=location.hash==='#simulator';
   const start=location.hash===''||location.hash==='#start-here';
   if(sim){
     outline(0);openMenu(false);main.replaceChildren();
     main.append(el('p','Open workbench','eyebrow'),el('h1','Shard-drop simulator'),el('p','A shard is one drive’s piece of a file. Take a drive offline, make one block unreadable or flip a switch in a readable byte. See which parts you can recover.','lede'));
+    mountRack(main,{down:[]});
     const holder=el('div');main.append(holder);mountSimulator(holder);
     main.append(link('← Return to lessons','#lesson-'+lastLesson,'backlink'));
   } else if(start || !match) {
@@ -351,6 +336,12 @@ function render(focus=false) {
     teachBox.append(el('p','1 · The Big Idea (Zero Undefined Terms)','eyebrow'));
     for(const p of l.teach) teachBox.append(elHtml('p',p));
     main.append(teachBox);
+    if(n===1){
+      const rack=el('section',undefined,'teach-card');
+      rack.append(el('p','Drive rack in 3D: pull up to two drives','eyebrow'),el('p','This lesson’s idea of three data drives plus one check drive scales up here to four data drives (D0 to D3) plus two check drives (P and Q), so any two drives can fail. Pull any two drives and the survivors rebuild them; pull a third and the photo is gone. The lesson below asks why a single check drive is not enough.'));
+      mountRack(rack,{down:[]});
+      main.append(rack);
+    }
 
     const workedBox=el('section',undefined,'worked-card');
     workedBox.append(el('p','2 · Worked Step-by-Step Example','eyebrow'),workedDiagram(n),el('h2',l.workedExample.title));

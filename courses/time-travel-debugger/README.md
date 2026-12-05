@@ -2,6 +2,14 @@
 
 Build a debugger for a small deterministic JavaScript machine, then keep deepening the same tool until it can investigate a compiled WebAssembly game. Across 13 lessons you own control, inspection, stopping rules, tracing, replay, reverse state search, compact snapshots, value provenance, names and call stacks. The supplied machines are original teaching infrastructure. They have no access to native processes.
 
+For a five-minute investigation, open the [Watch & Poke Studio](studio.html). Make a prediction, rewind the crash, then compare two runs from the same save. To build the machine behind those controls with your coding agent, start the [five-rung Node project](AGENT-TRACK.md).
+
+
+## Three ways in
+
+1. **5-Step Watch & Poke Studio:** Open `studio.html` (or `/time-travel-debugger.html`) to predict, rewind a crash, inspect recorded external inputs, and test a fix on a forked run.
+2. **Interactive Lessons (13 units):** Run `node lab.mjs start project` and `node lab.mjs check project 01 --help-used none` to build a JavaScript VM debugger (Units 01–07) and compiled WebAssembly replay investigator (Units 08–13).
+3. **5-Rung Agent Track:** [`AGENT-TRACK.md`](AGENT-TRACK.md) and [`agent-track/`](agent-track/README.md). Build a five-rung record-and-replay engine with your coding agent (`cd agent-track && node --test test/*.test.mjs`).
 
 ## Entry skills and boundaries
 

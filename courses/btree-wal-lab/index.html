@@ -8,6 +8,7 @@
   <meta name="theme-color" content="#FAF8F4">
   <title>B+Tree Storage Engine &amp; Write-Ahead Log Crash Lab — Free to Learn</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="studio.css">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 </head>
 <body>
@@ -20,7 +21,8 @@
     <header class="course-heading">
       <p class="eyebrow">Storage engines · Zero background needed · Visual guide + 9 interactive lessons · Free</p>
       <h1>B+Tree Storage Engine &amp; Write-Ahead Log Crash Lab</h1>
-      <p>Start from zero: learn how databases like Postgres and SQLite pack millions of rows into sorted 4 KB blocks on disk, why pulling the power cable scrambles files, and how an append-only crash log rebuilds every lost byte.</p>
+      <p>A <strong>B+Tree</strong> is an even-height guide tree of linked data pages where every search takes the same few steps; a <strong>Write-Ahead Log (WAL)</strong> is a receipt journal that only grows at the end. Together they let databases like Postgres and SQLite keep rows sorted on disk and survive a pulled power cable.</p>
+      <p class="cta-row"><a class="cta-btn" href="#studio">Try the 5-step studio: five power cuts, one guess each →</a></p>
     </header>
     <nav class="lesson-nav" aria-label="Lessons" id="lesson-nav"></nav>
     <article id="lesson" aria-live="polite"></article>
@@ -29,8 +31,110 @@
       <span id="pager-label"></span>
       <button type="button" class="classic-button" id="next">Next →</button>
     </nav>
+    <section class="studio" id="studio" aria-labelledby="studio-title">
+      <p class="eyebrow">Watch &amp; Poke Studio · 5 steps · one per Short</p>
+      <h2 id="studio-title">Pull the plug on a database</h2>
+      <p>A page holds rows on disk. A receipt records a change so the database can finish or undo it after a crash. Keep or remove a safety line, guess what survives, then pull the plug.</p>
+      <section class="rung" id="rung-1" aria-labelledby="rung-1-title" data-rung="1">
+        <h3 id="rung-1-title">Step 1 · Split Crash</h3>
+        <p class="pairs">Pairs with Short 1</p>
+        <p>A full page holds eight rows numbered by tens (10, 20, 30, 40, 50, 60, 70, 80). The last four move to a new page. Searches start at the parent page, which needs a link to the new page. The power dies before the link reaches disk. Saving a split receipt in the receipt journal first lets restart finish that link.</p>
+        <pre class="logic"><code><span class="toggle-line">journal.save(splitReceipt)</span>
+write(rightPage)   // 50..80
+write(leftPage)    // 10..40
+write(parentPointer) // power dies</code></pre>
+        <label class="switch"><input type="checkbox" data-switch checked> Keep the journal line</label>
+        <div class="predict predict-card" role="radiogroup" aria-labelledby="p1-q">
+          <h4 class="predict-q" id="p1-q">Predict: after restart, which rows can a search reach?</h4>
+          <label><input type="radio" name="p1" value="all"> All eight</label>
+          <label><input type="radio" name="p1" value="half"> Only 10 to 40</label>
+          <label><input type="radio" name="p1" value="none"> None</label>
+        </div>
+        <button type="button" class="classic-button" data-run disabled>Pull the plug</button>
+        <div class="outcome" data-outcome aria-live="polite" hidden></div>
+      </section>
+
+      <section class="rung" id="rung-2" aria-labelledby="rung-2-title" data-rung="2">
+        <h3 id="rung-2-title">Step 2 · Journal First</h3>
+        <p class="pairs">Pairs with Short 2</p>
+        <p>The balance changes from 100 to 150. The page write tears halfway through, leaving an unreadable balance on disk. Calling <code>journal.flush()</code> forces the receipt out of fast memory onto physical disk.</p>
+        <pre class="logic"><code><span class="toggle-line">journal.append("set balance 150")</span>
+<span class="toggle-line">journal.flush()</span>
+page.write("balance 150") // tears</code></pre>
+        <label class="switch"><input type="checkbox" data-switch checked> Keep the two journal lines</label>
+        <div class="predict predict-card" role="radiogroup" aria-labelledby="p2-q">
+          <h4 class="predict-q" id="p2-q">Predict: what does the page say after recovery?</h4>
+          <label><input type="radio" name="p2" value="150"> balance 150</label>
+          <label><input type="radio" name="p2" value="100"> balance 100</label>
+          <label><input type="radio" name="p2" value="torn"> Garbage</label>
+        </div>
+        <button type="button" class="classic-button" data-run disabled>Pull the plug</button>
+        <div class="outcome" data-outcome aria-live="polite" hidden></div>
+      </section>
+
+      <section class="rung" id="rung-3" aria-labelledby="rung-3-title" data-rung="3">
+        <h3 id="rung-3-title">Step 3 · Numbered Slots</h3>
+        <p class="pairs">Pairs with Short 3</p>
+        <p>Rows A, B, C and D start in places 1, 2, 3 and 4 at the bottom of a page. Numbered slots at the top point to those places. Deleting B leaves a hole, so the page packs A, C and D together. Each <code>rowNumber</code> stays fixed (1, 2, 3 and 4 for A through D), while <code>bottomSpot</code> counts the new places from 1.</p>
+        <pre class="logic"><code>removeRow(2)
+for (let rowNumber of [1, 3, 4]) {
+  move(rowNumber, bottomSpot)
+  <span class="toggle-line">slot[rowNumber] = bottomSpot</span>
+  bottomSpot = bottomSpot + 1
+}</code></pre>
+        <label class="switch"><input type="checkbox" data-switch checked> Keep the slot update</label>
+        <div class="predict predict-card" role="radiogroup" aria-labelledby="p3-q">
+          <h4 class="predict-q" id="p3-q">Predict: what does reading row C return?</h4>
+          <label><input type="radio" name="p3" value="C"> C</label>
+          <label><input type="radio" name="p3" value="D"> D</label>
+          <label><input type="radio" name="p3" value="empty"> Nothing</label>
+        </div>
+        <button type="button" class="classic-button" data-run disabled>Pack the page</button>
+        <div class="outcome" data-outcome aria-live="polite" hidden></div>
+      </section>
+
+      <section class="rung" id="rung-4" aria-labelledby="rung-4-title" data-rung="4">
+        <h3 id="rung-4-title">Step 4 · Replay &amp; Erase</h3>
+        <p class="pairs">Pairs with Short 4</p>
+        <p>A and B both start at 100. A got +10 from a transfer that finished. B got +5 from a transfer that never finished, so recovery must erase it. Recovery first replays every receipt, then erases B's +5. The power dies again just after it erases.</p>
+        <pre class="logic"><code>replayEveryReceipt()
+for (const step of unfinished) {
+  step.reverse()
+  <span class="toggle-line">journal.append(undone(step))</span>
+}</code></pre>
+        <label class="switch"><input type="checkbox" data-switch checked> Keep the "undone" receipt</label>
+        <div class="predict predict-card" role="radiogroup" aria-labelledby="p4-q">
+          <h4 class="predict-q" id="p4-q">Predict: what is B after the second recovery?</h4>
+          <label><input type="radio" name="p4" value="100"> 100</label>
+          <label><input type="radio" name="p4" value="95"> 95</label>
+          <label><input type="radio" name="p4" value="105"> 105</label>
+        </div>
+        <button type="button" class="classic-button" data-run disabled>Crash twice</button>
+        <div class="outcome" data-outcome aria-live="polite" hidden></div>
+      </section>
+
+      <section class="rung" id="rung-5" aria-labelledby="rung-5-title" data-rung="5">
+        <h3 id="rung-5-title">Step 5 · Quick Checkpoint</h3>
+        <p class="pairs">Pairs with Short 5</p>
+        <p>Pages change in fast memory before reaching disk. Recovery replays receipts from a start point onward and skips everything before it. A background checkpoint writes a note, without pausing work: the oldest unsaved page's receipt, where the oldest unsaved memory page was first changed. Page P changed at receipt 3 and never reached disk. The checkpoint ran at receipt 5.</p>
+        <pre class="logic"><code>const note = lastCheckpoint()
+let start = note.checkpointReceipt
+<span class="toggle-line">start =
+  note.oldestUnsavedPageReceipt</span>
+replayFrom(start)</code></pre>
+        <label class="switch"><input type="checkbox" data-switch checked> Start at the oldest unsaved page's receipt</label>
+        <div class="predict predict-card" role="radiogroup" aria-labelledby="p5-q">
+          <h4 class="predict-q" id="p5-q">Predict: does page P keep its change?</h4>
+          <label><input type="radio" name="p5" value="yes"> Yes</label>
+          <label><input type="radio" name="p5" value="no"> No, it is lost</label>
+        </div>
+        <button type="button" class="classic-button" data-run disabled>Crash and recover</button>
+        <div class="outcome" data-outcome aria-live="polite" hidden></div>
+      </section>
+    </section>
   </main>
   <noscript><p class="noscript">This lab runs the storage engine in JavaScript. Turn it on to use the controls.</p></noscript>
   <script type="module" src="course.js"></script>
+  <script type="module" src="studio.js"></script>
 </body>
 </html>

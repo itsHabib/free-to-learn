@@ -2,6 +2,15 @@
 
 Inspect real Apple Silicon C11 binaries, **arm64** processor flags, struct memory maps, step-by-step **lldb** instruction traces, and branch-coverage audits without risking memory corruption. Every binary and script in this course is diagnostic and memory-safe: it computes planned byte counts, steps recorded hardware registers and bounded 32-byte structs, and tests all 65,536 16-bit headers with zero out-of-bounds writes.
 
+Build a receiver with your coding agent. Start with a short delivery, check the guard you wrote, then decide which reader may open the accepted bytes. [Five-rung receiver project](AGENT-TRACK.md)
+
+
+## Three ways in
+
+1. **5-Step Interactive Studio:** Open `/zero-day-lab.html` (powered by `watch-poke.mjs`) to predict signed-header wraparound, `arm64` `b.gt` vs. `b.hi` flags, adjacent struct corruption, and branch-coverage gaps.
+2. **Interactive Lessons (5 lessons):** Run `node lab.mjs inspect -4 0 64 65`, `sh native-lab/verify.sh`, and serve the 5-lesson reader (`public/index.html`) + Step 0–5 `lldb` register scrub bar (`bench/index.html`).
+3. **5-Rung Agent Track:** [`AGENT-TRACK.md`](AGENT-TRACK.md) and [`agent-track/`](agent-track/README.md). Build a bounded binary receiver with your coding agent (`cd agent-track && node --test test/*.test.mjs`).
+
 ## Lessons
 
 1. **The Negative Packet Header** (`lessons/01.md`): Predict what `if (len > 64) return 0;` returns for wire bytes `fc ff` (`len = -4`), then run `packet_gate` and `node lab.mjs inspect -4`.

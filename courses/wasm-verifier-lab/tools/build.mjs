@@ -89,6 +89,7 @@ function startHereHtml() {
   return '<section id="start-here-view">' +
     '<div class="hero"><div class="hero-text"><p class="eyebrow orange"><span class="line"></span>Start Here <span class="slash">/</span> 3-Minute Visual Primer</p><h1>' + e(startHere.title) + '</h1><p class="intro">' + e(startHere.subtitle) + '</p></div>' +
     '<figure class="drawing"><div class="drawing-label"><span class="cross">+</span> Sandbox Model</div><img src="figures/lesson-1.svg" alt="Untrusted plugin bytecode verified before running inside a 64 KiB page."><figcaption>Pre-flight verifier + 64 KiB isolated memory</figcaption></figure></div>' +
+    '<div data-wasm-stage></div>' +
     '<section class="primer-section"><span class="primer-kicker">Part 1 · Why WebAssembly Exists</span><h2>How Do Browsers &amp; Edge Clouds Run Untrusted C++ and Rust Safely?</h2>' +
     '<p>When you open a Figma canvas, run code on Cloudflare Workers, or load a desktop app plugin, that code may have been compiled from C++ or Rust by a stranger. Running raw machine code directly on your CPU could read passwords out of neighboring memory or crash the app.</p>' +
     '<p><strong>WebAssembly (Wasm)</strong> solves this in two steps: first, a fast <strong>bytecode verifier</strong> scans every instruction once <em>before</em> execution to guarantee stack types and jump targets are legal. Second, all memory reads and writes stay trapped inside one isolated <strong>64 KiB memory wall</strong> (bytes <code>0..65535</code>).</p>' +
@@ -144,6 +145,7 @@ function lessonBody(l, i) {
   const workedSteps = (l.worked?.steps || []).map(s => '<li>' + s + '</li>').join('');
   return '<section class="hero"><div class="hero-text"><p class="eyebrow orange"><span class="line"></span>Lesson ' + pad(no) + ' <span class="slash">/</span> ' + group(i) + '</p><h1>' + e(l.title) + '</h1><p class="intro">' + e([l.intro, goals[i]].filter(Boolean).join(' ')) + '</p></div>' +
     '<figure class="drawing"><div class="drawing-label"><span class="cross">+</span> Figure ' + pad(no) + '</div><img src="figures/lesson-' + no + '.svg" alt="' + e(figuresAlt[i]) + '"><figcaption>' + e(l.figure.title) + '</figcaption></figure></section>' +
+    '<div data-wasm-stage></div>' +
     '<section class="teach-box"><div class="section-name"><span class="shape trace-shape" aria-hidden="true">i</span><h2>1 · The big idea</h2></div><div class="teach-prose">' + (l.teach || '') + '</div></section>' +
     '<section class="worked-card"><div class="section-name"><span class="shape" aria-hidden="true">→</span><h2>2 · Worked step-by-step example</h2></div>' +
     workedDiagramSvg(i) +

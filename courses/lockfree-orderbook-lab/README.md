@@ -4,6 +4,13 @@ Open **index.html** in a browser. Two cores share a queue. Each writes a differe
 
 The browser course runs directly from the folder. It needs no installation, network connection or server. Each lesson includes a diagram, a prediction, a working simulator, an implementation exercise and a fresh case. Use the contents list to jump between lessons. Progress is stored in the browser when storage is available.
 
+
+## Three ways in
+
+1. **5-Step Studio:** Open `studio.html` for five prediction-first browser experiments on price-time matching, O(1) slot pools, lock-free rings, 64-byte false sharing, and journal replay.
+2. **Interactive Lessons (8 lessons):** Open `index.html` in a browser or build your own engine step-by-step with `node build-lab.cjs start` and `node build-lab.cjs check 1` (`node --test tests/orderbook.test.mjs`).
+3. **5-Rung Agent Track:** [`AGENT-TRACK.md`](AGENT-TRACK.md) and [`agent-track/`](agent-track/README.md). Steer your coding agent through five matching-engine rungs with planted bugs (`cd agent-track && node --test test/*.test.mjs`).
+
 ## Build your own engine
 
 With Node.js 22 or later, open a terminal in this directory and run:
@@ -33,6 +40,14 @@ node build-lab.cjs check
 node --test
 ```
 
+## Three more ways in
+
+The same five ideas appear at three depths: price-time fairness, a ring conveyor instead of a padlock, separate memory strips, one-step cancel and a replayable tape.
+
+- **Watch.** Five Shorts (`films/shorts-ladder/README.md`), each under 41 seconds, with captions and transcripts.
+- **Poke.** Open **studio.html** for five browser experiments. Each one asks for a prediction before it runs.
+- **Build with your coding agent.** [AGENT-TRACK.md](AGENT-TRACK.md) has five rungs, each with a prompt, a realistic trap and tests that tell the trap from the reference. Run `node --test agent-track/test/*.test.mjs`.
+
 ## What the measurements cover
 
 **Cache experiment.** Each core has a private first-level cache (L1). The two share a larger L3. The modeled line holds 64 bytes and begins at offset zero. A local access costs 4 cycles, an L3 fetch costs 36 and peer coordination costs 42. Each update adds 6 cycles. After warming both counters, 100 strictly alternating writes take 4,800 cycles together or 1,000 apart. The throughput ratio is 4.8× in this workload. The browser does no hardware timing. Real line sizes, coherence protocols and speedups depend on the machine and access pattern. [Linux kernel guide to false sharing](https://docs.kernel.org/kernel-hacking/false-sharing.html)
@@ -57,3 +72,6 @@ node --test
 | cache-sim.js | Cache-coherence, timing and percentile models |
 | build-lab.cjs | Setup and per-lesson checks for your editable engine |
 | tests/orderbook.test.mjs | Deterministic engine checks and the worker-thread handoff |
+| studio.html, studio.js, studio.css | Five-step prediction studio that matches the five Shorts |
+| films/shorts-ladder/ | Short storyboards, drawings, builder, captions, transcripts and cut measurements |
+| AGENT-TRACK.md, agent-track/ | Five-rung coding-agent project: prompts, reference code, traps and tests |

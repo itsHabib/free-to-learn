@@ -2,6 +2,16 @@
 // Strict CSP safe: zero innerHTML, zero inline styles, zero inline handlers, zero fetch/eval.
 import { startHere, lessons } from './lessons.js';
 import * as net from './net-transport.js';
+import { mountHttp2Quic3dStage } from './3d-stage.js';
+
+let activeStages = [];
+const clearStages = () => { for (const s of activeStages) s.destroy(); activeStages = []; };
+const STAGE_LESSONS = new Set(['hol', 'quic']);
+function stageBlock(intro, initial = {}) {
+  const host = el('div', { class: 'stage-3d' });
+  activeStages.push(mountHttp2Quic3dStage(host, initial));
+  return el('div', { class: 'stage-3d-block' }, [el('p', { text: intro }), host]);
+}
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const state = { lesson: -1 };
@@ -564,6 +574,7 @@ function step(label, ...children) {
 }
 
 function renderStartHere() {
+  clearStages();
   state.lesson = -1;
   const main = document.getElementById('lesson');
 
@@ -588,6 +599,7 @@ function renderStartHere() {
     el('p', {}, rich(['When you tap a link on your phone, the browser downloads ', ['strong', '50+ small files'], ' (HTML, stylesheets, scripts, icons, and photos) to draw one webpage.'])),
     el('p', {}, rich(['For decades, web traffic rode on ', ['strong', 'TCP'], ', which delivers every byte in strict single-file order. When HTTP/2 combined all files onto one TCP connection, losing just ', ['strong', 'one Wi-Fi packet'], ' stalled the entire webpage—even files whose bytes arrived safely. So engineers built ', ['strong', 'QUIC (HTTP/3)'], ' on top of UDP to give each file its own lane.'])),
     p1Svg,
+    stageBlock('Try it in 3D: six files share one ordered TCP pipe, and packet #12 is lost. Switch to QUIC to give each file its own lane.'),
   ]);
 
   // Part 2: Interactive 4-Stage Evolution
@@ -736,6 +748,7 @@ function updateNavUI(idx) {
 }
 
 function renderLesson(i) {
+  clearStages();
   state.lesson = i;
   if (i === -1) { renderStartHere(); window.scrollTo(0, 0); return; }
 
@@ -778,7 +791,8 @@ function renderLesson(i) {
     el('p', { class: 'lesson-subtitle', text: L.subtitle }),
     step('1 · The Big Idea', ...teachParas, ...introBlocks),
     step('2 · Worked Step-by-Step Example', workedCard),
-    step('3 · Hands-On Lab: See It Live', tryBox, renderBlock(simBlock)),
+    step('3 · Hands-On Lab: See It Live', tryBox, renderBlock(simBlock),
+      ...(STAGE_LESSONS.has(L.id) ? [stageBlock('The same page load in 3D. Each colour is one file. Switch the transport and the loss, then drag to turn the view.', { proto: L.id === 'hol' ? 'h2' : 'h3' })] : [])),
     step('4 · Concept Check', renderBlock(predictBlock)),
     step('5 · How It Looks in Code', renderBlock(codeBlock), codeWalk),
     step('6 · Apply It to a New Case', renderBlock(transferBlock), takeawayBox),
@@ -805,4 +819,11 @@ function init() {
   const start = Number(location.hash.slice(1)) - 1;
   renderLesson(Number.isInteger(start) && start >= 0 && start < lessons.length ? start : -1);
 }
-init();
+// Keep earlier bookmarks to the primer and chapters. New visits start in the Studio.
+if (!location.hash || /^#part-[1-5]$/.test(location.hash)) {
+  location.replace('studio/index.html' + location.hash);
+} else {
+  document.getElementById('studio-entry').hidden = true;
+  document.getElementById('chapters').hidden = false;
+  init();
+}

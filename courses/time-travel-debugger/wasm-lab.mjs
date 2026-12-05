@@ -257,7 +257,7 @@ async function wall(dir, opts) {
   if (!existsSync(partOne)) throw Error(`no part-one debugger at ${partOne}`);
   const steps = Number(opts.steps ?? 20000);
   const work = join(p, '.wall');
-  rmSync(work, { recursive: true, force: true });
+  if (existsSync(work)) rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
   copyFileSync(join(root, 'public', 'part-one-vm.mjs'), join(work, 'vm.mjs'));
   copyFileSync(partOne, join(work, 'debugger.mjs'));

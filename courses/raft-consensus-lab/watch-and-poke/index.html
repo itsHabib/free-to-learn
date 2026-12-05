@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Raft Watch &amp; Poke Studio: five traps, five fixes | Free to Learn</title>
+<link rel="stylesheet" href="poke.css">
+<script defer src="poke.js"></script>
+</head>
+<body>
+<a href="#studio" class="skip">Skip to the studio</a>
+<header class="mast">
+  <a class="brand" href="/raft-consensus-lab.html">Free to Learn</a>
+  <span class="mast-topic">Raft consensus</span>
+  <a class="mast-link" href="../index.html">Full course</a>
+</header>
+<main id="studio" tabindex="-1">
+  <header class="intro">
+    <p class="eyebrow">Watch &amp; Poke · Shorts Parts 1–5</p>
+    <h1>Five ways backup servers disagree — and how Raft keeps one truth</h1>
+    <p>Each rung shows one rule that sounds right and breaks. Predict first, then run it.</p>
+  </header>
+
+  <nav class="rungs" aria-label="Rungs">
+    <a href="#rung-1" data-tab="1">1 · Two leaders</a>
+    <a href="#rung-2" data-tab="2">2 · Tied votes</a>
+    <a href="#rung-3" data-tab="3">3 · Old leader</a>
+    <a href="#rung-4" data-tab="4">4 · Unsealed copy</a>
+    <a href="#rung-5" data-tab="5">5 · Stale read</a>
+  </nav>
+
+  <section class="rung" id="rung-1" data-rung="1" aria-labelledby="rung-1-title">
+    <div class="rung-text">
+      <p class="part">Step 1 of 5</p>
+      <h2 id="rung-1-title">A cut cable, two leaders</h2>
+      <p>Two data centres hold copies of one bank balance. A cable between them snaps. This rule lets a side crown a leader with any vote at all.</p>
+      <fieldset class="predict">
+        <legend>Predict before you run it</legend>
+        <p class="question">Two clients then write different balances, one on each side. How many balances get stamped “saved”?</p>
+        <label class="choice"><input type="radio" name="p1" value="one"> One. The bigger side wins.</label>
+        <label class="choice"><input type="radio" name="p1" value="two"> Two balances that disagree.</label>
+        <label class="choice"><input type="radio" name="p1" value="none"> None. Both sides freeze.</label>
+        <button type="button" class="lock" disabled>Lock in my prediction</button>
+        <p class="record" role="status"></p>
+      </fieldset>
+      <div class="reveal" hidden>
+        <h3 class="reveal-title">What happened</h3>
+        <p class="verdict"></p>
+        <p class="why"></p>
+        <p class="next-step">Now switch to the fixed rule and step through again.</p>
+      </div>
+    </div>
+    <div class="rung-stage">
+      <svg class="stage" viewBox="0 -60 520 360" role="img" aria-labelledby="rung-1-caption"></svg>
+      <p class="caption" id="rung-1-caption" aria-live="polite"></p>
+      <div class="scrub"><label for="step-1">Moment</label><input id="step-1" class="step" type="range" min="0" max="4" value="0" disabled><output for="step-1"></output></div>
+      <div class="rule-toggle" role="group" aria-label="Which rule runs">
+        <button type="button" data-rule="buggy" aria-pressed="true">Buggy rule</button>
+        <button type="button" data-rule="fixed" aria-pressed="false" disabled>Fixed rule</button>
+      </div>
+      <pre class="logic" tabindex="0" aria-label="The rule this run uses"><code></code></pre>
+    </div>
+  </section>
+
+  <section class="rung" id="rung-2" data-rung="2" aria-labelledby="rung-2-title" hidden>
+    <div class="rung-text">
+      <p class="part">Step 2 of 5</p>
+      <h2 id="rung-2-title">Three timers ring at once</h2>
+      <p>The leader of three servers crashes. A leader sends periodic I’m-alive pings (heartbeats), and each follower’s timer restarts when one arrives. With no leader, each follower waits for its timer to run out, then asks the others to vote for it. Here every timer has the same length.</p>
+      <fieldset class="predict">
+        <legend>Predict before you run it</legend>
+        <p class="question">What happens at the next election?</p>
+        <label class="choice"><input type="radio" name="p2" value="random"> One server wins by chance.</label>
+        <label class="choice"><input type="radio" name="p2" value="tie"> All three vote for themselves. Nobody wins, again and again.</label>
+        <label class="choice"><input type="radio" name="p2" value="oldest"> The oldest server wins.</label>
+        <button type="button" class="lock" disabled>Lock in my prediction</button>
+        <p class="record" role="status"></p>
+      </fieldset>
+      <div class="reveal" hidden>
+        <h3 class="reveal-title">What happened</h3>
+        <p class="verdict"></p>
+        <p class="why"></p>
+        <p class="next-step">Now switch to the fixed rule and step through again.</p>
+      </div>
+    </div>
+    <div class="rung-stage">
+      <svg class="stage" viewBox="0 -60 520 360" role="img" aria-labelledby="rung-2-caption"></svg>
+      <p class="caption" id="rung-2-caption" aria-live="polite"></p>
+      <div class="scrub"><label for="step-2">Moment</label><input id="step-2" class="step" type="range" min="0" max="3" value="0" disabled><output for="step-2"></output></div>
+      <div class="rule-toggle" role="group" aria-label="Which rule runs">
+        <button type="button" data-rule="buggy" aria-pressed="true">Buggy rule</button>
+        <button type="button" data-rule="fixed" aria-pressed="false" disabled>Fixed rule</button>
+      </div>
+      <pre class="logic" tabindex="0" aria-label="The rule this run uses"><code></code></pre>
+    </div>
+  </section>
+
+  <section class="rung" id="rung-3" data-rung="3" aria-labelledby="rung-3-title" hidden>
+    <div class="rung-text">
+      <p class="part">Step 3 of 5</p>
+      <h2 id="rung-3-title">The old leader comes back</h2>
+      <p>Each election starts a new numbered era (a <strong>term</strong>), and the server labels now show it. Server A led in term 1, then lost its network. Leader A still holds old X=3. The other four elected C in term 2 and saved X=7. This rule makes followers obey any leader.</p>
+      <fieldset class="predict">
+        <legend>Predict before you run it</legend>
+        <p class="question">A reconnects, still sure it leads. What happens to the saved X=7?</p>
+        <label class="choice"><input type="radio" name="p3" value="survives"> It survives. A is ignored.</label>
+        <label class="choice"><input type="radio" name="p3" value="lost"> A’s old value overwrites it.</label>
+        <label class="choice"><input type="radio" name="p3" value="halt"> Every server stops.</label>
+        <button type="button" class="lock" disabled>Lock in my prediction</button>
+        <p class="record" role="status"></p>
+      </fieldset>
+      <div class="reveal" hidden>
+        <h3 class="reveal-title">What happened</h3>
+        <p class="verdict"></p>
+        <p class="why"></p>
+        <p class="next-step">Now switch to the fixed rule and step through again.</p>
+      </div>
+    </div>
+    <div class="rung-stage">
+      <svg class="stage" viewBox="0 -60 520 360" role="img" aria-labelledby="rung-3-caption"></svg>
+      <p class="caption" id="rung-3-caption" aria-live="polite"></p>
+      <div class="scrub"><label for="step-3">Moment</label><input id="step-3" class="step" type="range" min="0" max="3" value="0" disabled><output for="step-3"></output></div>
+      <div class="rule-toggle" role="group" aria-label="Which rule runs">
+        <button type="button" data-rule="buggy" aria-pressed="true">Buggy rule</button>
+        <button type="button" data-rule="fixed" aria-pressed="false" disabled>Fixed rule</button>
+      </div>
+      <pre class="logic" tabindex="0" aria-label="The rule this run uses"><code></code></pre>
+    </div>
+  </section>
+
+  <section class="rung" id="rung-4" data-rung="4" aria-labelledby="rung-4-title" hidden>
+    <div class="rung-text">
+      <p class="part">Step 4 of 5</p>
+      <h2 id="rung-4-title">Three copies are not enough</h2>
+      <p>Each square is a write in the server’s ordered history list (a log entry), stamped with the term that wrote it. Marking an entry permanently sealed is called committing it — and committing an entry also seals every earlier square above it. Leaders crash and change. This rule commits an entry once most servers hold a copy.</p>
+      <ul class="key" aria-label="What the squares mean"><li><span class="swatch swatch-sealed"></span>Solid green + ✓ = permanently sealed</li><li><span class="swatch swatch-copied"></span>Blue outline = copied, not yet sealed</li><li><span class="swatch swatch-rival"></span>Tan dashed = rival unsealed write</li></ul>
+      <fieldset class="predict">
+        <legend>Predict before you run it</legend>
+        <p class="question">A term 2 entry reaches three of five servers. The leader marks it permanent, then crashes. Is it safe?</p>
+        <label class="choice"><input type="radio" name="p4" value="safe"> Yes. A majority has it.</label>
+        <label class="choice"><input type="radio" name="p4" value="overwritten"> No. A server with a newer entry can still overwrite it.</label>
+        <label class="choice"><input type="radio" name="p4" value="wait"> Only if the crashed leader returns.</label>
+        <button type="button" class="lock" disabled>Lock in my prediction</button>
+        <p class="record" role="status"></p>
+      </fieldset>
+      <div class="reveal" hidden>
+        <h3 class="reveal-title">What happened</h3>
+        <p class="verdict"></p>
+        <p class="why"></p>
+        <p class="next-step">Now switch to the fixed rule and step through again.</p>
+      </div>
+    </div>
+    <div class="rung-stage">
+      <svg class="stage" viewBox="0 -60 520 360" role="img" aria-labelledby="rung-4-caption"></svg>
+      <p class="caption" id="rung-4-caption" aria-live="polite"></p>
+      <div class="scrub"><label for="step-4">Moment</label><input id="step-4" class="step" type="range" min="0" max="4" value="0" disabled><output for="step-4"></output></div>
+      <div class="rule-toggle" role="group" aria-label="Which rule runs">
+        <button type="button" data-rule="buggy" aria-pressed="true">Buggy rule</button>
+        <button type="button" data-rule="fixed" aria-pressed="false" disabled>Fixed rule</button>
+      </div>
+      <pre class="logic" tabindex="0" aria-label="The rule this run uses"><code></code></pre>
+    </div>
+  </section>
+
+  <section class="rung" id="rung-5" data-rung="5" aria-labelledby="rung-5-title" hidden>
+    <div class="rung-text">
+      <p class="part">Step 5 of 5</p>
+      <h2 id="rung-5-title">A leader that no longer leads</h2>
+      <p>Leader A holds X=1. A cut cable leaves A with only B. The other three elect C and save X=2. Leaders already send periodic I’m-alive pings (heartbeats). Under the broken rule, cut-off Leader A answers a read from memory without waiting for fresh replies.</p>
+      <fieldset class="predict">
+        <legend>Predict before you run it</legend>
+        <p class="question">A client asks A for X. What comes back?</p>
+        <label class="choice"><input type="radio" name="p5" value="new"> X=2, the newest saved value.</label>
+        <label class="choice"><input type="radio" name="p5" value="old"> X=1, an old value.</label>
+        <label class="choice"><input type="radio" name="p5" value="error"> An error.</label>
+        <button type="button" class="lock" disabled>Lock in my prediction</button>
+        <p class="record" role="status"></p>
+      </fieldset>
+      <div class="reveal" hidden>
+        <h3 class="reveal-title">What happened</h3>
+        <p class="verdict"></p>
+        <p class="why"></p>
+        <p class="next-step">Now switch to the fixed rule and step through again.</p>
+      </div>
+    </div>
+    <div class="rung-stage">
+      <svg class="stage" viewBox="0 -60 520 360" role="img" aria-labelledby="rung-5-caption"></svg>
+      <p class="caption" id="rung-5-caption" aria-live="polite"></p>
+      <div class="scrub"><label for="step-5">Moment</label><input id="step-5" class="step" type="range" min="0" max="3" value="0" disabled><output for="step-5"></output></div>
+      <div class="rule-toggle" role="group" aria-label="Which rule runs">
+        <button type="button" data-rule="buggy" aria-pressed="true">Buggy rule</button>
+        <button type="button" data-rule="fixed" aria-pressed="false" disabled>Fixed rule</button>
+      </div>
+      <pre class="logic" tabindex="0" aria-label="The rule this run uses"><code></code></pre>
+    </div>
+  </section>
+
+  <section class="notebook" aria-labelledby="notebook-title">
+    <h2 id="notebook-title">Your predictions</h2>
+    <p>Saved in this browser. First predictions and revisions are kept apart.</p>
+    <ol class="entries"></ol>
+  </section>
+</main>
+<footer><a href="/raft-consensus-lab.html">Raft course overview</a><a href="../index.html">Interactive course</a></footer>
+<noscript><p class="noscript">Turn on JavaScript to step through the five rungs. The rung text above still explains each trap.</p></noscript>
+</body>
+</html>

@@ -1,3 +1,4 @@
+import { mountWasmVerifier3dStage } from './3d-stage.js';
 import { analyze } from './wasm-verifier.js';
 import { startHere, lessons } from './lessons.js';
 import { bench } from './view.js';
@@ -6,6 +7,11 @@ import { bench } from './view.js';
 // additionally enables experiments with arbitrary programs in the teaching subset.
 const lessonNumber = Number(document.body.dataset.lesson);
 const lesson = lessons[lessonNumber - 1];
+const stageHost = document.createElement('div');
+const stageSlot = () => document.querySelector('#lesson-1-view:not([hidden]) [data-wasm-stage], #start-here-view:not([hidden]) [data-wasm-stage], main > [data-wasm-stage]');
+stageSlot()?.append(stageHost);
+mountWasmVerifier3dStage(stageHost);
+
 const editor = document.querySelector('#editor');
 const field = editor.querySelector('textarea');
 field.value = JSON.stringify(lesson.program, null, 2);
@@ -48,6 +54,7 @@ if (lessonNumber === 1) {
       startView.hidden = showLesson;
       lessonView.hidden = !showLesson;
     }
+    stageSlot()?.append(stageHost);
     if (crumbLabel) crumbLabel.textContent = showLesson ? 'Lesson 01' : 'Start Here';
     document.querySelectorAll('[data-nav="start-here"]').forEach(a => {
       if (showLesson) a.removeAttribute('aria-current');

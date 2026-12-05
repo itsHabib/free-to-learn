@@ -12,6 +12,12 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 The browser loads the course’s ES modules from that local address. All assets ship in this folder. Prediction history and progress use browser storage for the current local address. Use the fixed port command to resume between launches at the same address.
 
+## Three ways in
+
+1. **5-Step Studio:** Five prediction-first browser experiments comparing replication vs. parity, two-drive faults, curve sampling, GF(256) byte math, and silent bit rot.
+2. **Interactive Lessons (8 lessons):** Open `index.html?lessons#start-here` (via `python3 -m http.server 8765 --bind 127.0.0.1`) to work through every repair lab (`node --test tests/erasure.test.mjs`).
+3. **5-Rung Agent Track:** [`AGENT-TRACK.md`](AGENT-TRACK.md) and [`agent-track/`](agent-track/README.md). Build a complete erasure-coded store with your coding agent where every rung catches a classic agent bug (`cd agent-track && node --test test/*.test.mjs`).
+
 ## Work through the lab
 
 | Lesson | What you do |

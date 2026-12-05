@@ -16,6 +16,13 @@ browser's GPU through WebGL, the browser interface that draws the comparison pic
 edge near it, the two pictures should agree pixel for pixel. The lab shows you where they
 differ.
 
+
+## Three ways in
+
+1. **5-Step Watch & Poke Studio:** Open `bench/index.html` (or `/tiny-gpu.html`) to predict and test lockstep warps, nested branch detours, 32-bank conflicts, shared-edge seams, and tiled rendering.
+2. **Interactive Lessons (10 units):** Run `node lab.mjs start project` and `node lab.mjs lesson 1` to build the full software rasterizer, shader assembler, SIMT warp core, and WebGL pixel-diff oracle.
+3. **5-Rung Agent Track:** [`AGENT-TRACK.md`](AGENT-TRACK.md) and [`agent-track/`](agent-track/README.md). Build a 32-lane GPU core with your coding agent where every rung catches a subtle hardware-model bug (`cd agent-track && node --test test/*.test.mjs`).
+
 ## What you build
 
 Nine units. Each one adds a part to the same project, `project/gpu/`:

@@ -28,18 +28,18 @@ function buildAll() {
   {
     const ind = QO.hookPlans({ mode: 'independent' });
     const cor = QO.hookPlans({ mode: 'correlated' });
-    out['01-correlation-trap.svg'] = wrapSvg(496, 200, `Independence estimates ${ind.est} rows and chooses ${ind.scan} + ${ind.join} (actual cost ${ind.actualCostIfNL}), while correlated stats estimate ${cor.est} rows and choose ${cor.scan} + ${cor.join} (cost ${cor.estCost}).`, [
+    out['01-correlation-trap.svg'] = wrapSvg(496, 200, `Independence estimates ${ind.est} rows and chooses ${ind.scan} + ${ind.join} (cost on 20,000 matching rows: ${ind.actualCost}), while correlated stats estimate ${cor.est} rows and choose ${cor.scan} + ${cor.join} (cost on 20,000 matching rows: ${cor.actualCost}).`, [
       `<text x="16" y="28" font-family="Georgia,serif" font-size="15" font-weight="bold" fill="#8a1c1c">state='TX' (10%) AND city='Austin' (2%) · 1M rows</text>`,
       `<rect x="16" y="48" width="224" height="104" fill="#f9d2d2" stroke="#8a1c1c"/>`,
       `<text x="28" y="72" font-family="Helvetica,Arial,sans-serif" font-size="13" font-weight="bold" fill="#8a1c1c">Independence guess</text>`,
       `<text x="28" y="94" font-family="Menlo,monospace" font-size="12" fill="#1d1b16">est=${ind.est} (${ind.error}x too low)</text>`,
       `<text x="28" y="114" font-family="Menlo,monospace" font-size="12" fill="#1d1b16">${ind.scan} + ${ind.join}</text>`,
-      `<text x="28" y="134" font-family="Menlo,monospace" font-size="12" fill="#8a1c1c">actual cost: ${ind.actualCostIfNL}</text>`,
+      `<text x="28" y="134" font-family="Menlo,monospace" font-size="12" fill="#8a1c1c">20k rows: ${ind.actualCost} units</text>`,
       `<rect x="256" y="48" width="224" height="104" fill="#dff0e2" stroke="#1a6b2f"/>`,
       `<text x="268" y="72" font-family="Helvetica,Arial,sans-serif" font-size="13" font-weight="bold" fill="#1a6b2f">Correlated stats</text>`,
       `<text x="268" y="94" font-family="Menlo,monospace" font-size="12" fill="#1d1b16">est=${cor.est} (actual=${cor.actual})</text>`,
       `<text x="268" y="114" font-family="Menlo,monospace" font-size="12" fill="#1d1b16">${cor.scan} + ${cor.join}</text>`,
-      `<text x="268" y="134" font-family="Menlo,monospace" font-size="12" fill="#1a6b2f">actual cost: ${cor.estCost}</text>`,
+      `<text x="268" y="134" font-family="Menlo,monospace" font-size="12" fill="#1a6b2f">20k rows: ${cor.actualCost} units</text>`,
       `<text x="16" y="180" font-family="Georgia,serif" font-size="12.5" fill="#6a645a">A 10x underestimate triggers 20,000 probes x 5 = 100,000 random reads.</text>`,
     ]);
   }

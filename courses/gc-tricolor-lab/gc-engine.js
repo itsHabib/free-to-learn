@@ -102,7 +102,7 @@ export function lostObjectScenario(barrier = 'off') {
   const m = new Marker(heap).start();
   const frames = [{ t: 'Marking starts: root A is grey, B and C white', heap: heap.clone() }];
   m.step(); frames.push({ t: 'Collector scans A: A black, B grey', heap: heap.clone() });
-  const s1 = barrierWrite(heap, 'A', 1, 'C', barrier, true);
+  const s1 = barrierWrite(heap, 'A', 0, 'C', barrier, true);
   frames.push({ t: `Mutator writes A.ref = C${s1.length ? ` (barrier shades ${s1.join(',')} grey)` : ''}`, heap: heap.clone() });
   const s2 = barrierWrite(heap, 'B', 0, null, barrier, true);
   frames.push({ t: `Mutator clears B.ref = null${s2.length ? ` (barrier shades ${s2.join(',')} grey)` : ''}`, heap: heap.clone() });

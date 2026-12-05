@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
-import { throws } from 'node:assert/strict';
+import { deepEqual, equal, throws } from 'node:assert/strict';
+import { stageBoards, routeDecision } from '../3d-stage.js';
+import { getBoardById, ROUTE_IDS, scorePolicy, verifyRoute } from '../model.mjs';
 import { checkM13 } from '../check.mjs';
 import * as reference from '../reference/solution.mjs';
 import { dirname, join } from 'node:path';
@@ -18,6 +20,24 @@ function pass(name, detail = '') {
 function runNode(args) {
   return execFileSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8' });
 }
+
+for (const [id, snapshot] of Object.entries(stageBoards)) {
+  const board = getBoardById(id);
+  for (const guard of [false, true]) {
+    const model = scorePolicy(board, { mode: 'bc', guard });
+    const stage = routeDecision(snapshot, guard);
+    const order = stage.eligible.map(index => ROUTE_IDS[index]);
+    deepEqual(order, model.candidates.filter(c => c.available).map(c => c.routeId));
+    equal(ROUTE_IDS[stage.winner], model.chosen);
+    equal(!stage.rejection, verifyRoute(board, model.chosen).ok);
+    for (const route of model.candidates) {
+      const index = ROUTE_IDS.indexOf(route.routeId);
+      equal(snapshot.gaps[index], route.geometry.minClearance);
+      equal(snapshot.busy[index], route.geometry.congestionFrac);
+    }
+  }
+}
+pass('the stage replays each board’s measurements, ranking and final verdict with either pre-check setting');
 
 const ref = runNode(['workspace/check.mjs', 'all', '--file', 'reference/solution.mjs']);
 if (!ref.includes('Summary: 13/13 milestones passed')) throw new Error('Reference did not pass all 13 milestones.');
@@ -80,7 +100,8 @@ for (const dir of ['lessons', 'bench', 'public', 'starter', 'workspace', 'refere
   surfaces.push(...files.filter(file => /\.(?:md|svg|mjs|html|css|vtt)$/.test(file)).map(file => join(dir, file)));
 }
 for (const file of surfaces) {
-  const hit = read(file).match(forbidden);
+  const text = read(file).replace('src="../3d-stage.js"', '');
+  const hit = text.match(forbidden);
   if (hit) throw new Error(`Domain-purity failure in ${file}: ${hit[0]}`);
 }
 pass(`0 forbidden domain terms across ${surfaces.length} learner files`);

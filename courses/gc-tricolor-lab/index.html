@@ -7,17 +7,140 @@
 <title>Concurrent Garbage Collector &amp; Tri-Color Write-Barrier Lab — Free to Learn</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="studio.css">
 </head>
 <body>
 <div class="wrap">
   <header class="course">
-    <p class="eyebrow">Runtimes &amp; memory · Zero background needed · Visual guide + 9 interactive lessons · Free</p>
+    <p class="eyebrow">No background needed · 9 lessons · Free</p>
     <h1>Concurrent Garbage Collector &amp; Tri-Color Write-Barrier Lab</h1>
-    <p>Start from zero: learn how Go, Java, JavaScript (V8), and C# reclaim unused memory in the background while your app keeps running at 60 fps—and why tiny write barriers stop live data from being deleted.</p>
+    <p>See how JavaScript, Go, Java, and C# clean up unused memory in tiny per-frame slices (60 frames per second) without freezing your app—and how arrow-write guards protect live boxes. Cleaning up in slices is what makes a collector <em>concurrent</em>, and the guard is its <em>write barrier</em>.</p>
+    <p class="studio-link"><a href="#studio">Short on time? Try the 5-step Studio.</a></p>
   </header>
   <nav class="lessons" id="nav" aria-label="Lessons"></nav>
   <main id="main"></main>
+  <section class="studio" id="studio" aria-labelledby="studio-title">
+    <p class="eyebrow">5-Step Interactive Studio</p>
+    <h2 id="studio-title">Catch a collector freeing the wrong box</h2>
+    <p>A program keeps data in memory <strong>boxes</strong>. A box can hold an <strong>arrow</strong> to another box. <strong>Roots</strong> are the boxes the program uses directly. A <strong>collector</strong> tries to free boxes the program can no longer reach. Guess each result, then run it.</p>
+
+    <section class="rung" id="rung-1" aria-labelledby="rung-1-title" data-rung="1">
+      <h3 id="rung-1-title">1. Abandoned Loops</h3>
+      <p class="pairs">Pairs with Part 1</p>
+      <p>The program holds A directly. A and B point at each other. A counting collector frees a box when its incoming arrow count hits zero. What happens when the program lets go of A?</p>
+      <figure class="studio-diagram"><svg role="img"></svg><figcaption></figcaption></figure>
+      <pre class="logic"><code>drop the program’s arrow to A
+<span class="toggle-line toggle-inverse">free boxes with zero arrows in</span>
+<span class="toggle-line">free boxes no root can reach</span></code></pre>
+      <label class="switch"><input type="checkbox" data-switch> Trace from the roots instead of counting</label>
+      <fieldset class="studio-predict">
+        <legend>Predict: which boxes get freed?</legend>
+        <label><input type="radio" name="p1" value="both"> A and B</label>
+        <label><input type="radio" name="p1" value="A"> Only A</label>
+        <label><input type="radio" name="p1" value="none"> Neither</label>
+      </fieldset>
+      <button type="button" class="studio-run" data-run disabled>Let go of A</button>
+      <div class="outcome" data-outcome aria-live="polite" hidden></div>
+    </section>
+
+    <section class="rung" id="rung-2" aria-labelledby="rung-2-title" data-rung="2">
+      <h3 id="rung-2-title">2. Three-Color Wave</h3>
+      <p class="pairs">Pairs with Part 2</p>
+      <p>Tracing paints boxes. Every box starts <strong>white</strong>: not found yet. A box a root points at turns <strong>grey</strong>: found, arrows not checked. Checking a grey box paints each white box it points at grey, then the box turns <strong>black</strong>: finished. Here A, B and C form a loop, and D is alone.</p>
+      <figure class="studio-diagram"><svg role="img"></svg><figcaption></figcaption></figure>
+      <pre class="logic"><code>while a grey box remains:
+  take a grey box
+  follow each of its arrows:
+    <span class="toggle-line">if the target is white:</span>
+      paint the target grey
+  paint the first box black</code></pre>
+      <label class="switch"><input type="checkbox" data-switch checked> Keep the "is it white?" check</label>
+      <fieldset class="studio-predict">
+        <legend>Predict: what happens when the wave reaches the loop?</legend>
+        <label><input type="radio" name="p2" value="once"> It visits A, B and C once each, then stops</label>
+        <label><input type="radio" name="p2" value="forever"> It goes round the loop forever</label>
+        <label><input type="radio" name="p2" value="D"> It also paints D</label>
+      </fieldset>
+      <button type="button" class="studio-run" data-run disabled>Run the wave</button>
+      <div class="outcome" data-outcome aria-live="polite" hidden></div>
+    </section>
+
+    <section class="rung" id="rung-3" aria-labelledby="rung-3-title" data-rung="3">
+      <h3 id="rung-3-title">3. Slice Per Frame</h3>
+      <p class="pairs">Pairs with Part 3</p>
+      <p>A game draws one picture, a <strong>frame</strong>, every 16 milliseconds. Each frame leaves spare time to check 300 boxes. This heap, all the program's boxes, holds 2,000. Try changing how many boxes the collector checks before it lets the game draw again.</p>
+      <figure class="studio-diagram"><svg role="img"></svg><figcaption></figcaption></figure>
+      <pre class="logic"><code>while a grey box remains:
+  check one box
+  <span class="toggle-line">if this slice is full:
+    wait for the next frame</span></code></pre>
+      <label class="switch"><input type="checkbox" data-switch checked> Keep the slice line</label>
+      <label class="slider"><span>Boxes checked per frame: <output data-budget-out>250</output></span>
+        <input type="range" min="100" max="600" step="50" value="250" data-budget></label>
+      <fieldset class="studio-predict">
+        <legend>Predict: with your settings, does any frame stutter?</legend>
+        <label><input type="radio" name="p3" value="no"> No, every frame is on time</label>
+        <label><input type="radio" name="p3" value="yes"> Yes, some frames run late</label>
+      </fieldset>
+      <button type="button" class="studio-run" data-run disabled>Run the collector</button>
+      <div class="outcome" data-outcome aria-live="polite" hidden></div>
+    </section>
+
+    <section class="rung" id="rung-4" aria-labelledby="rung-4-title" data-rung="4">
+      <h3 id="rung-4-title">4. Hidden Arrow Swap</h3>
+      <p class="pairs">Pairs with Part 4</p>
+      <p>Between slices, the program can move an arrow. It holds X and G directly. The collector has finished X and will check G next. G holds the only arrow to W, and Z is alone. The program moves that arrow from G to X. Try changing when the move happens.</p>
+      <figure class="studio-diagram"><svg role="img"></svg><figcaption></figcaption></figure>
+      <pre class="logic"><code>pause after checking X
+<span class="toggle-line">move G’s arrow to X now</span>
+finish checking grey boxes
+<span class="toggle-line toggle-inverse">move G’s arrow to X now</span>
+free the remaining white boxes</code></pre>
+      <label class="switch"><input type="checkbox" data-switch checked> Let the program move the arrow mid-scan</label>
+      <fieldset class="studio-predict">
+        <legend>Predict: after the move, is W kept?</legend>
+        <label><input type="radio" name="p4" value="kept"> Kept, X still uses it</label>
+        <label><input type="radio" name="p4" value="freed"> Freed</label>
+      </fieldset>
+      <button type="button" class="studio-run" data-run disabled>Finish the scan</button>
+      <div class="outcome" data-outcome aria-live="polite" hidden></div>
+    </section>
+
+    <section class="rung" id="rung-5" aria-labelledby="rung-5-title" data-rung="5">
+      <h3 id="rung-5-title">5. Arrow Write Guard</h3>
+      <p class="pairs">Pairs with Part 5</p>
+      <p>The fix is a guard that runs whenever the program stores an arrow. If a black box gets an arrow to a white box, the guard paints the white box grey and adds it to the to-visit list: the grey boxes still waiting to be checked. Same swap as step 4, except W also points at box C.</p>
+      <figure class="studio-diagram"><svg role="img"></svg><figcaption></figcaption></figure>
+      <pre class="logic"><code>X gets an arrow to W
+if X is black and W is white:
+  paint W grey
+  <span class="toggle-line">add W to the to-visit list</span>
+erase the arrow from G to W</code></pre>
+      <label class="switch"><input type="checkbox" data-switch checked> Keep the to-visit line</label>
+      <fieldset class="studio-predict">
+        <legend>Predict: which box still in use gets freed?</legend>
+        <label><input type="radio" name="p5" value="none"> None</label>
+        <label><input type="radio" name="p5" value="C"> C</label>
+        <label><input type="radio" name="p5" value="WC"> W and C</label>
+      </fieldset>
+      <button type="button" class="studio-run" data-run disabled>Finish the scan</button>
+      <div class="outcome" data-outcome aria-live="polite" hidden></div>
+      <aside class="transfer" aria-labelledby="transfer-title">
+        <p class="pairs" id="transfer-title">Same guard, young boxes</p>
+        <p>The same guard powers fast collection of young boxes, the ones made most recently. Old boxes count as finished black boxes that are not rescanned, so when an old box gets an arrow to a young box, the guard records it on a <strong>remembered list</strong> and the young box is not freed.</p>
+        <figure class="transfer-badge"><svg role="img" viewBox="0 0 320 112" aria-label="An old black box gets an arrow to a young box. The guard puts that arrow on the remembered list, so the young box is kept.">
+          <defs><marker id="transfer-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path class="diagram-tip" d="M0 0L8 4L0 8Z"/></marker></defs>
+          <path class="diagram-arrow" d="M122 40H196" marker-end="url(#transfer-tip)"/>
+          <path class="transfer-link" d="M159 40V74"/>
+          <g class="diagram-box diagram-black" transform="translate(64 40)"><rect x="-56" y="-23" width="112" height="46" rx="5"/><text y="-2">Old box</text><text class="box-detail" y="16">not rescanned</text></g>
+          <g class="diagram-box" transform="translate(256 40)"><rect x="-56" y="-23" width="112" height="46" rx="5"/><text y="-2">Young box</text><text class="box-detail" y="16">kept</text></g>
+          <g class="transfer-tag" transform="translate(160 90)"><rect x="-82" y="-16" width="164" height="32" rx="16"/><text y="5">remembered list</text></g>
+        </svg></figure>
+      </aside>
+    </section>
+  </section>
 </div>
 <script type="module" src="course.js"></script>
+<script type="module" src="studio.js"></script>
 </body>
 </html>

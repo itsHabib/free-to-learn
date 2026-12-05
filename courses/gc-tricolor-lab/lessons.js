@@ -4,7 +4,7 @@
 export const startHere = {
   id: 'start-here',
   navLabel: '0 · Start Here: What & Why',
-  title: 'What Is a Concurrent Garbage Collector, and Why Does Anyone Care?',
+  title: 'How does a program clean up memory it no longer uses?',
   subtitle: 'A 3-minute, zero-jargon guide to automatic memory cleanup in Go, Java, JavaScript, and C#—and how runtimes reclaim gigabytes without freezing your app.',
   pauseModes: [
     {
@@ -65,11 +65,11 @@ export const lessons = [
   {
     id: 'lost-object',
     act: 'Act I · Lesson 1 of 9',
-    navLabel: '1 · Lost Object Bug',
+    navLabel: '1 · Lost Live Box',
     title: '1. Why concurrent marking frees live objects',
-    subtitle: 'See the exact two-step pointer race that causes a background garbage collector to accidentally delete live memory.',
-    hook: `<p>A program keeps objects on the <b>heap</b>, the memory it allocates at run time. A <b>garbage collector</b> finds objects the program can no longer reach and frees their memory. The program itself, while the collector runs, is called the <b>mutator</b>: it mutates the heap.</p>
-<p>Three objects: <b>A</b> points to <b>B</b>, <b>B</b> points to <b>C</b>. <b>A</b> is a <b>root</b>: a pointer the program holds directly, in a variable. The collector paints each object <b>black</b> once it has looked at its pointers, <b>grey</b> when it is queued to look, <b>white</b> when untouched. It never revisits black.</p>
+    subtitle: 'A photo app that stops to clear unused memory can freeze just as you swipe. Here you’ll change how the app finds a photo and see whether the cleanup running alongside it keeps that photo.',
+    hook: `<p>A program keeps objects on the <b>heap</b>, the memory it allocates at run time. A <b>garbage collector</b> finds objects the program can no longer reach and frees their memory. The running program is the <b>mutator</b> because it changes the heap.</p>
+<p>The <b>root</b> is a link held in a variable. It points to A. A points to B, and B points to C, the picture. The collector paints each object <b>black</b> once it has looked at its pointers, <b>grey</b> when it is queued to look, <b>white</b> when untouched. It never revisits black.</p>
 <p>The collector has painted A black and B grey. Now the mutator runs two stores: <code>A.ref = C</code> and <code>B.ref = null</code>.</p>`,
     teach: `<p>When a garbage collector pauses your program completely, scanning pointers is easy because nothing moves. The moment the collector runs <em>at the same time</em> as your program (the <strong>mutator</strong>), your program can move pointers behind the collector's back.</p>
 <p>To keep track of progress, the collector paints objects three colors: <strong>White</strong> (not seen yet—will be deleted during the <strong>sweep</strong>, the freeing pass at the end), <strong>Grey</strong> (found, waiting to have its outgoing pointers scanned), and <strong>Black</strong> (already scanned—assumed finished for this cycle).</p>
@@ -93,7 +93,7 @@ export const lessons = [
     lab: 'lost-object',
     labIntro: 'Step the timeline. Then switch the barrier to Dijkstra or Yuasa (the two barriers lessons 5 and 6 build) and step again. Watch which store <b>shades</b> C: paints it grey, so the collector will still scan it.',
     labSteps: [
-      'Leave <strong>Write barrier</strong> on <strong>OFF</strong> and click <strong>Step</strong> through all 6 steps. Notice C turns red dashed (FREED) while A still points to it.',
+      'Leave <strong>Write barrier</strong> on <strong>OFF</strong> and click <strong>Step</strong> through all 6 steps. At the sweep, find the red object marked “C · freed” and follow the arrow from A to C.',
       'Switch <strong>Write barrier</strong> to <strong>Dijkstra</strong> and step again: watch step 3 paint C grey the moment <code>A.ref = C</code> executes.',
       'Switch to <strong>Yuasa</strong> and step again: watch step 4 paint C grey the moment <code>B.ref = null</code> erases the old pointer.',
     ],
@@ -123,7 +123,7 @@ export const lessons = [
   {
     id: 'reachability',
     act: 'Act I · Lesson 2 of 9',
-    navLabel: '2 · Cycles vs. Roots',
+    navLabel: '2 · Loops vs. Roots',
     title: '2. Reachability versus reference counting',
     subtitle: 'Why counting pointers per object leaks circular loops forever, while tracing from roots reclaims them in one pass.',
     hook: `<p>Two ways to decide what is garbage. <b>Reference counting</b>: every object stores how many pointers point at it. A store adds one, an overwrite subtracts one, zero means free now.</p>
@@ -182,7 +182,7 @@ export const lessons = [
   {
     id: 'stop-the-world',
     act: 'Act I · Lesson 3 of 9',
-    navLabel: '3 · Pause Cliff',
+    navLabel: '3 · Frame Pause Cliff',
     title: '3. Stop-the-world mark-sweep and the pause-time cliff',
     subtitle: 'Discover why garbage-collector pauses scale with how much memory you KEEP, not how much garbage you free.',
     hook: `<p><b>Mark-sweep</b> is reachability done in two phases. <b>Mark</b>: walk from the roots and flag every object you reach. <b>Sweep</b>: walk the whole heap and free anything unflagged.</p>
@@ -242,7 +242,7 @@ export const lessons = [
   {
     id: 'tri-color',
     act: 'Act I · Lesson 4 of 9',
-    navLabel: '4 · Two Invariants',
+    navLabel: '4 · Two Safety Rules',
     title: '4. The tri-color abstraction and its two invariants',
     subtitle: 'Master the exact Strong and Weak tri-color rules that tell you whether a concurrent heap state is safe or doomed.',
     hook: `<p>Lesson 1 used three colours without naming the rules. Here they are. <b>White</b>: not yet seen; if still white at the end, freed. <b>Grey</b>: seen, pointers not yet scanned. <b>Black</b>: seen, pointers scanned, done.</p>
@@ -300,7 +300,7 @@ export const lessons = [
   {
     id: 'dijkstra',
     act: 'Act II · Lesson 5 of 9',
-    navLabel: '5 · Dijkstra Barrier',
+    navLabel: '5 · Target Guard (Dijkstra)',
     title: '5. The Dijkstra barrier: shade the target grey on write',
     subtitle: 'Protect the Strong invariant by intercepting every new pointer write—and see the floating-garbage price it pays.',
     hook: `<p>A barrier that protects the <b>strong</b> invariant must stop any black-to-white pointer from being created. The only moment one can appear is a pointer store. So the barrier intercepts the store and looks at the <b>target</b>, the object the new pointer points to.</p>
@@ -357,7 +357,7 @@ export const lessons = [
   {
     id: 'yuasa',
     act: 'Act II · Lesson 6 of 9',
-    navLabel: '6 · Yuasa Barrier',
+    navLabel: '6 · Old-Target Guard (Yuasa)',
     title: '6. The Yuasa snapshot barrier: shade the overwritten slot',
     subtitle: 'Protect the Weak invariant by rescuing overwritten pointers—and discover why new objects must be allocated Black.',
     hook: `<p>The other way to be safe is the <b>weak</b> invariant. Lesson 1 broke it by deleting the grey path, <code>B.ref = null</code>. So intercept deletions instead of insertions.</p>
@@ -415,7 +415,7 @@ export const lessons = [
   {
     id: 'card-table',
     act: 'Act III · Lesson 7 of 9',
-    navLabel: '7 · Card Tables',
+    navLabel: '7 · Remembered Cards',
     title: '7. Card tables, remembered sets and cross-generation pointers',
     subtitle: 'How runtimes clean short-lived young objects in sub-millisecond pauses without scanning gigabytes of old memory.',
     hook: `<p>Most objects die young. So split the heap into a small <b>young generation</b> (new objects) and a large <b>old generation</b> (survivors). A <b>minor collection</b> scans only the young side and frees most of it in a short pause.</p>
@@ -474,7 +474,7 @@ export const lessons = [
   {
     id: 'copying',
     act: 'Act III · Lesson 8 of 9',
-    navLabel: '8 · Copying & Compact',
+    navLabel: '8 · Sliding Live Boxes Together',
     title: '8. Evacuation, forwarding pointers and compaction',
     subtitle: 'Eliminate memory holes completely by evacuating live objects tightly into a fresh space with forwarding pointers.',
     hook: `<p>Mark-sweep leaves freed objects as holes between live ones. Over time the heap looks like Swiss cheese: lots of free bytes, no gap big enough for a large object. That is <b>fragmentation</b>.</p>

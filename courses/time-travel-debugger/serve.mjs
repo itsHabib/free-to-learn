@@ -9,6 +9,20 @@ export const DEFAULT_PORT = 8128;
 export const ASSETS = Object.freeze([
   "index.html",
   "checker.html",
+  "browser/checker.css",
+  "browser/checker-data.js",
+  "browser/controller.js",
+  "browser/worker.mjs",
+  "browser/kernel.mjs",
+  "browser/buffer.mjs",
+  "reader.css",
+  "3d-stage.css",
+  "3d-stage.js",
+  "studio.html",
+  "studio.js",
+  "studio.css",
+  "AGENT-TRACK.md",
+  "public/code-example.css",
   "diagrams/state-event.svg",
   "lessons/figures/01-step-vs-inspect.svg",
   "lessons/figures/02-breakpoint-before.svg",
@@ -18,7 +32,7 @@ export const ASSETS = Object.freeze([
   "lessons/figures/06-reverse-find.svg",
   "lessons/figures/07-dispatch-evidence.svg",
 ]);
-const types = { '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml' };
+const types = { '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
 function readAssets() {
   return new Map(ASSETS.map(name => {
     for (let n = 1; n <= name.split('/').length; n++) {
@@ -45,8 +59,14 @@ export async function startServer({ port = DEFAULT_PORT } = {}) {
     const host = '127.0.0.1:' + server.address().port;
     if (request.headers.host !== host) { response.writeHead(400); response.end('Use the printed 127.0.0.1 URL.'); return; }
     if (!['GET', 'HEAD'].includes(request.method)) { response.writeHead(405, { Allow: 'GET, HEAD' }); response.end('Read-only learner preview.'); return; }
-    const asset = assets.get(pathname(request.url));
+    const path = pathname(request.url);
+    const asset = assets.get(path);
     if (!asset) { response.writeHead(404); response.end('No learner asset at this path.'); return; }
+    // The local worker imports the learner's submitted module from a data URL.
+    // Only that response needs this permission. The document loads scripts from disk.
+    if (path === '/browser/worker.mjs') {
+      response.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self' data:; connect-src 'none'; worker-src 'none'");
+    }
     response.writeHead(200, { 'Content-Type': asset.type, 'Content-Length': asset.bytes.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
     response.end(request.method === 'HEAD' ? undefined : asset.bytes);
   });

@@ -2,6 +2,9 @@
 // Strict CSP safe: zero inline styles, zero inline handlers, zero fetch/eval.
 import * as E from './optimizer-engine.js';
 import { startHere, lessons } from './lessons.js';
+import { mountQueryOptimizer3dStage } from './3d-stage.js';
+
+let activeStage;
 
 const el = (tag, attrs = {}, children = []) => {
   const n = document.createElement(tag);
@@ -98,22 +101,22 @@ const labs = {
   hook(box) {
     const s = { mode: 'independent', citySel: 0.02, stateSel: 0.1 };
     const pic = svg('svg', { class: 'plan', role: 'img', 'aria-label': 'Plan tree' }); const info = inspector(); const out = el('div');
-    const render = () => {
+    const render = (settings) => {
+      Object.assign(s, settings);
       const h = E.hookPlans(s);
       const scanNode = { op: h.scan, table: 'orders', rows: h.est, actual: h.actual, cost: h.scan === 'Index Scan' ? E.indexScanCost(1e6, h.est / 1e6) : E.seqScanCost(1e6), children: [], bad: h.error >= 2 };
       const inner = h.join === 'Nested Loop' ? { op: 'Index Scan', table: 'customers', rows: 1, actual: 1, cost: E.COST.probeReads * E.COST.randomPage, children: [] } : { op: 'Seq Scan', table: 'customers', rows: 1e6, actual: 1e6, cost: E.seqScanCost(1e6), children: [] };
-      const root = { op: h.join, rows: h.est, actual: h.actual, cost: h.join === 'Nested Loop' ? h.actualCostIfNL : h.actualCostIfHJ, children: [scanNode, inner], bad: h.join === 'Nested Loop' && h.error >= 2, good: h.join === 'Hash Join' };
+      const root = { op: h.join, rows: h.est, actual: h.actual, cost: h.actualJoinCost, children: [scanNode, inner], bad: h.join === 'Nested Loop' && h.error >= 2, good: h.join === 'Hash Join' };
       drawPlan(pic, root, { onNode: (n) => inspectNode(info, n) });
       out.replaceChildren(readout([
         [`Estimate <b class="big">${fmt(h.est)}</b> rows · truth <b class="big">${fmt(h.actual)}</b> rows · off by <b>${fmtX(h.error)}</b>`, h.error >= 2 ? 'bad' : 'good'],
         [`Plan: <b>${h.scan}</b> on orders, then <b>${h.join}</b> with customers. Planned cost ${fmt(h.estCost)}.`],
-        [`Real cost of that plan on ${fmt(h.actual)} rows: <b>${fmt(h.join === 'Nested Loop' ? h.actualCostIfNL : h.actualCostIfHJ)}</b>` + (h.join === 'Nested Loop' ? ` (${fmt(h.randomIOs)} random page reads). A Hash Join would cost ${fmt(h.actualCostIfHJ)}.` : '.'), h.join === 'Nested Loop' ? 'bad' : 'good'],
+        [`Real cost of that plan on ${fmt(h.actual)} rows: <b>${fmt(h.actualCost)}</b>` + (h.join === 'Nested Loop' ? ` (${fmt(h.randomIOs)} random page reads). The join alone costs ${fmt(h.actualCostIfNL)}.` : '.'), h.join === 'Nested Loop' ? 'bad' : 'good'],
       ]));
     };
-    box.append(pic, info, el('div', { class: 'controls' }, [
-      toggle('Statistics', [['independent', 'Independence'], ['correlated', 'Correlated stats (MCV / dependency)']], s.mode, (v) => { s.mode = v; render(); }),
-      slider('city = Austin selectivity', 0.005, 0.1, 0.005, s.citySel, (v) => { s.citySel = v; if (s.stateSel < v) s.stateSel = v; render(); }, (v) => (v * 100).toFixed(1) + '%'),
-    ]), out);
+    const stageHost = el('div');
+    box.append(stageHost, pic, info, out);
+    activeStage = mountQueryOptimizer3dStage(stageHost, { ...s, onChange: render });
     render();
   },
   crossover(box) {
@@ -508,15 +511,18 @@ function renderStartHere() {
     ]),
   ]);
 
+  const stageHost = el('div');
   main.replaceChildren(el('article', {}, [
     el('span', { class: 'act-kicker', text: 'Start Here · 3-Minute Visual Primer' }),
     el('h2', { text: startHere.title }),
     el('p', { class: 'lesson-subtitle', text: startHere.subtitle }),
+    stageHost,
     part1,
     part2,
     part3,
     part4,
   ]));
+  activeStage = mountQueryOptimizer3dStage(stageHost, {});
 }
 
 function renderLesson(l) {
@@ -546,7 +552,7 @@ function renderLesson(l) {
   const art = el('article', { 'aria-labelledby': 'h-' + l.id }, [
     el('span', { class: 'act-kicker', text: l.act }),
     el('h2', { id: 'h-' + l.id, text: l.title }),
-    el('p', { class: 'lesson-subtitle', text: l.subtitle }),
+    el('p', { class: 'lesson-subtitle', text: l.primer || l.subtitle }),
     step('1 · The Big Idea', [el('div', { class: 'teach-prose', html: l.hook + l.teach })]),
     step('2 · Worked Step-by-Step Example', [workedCard]),
     step('3 · Hands-On Lab: See It Live', [tryBox, el('p', { html: l.labIntro }), labBox]),
@@ -564,17 +570,24 @@ function renderLesson(l) {
 }
 
 function render() {
+  activeStage?.destroy();
+  activeStage = null;
   renderNav();
   if (current === -1) renderStartHere();
   else renderLesson(lessons[current]);
 }
 
-window.addEventListener('hashchange', () => {
-  if (location.hash === '' || location.hash === '#start-here') current = -1;
+function showLegacyLesson() {
+  if (location.hash === '#start-here') current = -1;
   else {
-    const i = lessons.findIndex((l) => '#' + l.id === location.hash);
-    if (i >= 0) current = i;
+    current = lessons.findIndex(lesson => '#' + lesson.id === location.hash);
+    if (current < 0) {
+      activeStage?.destroy();
+      activeStage = null;
+      return;
+    }
   }
   render();
-});
-render();
+}
+window.addEventListener('hashchange', showLegacyLesson);
+showLegacyLesson();

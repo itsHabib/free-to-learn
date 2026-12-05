@@ -13,6 +13,7 @@ test('lesson 1: barrier OFF frees live C; Dijkstra and Yuasa keep it', () => {
   assert.deepEqual(off.result.freed, ['C'], 'C swept');
   assert.deepEqual(off.result.lostLive, ['C'], 'C was reachable from A when swept');
   assert.ok(off.heap.get('A').refs.includes('C'), 'A still points at freed C: use-after-free');
+  assert.deepEqual(off.frames[2].heap.get('A').refs, ['C'], 'the store replaces A’s single pointer to B');
   assert.equal(off.frames.length, 6, 'six timeline frames');
   const d = lostObjectScenario('dijkstra');
   assert.deepEqual(d.result.lostLive, [], 'Dijkstra: nothing lost');

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>WebAssembly Sandbox Studio: five checks, five traps | Free to Learn</title>
+<link rel="stylesheet" href="poke.css">
+<script type="module" src="poke.js"></script>
+</head>
+<body>
+<a href="#studio" class="skip">Skip to the studio</a>
+<header class="mast">
+  <a class="brand" href="/wasm-verifier-lab.html">Free to Learn</a>
+  <span class="mast-topic">WebAssembly sandbox</span>
+  <a class="mast-link" href="../index.html">Full course</a>
+</header>
+<main id="studio" tabindex="-1">
+  <header class="intro">
+    <p class="eyebrow">Studio · Shorts Parts 1–5</p>
+    <h1>Five checks that keep website code in its box</h1>
+    <p>Predict what each rule does, then run it.</p>
+  </header>
+
+  <nav class="rungs" aria-label="Steps">
+    <a href="#step-1" data-tab="1">1. Inspect Before Run</a>
+    <a href="#step-2" data-tab="2">2. Matching Branches</a>
+    <a href="#step-3" data-tab="3">3. Labeled Boxes</a>
+    <a href="#step-4" data-tab="4">4. Memory Wall</a>
+    <a href="#step-5" data-tab="5">5. Sealed Helper Table</a>
+  </nav>
+
+  <section class="rung" id="step-1" data-rung="1" aria-labelledby="step-1-title">
+    <div class="rung-text">
+      <p class="part">Part 1 · check once before it runs</p>
+      <h2 id="step-1-title">1. Inspect Before Run</h2>
+      <p>A website sends your browser a list of steps. A <dfn>tray</dfn> holds numbers: steps put them on top or take them off the top. <code>add top two</code> takes two off and puts back their total. This rule runs each step, then checks it. The fixed rule instead reads every step first without running it, using a <dfn>pretend tray</dfn> tracking how many numbers sit on top; each <code>[ number ]</code> tile stands for one.</p>
+      <fieldset class="predict">
+        <legend>Predict before you run it</legend>
+        <p class="question">Step 3 needs two numbers, but the tray holds one. What has already happened when that is found?</p>
+        <label class="choice"><input type="radio" name="p1" value="nothing"> Nothing yet. It is caught first.</label>
+        <label class="choice"><input type="radio" name="p1" value="paid"> “Paid!” is already on the screen.</label>
+        <label class="choice"><input type="radio" name="p1" value="zero"> The add quietly uses a zero.</label>
+        <button type="button" class="lock" disabled>Lock in my prediction</button>
+        <p class="record" role="status"></p>
+      </fieldset>
+      <div class="reveal" hidden>
+        <h3>What happened</h3>
+        <p class="verdict"></p>
+        <p class="why"></p>
+        <p class="next-step">Now switch to the fixed rule and step through again.</p>
+      </div>
+    </div>
+    <div class="rung-stage">
+      <svg class="stage" viewBox="0 0 560 340" role="img" aria-labelledby="step-1-caption"></svg>
+      <p class="caption" id="step-1-caption" aria-live="polite"></p>
+      <div class="scrub"><label for="slider-1">Step</label><input id="slider-1" class="step" type="range" min="0" max="3" value="0" disabled><output for="slider-1"></output></div>
+      <div class="rule-toggle" role="group" aria-label="Which rule runs">
+        <button type="button" data-rule="buggy" aria-pressed="true">Buggy rule</button>
+        <button type="button" data-rule="fixed" aria-pressed="false" disabled>Fixed rule</button>
+      </div>
+      <pre class="logic" tabindex="0" aria-label="The rule this run uses"><code></code></pre>
+    </div>
+  </section>
+
+  <section class="rung" id="step-2" data-rung="2" aria-labelledby="step-2-title" hidden>
+    <div class="rung-text">
+      <p class="part">Part 2 · two branches must leave matching trays</p>
+      <h2 id="step-2-title">2. Matching Branches</h2>
+      <p>Code can fork: if a test passes it takes the left path, otherwise the right. Both paths meet again at the join. A <dfn>checker</dfn> reads the code without running it and keeps a picture of the tray. Here the left path leaves one number and the right leaves two. This rule keeps the last picture it made.</p>
+      <fieldset class="predict">
+        <legend>Predict before you run it</legend>
+        <p class="question">The checker pictured two numbers last. At run time the test goes left. What does <code>add top two</code> find?</p>
+        <label class="choice"><input type="radio" name="p2" value="two"> Two numbers, as pictured.</label>
+        <label class="choice"><input type="radio" name="p2" value="one"> Only one number. The picture was wrong.</label>
+        <label class="choice"><input type="radio" name="p2" value="blocked"> Nothing. The left path is blocked.</label>
+        <button type="button" class="lock" disabled>Lock in my prediction</button>
+        <p class="record" role="status"></p>
+      </fieldset>
+      <div class="reveal" hidden>
+        <h3>What happened</h3>
+        <p class="verdict"></p>
+        <p class="why"></p>
+        <p class="next-step">Now switch to the fixed rule and step through again.</p>
+      </div>
+    </div>
+    <div class="rung-stage">
+      <svg class="stage" viewBox="0 0 560 340" role="img" aria-labelledby="step-2-caption"></svg>
+      <p class="caption" id="step-2-caption" aria-live="polite"></p>
+      <div class="scrub"><label for="slider-2">Step</label><input id="slider-2" class="step" type="range" min="0" max="4" value="0" disabled><output for="slider-2"></output></div>
+      <div class="rule-toggle" role="group" aria-label="Which rule runs">
+        <button type="button" data-rule="buggy" aria-pressed="true">Buggy rule</button>
+        <button type="button" data-rule="fixed" aria-pressed="false" disabled>Fixed rule</button>
+      </div>
+      <pre class="logic" tabindex="0" aria-label="The rule this run uses"><code></code></pre>
+    </div>
+  </section>
+
+  <section class="rung" id="step-3" data-rung="3" aria-labelledby="step-3-title" hidden>
+    <div class="rung-text">
+      <p class="part">Part 3 · labeled boxes, no wild jumps</p>
+      <h2 id="step-3-title">3. Labeled Boxes</h2>
+      <p>A <dfn>jump</dfn> sends the run to a different step. The checker reads the steps once, in order. So before step 3 it pictured two numbers on the tray, and it never looks at step 3 again. This rule lets a jump land on any step. The fixed rule groups steps into labeled boxes, and each box states what it leaves on the tray when you exit it: its <dfn>box promise</dfn>.</p>
+      <fieldset class="predict">
+        <legend>Predict before you run it</legend>
+        <p class="question">Step 3 has run and left one number. Step 4 jumps back to step 3. What happens?</p>
+        <label class="choice"><input type="radio" name="p3" value="fine"> It works. Step 3 was already checked.</label>
+        <label class="choice"><input type="radio" name="p3" value="broken"> Step 3 finds one number. Its check no longer holds.</label>
+        <label class="choice"><input type="radio" name="p3" value="impossible"> Nothing. A computer cannot jump backwards.</label>
+        <button type="button" class="lock" disabled>Lock in my prediction</button>
+        <p class="record" role="status"></p>
+      </fieldset>
+      <div class="reveal" hidden>
+        <h3>What happened</h3>
+        <p class="verdict"></p>
+        <p class="why"></p>
+        <p class="next-step">Now switch to the fixed rule and step through again.</p>
+      </div>
+    </div>
+    <div class="rung-stage">
+      <svg class="stage" viewBox="0 0 560 380" role="img" aria-labelledby="step-3-caption"></svg>
+      <p class="caption" id="step-3-caption" aria-live="polite"></p>
+      <div class="scrub"><label for="slider-3">Step</label><input id="slider-3" class="step" type="range" min="0" max="3" value="0" disabled><output for="slider-3"></output></div>
+      <div class="rule-toggle" role="group" aria-label="Which rule runs">
+        <button type="button" data-rule="buggy" aria-pressed="true">Buggy rule</button>
+        <button type="button" data-rule="fixed" aria-pressed="false" disabled>Fixed rule</button>
+      </div>
+      <pre class="logic" tabindex="0" aria-label="The rule this run uses"><code></code></pre>
+    </div>
+  </section>
+
+  <section class="rung" id="step-4" data-rung="4" aria-labelledby="step-4-title" hidden>
+    <div class="rung-text">
+      <p class="part">Part 4 · the numbered memory wall</p>
+      <h2 id="step-4-title">4. Memory Wall</h2>
+      <p>Running code gets its own <dfn>memory room</dfn>: numbered slots 0000 to 0999, with the wall at 1000. Past the wall sits data it must never touch. Before each read, a check adds the start and the size to get the <dfn>far end</dfn>, the first slot after the read, and allows the read only if the far end is at most 1000. This rule counts on a four-digit dial, like a car’s mileage: after 9999 it rolls back to 0000.</p>
+      <fieldset class="predict">
+        <legend>Predict before you run it</legend>
+        <p class="question">The code asks to read 4 slots, starting at slot 9998. What does the check decide?</p>
+        <label class="choice"><input type="radio" name="p4" value="trapped"> Stopped. 9998 is far past the wall.</label>
+        <label class="choice"><input type="radio" name="p4" value="allowed"> Allowed. The dial rolls round to 0002, inside the room.</label>
+        <label class="choice"><input type="radio" name="p4" value="zeros"> It reads zeros instead.</label>
+        <button type="button" class="lock" disabled>Lock in my prediction</button>
+        <p class="record" role="status"></p>
+      </fieldset>
+      <div class="reveal" hidden>
+        <h3>What happened</h3>
+        <p class="verdict"></p>
+        <p class="why"></p>
+        <p class="next-step">Now switch to the fixed rule and step through again.</p>
+      </div>
+    </div>
+    <div class="rung-stage">
+      <svg class="stage" viewBox="0 0 560 340" role="img" aria-labelledby="step-4-caption"></svg>
+      <p class="caption" id="step-4-caption" aria-live="polite"></p>
+      <div class="scrub"><label for="slider-4">Step</label><input id="slider-4" class="step" type="range" min="0" max="3" value="0" disabled><output for="slider-4"></output></div>
+      <div class="rule-toggle" role="group" aria-label="Which rule runs">
+        <button type="button" data-rule="buggy" aria-pressed="true">Buggy rule</button>
+        <button type="button" data-rule="fixed" aria-pressed="false" disabled>Fixed rule</button>
+      </div>
+      <pre class="logic" tabindex="0" aria-label="The rule this run uses"><code></code></pre>
+    </div>
+  </section>
+
+  <section class="rung" id="step-5" data-rung="5" aria-labelledby="step-5-title" hidden>
+    <div class="rung-text">
+      <p class="part">Part 5 · sealed helper table</p>
+      <h2 id="step-5-title">5. Sealed Helper Table</h2>
+      <p>Some code picks which reusable helper (called a <dfn>function</dfn>) to call while it runs. It may not jump to a raw memory spot. Instead it picks a numbered slot in a sealed <dfn>table</dfn> of helpers. Each function wears a <dfn>badge</dfn>: how many numbers it takes in and gives back. This rule calls whatever sits in the slot.</p>
+      <fieldset class="predict">
+        <legend>Predict before you run it</legend>
+        <p class="question">The caller hands over one number and picks slot 2. Slot 2’s badge says “takes 2”. What happens?</p>
+        <label class="choice"><input type="radio" name="p5" value="refused"> The call is refused.</label>
+        <label class="choice"><input type="radio" name="p5" value="grab"> It runs and grabs a number nobody handed over.</label>
+        <label class="choice"><input type="radio" name="p5" value="swap"> The table swaps in a function that fits.</label>
+        <button type="button" class="lock" disabled>Lock in my prediction</button>
+        <p class="record" role="status"></p>
+      </fieldset>
+      <div class="reveal" hidden>
+        <h3>What happened</h3>
+        <p class="verdict"></p>
+        <p class="why"></p>
+        <p class="next-step">Now switch to the fixed rule and step through again.</p>
+      </div>
+    </div>
+    <div class="rung-stage">
+      <svg class="stage" viewBox="0 0 560 340" role="img" aria-labelledby="step-5-caption"></svg>
+      <p class="caption" id="step-5-caption" aria-live="polite"></p>
+      <div class="scrub"><label for="slider-5">Step</label><input id="slider-5" class="step" type="range" min="0" max="2" value="0" disabled><output for="slider-5"></output></div>
+      <div class="rule-toggle" role="group" aria-label="Which rule runs">
+        <button type="button" data-rule="buggy" aria-pressed="true">Buggy rule</button>
+        <button type="button" data-rule="fixed" aria-pressed="false" disabled>Fixed rule</button>
+      </div>
+      <pre class="logic" tabindex="0" aria-label="The rule this run uses"><code></code></pre>
+    </div>
+  </section>
+
+  <section class="notebook" aria-labelledby="notebook-title">
+    <h2 id="notebook-title">Your predictions</h2>
+    <p>Saved in this browser. First predictions and revisions are kept apart.</p>
+    <ol class="entries"></ol>
+  </section>
+</main>
+<footer><a href="/wasm-verifier-lab.html">WebAssembly course overview</a><a href="../index.html">Interactive course</a></footer>
+<noscript><p class="noscript">Turn on JavaScript to step through the five checks. The text above still explains each trap.</p></noscript>
+</body>
+</html>

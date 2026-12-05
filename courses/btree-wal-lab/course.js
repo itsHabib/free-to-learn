@@ -3,6 +3,16 @@
 import * as B from './btree-engine.js';
 import { Db, tornSplitDemo } from './wal-engine.js';
 import { startHere, lessons } from './lessons.js';
+import { mountBtreeWal3dStage } from './3d-stage.js';
+
+let activeStages = [];
+const clearStages = () => { for (const s of activeStages) s.destroy(); activeStages = []; };
+const STAGE_LESSONS = new Set(['torn', 'walrule', 'redo']);
+function stageBlock(intro, initial = {}) {
+  const host = el('div', { class: 'stage-3d' });
+  activeStages.push(mountBtreeWal3dStage(host, initial));
+  return el('div', { class: 'stage-3d-block' }, [el('p', { html: intro }), host]);
+}
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, attrs = {}, children = []) => {
@@ -24,6 +34,12 @@ function toggle(options, value, onchange) {
   const buttons = options.map(([v, text]) => el('button', { type: 'button', text, 'aria-pressed': String(v === value), onclick: (ev) => { for (const other of buttons) other.setAttribute('aria-pressed', 'false'); ev.currentTarget.setAttribute('aria-pressed', 'true'); onchange(v); } }));
   buttons.forEach((b) => wrap.append(b));
   return wrap;
+}
+// Three plain cards that sit side by side on wide screens and stack on phones (see .flow-cards in style.css).
+function flowCards(cards, note) {
+  const grid = el('div', { class: 'flow-cards' }, cards.map(([kind, title, body]) =>
+    el('div', { class: `flow-card ${kind}` }, [el('strong', { text: title }), el('span', { text: body })])));
+  return el('div', { class: 'flow' }, [grid, el('p', { class: 'flow-note', text: note })]);
 }
 const labelled = (text, node) => el('div', {}, [el('span', { text }), el('br'), node]);
 
@@ -423,87 +439,42 @@ function step(label, ...children) {
 }
 
 function renderStartHere() {
+  clearStages();
   const art = $('#lesson');
   art.innerHTML = '';
 
   // Part 1: What Is a Database Storage Engine & Where Does It Run Today?
-  const archSvg = svg('svg', { viewBox: '0 0 640 155', role: 'img', 'aria-label': 'How a database storage engine uses RAM pages, Write-Ahead Log, and permanent disk' });
-  archSvg.append(
-    svg('rect', { x: 16, y: 26, width: 136, height: 74, rx: 6, fill: '#fff', stroke: '#000080', 'stroke-width': 2 }),
-    svg('text', { x: 84, y: 58, 'text-anchor': 'middle', class: 'lbl' }, 'Your App'),
-    svg('text', { x: 84, y: 80, 'text-anchor': 'middle', class: 'lbl muted' }, 'INSERT / SELECT'),
-    svg('line', { x1: 152, y1: 63, x2: 184, y2: 63, stroke: '#1b1b1b', 'stroke-width': 2 }),
-    svg('rect', { x: 186, y: 26, width: 150, height: 74, rx: 6, fill: '#eef4ff', stroke: '#1d4ed8', 'stroke-width': 2 }),
-    svg('text', { x: 261, y: 58, 'text-anchor': 'middle', class: 'lbl cobalt' }, 'RAM Page Cache'),
-    svg('text', { x: 261, y: 80, 'text-anchor': 'middle', class: 'lbl muted' }, 'fast 4 KB edits'),
-    svg('line', { x1: 336, y1: 48, x2: 380, y2: 34, stroke: '#1a6b2f', 'stroke-width': 2 }),
-    svg('rect', { x: 382, y: 12, width: 242, height: 48, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f', 'stroke-width': 2 }),
-    svg('text', { x: 503, y: 34, 'text-anchor': 'middle', class: 'lbl ok' }, '1. Write-Ahead Log (Disk)'),
-    svg('text', { x: 503, y: 52, 'text-anchor': 'middle', class: 'lbl muted' }, 'sequential journal written FIRST'),
-    svg('line', { x1: 336, y1: 78, x2: 380, y2: 96, stroke: '#b45309', 'stroke-width': 2 }),
-    svg('rect', { x: 382, y: 74, width: 242, height: 48, rx: 6, fill: '#fef3c7', stroke: '#b45309', 'stroke-width': 2 }),
-    svg('text', { x: 503, y: 96, 'text-anchor': 'middle', class: 'lbl' }, '2. B+Tree 4 KB Pages (Disk)'),
-    svg('text', { x: 503, y: 114, 'text-anchor': 'middle', class: 'lbl muted' }, 'flushed lazily after log'),
-    svg('text', { x: 18, y: 144, class: 'lbl muted' }, 'Inside Postgres, SQLite, and MySQL: every edit hits the sequential log before data pages.'),
-  );
+  const archFlow = flowCards([
+    ['info', 'Your app', 'Saves a row: a payment, a chat message.'],
+    ['info', 'Fast memory', 'Pages change here first. It is wiped by a power cut.'],
+    ['safe', 'Disk', '1. The journal (WAL) gets a receipt first. 2. Pages are saved later.'],
+  ], 'Inside Postgres, SQLite and MySQL, every change reaches the journal before the pages.');
 
   const part1 = el('section', { class: 'primer-section' }, [
     el('span', { class: 'primer-kicker', text: 'Part 1 · What Is This System & Where Does It Run?' }),
     el('h3', { text: 'What a Database Storage Engine Actually Does' }),
     el('p', { html: 'Every time an app saves a payment, chat message, or user profile into <strong>PostgreSQL</strong>, <strong>SQLite</strong>, or <strong>MySQL</strong>, a <strong>storage engine</strong> decides how those rows sit on your hard drive. Unlike a plain text file that rewrites the whole document when you insert one line, a storage engine cuts disk space into uniform <strong>4 KB blocks</strong> (4,096 bytes each) arranged in a shallow sorted tree.' }),
     el('p', { html: 'Keeping rows in 4 KB blocks makes searching millions of records take just 3 disk hops. The hard problem is <strong>power safety</strong>: operating systems cache writes in RAM and flush blocks out of order. One sudden power cut mid-update can leave half your tree updated and half blank—unless a <strong>Write-Ahead Log</strong> protects every edit.' }),
-    archSvg,
+    archFlow,
   ]);
 
   // Part 2: Interactive Before/After Power-Cut Visualizer
   let stageIdx = 0;
-  const powerSvg = svg('svg', { viewBox: '0 0 640 165', role: 'img', 'aria-label': 'Power cut simulation without vs with Write-Ahead Log' });
+  const powerFlow = el('div');
   const powerCaption = el('div', { class: 'stage-caption' });
+  const POWER_CARDS = [
+    [['info', 'Guide page (parent)', 'In memory: 40 → page 2'], ['info', 'Page 1 (old)', 'In memory: 10, 20, 30'], ['info', 'Page 2 (new)', 'In memory: 40, 50']],
+    [['safe', 'Guide page (parent)', 'On disk: 40 → page 2'], ['safe', 'Page 1 (old)', 'On disk: 10, 20, 30'], ['danger', 'Page 2 (new)', 'Power cut: all zeros']],
+    [['safe', 'Journal (disk)', 'Receipt: full copy of page 2'], ['safe', 'Restart', 'Rewrites the missing page'], ['safe', 'Page 2 healed', '40, 50 are back']],
+  ];
+  const POWER_NOTES = [
+    'The save call said yes for all three pages, yet none has reached disk.',
+    'The guide page points at page 2, which is zeros. Rows 40 and 50 are gone.',
+    'All five rows, 10 to 50, read back after the crash.',
+  ];
   const drawPower = () => {
     const st = startHere.powerStages[stageIdx];
-    powerSvg.replaceChildren();
-    if (stageIdx === 0) {
-      powerSvg.append(
-        svg('rect', { x: 20, y: 24, width: 180, height: 80, rx: 6, fill: '#eef4ff', stroke: '#1d4ed8', 'stroke-width': 2 }),
-        svg('text', { x: 110, y: 54, 'text-anchor': 'middle', class: 'lbl cobalt' }, 'Page #0 (Parent)'),
-        svg('text', { x: 110, y: 80, 'text-anchor': 'middle', class: 'lbl mono' }, 'RAM: 40 -> Page #2'),
-        svg('rect', { x: 230, y: 24, width: 180, height: 80, rx: 6, fill: '#eef4ff', stroke: '#1d4ed8', 'stroke-width': 2 }),
-        svg('text', { x: 320, y: 54, 'text-anchor': 'middle', class: 'lbl cobalt' }, 'Page #1 (Old Leaf)'),
-        svg('text', { x: 320, y: 80, 'text-anchor': 'middle', class: 'lbl mono' }, 'RAM: [10, 20, 30]'),
-        svg('rect', { x: 440, y: 24, width: 180, height: 80, rx: 6, fill: '#eef4ff', stroke: '#1d4ed8', 'stroke-width': 2 }),
-        svg('text', { x: 530, y: 54, 'text-anchor': 'middle', class: 'lbl cobalt' }, 'Page #2 (New Leaf)'),
-        svg('text', { x: 530, y: 80, 'text-anchor': 'middle', class: 'lbl mono' }, 'RAM: [40, 50]'),
-        svg('text', { x: 20, y: 138, class: 'lbl muted' }, 'write() returned 0 for all three pages, yet none has reached permanent disk yet.'),
-      );
-    } else if (stageIdx === 1) {
-      powerSvg.append(
-        svg('rect', { x: 20, y: 24, width: 180, height: 80, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f', 'stroke-width': 2 }),
-        svg('text', { x: 110, y: 54, 'text-anchor': 'middle', class: 'lbl ok' }, 'Page #0 (On Disk)'),
-        svg('text', { x: 110, y: 80, 'text-anchor': 'middle', class: 'lbl mono' }, '40 -> Page #2'),
-        svg('rect', { x: 230, y: 24, width: 180, height: 80, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f', 'stroke-width': 2 }),
-        svg('text', { x: 320, y: 54, 'text-anchor': 'middle', class: 'lbl ok' }, 'Page #1 (On Disk)'),
-        svg('text', { x: 320, y: 80, 'text-anchor': 'middle', class: 'lbl mono' }, '[10, 20, 30]'),
-        svg('rect', { x: 440, y: 24, width: 180, height: 80, rx: 6, fill: '#fdf2f2', stroke: '#800000', 'stroke-width': 2 }),
-        svg('text', { x: 530, y: 54, 'text-anchor': 'middle', class: 'lbl bad' }, 'Page #2 (Power Cut!)'),
-        svg('text', { x: 530, y: 80, 'text-anchor': 'middle', class: 'lbl bad' }, '00 00 00 (EMPTY)'),
-        svg('text', { x: 20, y: 138, class: 'lbl bad' }, 'Corruption: Parent points to Page #2, which is zeros. Keys 40 and 50 are gone!'),
-      );
-    } else {
-      powerSvg.append(
-        svg('rect', { x: 20, y: 24, width: 180, height: 80, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f', 'stroke-width': 2 }),
-        svg('text', { x: 110, y: 54, 'text-anchor': 'middle', class: 'lbl ok' }, 'WAL Notebook (Disk)'),
-        svg('text', { x: 110, y: 80, 'text-anchor': 'middle', class: 'lbl mono' }, 'image(p2) + ins(50)'),
-        svg('line', { x1: 200, y1: 64, x2: 246, y2: 64, stroke: '#1a6b2f', 'stroke-width': 2.5 }),
-        svg('rect', { x: 248, y: 24, width: 170, height: 80, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f', 'stroke-width': 2 }),
-        svg('text', { x: 333, y: 54, 'text-anchor': 'middle', class: 'lbl ok' }, 'Startup Redo'),
-        svg('text', { x: 333, y: 80, 'text-anchor': 'middle', class: 'lbl muted' }, 'replays missing page'),
-        svg('line', { x1: 418, y1: 64, x2: 454, y2: 64, stroke: '#1a6b2f', 'stroke-width': 2.5 }),
-        svg('rect', { x: 456, y: 24, width: 164, height: 80, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f', 'stroke-width': 2 }),
-        svg('text', { x: 538, y: 54, 'text-anchor': 'middle', class: 'lbl ok' }, 'Page #2 Healed'),
-        svg('text', { x: 538, y: 80, 'text-anchor': 'middle', class: 'lbl ok' }, '[40, 50] INTACT'),
-        svg('text', { x: 20, y: 138, class: 'lbl ok' }, 'All 5 keys [10, 20, 30, 40, 50] read back cleanly after the crash.'),
-      );
-    }
+    powerFlow.replaceChildren(flowCards(POWER_CARDS[stageIdx], POWER_NOTES[stageIdx]));
     powerCaption.innerHTML = `<strong>${st.title}:</strong> ${st.body}<br><span class="note">${st.badge}</span>`;
   };
 
@@ -514,35 +485,21 @@ function renderStartHere() {
       el('span', { class: 'toggle-label', text: 'Simulation Stage' }),
       toggle(startHere.powerStages.map((s, idx) => [idx, s.label]), stageIdx, (v) => { stageIdx = v; drawPower(); }),
     ]),
-    powerSvg,
+    powerFlow,
     powerCaption,
+    stageBlock('Now try it in 3D: insert key 50 to split the full leaf, then pull the power with the log off and with it on.'),
   ]);
   drawPower();
 
-  // Part 3: Core Mental Model & Plain-English Visual Glossary
-  const part3 = el('section', { class: 'primer-section' }, [
-    el('span', { class: 'primer-kicker', text: 'Part 3 · Plain-English Visual Glossary' }),
-    el('h3', { text: 'The 4 Building Blocks of a Crash-Safe Storage Engine' }),
-    el('div', { class: 'primer-grid' }, startHere.glossary.map((g) =>
-      el('div', { class: `primer-card ${g.cls}`, html: `<strong>${g.title}</strong>${g.desc}` }),
-    )),
-  ]);
-
-  // Part 4: Roadmap + Start Lesson 1 CTA
-  const part4 = el('section', { class: 'primer-section' }, [
-    el('span', { class: 'primer-kicker', text: 'Your 9-Lesson Roadmap' }),
-    el('h3', { text: 'What You Will Build Across Three Acts' }),
-    el('div', { class: 'primer-grid three' }, startHere.acts.map((a) =>
-      el('div', { class: 'primer-card info', html: `<strong>${a.kicker}</strong><p><b>${a.title}</b></p><p>${a.desc}</p>` }),
-    )),
-    el('div', { class: 'cta-row' }, [
-      el('button', {
-        type: 'button',
-        class: 'cta-btn',
-        text: 'Start Lesson 1: Pull Power on a Live Split →',
-        onclick: () => renderPage(0),
-      }),
-    ]),
+  // Next: straight into Lesson 1 (terms are taught inside each lesson, not dumped up front)
+  const next = el('div', { class: 'cta-row' }, [
+    el('button', {
+      type: 'button',
+      class: 'cta-btn',
+      text: 'Start Lesson 1: Pull Power on a Live Split →',
+      onclick: () => renderPage(0),
+    }),
+    el('a', { class: 'classic-button', href: '#studio', text: 'Or try the 5-step studio' }),
   ]);
 
   art.append(
@@ -551,12 +508,12 @@ function renderStartHere() {
     el('p', { class: 'lesson-subtitle', text: startHere.subtitle }),
     part1,
     part2,
-    part3,
-    part4,
+    next,
   );
 }
 
 function renderLesson(i) {
+  clearStages();
   const L = lessons[i];
   const art = $('#lesson');
   art.innerHTML = '';
@@ -594,9 +551,11 @@ function renderLesson(i) {
     el('span', { class: 'act-kicker', text: L.act }),
     el('h2', { text: `${L.id}. ${L.title}` }),
     el('p', { class: 'lesson-subtitle', text: L.subtitle }),
+    ...(L.stageSetter ? [el('p', { class: 'stage-setter', text: L.stageSetter })] : []),
     step('1 · The Big Idea', hookDiv, teachDiv),
     step('2 · Worked Step-by-Step Example', workedCard),
-    step('3 · Hands-On Lab: See It Live', tryBox, el('p', { html: L.labIntro }), lab),
+    step('3 · Hands-On Lab: See It Live', tryBox, el('p', { html: L.labIntro }), lab,
+      ...(STAGE_LESSONS.has(L.interactive) ? [stageBlock('The same three pages in 3D. Drag to turn the view; the log tape runs along the front.', { wal: L.interactive !== 'torn' })] : [])),
     step('4 · Check Your Understanding', choiceBlock(L.predict, 'predict')),
     step('5 · The Code That Matters', el('pre', {}, [el('code', { text: L.code.join('\n') })]), codeWalk, el('p', { class: 'flip', html: L.flip })),
     step('6 · Apply It to a Fresh Case', choiceBlock(L.transfer, 'transfer'), takeawayBox),
@@ -606,7 +565,7 @@ function renderLesson(i) {
 const nav = $('#lesson-nav');
 const buildNav = () => {
   const startBtn = el('button', { type: 'button', 'data-i': -1, text: startHere.navLabel, onclick: () => renderPage(-1) });
-  const lessonBtns = lessons.map((L, i) => el('button', { type: 'button', 'data-i': i, text: L.navLabel, 'aria-label': `${L.id}. ${L.title}`, onclick: () => renderPage(i) }));
+  const lessonBtns = lessons.map((L, i) => el('button', { type: 'button', 'data-i': i, text: L.navLabel, title: L.title, onclick: () => renderPage(i) }));
   nav.replaceChildren(startBtn, ...lessonBtns);
 };
 
@@ -632,9 +591,12 @@ $('#prev').addEventListener('click', () => renderPage(current() - 1));
 $('#next').addEventListener('click', () => renderPage(current() + 1));
 
 const initialPage = (() => {
-  if (location.hash === '' || location.hash === '#start-here') return -1;
+  if (location.hash === '#start-here') return -1;
   const m = location.hash.match(/lesson-(\d+)/);
   const n = m ? parseInt(m[1], 10) : 0;
-  return n >= 1 && n <= lessons.length ? n - 1 : -1;
+  return n >= 1 && n <= lessons.length ? n - 1 : 0;
 })();
+const wantsStudio = location.hash === '#studio';
 renderPage(initialPage);
+// studio.js (loaded next) scrolls to the Watch & Poke studio when the link asked for it.
+if (wantsStudio) history.replaceState(null, '', '#studio');

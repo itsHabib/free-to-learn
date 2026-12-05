@@ -8,7 +8,7 @@ const C = {
   blue: '#7fb0d6', orange: '#f0b27a', both: '#7d4fa8', miss: '#c0392b', cover: '#7fb0d6',
   waste: '#f3eee4', warp: '#2f6f8f', handle: '#b5541c',
 };
-// A page may hold either part or both: the course's bench has both, the site's overview page part 1.
+// Each canvas exercise can also run on its own.
 const HAS_SEAM = $('seam') !== null, HAS_WARP = $('warp') !== null;
 
 // Size a canvas for a W by H pixel grid at a whole number of device pixels per grid pixel.
@@ -148,7 +148,6 @@ if (HAS_SEAM) {
     input.addEventListener('change', () => { seam.rule = input.value; drawSeam(); });
   }
   window.addEventListener('resize', drawSeam);
-  drawSeam();
 }
 
 // ---------------------------------------------------------------- 2. drag a corner, count the warps
@@ -293,5 +292,21 @@ if (HAS_WARP) {
     drawWarp();
   });
   window.addEventListener('resize', drawWarp);
-  drawWarp();
 }
+
+// Size the canvases when the bench opens and first has a visible width.
+const advanced = document.querySelector('.bench-advanced');
+const stage3dHost = $('stage3d');
+let stageStarted = false;
+function showBench() {
+  if (advanced && !advanced.open) return;
+  if (HAS_SEAM) drawSeam();
+  if (HAS_WARP) drawWarp();
+  if (!stage3dHost || stageStarted) return;
+  stageStarted = true;
+  import('./3d-stage.js').then((m) => m.mountWarpBank3dStage(stage3dHost)).catch((err) => {
+    stage3dHost.textContent = 'The 3D view could not load: ' + err.message;
+  });
+}
+advanced?.addEventListener('toggle', showBench);
+showBench();

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>Why chatbots slow down · Watch &amp; Poke experiments and 3D memory diagram</title>
+  <link rel="stylesheet" href="stage.css">
+  <script type="module" src="studio.js"></script>
+  <script type="module" src="3d-stage.js"></script>
+</head>
+<body>
+<main>
+  <header class="studio-head">
+    <p class="kicker">Watch &amp; Poke · five short experiments</p>
+    <h1>Why chatbots slow down, and five fixes</h1>
+    <p>Predict how the chatbot’s word-choosing brain (the model) handles a growing chat, then run an experiment.</p>
+  </header>
+  <section class="studio" id="studio" aria-labelledby="studio-title">
+    <h2 id="studio-title" class="visually-hidden">Experiments</h2>
+    <div class="rung-tabs" role="tablist" aria-label="Experiments">
+      <button type="button" role="tab" id="tab-1" aria-controls="rung-1" aria-selected="true">1. Saved Bookmarks</button>
+      <button type="button" role="tab" id="tab-2" aria-controls="rung-2" aria-selected="false" tabindex="-1">2. Wasted Shelf Space</button>
+      <button type="button" role="tab" id="tab-3" aria-controls="rung-3" aria-selected="false" tabindex="-1">3. 16-Slot Packing</button>
+      <button type="button" role="tab" id="tab-4" aria-controls="rung-4" aria-selected="false" tabindex="-1">4. On-Demand Pages</button>
+      <button type="button" role="tab" id="tab-5" aria-controls="rung-5" aria-selected="false" tabindex="-1">5. Draft &amp; Check</button>
+    </div>
+
+    <article class="rung" id="rung-1" role="tabpanel" aria-labelledby="tab-1">
+      <p class="stakes">To choose each new word, the chatbot looks back over the whole chat. Without notes it re-reads every earlier word in full, from the first one, every single time. A long chat gets slower with each word. The fix: when a word is finished, save a small <strong>bookmark note</strong> about it. Later words still glance at every note, which is cheap, and do the full reading only for the one new word.</p>
+      <div class="predict" data-answer="b">
+        <p class="question">Double the chat length. Without notes, how much more full reading does it take to write the whole chat?</p>
+        <div class="choices"><button type="button" data-choice="a">About the same</button><button type="button" data-choice="b">About four times</button><button type="button" data-choice="c">About twice</button></div>
+        <p class="verdict" aria-live="polite">Choose an answer to unlock the experiment.</p>
+      </div>
+      <div class="poke">
+        <label for="r1-length">Words in the chat <output id="r1-length-out" for="r1-length">12</output></label>
+        <input id="r1-length" type="range" min="4" max="48" value="12" disabled>
+        <label class="toggle"><input id="r1-notes" type="checkbox" disabled> Save a bookmark note for each finished word</label>
+        <button type="button" class="run" id="r1-run" disabled>Run</button>
+      </div>
+      <figure class="diagram"><svg id="r1-svg" viewBox="0 0 480 300" role="img" aria-label="Diagram appears after you run the experiment."></svg>
+        <figcaption><div class="grid-key"><span><b aria-hidden="true">■</b> Dark square = full read</span><span><b aria-hidden="true">□</b> Light square = quick note glance</span></div>
+          <p id="r1-out" class="readout" aria-live="polite">Each row adds one word. The first row reads one word, the next reads two, and the rows keep growing.</p></figcaption></figure>
+    </article>
+
+    <article class="rung" id="rung-2" role="tabpanel" aria-labelledby="tab-2" hidden>
+      <p class="stakes">A server has room for 12 bookmark notes. Each chat has one note so far, but the server reserves a four-space shelf for every chat that arrives. Chats A, B and C get shelves. Chat D needs a shelf too. Try trimming the empty reservations to make room.</p>
+      <div class="predict" data-answer="b">
+        <p class="question">If each chat gets a fixed two-space shelf instead, what happens to Chat D?</p>
+        <div class="choices"><button type="button" data-choice="a">It still has to wait</button><button type="button" data-choice="b">It fits with its note intact</button><button type="button" data-choice="c">It must erase another chat’s note</button></div>
+        <p class="verdict" aria-live="polite">Choose an answer to unlock the experiment.</p>
+      </div>
+      <div class="poke">
+        <label class="toggle"><input id="r2-trim" type="checkbox" disabled> Trim each shelf from four spaces to two</label>
+        <button type="button" class="run" id="r2-run" disabled>Run</button>
+      </div>
+      <figure class="diagram"><svg id="r2-svg" viewBox="0 0 480 280" role="img" aria-label="Diagram appears after you run the experiment."></svg>
+        <figcaption><div class="grid-key"><span><b aria-hidden="true">■</b> Saved note</span><span><b aria-hidden="true">□</b> Reserved, still empty</span></div>
+          <p id="r2-out" class="readout" aria-live="polite">All shelves come from the same 12 spaces. Run to see which chats fit.</p></figcaption></figure>
+    </article>
+
+    <article class="rung" id="rung-3" role="tabpanel" aria-labelledby="tab-3" hidden>
+      <p class="stakes">The chatbot steers each word with learned numbers called <strong>weights</strong>. To save memory, it rounds each weight to the nearest tenth. Four switches give 16 slots (0 to 15). Under <strong>the center-shift rule</strong>, slot 8 means exact 0.0, so reading any slot subtracts 8 first (slot 7 becomes −0.1, one step down).</p>
+      <div class="predict" data-answer="a">
+        <p class="question">−0.1 is stored in slot 7. What does a reader get if it forgets the center-shift rule (and reads raw slot 7 without subtracting 8)?</p>
+        <div class="choices"><button type="button" data-choice="a">Seven steps up (+0.7)</button><button type="button" data-choice="b">One step up (+0.1)</button><button type="button" data-choice="c">Exact zero (0.0)</button></div>
+        <p class="verdict" aria-live="polite">Choose an answer to unlock the experiment.</p>
+      </div>
+      <div class="poke">
+        <label for="r3-weight">Weight to pack <output id="r3-weight-out" for="r3-weight">−0.10</output></label>
+        <input id="r3-weight" type="range" min="-80" max="70" value="-10" disabled>
+        <p id="r3-symbols">Each step is 0.1. The <code>*</code> sign means multiply.</p>
+        <pre class="rule" aria-label="Unpacking rule" aria-describedby="r3-symbols"><code>steps = slot
+<span class="rule-line off" id="r3-line">steps = slot - 8</span>
+weight = steps * 0.1</code></pre>
+        <label class="toggle"><input id="r3-shift" type="checkbox" disabled> Apply center-shift rule: subtract 8 so slot 8 = 0.0</label>
+        <button type="button" class="run" id="r3-run" disabled>Run</button>
+      </div>
+      <figure class="diagram"><svg id="r3-svg" viewBox="0 0 480 245" role="img" aria-label="Diagram appears after you run the experiment."></svg>
+        <figcaption id="r3-out" class="readout" aria-live="polite">Each step on the ruler is 0.1. Run to read the stored slot, then switch the rule on and off to compare.</figcaption></figure>
+    </article>
+
+    <article class="rung" id="rung-4" role="tabpanel" aria-labelledby="tab-4" hidden>
+      <p class="stakes">The app gives all 50 chats the same starting rules, “Keep each answer short and clear.” Everyone can read one copy. Each memory <strong>page</strong> holds four words, so those shared starting rules fill one page and half of the next. A chat borrows another page only when it needs room. What happens when a reply wants to use the empty half of shared page 2?</p>
+      <div class="predict" data-answer="b">
+        <p class="question">The opening fills only half of its last page, and fifty people share that page. One reply’s first word lands there. What must happen?</p>
+        <div class="choices"><button type="button" data-choice="a">Write into the shared page</button><button type="button" data-choice="b">Copy the page, then write</button><button type="button" data-choice="c">Refuse the new word</button></div>
+        <p class="verdict" aria-live="polite">Choose an answer to unlock the experiment.</p>
+      </div>
+      <div class="poke">
+        <label for="r4-users">People sharing the opening <output id="r4-users-out" for="r4-users">50</output></label>
+        <input id="r4-users" type="range" min="1" max="50" value="50" disabled>
+        <label for="r4-reply">Words in each reply <output id="r4-reply-out" for="r4-reply">5</output></label>
+        <input id="r4-reply" type="range" min="0" max="16" value="5" disabled>
+        <label class="toggle"><input id="r4-copy" type="checkbox" disabled> Copy a shared page before writing</label>
+        <button type="button" class="run" id="r4-run" disabled>Run</button>
+      </div>
+      <figure class="diagram"><svg id="r4-svg" viewBox="0 0 480 300" role="img" aria-label="Diagram appears after you run the experiment."></svg>
+        <figcaption id="r4-out" class="readout" aria-live="polite">Shared page 1 holds “Keep each answer short.” Shared page 2 holds “and clear” and has two empty spaces.</figcaption></figure>
+    </article>
+
+    <article class="rung" id="rung-5" role="tabpanel" aria-labelledby="tab-5" hidden>
+      <p class="stakes">A big chatbot has written “Once upon a.” It usually needs one slow pass for each new word. A much smaller helper, the <strong>tiny sprinter</strong>, drafts four words in advance: “time in a quiet.” The big chatbot can check all four in one sweep. Only the guesses before its first disagreement belong in the reply, followed by the big chatbot’s correction.</p>
+      <div class="predict" data-answer="b">
+        <p class="question">The big chatbot agrees on “time in a” and chooses “busy” next. What does this sweep add?</p>
+        <div class="choices"><button type="button" data-choice="a">time in a</button><button type="button" data-choice="b">time in a busy</button><button type="button" data-choice="c">time in a quiet busy</button></div>
+        <p class="verdict" aria-live="polite">Choose an answer to unlock the experiment.</p>
+      </div>
+      <div class="poke">
+        <label class="toggle"><input id="r5-early" type="checkbox" disabled> Try an earlier miss. Guess “on” as the second word.</label>
+        <button type="button" class="run" id="r5-run" disabled>Run</button>
+      </div>
+      <figure class="diagram"><svg id="r5-svg" viewBox="0 0 480 270" role="img" aria-label="Diagram appears after you run the experiment."></svg>
+        <figcaption id="r5-out" class="readout" aria-live="polite">Run the sweep to see which words reach the waiting chat.</figcaption></figure>
+      <p class="studio-next">Next: follow one word into memory in the <a href="#memory-diagram">3D diagram below</a>, then <a href="#lesson-01">start Lesson 1</a>.</p>
+    </article>
+  </section>
+
+  <header>
+    <p class="kicker">Interactive 3D · Paged KV-cache &amp; 4-bit weights</p>
+    <h2 class="stage-title" id="memory-diagram">Follow a token into memory</h2>
+    <p>A text generator reads earlier pieces of text, called <strong>tokens</strong>, to choose the next one. Its <strong>KV cache</strong> saves two lookup vectors (lists of numbers) for each earlier token, its key and its value. The same four-bit format can store model weights (the model’s learned numbers) or cache entries. Here you change the cache entries.</p>
+    <p>Find token 7 in the diagram. A <strong>page</strong> holds four token positions in text order. Its <strong>slot</strong> is the physical memory block number. The <strong>offset</strong> is the position from 0 to 3 inside that block. Switch the page placement. Which of those numbers changes?</p>
+    <p>The readout assumes a transfer speed of 10 <strong>GB/s</strong> (gigabytes per second). It gives the time in <strong>ns</strong> (nanoseconds, or billionths of a second).</p>
+  </header>
+  <section class="bench" aria-labelledby="bench-title">
+    <div class="figure">
+      <div class="figure-head"><h2 id="bench-title">The page table</h2><span class="counter" id="active-count">10 tokens</span></div>
+      <p class="row-label"><span class="swatch logical"></span> Text order <span class="hint">· 4 tokens per page</span></p>
+      <div class="viewport"><canvas id="memory-scene" role="img" aria-label="Logical pages connect to four physical memory slots. The selected token is marked in amber."></canvas></div>
+      <p class="row-label"><span class="swatch physical"></span> Memory slots <span class="hint">· left to right, 0 to 3</span></p>
+      <div class="readout" id="path" aria-live="polite">Token 7 → page 1 → slot 0 → offset 2</div>
+    </div>
+    <div class="controls">
+      <label for="tokens">Tokens to read <output id="length-label" for="tokens">10</output></label>
+      <input id="tokens" type="range" min="1" max="16" value="10">
+      <label for="inspect">Trace token <output id="token-label" for="inspect">7</output></label>
+      <input id="inspect" type="range" min="1" max="10" value="7">
+      <label for="layout">Page placement</label>
+      <select id="layout"><option value="scattered">Scattered</option><option value="ordered">In text order</option></select>
+      <label for="format">Saved number format</label>
+      <select id="format"><option value="int4">Packed · 4-bit + scale</option><option value="fp16">Wide · 16-bit floats</option></select>
+    </div>
+  </section>
+  <section class="facts" aria-label="What one read costs" aria-live="polite">
+    <div><h2>Data read</h2><strong id="traffic">200 bytes</strong><p id="arithmetic"></p></div>
+    <div><h2>Transfer time at 10 GB/s</h2><strong id="time">20 ns</strong><p>Ideal time for these bytes alone. A real read also takes time to find the pages and do the math.</p></div>
+    <div><h2>Attention result</h2><strong id="result"></strong><p>First number of the combined result. Try moving the pages and check it again.</p></div>
+  </section>
+  <section class="notes">
+    <h2>What travels with one token?</h2>
+    <p>Each token saves two lists of 16 numbers. A new token compares its own list, the <strong>query</strong>, with each saved <strong>key</strong>. A closer match gives that token’s <strong>value</strong> more say in the result. Combining values this way is <strong>attention</strong>.</p>
+    <p>The page table records which slot holds each page. Following the table lets the generator read the keys and values in text order even when their blocks sit far apart. This is <strong>paged attention</strong>. The format control changes how these saved vectors are stored. The model’s weights, its stored numeric parameters, stay fixed.</p>
+    <h2>Open the selected token’s first byte</h2>
+    <p>A byte holds eight bits. Split it into two groups of four and read the right group first. To read a group in binary, add the places marked 1. From left to right the places are worth 8, 4, 2 and 1.</p>
+    <p>In <strong>signed four-bit two’s complement</strong>, 0 through 7 keep their value. For 8 through 15, subtract 16. Take <code>1010 0111</code>. The right group, <code>0111</code>, gives 7. The left group, <code>1010</code>, gives 10 − 16 = −6. Multiply each signed number by the list’s scale. With a scale of 0.25 the pair becomes 1.75 and −1.5. This conversion is <strong>dequantization</strong>.</p>
+    <p id="unpack" class="unpack" aria-live="polite"></p>
+    <p>This model counts one read of each saved key and value, including packed scales. It leaves out page addresses, writes and the rest of the generator. The offline programming project uses ordinary numbers.</p>
+  </section>
+  <section class="notes primer" id="lesson-01">
+    <p class="kicker">Lesson 01</p><h2>Same count, different rows</h2>
+    <p>Welcome. You’re building a program that reads some text and chooses the next piece. The program that runs those steps is called a <strong>runtime</strong>. It needs a <strong>model file</strong>, a set of number tables that tell it how to calculate its choices.</p>
+    <p>You will check the file before your program uses a single number. In this model, each of 32 text symbols gets one row of 8 numbers. Picking the row for the wrong symbol changes what the program reads.</p>
+    <p>A table of numbers with a stated layout is one kind of <strong>tensor</strong>. Its <strong>shape</strong> gives the size along each direction. For this table, <code>[32,8]</code> means 32 rows of 8 numbers.</p>
+    <p>Two files arrive. Each holds 256 numbers in its first table. One lists 32 rows of 8. The other lists 16 rows of 16. Should your program accept the second file?</p>
+    <details><summary>Check your decision</summary><p>Reject the second file. A matching SHA-256 hash (a fingerprint of the file’s bytes) tells you the file arrived as expected. Your loader must still check every tensor’s exact dimensions before running the math. A table with 16 rows cannot supply a row for each of the 32 symbols.</p></details>
+    <p><a href="index.html">Continue to Lesson 1 &amp; course workspace →</a></p>
+  </section>
+</main>
+</body>
+</html>

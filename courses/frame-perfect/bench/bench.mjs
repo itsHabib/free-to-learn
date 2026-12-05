@@ -190,3 +190,7 @@ let resizeTimer = null;
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (HAS_WALL) drawWall(); if (HAS_PAR) renderPar(); }, 100); });
 if (HAS_WALL) drawWall();
 if (HAS_PAR) resetRun();
+
+// The 3D stage loads on its own, so the bench above keeps working if it cannot.
+const stage3dHost = document.getElementById('stage3d');
+if (stage3dHost) import('./3d-stage.js').then((m) => m.mountFixedStep3dStage(stage3dHost)).catch((err) => { stage3dHost.textContent = 'The 3D view could not load: ' + err.message; });
