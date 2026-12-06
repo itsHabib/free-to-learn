@@ -1,0 +1,137 @@
+{
+  "slug": "time-travel-debugger",
+  "questions": [
+    {
+      "id": "Q01",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Matching hardware and speed only makes slices roughly equal. Cache misses and host interrupts shift a 10 ms boundary by thousands of instructions, so the switch still lands on a different instruction and the shared counter is read at a different moment.",
+        "B": "Nanosecond timestamps describe the host, not the guest. The number of instructions executed before a given wall-clock offset changes on every run, so the switch position relative to the counter update is still uncontrolled.",
+        "C": "An instruction count is a position inside the guest's own execution. Because threads run one at a time, the switch points are the whole interleaving, and forcing each switch at its count reproduces it on a slower or faster host. The measured 1.2x counter cost plus one logged integer per switch stays inside the 1.5x budget.",
+        "D": "Running threads to their next block changes the program being recorded, hiding the very interleaving under investigation, and replay still relies on a wall-clock timer, so its switch points remain host dependent."
+      },
+      "invariant_rationale": "Replay is exact only when every event that can change guest state is pinned to a logical position in the guest's own execution, such as an executed-instruction count. Wall-clock time measures the host, varies from run to run, and can never identify the instruction at which a thread switch happened."
+    },
+    {
+      "id": "Q02",
+      "correct": "A",
+      "option_explanations": {
+        "A": "When guest memory begins from one fixed image and allocation runs as guest instructions, addresses stop being an outside input. Iteration order becomes a pure function of the execution, with no extra tape entries and no change to the guest binary, and the trial measured 1.12x, inside the 1.3x limit.",
+        "B": "The trial measured 2.4x for taping every computed pointer, far past the 1.3x overhead limit, and patching values mid-execution leaves real allocations at other addresses, corrupting every later dereference.",
+        "C": "Sorting inside the debugger alters guest state and executes work the recorded run never did, so instruction counts and memory contents no longer match the recording. It also requires knowledge of one table layout in one binary.",
+        "D": "Retrying turns replay into a lottery: 3 failures in 40 already shows layouts differ, and with 12,000 randomized addresses nothing guarantees any attempt reproduces the original. Reverse execution needs every replay to match, not an occasional one."
+      },
+      "invariant_rationale": "Determinism means the next state depends only on the current state and the recorded inputs. Anything the host decides, including where memory lands, is a hidden input unless the guest's memory starts from one fixed image and evolves solely through its own instructions. Hidden inputs must be removed or recorded, never retried away."
+    },
+    {
+      "id": "Q03",
+      "correct": "B",
+      "option_explanations": {
+        "A": "An approximate stop breaks exactness: reverse-step, watchpoints and input positions all assume a tick names one instruction boundary. Being up to 64 instructions off means a rewind can land after the very write the user is hunting.",
+        "B": "The tick keeps a single meaning, one executed guest instruction, so positions recorded by the interpreter stay valid. Compiled code covers almost the whole distance at speed; at most 64 instructions are interpreted before each stop target or recorded input, about one such tail per 200,000 ticks, preserving exactness and nearly all of the 8x gain.",
+        "C": "Counting only at back-edges makes positions inside a block unaddressable, so two inputs consumed in one loop body cannot be told apart, and every recording becomes tied to one compiler version's block layout.",
+        "D": "Wall time is not a function of guest execution; the same number of microseconds covers a different number of instructions on each run, so the stop point changes every time and restoring a snapshot just repeats the gamble."
+      },
+      "invariant_rationale": "Logical time must have one definition that is independent of how the guest is executed: a tick is one guest instruction whether interpreted or compiled. Every recorded position, snapshot and input is indexed by that count, so an execution mode may run faster but must still be able to stop on any exact tick."
+    },
+    {
+      "id": "Q04",
+      "correct": "B",
+      "option_explanations": {
+        "A": "The byte stream is preserved but the boundaries are not. The guest observed a return value of 1,460; serving 4,096 bytes changes what the guest saw, which is exactly the divergence at tick 88,410.",
+        "B": "The guest can only observe a call through its return value and the memory it changed. Reapplying exactly those effects in the same call order reproduces the short read of 1,460 bytes without touching the network, for all 61,000 reads.",
+        "C": "The real server may be gone or return different data, and even identical data can arrive in different chunk sizes. A checksum can detect the mismatch but supplies nothing to continue the replay with.",
+        "D": "Packet timing through a proxy races against replay speed. A replay that runs faster or slower than the recording reads before or after a packet lands, so chunk sizes still differ from run to run."
+      },
+      "invariant_rationale": "A recording must capture what the guest actually observed from the outside world: the returned value and the memory bytes changed, at the position where the call occurred. Re-executing the outside operation, or reconstructing it from a fuller source, can produce a different observation and therefore a different execution."
+    },
+    {
+      "id": "Q05",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Entry 0 belongs to tick 0, not tick 2,000,000. The restored guest would receive the first inputs of the run while standing 1,387 entries later, diverging just as surely as with entry 5,112.",
+        "B": "A cached last value is the newest input, from near tick 6,500,000. The guest at tick 2,000,000 needs the value it saw originally, and the next request after it needs entry 1,388, not a repeat.",
+        "C": "Wall-clock stamps do not order events by guest position, and a nearest match can be off by an entry whenever two inputs fall close together. One wrong entry is enough to diverge.",
+        "D": "The position on the tape decides which input the next request receives, so it is part of the state that determines the future. Restoring it together with memory and registers makes the replay from tick 2,000,000 consume entry 1,387 onward, exactly as before."
+      },
+      "invariant_rationale": "A snapshot must contain everything that influences future execution. The tape read position decides which recorded input the guest receives next, so it belongs in the snapshot beside memory, registers and tick count. Restoring only part of the state produces a machine that never existed in the recorded run."
+    },
+    {
+      "id": "Q06",
+      "correct": "D",
+      "option_explanations": {
+        "A": "A wall-clock offset lands on a different instruction every run because replay speed differs from recording speed, so the main loop still observes the counter change at an uncontrolled point.",
+        "B": "Counts preserve how many handlers ran but move them to the host-call boundary. The original handlers interrupted the main loop mid-computation, so the loop's reads between host calls see different counter values.",
+        "C": "The guest may read the clock rarely or never, so handlers run late or not at all, and even when they run it is at a clock read rather than at the instruction originally interrupted.",
+        "D": "An asynchronous event has no call site, so its position must be recorded explicitly. Eight bytes of tick plus the 4-byte payload and 2 bytes of framing is 14 bytes, under the 16-byte cap, and injecting at that exact tick gives the main loop the same counter values as the recording."
+      },
+      "invariant_rationale": "Inputs the guest requests are positioned by the request itself, but events the outside world pushes in can arrive between any two instructions. Their delivery tick is therefore part of the input and must be recorded and reproduced exactly, or shared state is observed in a different order."
+    },
+    {
+      "id": "Q07",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Worst-case rewind cost is the interval divided by replay speed: 10 million ticks at 50 million per second is 200 ms, plus under 5 ms to restore, inside the 250 ms limit. 3.6 billion ticks divided by 10 million gives 360 intervals, so 361 snapshots counting tick 0 and the final tick, and 361 times 6 MB is about 2.17 GB, under the 4 GB cap.",
+        "B": "Storage is fine, but replaying up to 50 million ticks at 50 million ticks per second takes a full second, four times the 250 ms rewind budget.",
+        "C": "Latency is excellent, but 3,601 snapshots at 6 MB each need about 21.6 GB, more than five times the 4 GB storage cap the scenario allows.",
+        "D": "Wall-clock spacing does not bound replay distance. A guest in a tight loop can execute hundreds of millions of ticks in 2 seconds while a blocked guest executes almost none, so worst-case rewind time is unbounded."
+      },
+      "invariant_rationale": "Rewind cost equals the replay distance from the nearest earlier snapshot, so the snapshot interval measured in ticks, divided by replay speed, bounds worst-case latency, while recording length divided by the interval, times snapshot size, gives storage. Both bounds must be computed in ticks, the unit replay actually executes."
+    },
+    {
+      "id": "Q08",
+      "correct": "C",
+      "option_explanations": {
+        "A": "The entry at tick 9,400 has not executed yet, so the 77 on screen cannot have come from it even though it will store the same value. Reporting it blames an instruction that has done nothing so far.",
+        "B": "The 77 stored at tick 3,100 was overwritten by 12 at tick 6,240. The earliest matching write explains a value that no longer exists, sending the user 6,300 ticks away from the cause.",
+        "C": "The value on screen was produced by the most recent write that has already executed, which is the last entry strictly before the current tick. Restoring the snapshot at or before 8,870 and replaying forward lands exactly on that instruction.",
+        "D": "A snapshot shows that the value was already present at tick 9,000 but not which instruction stored it. The actual write is 130 ticks earlier, and snapshot granularity can never name a single instruction."
+      },
+      "invariant_rationale": "The value visible at a tick was produced by the last write that executed strictly before that tick. Later writes have not happened and earlier ones were overwritten, so a reverse watchpoint must select by strict tick ordering and then reach that tick from a snapshot at or before it."
+    },
+    {
+      "id": "Q09",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Only executing an interval with a trap observes every write in it. Starting with the newest interval finds the last write first: the partial interval is 2 million ticks, 40 ms of replay, and one fallback interval adds 100 ms. Together they cover 7 million ticks, past the 6 million 99th-percentile gap and well inside 500 ms. Rarer cases keep walking back and stay correct.",
+        "B": "Equal values at two snapshots do not prove silence between them: a store of the same value, or a change to 5 and back, leaves both ends at 0. Writes inside the interval are missed.",
+        "C": "The result is correct, but 612 million ticks at 50 million per second is over 12 seconds of replay, about 24 times the 500 ms budget the scenario sets.",
+        "D": "Bisection needs a property that changes once along the timeline. A flag that goes 0, 5, 0 can read 0 at every snapshot while being written dozens of times, so the search skips the true last write."
+      },
+      "invariant_rationale": "Comparing values at snapshot boundaries cannot detect writes that restore or repeat a value, so value equality is not a monotonic property and cannot drive a bisection. Only re-executing an interval with a write trap sees every store; searching intervals newest first finds the last write with the least replay."
+    },
+    {
+      "id": "Q10",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Manual undo is fragile: one missed page or miscounted entry silently corrupts the recording, a crash mid-branch leaves the timeline damaged, and a single shared state cannot hold the 3 branches the scenario requires open side by side.",
+        "B": "Zero inputs keep the tape position still but memory is still shared, so the 3 corrupted pages remain. The branch also stops reflecting what the patched program would do with the real recorded inputs.",
+        "C": "Isolation makes corruption impossible rather than repaired afterwards. Copy-on-write shares unmodified pages, so 30 branches cost only the pages they touch instead of 30 times 512 MB, each branch advances only its private tape position, and every open timeline stays live, so switching is a pointer change, not a replay.",
+        "D": "Replaying 5,000,000 ticks at 50 million per second takes 100 ms, a hundred times the 1 ms switch limit, and one rebuilt state cannot keep 3 branches and the recorded timeline open side by side for comparison."
+      },
+      "invariant_rationale": "The recorded timeline is the ground truth and must be immutable. Any experiment runs on a private copy of the complete machine state, tape position included, so no branch can change what a later rewind of the recording observes. Copy-on-write keeps that isolation affordable and keeps several timelines live at once, which rebuilding one shared state cannot do."
+    },
+    {
+      "id": "Q11",
+      "correct": "D",
+      "option_explanations": {
+        "A": "A clock value fed in as a random result is an input the program never could have received in that role. The branch keeps running on fabricated data while the display presents it as recording-backed.",
+        "B": "Skipping ahead consumes inputs that belonged to later positions and silently drops the entries in between, so every subsequent request is misaligned, yet nothing tells the user the branch left the recording.",
+        "C": "A live random value makes the branch unrepeatable: running it twice gives two outcomes. Without a divergence marker the user cannot tell recorded behaviour from invention, which defeats the purpose of the comparison.",
+        "D": "The tape only holds the outside world's responses to the requests the original run made. A request of a different kind at this position proves the branch has left recorded territory, so the honest behaviour is to stop, mark the tick, and label anything after it."
+      },
+      "invariant_rationale": "Recorded inputs are valid only for the sequence of requests the original run made. When a modified execution issues a request that does not match the next recorded entry, the recording has no truthful response, so the engine must detect the mismatch and report divergence instead of serving misaligned data silently."
+    },
+    {
+      "id": "Q12",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Seventy-two hours of input is about 10.4 billion incompressible bytes, roughly 9.7 GiB, which no compressor shrinks to 2 GiB. Three-hour spacing also means a 9 minute worst-case rewind at 20x.",
+        "B": "Twelve hours at 40,000 bytes per second is 1.73 billion bytes, about 1.61 GiB, inside the 2 GiB cap. Thirty-minute spacing at 20x replay gives a 90 second worst case, and tape before the oldest checkpoint can never be replayed, so dropping it loses nothing. The rolling set of 24 always reaches back at least 11.5 hours.",
+        "C": "Only 4 checkpoints fall inside the last 12 hours, so a rewind there can replay up to 3 hours, 9 minutes at 20x, far over the 2 minute limit. Checkpoints older than the tape cannot be replayed forward at all.",
+        "D": "Checkpoints between 6 and 12 hours old have no tape after them, so replay from those checkpoints stops immediately for lack of inputs. Almost half of the required 11-hour window becomes unreachable."
+      },
+      "invariant_rationale": "A point in time is reachable only if a checkpoint exists at or before it and the tape is continuous from that checkpoint to the target. Checkpoint spacing divided by replay speed bounds rewind time, and input rate times the retained window bounds tape size, so retention of both must cover the same window."
+    }
+  ]
+}

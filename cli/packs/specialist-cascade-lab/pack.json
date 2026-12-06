@@ -1,0 +1,517 @@
+{
+  "schema_version": 2,
+  "slug": "specialist-cascade-lab",
+  "order": 15,
+  "title": "Specialist Cascade Lab: Deterministic Guards to Multi-Tier Cascades",
+  "summary": "Run a parcel desk where a fast sorter can hand decisions to a planner. Repair a ticket that exceeds lane capacity, then replay a shift to measure the queues each sorter creates.",
+  "url": "https://freetolearn.world/specialist-cascade-lab.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-open-door",
+      "title": "Module 1 — Which door can take the box?",
+      "read_minutes": 5,
+      "stakes_hook": "You run a parcel desk with two loading lanes. A box weighs at least 3 pounds. The red door is shut, with room for 8 pounds behind it. The blue door is open, with room for 3. Each has a scale outside. To issue a loading ticket, the door must be open and that lane’s own scale must show the box fits. A helper points to red. Which lane would you try, and what reading would let you issue the ticket?",
+      "diagram_ascii": "red    [door shut]  [8 pounds free] ----X\nblue   [door open]  [3 pounds free] ----> scale\nbox    [at least 3 pounds]               | actual weight still unknown",
+      "mental_model": [
+        {
+          "label": "Cross out impossible moves",
+          "explanation": "Write the two lane names on a ticket. Cross out every closed lane and every lane with less than 3 pounds free. Engineers call the surviving list a mask."
+        },
+        {
+          "label": "Try a lane, then weigh",
+          "explanation": "A place on the list earns a trip to the scale. Issue a ticket only when the measured weight fits. A heavy box can still come back from an open door."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "box minimum = 3\nred  = shut, room 8\nblue = open, room 3\nhelper points to red\nscale reads 4",
+        "question": "Which lane reaches the scale, can the desk issue a loading ticket, and how much lane space does it use?",
+        "why_intuition_fails": "Blue reaches the scale because its space meets the known minimum exactly. Four pounds cannot occupy three pounds of space, so the box waits and both lanes keep their original room. The helper's preference never opens the red door."
+      },
+      "one_variable_flip": {
+        "change": "Change only blue's free space from 3 pounds to 4 pounds.",
+        "before_after": "With 3 pounds free, blue refuses the four-pound box. With 4 pounds free, blue takes it and has zero space left.",
+        "mental_model_check": "Which fact let blue reach the scale in both trials, and which fact authorized the second ticket?",
+        "expected_insight": "The minimum justifies trying an open lane. The measured weight determines what can be recorded, and an exact fit consumes all the remaining room."
+      },
+      "transfer_check": {
+        "prompt": "A file uploader knows a photo is at least 3 million bytes before its final size arrives. How do lane eligibility and the scale reading map to a storage quota?",
+        "answer_key": "The account must accept uploads and have at least 3 million bytes free. Check the final size at commit, the moment the photo is saved. If uploads share the quota, an atomic reservation checks and claims enough bytes in one step. A conditional write saves the photo and deducts its bytes together only if enough room is still free."
+      },
+      "takeaways": [
+        "A recommendation only has meaning among choices that the physical rules allow.",
+        "Keep the old state until a measured move earns a ticket."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-two-scores",
+      "title": "Module 2 — How far ahead is the first choice?",
+      "read_minutes": 6,
+      "stakes_hook": "Both parcel lanes are open today. The quick sorter gives red 74 points and blue 72. Yesterday it gave red the same 74 and blue only 30. You have one planner who can settle close calls. Which parcel gets that person's time first?",
+      "diagram_ascii": "open lanes -> sort eligible scores -> highest  minus  next\n                 red 74  blue 72          74  -  72 = 2\n                 red 74  blue 30          74  -  30 = 44",
+      "mental_model": [
+        {
+          "label": "Measure separation",
+          "explanation": "A score ranks a lane. The difference between the two best eligible scores is the margin. A two-point lead gives the desk less reason to act alone than a forty-four-point lead."
+        },
+        {
+          "label": "Hand over close calls",
+          "explanation": "The fast sorter is a specialist. The desk can abstain, which means sending a close choice to a slower planner. Trying those decision makers in order makes a cascade."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "eligible scores = red 74, blue 62\nclosed lane scores 99\nlocal rule = accept gap of at least 12\notherwise ask planner",
+        "question": "Who proposes the lane, and what gap does the desk use after it crosses out the closed lane?",
+        "why_intuition_fails": "The two eligible candidates differ by exactly 12. The quick sorter therefore proposes red. Counting the closed lane would change both the apparent winner and the difference even though a parcel could never travel there."
+      },
+      "one_variable_flip": {
+        "change": "Raise only the blue score from 62 points to 63 points.",
+        "before_after": "The lead shrinks from 12 to 11 points. The same leading lane now needs a planner's decision.",
+        "mental_model_check": "How can red keep its own score and still lose permission to act locally?",
+        "expected_insight": "The permission depends on its lead over a real alternative. The desk measures that gap on the eligible set, then applies the inclusive threshold."
+      },
+      "transfer_check": {
+        "prompt": "A speech recognizer can offer two commands that the current screen supports. How would a close score gap change what the device does with a spoken instruction?",
+        "answer_key": "Filter to commands this screen can execute, then compare the best two scores. A close gap can trigger a clarification prompt. Even a wide gap cannot grant access to a restricted command."
+      },
+      "takeaways": [
+        "Compute the gap after applying the same eligibility rules used by the desk.",
+        "A score gap measures separation in this model's units and needs checking against observed outcomes."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-choose-cutoff",
+      "title": "Module 3 — What did a ten-point lead buy last week?",
+      "read_minutes": 7,
+      "stakes_hook": "Your planner logged 100 parcel decisions on shifts kept aside to choose a cutoff. Every parcel has two eligible lanes. You want the quick sorter to handle as many as possible while disagreeing with at most one in ten of the choices it handles. You can now check whether a ten-point lead earns that trust.",
+      "diagram_ascii": "minimum gap     newly included     total accepted     disagreements\n    30                 20                 20                  0\n    20                 30                 50                  4\n    10                 50                100                 14",
+      "mental_model": [
+        {
+          "label": "Price the accepted set",
+          "explanation": "At gap 20 the sorter handles 50 parcels and disagrees on 4. Coverage is 50 out of 100 arrivals. The disagreement rate among accepted parcels is 4 out of 50, or eight percent."
+        },
+        {
+          "label": "Freeze a cutoff",
+          "explanation": "Calibration means using recorded outcomes to select a decision rule. Add every parcel with the same gap together. Choose the widest eligible coverage under the error limit, then measure the fixed rule on fresh shifts."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "gap 30: 20 accepted, 0 disagreements\ngap 20: 50 accepted, 4 disagreements\ngap 10: 100 accepted, 14 disagreements\nlimit: disagreements <= 10% of accepted",
+        "question": "Which of the three cutoffs gives the most local tickets while staying within the recorded disagreement allowance?",
+        "why_intuition_fails": "Gap 20 wins with 50 tickets and eight percent disagreement. Gap 10 has more tickets but fourteen percent disagreement. Using all 100 arrivals as the denominator at gap 20 would report four percent and hide the cost on the tickets the specialist actually chose."
+      },
+      "one_variable_flip": {
+        "change": "Change just the disagreement allowance from ten percent to five percent.",
+        "before_after": "At ten percent the desk can accept 50. At five percent the widest passing choice accepts 20 parcels at gap 30.",
+        "mental_model_check": "Why would quietly admitting the easiest labels from the gap-20 group mislead the desk on its next shift?",
+        "expected_insight": "A new parcel arrives with a score gap and no planner label. A reproducible threshold makes the same decision for every identical gap and earns its evaluation on unseen shifts."
+      },
+      "transfer_check": {
+        "prompt": "A data importer automatically links matching customer records and sends ambiguous pairs to review. How would you choose its similarity threshold and report the effect of a day with zero automatic links?",
+        "answer_key": "Choose the threshold on labeled days kept apart from training and final evaluation. Report automatic links divided by all pairs and mistakes divided by automatic links. With zero automatic links, conditional error is undefined."
+      },
+      "takeaways": [
+        "Report the number of local tickets alongside their measured disagreement rate.",
+        "Hold complete shifts apart so the final shift cannot influence the cutoff it will test."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-last-call",
+      "title": "Module 4 — Who spent the last planner call?",
+      "read_minutes": 6,
+      "stakes_hook": "Three parcels arrive in order, each too close for the quick sorter. A remote planner charges the desk each time it is asked, including when its connection drops. The shift has two paid calls left. You must decide what happens to parcel three before promising its sender a route.",
+      "diagram_ascii": "call permits    parcel one      parcel two       parcel three\n    2         -> 1, timeout   -> 0, reply      -> 0, wait\nlane capacity    unchanged       check ticket     unchanged on hold",
+      "mental_model": [
+        {
+          "label": "Debit at the call",
+          "explanation": "Use one permit before sending a request. A timeout consumes a permit because the planner was asked. A response creates a proposal that still needs the same eligibility and weight checks."
+        },
+        {
+          "label": "Keep separate ledgers",
+          "explanation": "A rejected proposal leaves lane capacity alone. The call allowance can fall while every lane remains empty. When no permit remains, hold an uncertain parcel for later."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "permits = 2\nfirst call returns no answer\nsecond call proposes a closed lane\nthird parcel has two equally scored lanes",
+        "question": "How many planner calls and completed tickets will the desk record after the third parcel reaches the counter?",
+        "why_intuition_fails": "The first two attempts spend both permits. Neither yields a legal ticket. The tied third parcel waits, so the counts are two calls and zero tickets. Counting only answers or only completed tickets would hide real spending."
+      },
+      "one_variable_flip": {
+        "change": "Give the shift one additional permit while keeping the same first two replies.",
+        "before_after": "With two permits the third parcel waits unexamined. With three it gets a planner call and may proceed if its reply passes verification.",
+        "mental_model_check": "After the planner returns a closed lane, which count changes even though neither lane received a parcel?",
+        "expected_insight": "An external attempt consumes its allowance at launch. Only a checked assignment spends lane capacity, so these counts can change independently during exactly the same event."
+      },
+      "transfer_check": {
+        "prompt": "A thumbnail service pays for each remote conversion attempt. Its first result is unreadable and its second times out. How should the caller account for those attempts and publish an image?",
+        "answer_key": "Charge the two attempts when they start. Publish only a decoded result that meets the requested dimensions. A timeout can require a later status check if the remote service keeps working."
+      },
+      "takeaways": [
+        "Count attempted calls at the boundary where the remote service can receive them.",
+        "A paid reply and an authorized state change are two distinct events."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-own-the-queue",
+      "title": "Module 5 — Which queue belongs to this sorter?",
+      "read_minutes": 8,
+      "stakes_hook": "You are comparing two desks on the same morning's arrivals. Red has 6 pounds free and blue has 8. One desk sends the first four-pound box to red and the other sends it to blue. A second box needs 5 pounds. Reconstruct what each desk can promise before deciding which sorter to keep.",
+      "diagram_ascii": "morning opens:      red 6    blue 8\nfirst box to red -> red 2    blue 8 -> second box can try blue\nfirst box to blue-> red 6    blue 4 -> second box can try red",
+      "mental_model": [
+        {
+          "label": "Replay one policy at a time",
+          "explanation": "Feed each sorter the same arrival times, parcel sizes and pickup schedule. Give each its own remaining space, planner permits and tickets. Each successful decision changes what its next parcel can see."
+        },
+        {
+          "label": "Compare service and cost",
+          "explanation": "A desk that holds every parcel keeps both lanes empty. Count completed tickets and holds together with paid calls, rejected proposals and waiting time. Compare the same busy shifts and inspect their first different ticket."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "free before = red 6, blue 8\nbox one weighs 4\nold sorter chooses red; new sorter chooses blue\nbox two needs 5 and prefers blue",
+        "question": "Which desk may try blue for the second box, and what would reusing the old desk's recorded readings make you believe?",
+        "why_intuition_fails": "Only the old desk still has eight pounds free on blue. The new desk left four there. Reading the old trace during the new trial invents room and can erase the cost of the first different decision."
+      },
+      "one_variable_flip": {
+        "change": "Change only the second box's minimum and measured weight together from five pounds to four, using one exact-weight input.",
+        "before_after": "The new desk has four pounds free on blue after its first ticket. A five-pound box cannot use blue, while a four-pound box fits exactly.",
+        "mental_model_check": "If the second ticket happens to agree in both trials, why must you still retain separate readings for the third box?",
+        "expected_insight": "The earlier four-pound difference remains in the lane balances. Agreement on one later ticket cannot restore the same state unless the intervening movements actually bring both desks back together."
+      },
+      "transfer_check": {
+        "prompt": "Two cache replacement policies read the same sequence of document requests. How would you compare their misses when their first eviction decisions remove different documents?",
+        "answer_key": "Replay the request sequence separately against each policy's cache contents. A recorded hit belongs to the cache that produced it. If request timing depends on response latency, replaying fixed times also assumes that feedback is absent."
+      },
+      "takeaways": [
+        "Replay shared arrivals against each policy's own history of verified decisions.",
+        "A lower wait statistic can accompany worse service when the desk defers more work."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Feasibility and verified commit"
+      },
+      {
+        "id": "D2",
+        "title": "Margins and calibration"
+      },
+      {
+        "id": "D3",
+        "title": "Escalation and call budgets"
+      },
+      {
+        "id": "D4",
+        "title": "Stateful replay and service outcomes"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "The missed runner-up",
+        "scenario": "All three lanes are open. A parcel needs at least 4 pounds of room. Red scores 96 but has 3 pounds free. Blue scores 80 with 9 pounds free. Green scores 78 with 10 pounds free. The desk may decide locally only if the highest-scoring eligible lane leads the next eligible lane by at least 6 points. One planner call remains. Which action follows the rule?",
+        "options": {
+          "A": "Compare blue with green and request the planner because their two-point gap falls below the local cutoff.",
+          "B": "Use the sixteen-point lead to retain local authority, then send the box to blue as the highest eligible alternate.",
+          "C": "Try red at the scale and use its final rejection to justify selecting the first open lane by number.",
+          "D": "Choose green based on its extra pound of room and record the local decision as a capacity-based tie break."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "A changed scale reading",
+        "scenario": "A parcel has a certified minimum weight of 3 pounds. Red has 4 pounds free, blue has 8 and both are open. The fast sorter proposes red. The final scale reads 6 pounds. One paid alternate attempt is available. The desk must preserve accurate balances and serve a box whenever a verified alternate accepts it. Which sequence meets both requirements?",
+        "options": {
+          "A": "Charge the six pounds to blue as soon as the planner request is sent, then undo that charge only on timeout.",
+          "B": "Hold the parcel on red until two more pounds of space appear, reserving the entire remainder for the next pickup.",
+          "C": "Debit three pounds from red, send the remaining three to blue, and count the pair as a completed assignment.",
+          "D": "Keep both balances, ask the planner about blue, and deduct six pounds there only if a blue ticket passes verification."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "The last four slots",
+        "scenario": "Two desks share a staging area with 4 empty spaces. Each reads that count and prepares an assignment requiring 3 spaces. At most one assignment may commit. Neither desk may hold a lock while waiting up to 400 milliseconds for the planner. Which design enforces the limit under overlapping replies?",
+        "options": {
+          "A": "Make the final debit conditional on sufficient live space in one atomic operation, holding the parcel if that debit fails.",
+          "B": "Require each planner to sign its returned ticket and serialize each desk's writes independently before acknowledging either incoming reply.",
+          "C": "Let each desk commit its saved count, then compare ticket timestamps every minute and cancel the later conflicting assignment.",
+          "D": "Reread the live count before issuing each ticket and write the computed remainder separately once the receiving queue acknowledges."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "Which denominator belongs on the report?",
+        "scenario": "During a 400-parcel trial the quick sorter handled 40 parcels alone. An independent planner reviewing those 40 later chose a different lane on 3. Either lane can sometimes deliver on time. No delivery outcomes have arrived. The team needs a report on local workload and reliability before the afternoon shift. Which report can these observations support?",
+        "options": {
+          "A": "Report 99.25 percent correct over all arrivals and ten percent local coverage, reserving a delivery-quality update until tomorrow.",
+          "B": "Report 37 successful deliveries and 3 failures for the local desk, with 360 additional parcels pending independent review.",
+          "C": "Report ten percent local coverage and 7.5 percent planner disagreement among local decisions, leaving delivery performance unmeasured.",
+          "D": "Report 7.5 percent late deliveries on local decisions and allocate the same estimated late rate to all 400 arrivals."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "Five parcels have the same lead",
+        "scenario": "The desk accepts all parcels at or above one score gap. On calibration shifts, 15 parcels strictly above gap 20 contain no disagreements. Five more tie at 20, with 2 disagreements. No other gaps are under consideration. The allowed disagreement rate among accepted parcels is 8 percent. Which policy gives the greatest reproducible coverage within that limit?",
+        "options": {
+          "A": "Admit the three agreeing parcels from the tied group and freeze their recorded labels as examples for future decisions.",
+          "B": "Keep the fifteen parcels with larger gaps and move the cutoff above twenty for all five tied parcels.",
+          "C": "Admit the first three parcels in the tied group by arrival time and report the disagreement rate of the fifteen stronger parcels.",
+          "D": "Accept all twenty because the two additional disagreements occupy less than eight percent of the entire shift's arrival volume."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "An unfamiliar evening shift",
+        "scenario": "A cutoff chosen on 8 morning shifts accepts 75 percent of parcels with 2 percent planner disagreement. On the next 2 evening shifts it accepts only 20 percent, and 6 of those 50 accepted parcels disagree. A supervisor wants to adjust the cutoff using these two shifts and advertise an evening result. Which evaluation would justify a fresh performance claim?",
+        "options": {
+          "A": "Keep a random tenth of individual parcels from each shift for testing after fitting on the other parcels from those shifts.",
+          "B": "Combine morning and evening results under the frozen morning cutoff and use its overall disagreement rate to certify the evening change.",
+          "C": "Choose the best new cutoff on all evening parcels and report its accepted disagreement using those same evening decisions.",
+          "D": "Treat these evening shifts as calibration data, freeze the revision, and report coverage and accepted disagreement on later untouched evenings."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "The planner's invoice",
+        "scenario": "One shift allows at most 4 remote planner attempts across all parcels. The first four uncertain parcels produce a valid reply, a timeout, a closed-lane proposal and a second valid reply, respectively. A fifth parcel has two equally scored candidates and needs a decision. The planner bills at request receipt. Which action and accounting respect the allowance?",
+        "options": {
+          "A": "Send a retry for the timed-out parcel under its original permit, then route the fifth parcel if that retry fails again.",
+          "B": "Hold the fifth parcel. Count four attempts and two verified tickets, charging for the timeout and the closed-lane reply.",
+          "C": "Release the permit for the closed-lane reply, ask about the fifth parcel, and charge only the replies that named eligible lanes.",
+          "D": "Send the fifth request and report three used permits before sending because a timeout supplied no lane for the desk to check."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "An empty list at the counter",
+        "scenario": "A desk can ask the planner twice per batch. Parcel one requires at least 7 pounds of free space. Both lanes are open with 6 pounds free. A later parcel requires 3 pounds, fits either lane, and has tied scores. The planner can select only existing lanes. Which order of actions preserves both service opportunities and paid capacity?",
+        "options": {
+          "A": "Spend both calls finding alternative names for parcel one's lanes, then use a fixed door order to break the later tie.",
+          "B": "Try the higher-scoring lane for parcel one at six pounds, then ask the planner to adjust the ticket when the scale finishes.",
+          "C": "Hold parcel one without a call and make one planner attempt for the later tie using its own eligible lanes.",
+          "D": "Ask about parcel one immediately because both doors are open, then release its reservation if neither lane survives the weight check."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "Who owns the final permit?",
+        "scenario": "Four asynchronous desk workers share a limit of 10 planner attempts. Nine attempts have already started. Two workers now each see one permit remaining, and both have uncertain parcels with open lanes. The remote operation can time out and billing may already have started. Which accounting rule enforces the cap without holding a lock through the network wait?",
+        "options": {
+          "A": "Let both workers launch with their observed count, then use the first returned ticket to choose which call receives the final permit.",
+          "B": "Give each worker one provisional permit and discard a returned proposal whenever recording it would raise the successful ticket count above ten.",
+          "C": "Reserve separately in each worker's local counter, then reconcile the counters before any resulting parcel is moved to a lane.",
+          "D": "Acquire the last shared permit atomically before launch, and have the losing worker hold its parcel without starting a remote attempt."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "The reused queue trace",
+        "scenario": "In a held-out shift, both desks begin with 8 pounds of space on each lane. A four-pound parcel goes to red under desk one and to blue under desk two. There are no pickups before the next five-pound parcel. The evaluator uses desk one's recorded free-space readings for both. What change gives a valid comparison of the next decision?",
+        "options": {
+          "A": "Replay the arrivals separately. Desk one sees four pounds free on red and eight on blue, while desk two sees eight and four.",
+          "B": "Give both desks the smaller of the two remaining capacities on each lane to ensure the comparison never invents space.",
+          "C": "Keep the recorded queue readings but subtract four pounds from the preferred lane's estimated score whenever the first two tickets differ.",
+          "D": "Keep the first desk's readings for the second parcel and reconstruct separate histories only after a parcel is actually deferred."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "The apparently faster shift",
+        "scenario": "Across the same 100 arrivals, the old desk serves 95 parcels with mean wait 6 minutes among served parcels. The new desk serves 60 with mean wait 4 minutes. Both stay within their planner budget. Service must reach at least 90 parcels per shift. Which interpretation supports the next staffing decision?",
+        "options": {
+          "A": "Adopt the new desk because served parcels save two minutes on average and the planner invoices satisfy the same spending limit.",
+          "B": "Compare total waiting minutes on served parcels alone, then choose the desk with the smaller aggregate as the service winner.",
+          "C": "Keep the old desk for this requirement and examine which parcels the new desk holds before crediting its lower conditional wait.",
+          "D": "Set both coverage denominators to sixty by discarding thirty-five old tickets, then compare waits for the remaining equal-sized samples."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "The reading that arrived too late",
+        "scenario": "A trial predicts a lane when each parcel first reaches the counter. Training rows include the final measured weight, collected 200 milliseconds after that decision. An offline model agrees with 98 percent of historical planner tickets. On the live desk only the certified minimum is available then. Which comparison measures a deployable improvement over the existing zone lookup?",
+        "options": {
+          "A": "Let the model use measured weights offline and give the lookup a larger training set to offset the information difference.",
+          "B": "Fit both policies on decision-time fields, freeze them, and replay later shifts using final weights only for verification and outcomes.",
+          "C": "Fill missing live weights with the training average while preserving the smarter model's offline score on rows with actual final weights.",
+          "D": "Measure agreement after weighing for both policies, then deploy the faster one at the earlier pre-weighing decision point."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "title": "Eleven Units on a Nine-Unit Lane",
+      "pager_alert": "The parcel desk issued an east-lane ticket showing eleven units queued on a lane rated for nine. East started at six units and west was closed. The manifest listed two units for this parcel, and the scale recorded five. Replay the dispatch and decide which ticket, if any, the desk should issue.",
+      "observable_symptom": "The fast sorter proposes the closed west lane. The backup planner issues an east ticket that takes the queue from six units to eleven. An ordinary two-unit parcel clears the same check.",
+      "socratic_rules": [
+        "Write down both queue readings you expect after the parcel reaches the scale and name the ticket you would authorize.",
+        "Keep verify.test.mjs unchanged. In solution.mjs, trace the proposed lane, the planner's lane, and the final scale reading for one parcel.",
+        "Run ftl verify after your repair. Show a parcel that just fits and one that must wait, and explain what the next parcel inherits."
+      ],
+      "socratic_nudges": [
+        "Which values are known when a lane is chosen, and which value arrives from the scale?",
+        "Where do an ordinary ticket and a planner ticket each become final?",
+        "If a scale reading also changes the queue on the unused lane, what should the next parcel see?"
+      ],
+      "invariants": [
+        "[INV-1] An exact fit earns a ticket from either tier",
+        "[INV-2] A revised load above nine defers the parcel on every route",
+        "[INV-3] Both ticket tiers require the minimum in whole units and preserve the other lane",
+        "[INV-4] A rejected fast attempt leaves a clean queue for the planner",
+        "[INV-5] A closed lane and a lane with one free unit leave the scale idle"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "5f687832e3be07f9e42c96502459f1be355d2e59a52d1fd6138dceccdd87325f",
+      "tier": "Core Mechanism Lab"
+    },
+    {
+      "id": "case-2",
+      "title": "The Queue That Disappeared Between Parcels",
+      "pager_alert": "Three eastbound parcels arrive in a sorting trial that starts with both lanes empty. Each parcel adds five units of work if sent west. Pickups clear up to two units from each lane between arrivals. All three get west-lane tickets, each reporting five units queued there after dispatch. Reconstruct the second arrival and decide whether to trust the trial when choosing a sorter.",
+      "observable_symptom": "The first west-lane ticket leaves five units queued. At the next arrival the trace shows an empty west lane. A sorter that follows the planner's choices produces plausible totals.",
+      "socratic_rules": [
+        "Before editing solution.mjs, draw two arrivals. Compute the queue before and after each ticket for a sorter that always chooses west.",
+        "Keep verify.test.mjs unchanged. Compare the trace of that sorter with one that takes the planner's preferred lane on the same arrivals.",
+        "Run ftl verify and identify the first queue reading where the sorters differ. Explain the effect on the next ticket."
+      ],
+      "socratic_nudges": [
+        "On the first ticket, how much work is still on the lane after the next pickup?",
+        "When the proposed lane and the planner's lane differ, which numbers appear on the issued ticket?",
+        "Which facts about a past shift can you reuse when judging a second sorter, and which facts depend on its earlier tickets?"
+      ],
+      "invariants": [
+        "[INV-1] Matching the planner earns fast tickets at the ordinary and detour costs",
+        "[INV-2] The next parcel sees the previous ticket less one pickup",
+        "[INV-3] On the same manifest each policy pays for its own queue",
+        "[INV-4] Each shift starts empty and keeps its own final ticket",
+        "[INV-5] A held parcel costs one handoff and adds no work"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "e238aec432646ecfb1a80e5f2c9bb26e010ef522830368cffd01a81ac6bd20a0",
+      "tier": "Fault Diagnosis Lab"
+    },
+    {
+      "id": "case-3",
+      "title": "The Evening Parcel Desk's Call Allowance",
+      "tier": "Application Capstone Lab",
+      "pager_alert": "At the evening desk, a closed lane appears on the planner's shortlist. Several parcels at the quick sorter's cutoff go to the planner. Its invoice lists more attempts than the shift allowance, even though the ticket ledger stays below the limit. Trace the shortlist, score comparison, scale reading and paid request for a single batch.",
+      "observable_symptom": "The ordinary local ticket is correct. A closed door can reach the planner, a score exactly on the cutoff can spend a permit, and failed requests keep arriving after the budget is exhausted.",
+      "socratic_rules": [
+        "Keep verify.test.mjs unchanged. Trace one successful local ticket and one failed remote attempt, recording space and permits separately.",
+        "In solution.mjs, compare the eligible lane list with the two scores used to decide whether the quick sorter can act.",
+        "Run ftl verify. Explain one boundary case at the frozen cutoff and one failed call by showing the resulting ticket and both resource balances.",
+        "Check the input contract before routing. Calibration rates and gaps are whole numbers from 0 to 100, and agreement labels are booleans. The sample floor and parcel minimum are positive safe integers. The call allowance and lane capacities are nonnegative safe integers. Each lane needs a unique nonempty string ID and a boolean open flag. Reject invalid inputs in these fields with RangeError."
+      ],
+      "socratic_nudges": [
+        "Which lanes can physically take the manifest minimum before a score is even relevant?",
+        "Draw the calibration group exactly at the cutoff. What choice would reproduce the decision used to measure its disagreement?",
+        "At which event could the planner already have incurred a charge, and at which event is the desk allowed to debit lane space?"
+      ],
+      "invariants": [
+        "[INV-1] A decisive score issues one measured ticket and leaves the planner idle",
+        "[INV-2] Every mask keeps exactly the open lanes with room for the minimum",
+        "[INV-3] Calibration maximizes observed coverage under a tied-group error limit",
+        "[INV-4] The eligible runner-up sets the gap and the cutoff includes equality",
+        "[INV-5] A measured veto can hand the untouched parcel to a verified alternate",
+        "[INV-6] Unusable replies and failed calls each consume one permit",
+        "[INV-7] Batch replay carries committed loads through forced choices and holds",
+        "[INV-8] Cloud tickets obey the same scale and capacity bounds as local tickets",
+        "[INV-9] A frozen calibration cutoff governs the next shift's call ledger",
+        "[INV-10] Invalid calibration, manifest, lane and budget inputs raise RangeError",
+        "[INV-11] A fresh batch spends its call allowance and verifies each alternate against the scale"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "5a218eba05fd792a025e652ef9ffa330bd2c5d8bc7b4762e10d57cc3fd64018a"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "Design a parcel desk for 200 arrivals per shift. It can make 12 paid attempts. Last shift, 40 parcels had exactly one eligible lane. The other 160 each had at least two eligible lanes. The quick sorter proposed a lane for 150 of them, and the scale rejected 3 of those proposals. Each rejected parcel still had an alternate lane. What service could you promise, and how would the desk enforce that promise?",
+        "required_insights": [
+          "Separate no-choice holds, single eligible lanes, and scored choices. Check the measured load at commit even on a single-lane ticket.",
+          "Ten uncertain choices plus three local vetoes create thirteen requests for twelve permits, even if every forced route succeeds. At least one request must wait under the stated policy.",
+          "Specify which pending request waits, when a permit is consumed, and when lane space changes. A failed call consumes a permit without committing capacity."
+        ],
+        "common_handwaves_to_probe": [
+          "Increasing the confidence score does not give a full lane extra capacity or provide evidence for accepting riskier local tickets.",
+          "An average allowance of twelve across several shifts can overspend one individual shift.",
+          "Counting successful replies loses paid attempts on timeouts and unusable answers."
+        ],
+        "socratic_follow_up": "A second desk comes online and both workers see one permit left. Where does each find out whether it may send a request, and how long must either hold a lock?",
+        "cross_domain_mapping": "A storage service reserves quota atomically before concurrent uploads and checks actual bytes at commit. A rejected upload can release storage, while a remote attempt already launched can still incur a charge.",
+        "passing_bar": "Reconcile all thirteen potential calls, state the service limit, give a commit rule for each resource, and transfer the shared-permit race to a second domain."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "A shift log shows 10 remote requests received, 7 replies and 6 tickets. The dashboard says six of eight permits were used. The carrier confirms the 10 distinct request identifiers each incurred a charge. One lane also lost 4 pounds of space on a proposal that produced no ticket. Reconstruct plausible failure paths and design a replay that would distinguish them.",
+        "required_insights": [
+          "Ten distinct requests exceed the cap by two. Three have no recorded reply and one reply lacks a ticket. The log alone cannot classify every missing outcome.",
+          "Join reservation, outbound request, reply, measurement and commit by parcel and attempt identifiers. Check whether the dashboard counts tickets and whether debits precede verification.",
+          "Replay timeouts, bad proposals and one competing request for the last permit. Count external invocations independently and compare the capacity delta with the sum of measured committed tickets."
+        ],
+        "common_handwaves_to_probe": [
+          "Calling the four remaining attempts failures assumes a cause without inspecting reply records and ticket joins.",
+          "Subtracting two calls from the dashboard reconciles neither the ten external receipts nor the lane debit.",
+          "Rerunning only successful tickets cannot reproduce an abandoned provisional debit or reveal how failed calls consumed permits."
+        ],
+        "socratic_follow_up": "The planner completed one timed-out request and its late reply arrives after the parcel was held. How would you distinguish a late proposal from authorization to debit the lane?",
+        "cross_domain_mapping": "A payment worker can time out after a gateway records an attempt. Correlate its request and receipt, then settle only through a valid order transition. A receipt can outlive the caller's wait.",
+        "passing_bar": "Account for all three observed counts, identify evidence that distinguishes hypotheses, reproduce both resource discrepancies, and handle the late reply in a comparable system."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A document cache has 6 slots. Two policies start with the same contents but choose different documents to evict on request 5. Fetching a missing document costs one of 12 remote attempts per batch. An evaluator reuses the old cache's recorded hit flags for all 100 requests. Design a fair trial and explain what a parcel-desk operator could learn from it.",
+        "required_insights": [
+          "Replay document identifiers and exogenous arrival times into two independent caches and recompute each hit and eviction from that cache's own contents after request five.",
+          "Charge misses that actually start remote calls, including timeouts. Commit inserts only after valid fetches, enforce six slots, and count unresolved requests alongside latency.",
+          "Map cache contents to lane capacity, eviction choices to prior tickets and paid fetches to planner attempts. Note that a cache hit depends on document identity while free space can be aggregated per lane."
+        ],
+        "common_handwaves_to_probe": [
+          "A common hit trace after the first different eviction can give one policy free access to an absent document.",
+          "Reporting average latency only for completed requests favors a policy that defers expensive misses.",
+          "Identical initial contents do not keep later caches equal after different verified inserts and evictions."
+        ],
+        "socratic_follow_up": "Suppose a client requests its next document only when the previous response arrives. Which parts of the original trace are still safe to share across the two trials?",
+        "cross_domain_mapping": "A parcel's destination can be shared like a requested document identifier. Its arrival time becomes policy-dependent if the sender waits for a prior ticket, just as a client can wait for a prior response.",
+        "passing_bar": "Show the first possible divergent hit, keep both resource ledgers per policy, and explain which arrival assumptions survive the feedback twist in each domain."
+      }
+    ]
+  }
+}

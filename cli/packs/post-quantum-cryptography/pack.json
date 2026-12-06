@@ -1,0 +1,567 @@
+{
+  "schema_version": 2,
+  "slug": "post-quantum-cryptography",
+  "order": 1,
+  "title": "Post-Quantum Cryptography: ML-KEM, ML-DSA & Hybrid TLS",
+  "summary": "Noisy LWE reconciliation, negacyclic NTT rings mod 3329, Fujisaki-Okamoto KEMs with implicit rejection, rejection-sampled lattice signatures, and transcript-bound X25519 + ML-KEM hybrid key schedules.",
+  "url": "https://freetolearn.world/post-quantum-cryptography.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-record-now-open-later",
+      "title": "Module 1 — Recorded Today, Opened Later",
+      "read_minutes": 5,
+      "stakes_hook": "A hospital sends 40,000 patient records to an insurer tonight over an encrypted link. An eavesdropper copies the whole scrambled stream onto a cheap disk and cannot read one byte of it. Those records must stay private for 50 years. The lock on the link rests on a single math puzzle that would take every computer on Earth longer than the age of the universe. A large enough quantum computer solves that same puzzle in hours or days. If such a machine exists 15 years from now, tonight's copy opens then, with 35 years of privacy still owed to every patient. You will learn to judge when switching locks is already overdue.",
+      "diagram_ascii": " tonight: record         year 15: quantum machine      year 50: secrecy due\n    |                          |                            |\n    v                          v                            v\n [encrypted copy on disk] --> [math puzzle gets solved] --> 35 years exposed\n  costs pennies to keep        tonight's copy opens         no fix later\n rule: years of secrecy + years to switch > years to machine: already late",
+      "mental_model": [
+        {
+          "label": "The Copy Is Permanent",
+          "explanation": "Every packet, one small piece of a transmission, can be copied and kept as it crosses a public network. Storing 1 gigabyte for a decade costs pennies, so an eavesdropper keeps everything and waits. Nothing you deploy later reaches back to re-lock bytes that already sit on that disk."
+        },
+        {
+          "label": "Three Clocks, One Inequality",
+          "explanation": "Compare three numbers: how long the data must stay secret (50 years), how long your migration takes, meaning the switch to a new lock on every connected machine (5 years), and how long until a capable quantum machine exists (15 years). If the first two add up past the third, here 55 against 15, you are already late: records sent before the switch finishes outlive the old lock."
+        },
+        {
+          "label": "Key Exchange Breaks First",
+          "explanation": "The step that agrees on a session key, the temporary shared secret that encrypts one connection, protects recorded secrets for their whole lifetime, so it changes first. A signature, a checkable proof of who approved a message, only has to resist forgery, a faked proof, while someone still relies on it. Easily replaced signing keys can switch later; keys built into long-lived devices cannot wait as long."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const secretYears = 50, migrateYears = 5, machineYears = 15;\nconst exposedYears = Math.max(0, secretYears - machineYears);\nconst startBy = machineYears - secretYears - migrateYears;\nconsole.log(exposedYears, startBy);",
+        "question": "A team plans to start migrating a few years before the quantum machine arrives. What two numbers print, and what does the sign of the second one say about that plan?",
+        "why_intuition_fails": "It prints 35 -40. Intuition treats the machine's arrival as the deadline, as if migration only has to finish first. But a record sent tonight needs protection for 50 years, so everything sent under the old lock within 50 years of the machine is exposed, and the last safe send date was 35 years ago. Subtract 5 years of migration and the safe start was 40 years in the past. Every further day adds traffic to the exposed pile."
+      },
+      "one_variable_flip": {
+        "change": "Flip one number: the secrecy lifetime drops from 50 years to 1 year, as for a one-time login code or a daily price feed.",
+        "before_after": "Before: secretYears = 50 gives 35 exposed years and a start date of -40, forty years in the past. After: secretYears = 1 gives 0 exposed years and a start date of 9, nine years from now.",
+        "mental_model_check": "Which of the three clocks did we change, and why does the machine's arrival date on its own tell you nothing about urgency?",
+        "expected_insight": "Risk is secrecy lifetime plus migration time measured against the machine's arrival, never the arrival alone. A short-lived secret expires before anyone can open the copy, so the deadline moves into the future. A long-lived secret puts the deadline in the past. The first migration task is therefore an inventory of data by how long it must stay secret."
+      },
+      "transfer_check": {
+        "prompt": "A city buries a water main today that must last 80 years, and a tunnel planned for 20 years from now will shift the ground around it. How does the record-now-open-later timeline map onto choosing the pipe material today, and where does the mapping break down?",
+        "answer_key": "Same inequality: the required lifetime, 80 years, runs far past the 20 years until the threat, so the decision has to be made at installation, not when tunnelling starts. What holds: exposure is locked in the moment the asset is created. What breaks: a pipe can be dug up and replaced at a price, while a recorded encrypted copy can never be recalled or locked again."
+      },
+      "takeaways": [
+        "Encrypted traffic recorded today opens whenever its key exchange falls, so the secrecy lifetime of the data, not the attacker's current ability, sets the deadline.",
+        "If secrecy years plus migration years exceed the years until a capable machine, you are already late; measure all three before arguing about urgency.",
+        "Change the key exchange first: it protects recorded secrets for decades, while signatures on replaceable credentials only need to hold for as long as someone still verifies them."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-secret-in-small-errors",
+      "title": "Module 2 — Hiding a Secret Inside Small Errors",
+      "read_minutes": 7,
+      "stakes_hook": "Solving 768 equations in 768 unknowns takes a laptop well under a second, which is why a lock built from exact equations protects nothing. Add an error of at most 2 to every equation, work on a clock face with 3,329 positions, and no known method, quantum ones included, recovers the unknowns in any useful time. The same errors land inside your own decryption. Let their leftover total drift past 831 and a 1 silently decodes as a 0: no exception, no log line, just a wrong key.",
+      "diagram_ascii": " value mod 3329:  0 ...... 832 | 833 ........ 2496 | 2497 ...... 3328\n decoded bit:     <--- 0 ----> | <----- 1 ------> | <----- 0 ----->\n encode(0) = 0     small negative noise wraps round to 3328, 3327, ...\n encode(1) = 1665  mid-window: survives noise from -832 up to +831\n received = encode(bit) + noise      noise = e*r + e2 - s*e1 (all small)",
+      "mental_model": [
+        {
+          "label": "Exact Equations Leak Everything",
+          "explanation": "Publish a grid of numbers A and the result b = A*s mod 3329 with no error, and anyone recovers the secret s by elimination in about 768^3, roughly 450 million, steps. The public key would be the private key written differently."
+        },
+        {
+          "label": "Small Errors Defeat Elimination",
+          "explanation": "Publish b = A*s + e instead, where every entry of e lies between -2 and 2. Elimination multiplies and adds rows, so those tiny errors are amplified until they are as large as 3329 itself and the recovered answer is garbage."
+        },
+        {
+          "label": "The Decode Window",
+          "explanation": "A bit travels as 0 or as 1665, half of 3329. The receiver subtracts its secret part and is left with the bit plus leftover noise. Values 833 to 2496 read as 1, everything else as 0, so leftover noise from -832 to +831 is harmless."
+        },
+        {
+          "label": "Noise Is a Budget",
+          "explanation": "Wider errors make the puzzle harder but push leftover noise toward the window edge. Narrower errors decode reliably but weaken the lock. Standard parameters are tuned so a decryption goes wrong less than once in 2^138 attempts."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const q = 3329, half = 1665;\nconst decode = (v) => (v % q > q / 4 ? 1 : 0);\nconst sent0 = (0 - 5 + q) % q;   // bit 0 with noise -5\nconst sent1 = (half + 5) % q;    // bit 1 with noise +5\nconsole.log(sent0, decode(sent0), decode(sent1));",
+        "question": "The sender encrypted a 0 that picked up noise -5 and a 1 that picked up noise +5. What three values print, and which of the two bits comes out wrong?",
+        "why_intuition_fails": "It prints 3324 1 1. Noise of -5 on an encoded 0 does not give -5: on a clock face of 3,329 positions it wraps round to 3324, far past the one-sided threshold of 832.25, so the 0 decodes as 1. Intuition pictures a number line with zero at the left edge. The arithmetic is a circle, zero has neighbours on both sides, and the region that means 1 needs two edges."
+      },
+      "one_variable_flip": {
+        "change": "Replace the one-sided test v % q > q / 4 with a two-sided window: decode 1 only when 4 * v lies strictly between q and 3 * q.",
+        "before_after": "Before: 3324 decodes as 1 (wrong) and 1670 as 1. After: 4 * 3324 = 13296 is above 3 * 3329 = 9987, so 3324 decodes as 0; 4 * 1670 = 6680 lies between 3329 and 9987, so 1670 stays 1.",
+        "mental_model_check": "With the two-sided window in place, an encoded 1 arrives carrying noise of exactly +832. Which value is that, and which bit does the window return?",
+        "expected_insight": "The window treats the values as a circle, so small negatives near 3328 belong with 0 just as small positives do. It also fixes the exact budget: 1665 + 832 = 2497 and 4 * 2497 = 9988, one more than 9987, so +832 already decodes as 0. The safe integer bound is 831 in absolute value, not the real-valued quarter of 832.25."
+      },
+      "transfer_check": {
+        "prompt": "A digital radio sends each bit as one of two phase angles on a circle, 0 degrees or 180 degrees, and the channel adds random phase jitter. How does the decode window for 3329 map onto the receiver's decision regions, and what does the lattice scheme have that the radio does not?",
+        "answer_key": "Same geometry: two points on opposite sides of a circle, each owning the half nearest to it, so jitter under 90 degrees decodes correctly just as noise under a quarter of 3329 does. Both must treat 359 degrees as close to 0, and both fail silently at the boundary. The difference: radio jitter comes from nature and engineers fight it, while lattice noise is added on purpose because it is the security."
+      },
+      "takeaways": [
+        "Without errors a lattice public key is a solvable system of equations; the deliberately added small errors are the whole source of hardness, not an implementation nuisance.",
+        "Decoding happens on a circle: use a two-sided window, 833 to 2496 for 3329, and budget leftover noise to at most 831 in absolute value.",
+        "Error width is a trade: wider is harder to attack but fails more often, and failures correlate with the secret, so a wrong bit is a leak as well as a bug."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-capsule-and-silent-reject",
+      "title": "Module 3 — Sealing a Key in a Capsule and Rejecting Tampering Silently",
+      "read_minutes": 8,
+      "stakes_hook": "A server keeps one lattice key pair for 90 days and answers 300 handshakes a second from strangers. Noisy encryption on its own only promises secrecy against someone who watches. A sender who bends an encrypted message and learns whether the server still accepted it collects one yes-or-no answer about the private key per request. Against schemes that reused keys with no check, published attacks rebuilt the whole key from a few thousand such answers. The fix costs one extra encryption per handshake and removes the answer entirely.",
+      "diagram_ascii": " ek = public key, dk = private key, G / H / J = fixed hash functions\n sender:   m (32 random bytes);  (K, r) = G(m || H(ek));  c = Enc(ek, m, r)\n           shared key = K        r = the encryption randomness\n receiver: m' = Dec(dk, c);  (K', r') = G(m' || H(ek));  c' = Enc(ek, m', r')\n           c' == c ?   yes --> return K'           same key as the sender\n                       no  --> return J(z || c)    z is secret; looks the same\n the match flag is secret; the caller always gets 32 bytes, never an error",
+      "mental_model": [
+        {
+          "label": "A Capsule, Not a Message",
+          "explanation": "A key encapsulation mechanism (KEM) never encrypts your data. The sender picks a random 32-byte value m and encrypts it under the public key; that encrypted blob is the capsule. One hash, G, over m and a hash of the public key yields both the shared key K and the encryption randomness r."
+        },
+        {
+          "label": "The Randomness Comes From m",
+          "explanation": "The sender's encryption errors are not fresh dice rolls. They are expanded from r, which comes from hashing m with the public key, so anyone who knows m can rebuild the exact capsule byte for byte: all 1,088 bytes for the 768-size parameter set."
+        },
+        {
+          "label": "Re-Encrypt and Compare",
+          "explanation": "The receiver decrypts to a candidate m', recomputes the key and randomness from m' exactly as the sender did, repeats the encryption, and compares the result with the received capsule in constant time. An honest capsule matches except with negligible probability, about 2^-164 for the 768 set; a bent one mismatches, again up to negligible probability."
+        },
+        {
+          "label": "Implicit Rejection",
+          "explanation": "On a mismatch the receiver reports no error. It returns J(z || capsule), where z is a 32-byte secret stored inside the private key. The result looks like any other key, differs for every capsule, and nobody outside can compute it. The match flag is secret too: it must never steer a visible branch, a timing difference or a log line."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "function decapsulate(sk, capsule) {\n  const m = decrypt(sk, capsule);\n  const [key, coins] = G(m, H(sk.ek));\n  if (!sameBytes(encrypt(sk.ek, m, coins), capsule)) return null;\n  return key;\n}",
+        "question": "The re-encryption check is present and correct, so every bent capsule is caught. What can still go wrong once this function hands null to 40 different calling services?",
+        "why_intuition_fails": "Intuition says the check did its job, so the null is harmless. But null publishes the match flag, and the standard treats that flag as secret. Whether a capsule decrypts back to its own m depends on the private key's noise, so a sender who picks m to push the noise toward the decoder's edge reads key-dependent answers, however rare. Null also forks every caller's control flow: one skips the test, another substitutes a fallback key the sender can compute, a third answers with its own status code. The standard gives decapsulation no failure result to mishandle."
+      },
+      "one_variable_flip": {
+        "change": "Flip the mismatch branch only: instead of return null, return J(sk.z, capsule), a hash of the capsule keyed by z, a 32-byte secret created at key generation.",
+        "before_after": "Before: honest capsule gives a 32-byte key, bent capsule gives null. After: honest capsule gives the same 32-byte key, bent capsule gives a different 32-byte value that repeats for that capsule and changes completely when one capsule bit changes.",
+        "mental_model_check": "Why must the fallback depend on both the secret z and the capsule bytes, instead of being all zeros or a hash of the capsule alone?",
+        "expected_insight": "A fixed or public fallback is a key the sender can compute: it could finish the handshake with a bent capsule and watch two rejects share one key. Mixing in secret z makes the fallback unpredictable, and mixing in the capsule makes every reject different. Callers see a single return type, so a bad session fails later at key confirmation, like any wrong key. What remains is choosing between the two keys with no branch or timing difference, because the flag stays secret."
+      },
+      "transfer_check": {
+        "prompt": "A login form answers 'unknown user' for a bad username and 'wrong password' for a bad password, and attackers use the difference to list valid accounts. How does implicit rejection in a key capsule map onto repairing this form, and which part of the mapping does not carry over?",
+        "answer_key": "Same invariant: every failure path must look identical from outside in content, type and ideally timing, so the response carries no verdict about hidden state. One generic failure message plays the part of the pseudorandom fallback key. What does not carry over: the form must still tell an honest user that login failed, while a capsule receiver can stay silent and let the later key-confirmation step fail."
+      },
+      "takeaways": [
+        "Noisy encryption alone resists only passive watchers; a reused key that gives feedback on chosen inputs needs the re-encrypt-and-compare check before any result is used.",
+        "Decapsulation returns 32 bytes for every well-sized capsule: the key from G(m' || H(ek)) on a match, J(z || c) on a mismatch, never null, an exception or a fixed key.",
+        "The match flag is secret even for well-sized input, and equal return shapes do not prove equal timing; the comparison and the key selection each need their own constant-time argument."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-signatures-by-rejection",
+      "title": "Module 4 — Signatures That Throw Away Unsafe Attempts",
+      "read_minutes": 8,
+      "stakes_hook": "A firmware signing key will sign 3 million update manifests in its lifetime, and every signature is public. A lattice signature is a one-time random mask plus the secret key scaled by a challenge. If the mask does not fully cover that scaled secret, each signature sits slightly off-centre in the direction of the key, and statistics over enough of them read the key out. In 2006, about 400 signatures were enough to rebuild the key of an early lattice design whose signatures leaked the shape of its secret. The standardized scheme signs in a loop and discards roughly four of every five attempts, so what it publishes is centred for every key.",
+      "diagram_ascii": " mask y: uniform on -10 .. +10          scaled secret c*s = +2 (hidden)\n z = y + c*s lands on -8 .. +12     <-- whole range slid right by the secret\n   reject    |<--------- keep |z| <= 8 --------->|        reject\n  -10  -9  [ -8  -7  ...   0   ...  +7  +8 ]  +9  +10  +11  +12\n kept z: uniform on -8 .. +8 for EVERY c*s between -2 and +2\n rejected attempt: publish nothing, draw a fresh mask, try again",
+      "mental_model": [
+        {
+          "label": "Mask Plus Scaled Secret",
+          "explanation": "The signer draws a random mask y, commits to it, gets a challenge c by hashing that commitment with the message, and answers z = y + c*s. Without the mask, z would hand the secret s to anyone who divides by c."
+        },
+        {
+          "label": "The Shifted Range",
+          "explanation": "If y is uniform on -10..10 and c*s equals 2, then z is uniform on -8..12. The range itself has moved by the secret. Publish enough z values and the centre of the cloud reveals c*s, one coefficient at a time."
+        },
+        {
+          "label": "Keep Only the Overlap",
+          "explanation": "Accept z only when its absolute value is at most 10 - 2 = 8. That interval lies inside the shifted range for every possible c*s from -2 to 2, so accepted values are uniform on -8..8 whatever the secret is."
+        },
+        {
+          "label": "Retrying Is Part of Signing",
+          "explanation": "A rejected attempt publishes nothing: the signer draws a new mask and repeats. In the middle standardized parameter set all 1,280 response coefficients must pass together, along with further checks, so signing averages about 5 attempts per signature."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const kept = [];\nfor (let y = -10; y <= 10; y++) {\n  const z = y + 2;                  // hidden scaled secret c*s = 2\n  if (Math.abs(z) <= 10) kept.push(z);\n}\nconsole.log(kept.length, Math.min(...kept), Math.max(...kept));",
+        "question": "The signer rejects any z outside the mask's own range of 10. What three numbers print, and does the kept range still tell an observer anything about the hidden value 2?",
+        "why_intuition_fails": "It prints 19 -8 10. Intuition says clipping to the mask's own range hides the shift. But z can never go below -8, because the smallest mask, -10, plus 2 is -8. The kept values run from -8 to +10, a lopsided range whose midpoint is +1. Over many signatures the missing -9 and -10 show which way the secret points. The bound has to shrink by the largest possible shift, not match the mask."
+      },
+      "one_variable_flip": {
+        "change": "Tighten the acceptance bound by the largest possible scaled secret: change Math.abs(z) <= 10 to Math.abs(z) <= 10 - 2.",
+        "before_after": "Before: 19 kept values spanning -8..10, midpoint +1. After: 17 kept values spanning -8..8, midpoint 0. Rerun with the scaled secret set to -2 and the kept set is again exactly -8..8.",
+        "mental_model_check": "If the scaled secret could be as large as 3 while the bound stayed at 8, which kept value would show up for some secrets and never for others?",
+        "expected_insight": "Subtracting the maximum shift makes the accepted interval a subset of every possible shifted range, so each accepted value is equally likely under every secret and the output stops depending on the key. With a shift of 3 and a bound of 8, the value -8 never appears for a positive shift, and that absence leaks. The price is throughput: 17 of 21 masks survive per coefficient."
+      },
+      "transfer_check": {
+        "prompt": "A game server rolls a six-sided die by taking a random byte, 0 to 255, and computing byte % 6, and players notice some faces come up slightly more often. How does the rejection rule from lattice signatures map onto fixing this die, and what makes the signature version far more dangerous?",
+        "answer_key": "256 is 42 sixes plus 4, so faces 0 to 3 get 43 byte values and faces 4 and 5 get 42. Rejecting bytes 252 to 255 and redrawing keeps only the region where every face is covered equally, the same move as shrinking the bound to the overlap, at a cost of 4 retries in 256. The difference: die bias is public and fixed, while signature bias depends on the secret and accumulates into key recovery."
+      },
+      "takeaways": [
+        "A lattice signature response is mask plus scaled secret; unless the published distribution is independent of the secret, each signature leaks a little and thousands leak the key.",
+        "Reject any response outside the mask range narrowed by the largest possible secret shift; what survives is uniform for every key.",
+        "Rejected attempts must leave no trace: never publish them, and give signing time and retry counts their own leakage argument."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-hybrid-handshake",
+      "title": "Module 5 — Two Locks, One Key: The Hybrid Handshake",
+      "read_minutes": 9,
+      "stakes_hook": "You are moving 40,000 edge servers to a lattice key exchange standardized in 2024, with only a few years of hostile study behind it. The elliptic-curve exchange it replaces has survived two decades but falls to a quantum computer. Run both in one handshake and the session stays secret as long as either survives. Combine the two results carelessly, by mixing them with exclusive-or, picking one, or letting the network force a classical-only retry, and you have paid about 2,300 extra bytes per connection for protection an attacker can switch off.",
+      "diagram_ascii": " group X25519MLKEM768: the lattice part comes first in shares and secret\n client share: lattice public key (1184 B) + curve point (32 B)\n server share: lattice capsule    (1088 B) + curve point (32 B)\n   ss_lattice (32 B) ---+\n                        +--> lattice || curve (order set by group, 64 B) --+\n   ss_curve   (32 B) ---+                                                  v\n transcript hash (every handshake byte) ----------------> [ key derivation ]\n premise: TLS authenticates the server over this transcript     |\n                   session keys + Finished confirmation tag <---+",
+      "mental_model": [
+        {
+          "label": "Two Independent Secrets",
+          "explanation": "The handshake runs an elliptic-curve exchange that yields 32 bytes and a lattice capsule exchange that yields another 32 bytes. An attacker has to break both to learn both, so a recorded session is safe while either problem stays hard."
+        },
+        {
+          "label": "One Derivation, Fixed Order",
+          "explanation": "The two secrets are joined end to end in the order the group definition fixes, lattice secret first for X25519MLKEM768, 64 bytes in total, and fed to one key derivation function. No branch selects one secret, and no step lets one cancel the other."
+        },
+        {
+          "label": "Bind the Transcript",
+          "explanation": "The derivation also absorbs a hash of every handshake message: both key shares, the capsule and the list of offered algorithms. Change one byte on the wire and the two sides derive different keys, so tampering surfaces as a failed confirmation tag. The premise is an authenticated handshake: in TLS the server's certificate and signature cover the same transcript."
+        },
+        {
+          "label": "No Silent Downgrade",
+          "explanation": "If a hybrid handshake fails, the client must not retry classical-only on its own. A network attacker can drop the 1,216-byte hybrid share on purpose, and that retry hands a recorder exactly the session the hybrid existed to protect. Before sending long-lived secrets, also confirm that the group the server selected is a hybrid one."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "import { createHash } from \"node:crypto\";\nconst kdf = (...p) => createHash(\"sha256\").update(p.join(\"|\")).digest(\"hex\").slice(0, 8);\nconst secrets = [\"7e7e\", \"c1c1\"];   // toy values: lattice secret, then curve\nconst clientSaw = \"offer=hybrid1024,hybrid768\", serverSaw = \"offer=hybrid768\";\nconsole.log(kdf(...secrets) === kdf(...secrets), clientSaw === serverSaw);",
+        "question": "In this toy derivation, which is not the TLS key schedule, an attacker deleted the stronger option from the client's offer in transit, yet both sides still computed the same two secrets. What prints, and will either side notice the edit before sending data?",
+        "why_intuition_fails": "It prints true false. Intuition says that if both sides reach the same key, the handshake was sound. But this key depends only on the two secrets, and the attacker never touched those; it edited the negotiation around them. The two views of the handshake differ, the keys agree, the confirmation tag verifies, and data flows under the weaker option the attacker chose. Agreeing on secrets is not agreeing on the handshake."
+      },
+      "one_variable_flip": {
+        "change": "Add one input to each derivation, that side's own view of the handshake: kdf(...secrets, clientSaw) on the client and kdf(...secrets, serverSaw) on the server.",
+        "before_after": "Before: the keys are equal (true) although the views differ, so the edited offer goes unnoticed. After: the client derives from the two-option list and the server from the one-option list, the keys differ, the confirmation tag fails and the connection aborts before any data.",
+        "mental_model_check": "Once the transcript feeds the derivation, what is the only way an attacker in the middle can make both sides arrive at the same key?",
+        "expected_insight": "With the transcript hash as an input, the key is a function of everything each side saw. Any edit to a share, a capsule or an offer list makes the views differ, so the keys differ and confirmation fails. The only route to matching keys is to leave every handshake byte untouched. That exposes edits in transit; knowing who the peer is still needs the server's certificate and signature over the same transcript, as in TLS 1.3."
+      },
+      "transfer_check": {
+        "prompt": "A bank vault opens only when two officers each turn a different key, and each opening is written into a signed log naming who was present and which door was requested. How do the hybrid combiner and transcript binding map onto this procedure, and which weakness of the vault has no counterpart in the handshake?",
+        "answer_key": "The two keys are the two secrets: both go into one mechanism, so stealing one opens nothing, just as one broken exchange reveals nothing about the session key. The signed log is the transcript: it ties the opening to the exact request, so a swapped door number is detectable. What breaks: two officers can be coerced in the same minute, while the two math problems are unrelated, and a vault has no recorded opening that someone replays decades later."
+      },
+      "takeaways": [
+        "A hybrid handshake is as strong as its stronger half only when both secrets enter one key derivation together, in a fixed order, with no selection and no cancellation.",
+        "Bind the full transcript, shares, capsule and offered algorithms, into the derivation so any edit in transit becomes a key mismatch caught at confirmation.",
+        "Never let a failed hybrid handshake fall back to classical-only automatically, and confirm the negotiated group is hybrid before sending long-lived secrets; a fallback the network can trigger is a downgrade the recorder controls.",
+        "Budget the wire cost, 1,184 bytes of lattice public key out and 1,088 bytes of capsule back, and measure which network paths drop a larger first message."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Noisy Lattice Arithmetic and Parameter Trade-offs"
+      },
+      {
+        "id": "D2",
+        "title": "Key Encapsulation, Re-encryption and Implicit Rejection"
+      },
+      {
+        "id": "D3",
+        "title": "Lattice Signatures, Rejection Sampling and Side Channels"
+      },
+      {
+        "id": "D4",
+        "title": "Hybrid Handshakes, Transcript Binding and Migration"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "Wider Noise Starts Flipping Decrypted Bits",
+        "scenario": "A team hardening a lattice encryption prototype (modulus q = 3329, 256 coefficients per message, bit 1 encoded as 1665) doubled the width of its secret and error distributions to add security margin. The decoder reads 1 when a coefficient lands in 833..2496, so noise of magnitude up to 831 always decodes correctly. A 10-million-decryption fuzz run now measures 64,000 wrong 256-bit messages, a 0.64% message-error rate, and the failing inputs cluster on particular secret keys. One decryption takes 0.4 ms and the handshake latency budget is 300 ms. Which change should ship?",
+        "options": {
+          "A": "Keep the wider noise and add an automatic client retry, since a 0.64% failure rate costs roughly one extra round trip per 156 handshakes and stays well inside the 300 ms latency budget.",
+          "B": "Keep the wider noise but move the decoder to a single threshold at 833, so any coefficient from 833 up to 3328 reads as 1 and positive noise as large as 1,600 is tolerated without error.",
+          "C": "Return to a narrower noise width and reanalyse dimension, failure probability and latency together, shipping only a set whose message-failure rate is negligible and that fits the budget.",
+          "D": "Keep the wider noise and spread each message bit across five coefficients with a majority vote, which turns an occasional single-coefficient error into a far rarer event for every decoded bit."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "Ported Eight-Layer Transform Fails Every Known-Answer Test",
+        "scenario": "An engineer speeds up multiplication of polynomials modulo X^256 + 1 with coefficients modulo q = 3329 by porting an eight-layer number-theoretic transform from a codebase built for q = 12289. All 10,000 known-answer vectors now fail. Note that 3329 - 1 = 3328 = 2^8 x 13, while 12289 - 1 = 2^12 x 3. The standard samples the public matrix directly in the transform domain and serializes keys there, so outputs must match byte for byte, and one multiplication must stay under 40 microseconds. What is the right repair?",
+        "options": {
+          "A": "Keep all eight layers and search the 3,328 nonzero residues for a primitive 512th root of unity modulo 3329, then substitute it for the root constant that was ported from the q = 12289 codebase.",
+          "B": "Stop the transform after seven layers, leaving 128 quadratic factors of the form X^2 - r with r an odd power of the 256th root of unity 17, then multiply the 128 coefficient pairs with the base-case formula.",
+          "C": "Keep all eight layers but run the transform modulo 7681, where 7680 = 2^9 x 15 supplies a 512th root of unity, and reduce every product coefficient modulo 3329 once the inverse transform has finished.",
+          "D": "Drop the transform and multiply with four-level Karatsuba on plain coefficient arrays, which needs no roots of unity at all and still finishes inside the 40 microsecond budget on the target processor."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "Squeezing a 1,088-Byte Ciphertext Into a 1,024-Byte Radio Frame",
+        "scenario": "A telemetry link carries key-exchange messages in 1,024-byte radio frames at 40 ms per frame, with a 200 ms handshake budget. The ML-KEM-768 ciphertext is 1,088 bytes: 960 bytes for the vector part at 10 bits per coefficient plus 128 bytes for the scalar part. Policy requires the security category of ML-KEM-768 and interoperability with certified peers, and the scheme's analysed decryption-failure probability is about 2^-164. An engineer wants the ciphertext in one frame. What should the team do?",
+        "options": {
+          "A": "Keep the standard encoding and split the 1,088 bytes across two frames with link-layer reassembly, spending 80 ms of the 200 ms budget, as the compression widths belong to the failure analysis.",
+          "B": "Send only the first 1,024 bytes in one 40 ms frame and let the receiver zero-fill the missing 64 bytes, counting on the re-encryption comparison in decapsulation to confirm the result is usable.",
+          "C": "Move the link to ML-KEM-512, whose 768-byte ciphertext fits one 40 ms frame with 256 bytes to spare, and compensate for the smaller parameters by rotating the long-term key pair every 24 hours.",
+          "D": "Compress the vector part to 9 bits per coefficient, giving 864 + 128 = 992 bytes in one 40 ms frame, and treat the coarser rounding as a small addition to noise that the 2^-164 margin absorbs."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "Response Times Track the First Mismatched Ciphertext Byte",
+        "scenario": "A key-exchange terminator decapsulates 1,088-byte ML-KEM-768 ciphertexts and re-encrypts to check them. Profiling shows the byte comparison exits at the first difference, and across 2 million probes from one network the response time grows by about 180 ns for each additional matching leading block. A branch then picks either the real key or the fallback key. The static key rotates every 24 hours and the per-source rate limit is 100 requests per second. Which fix removes the signal?",
+        "options": {
+          "A": "Add a uniformly random delay of 0 to 2 ms before each response, so that a 180 ns difference is buried under timing noise roughly four orders of magnitude larger than the signal itself.",
+          "B": "Compare all 1,088 bytes by accumulating XOR differences with no early exit, then select the real or fallback key with a masked constant-time move, so both outcomes run the same instructions.",
+          "C": "Remove the re-encryption step and derive the session key directly from the decrypted message, which eliminates the comparison, its early exit and the data-dependent branch in a single change.",
+          "D": "Lower the per-source limit to 10 requests per second and rotate the static key every hour, so that no single prober can collect 2 million timing samples against any one key."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "One Replayed Ciphertext, a Different Session Key Every Time",
+        "scenario": "Three replicas share one ML-KEM-768 private key behind a load balancer. On a failed re-encryption check, each replica returns 32 fresh random bytes as the session key. Each reply carries a 16-byte confirmation tag computed under the derived key over the received ciphertext. During a retry storm, 12,000 replays of one modified 1,088-byte ciphertext drew a different tag every time, while replays of honest ciphertexts always drew the same tag, so a remote sender can tell rejected ciphertexts from accepted ones by sending each twice. The fix must add no shared state and under 5 microseconds per call. Which fallback should the replicas use?",
+        "options": {
+          "A": "Skip the verdict and always return a hash of whatever message the decryption produced together with the ciphertext, so accepted and rejected inputs follow one code path and stay repeatable.",
+          "B": "Keep the random fallback but record it in a shared cache keyed by ciphertext hash with a 60-second expiry, so replays arriving at any of the three replicas inside that window see the same key.",
+          "C": "Return a hash of a fixed domain-separation label, the public key and the full ciphertext, which is repeatable for a given ciphertext, identical across replicas, and costs a single hash call.",
+          "D": "Hash a 32-byte secret seed stored inside the private key together with the full ciphertext, so the fallback is repeatable per ciphertext, identical across replicas, and unpredictable without the key."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "Out-of-Range Coefficients in Client Encapsulation Keys",
+        "scenario": "A gateway receives 50,000 ML-KEM-768 encapsulation keys per second. Each is 1,184 bytes, with coefficients packed into 12-bit fields that can hold 0..4095 although valid values are below q = 3329. Telemetry shows 0.02% of keys, about 10 per second from one client library build, carry fields in 3329..4095. The arithmetic layer's lazy reduction assumes inputs below q. A full decode-and-re-encode check costs 4 microseconds, and the per-handshake budget has 50 microseconds spare. How should the gateway treat incoming keys?",
+        "options": {
+          "A": "Check that the length is exactly 1,184 bytes and that decoding then re-encoding reproduces the received bytes, and abort with a generic error before encapsulating to any key that fails.",
+          "B": "Pass the bytes through unchanged, since the arithmetic layer's lazy reduction will bring the values back into range during the first matrix multiplication at no extra cost per handshake.",
+          "C": "Reduce every out-of-range field modulo 3329 on input and continue the handshake, so the 10 affected clients per second keep connecting while their library build is being replaced in the field.",
+          "D": "Check only that the length is 1,184 bytes, because the re-encryption comparison performed later during decapsulation will catch any malformed key before a shared secret is ever put to use."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "Bounding Signing Latency Without Leaking the Key",
+        "scenario": "A signing service uses ML-DSA-65 with a p99 latency target of 2 ms. Each attempt of the signing loop takes 0.35 ms and roughly one attempt in five passes the rejection checks, so the 99th-percentile signature needs 21 attempts: 7.35 ms of serial work before any queueing, at 4,000 signatures per second. The service owner accepts that the target must be renegotiated, and the security team's rule stands: no released value may depend on the secret key in a way the bounds were designed to hide. Which proposal preserves that rule while resetting the target?",
+        "options": {
+          "A": "Leave the loop and its checks untouched, never release a rejected candidate, reset the p99 target above the 7.35 ms serial floor, and add signer capacity only to absorb queueing delay.",
+          "B": "Cap the loop at 8 attempts and, when the cap is reached, release the last candidate without the bound checks, which holds the worst case to 2.8 ms and affects only a minority of signatures.",
+          "C": "Widen the acceptance bound on the response vector from gamma1 minus beta to gamma1, so that far more attempts pass the check and the tail of the attempt distribution shortens accordingly.",
+          "D": "Generate the masking vector once per key instead of once per attempt and reuse it across signatures, which removes the most expensive sampling step and cuts each attempt to about 0.1 ms."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "Glitched Token Signs the Same Manifest Twice",
+        "scenario": "A hardware token signs firmware manifests with deterministic ML-DSA-65, so the same key and message always give the same mask. A lab voltage-glitches the second of two signing runs over one manifest and gets a second, different signature built on the same mask; from such pairs it recovers key material in under an hour. The token's random generator fails its startup health test on about 1 boot in 10,000. One signature takes 310 ms and the signing deadline is 400 ms. What should the firmware do?",
+        "options": {
+          "A": "Stay deterministic and verify every signature inside the token before release, discarding any that fails, on the assumption that a glitched computation always yields an invalid signature.",
+          "B": "Use hedged signing: derive the mask seed from the private seed, the message digest and 32 fresh random bytes, and refuse to sign on any boot whose generator has failed its health test.",
+          "C": "Stay deterministic but compute every signature twice and release it only when both results agree, which exposes any single glitch as a mismatch between the two independent signing runs.",
+          "D": "Derive each signature's mask seed only from the random generator and drop the key-and-message derivation entirely, so that no two signing runs can ever share a mask, glitched or not."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "Bootloader Verifier Skips Checks to Save 3 ms",
+        "scenario": "A bootloader verifies ML-DSA-65 signatures (3,309 bytes) on firmware images within a 120 ms boot budget; full verification measures 70 ms. To save 3 ms, the team removed the size bound on the response vector and the limit on the number of hint bits, reasoning that the final challenge-hash comparison covers them. Fuzzing 1 million mutated signatures found 37 that still verify, and the revocation list is keyed by signature hash. Which verifier should ship?",
+        "options": {
+          "A": "Keep both checks out, since the final hash comparison binds the message, the public key and the commitment together, and treat the 37 accepted mutations as benign re-encodings of signatures that were valid anyway.",
+          "B": "Restore only the size bound on the response vector and continue to accept any hint encoding, since the bound is the hard part to forge and hints merely help the verifier reconstruct rounded values.",
+          "C": "Restore every check the standard lists, including the response bound, the hint-count limit, hint ordering and exact lengths, and reject at the first failure, since verification touches only public data.",
+          "D": "Keep both checks out but run verification in two independently compiled builds and accept an image only when both agree, catching any single build's mistake at the cost of a second pass."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "Combining Two 32-Byte Secrets in a Hybrid Exchange",
+        "scenario": "A TLS 1.3 stack adds a hybrid group pairing X25519 with ML-KEM-768. The client share is 1,216 bytes (1,184 + 32) and the server share is 1,120 bytes (1,088 + 32); each component yields a 32-byte secret. The requirement: session keys stay secret if either component is later broken, the result interoperates with other stacks, and record-layer CPU grows by at most 5%. A developer must decide how the two secrets enter the key schedule. Which design meets all three constraints?",
+        "options": {
+          "A": "XOR the two 32-byte secrets into a single 32-byte value and feed that to the key schedule, which keeps the input the same size as a classical exchange and needs no changes anywhere downstream.",
+          "B": "Feed only the ML-KEM secret to the key schedule and use the X25519 result as a consistency check that aborts the handshake when the values computed by the two peers fail to match.",
+          "C": "Concatenate the two secrets in the fixed order the group definition specifies and feed the 64 bytes to the key schedule, whose later stages hash the full transcript and both key shares.",
+          "D": "Run two complete key schedules, one per secret, and encrypt every record twice with nested authenticated encryption, so that an attacker must break both layers to read any application data."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "Oversized ClientHello Fails on 3% of Network Paths",
+        "scenario": "After enabling a hybrid group, the ClientHello grows from about 520 bytes to about 1,740 bytes and spans two packets. On 3% of network paths a middlebox drops the split hello and the connection times out after 2 seconds. The product carries records that must stay confidential for 25 years, and an attacker on the path can drop packets at will. The client team must decide how to handle these failures without giving such an attacker a way to remove post-quantum protection. Which client behaviour is acceptable?",
+        "options": {
+          "A": "Remove the 32-byte X25519 share and offer ML-KEM-768 alone, shrinking the ClientHello slightly and avoiding the cost of computing and transmitting two separate key-exchange components per connection.",
+          "B": "On a timeout, automatically open a new connection with a classical-only ClientHello of about 520 bytes, which fits one packet and restores service on the 3% of affected paths within a single retry.",
+          "C": "Complete a classical-only handshake first, then mix the ML-KEM secret in through a post-handshake key update, so the hello stays in one packet and later traffic gains post-quantum protection.",
+          "D": "Offer hybrid and classical groups in one ClientHello with the hybrid share, rely on Finished to expose an edited offer, send records only if the selected group is hybrid, and fail closed on timeout."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "One Migration Slot This Quarter: Which System Goes First",
+        "scenario": "A company can fund one post-quantum migration this quarter. System 1 is a public API carrying medical records that must stay confidential for 25 years, using classical key exchange. System 2 signs firmware for devices with a 10-year life whose trust anchors can be updated in the field. System 3 issues 40,000 internal service certificates per day, each valid for 24 hours. The security team's planning estimate puts a cryptographically relevant quantum computer 10 to 15 years away. Which migration goes first?",
+        "options": {
+          "A": "Migrate firmware signing to ML-DSA first, because a forged update on devices with a 10-year life is the most damaging single event and signature keys are the hardest assets to replace.",
+          "B": "Migrate the internal certificate issuer first, because 40,000 certificates per day is the largest volume of classical cryptography in the company and short lifetimes make the rollout easy to reverse.",
+          "C": "Hold the budget and migrate all three systems together next year in one cutover to pure post-quantum algorithms, avoiding a hybrid phase and the cost of running two schemes side by side.",
+          "D": "Deploy hybrid key exchange on the public API first, because traffic recorded today can be decrypted once such a machine exists and a 25-year secrecy need already exceeds the estimate."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "tier": "Core Mechanism Lab",
+      "title": "Bent Capsules Draw a Distinct Verdict From FO-KEM Decapsulation",
+      "pager_alert": "SEV-1 SECURITY: edge TLS terminators running your lattice KEM decapsulator answered each of 4,200 single-bit-flipped capsules from one client ASN with status 412, while every honest handshake gets 200 and succeeds. The prober replays near-identical capsules at 300 requests per second and picks its next flip after each reply. Nothing so far shows key material leaving the fleet, so do not rotate keys on this alert alone. The open finding is narrower: the KEM specification this service claims conformance to gives decapsulation no failure result, yet here a sender reads a per-capsule verdict straight off the response. Rate limiting only slows the replies. Find what the decapsulator hands its caller for a capsule it did not expect, and close the split.",
+      "observable_symptom": "Honest encapsulate/decapsulate pairs agree on a 32-byte key, but any capsule with one flipped bit makes decapsulate() hand back something a caller can tell apart from key material.",
+      "socratic_rules": [
+        "Before editing solution.mjs, predict in one sentence what a sender can observe for a bent capsule versus an honest one.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Make the smallest change that turns the suite green, then run ftl verify and state what a caller can and cannot still tell apart from decapsulate()'s return value alone."
+      ],
+      "socratic_nudges": [
+        "Trace decapsulate() line by line for a capsule whose re-encryption does not reproduce the received bytes. What exactly comes back?",
+        "The re-encryption comparison already runs before anything is returned. For a capsule the sender bent on purpose, how much of the verdict could it have predicted, and what do the terminator and its callers do differently once they are handed one?",
+        "keygen() stores a value in the secret key that decapsulate() never reads. What would it take for every unexpected capsule to produce output that looks, to the sender, like any other key?"
+      ],
+      "invariants": [
+        "[INV-1] Honest encapsulate/decapsulate round-trip recovers the identical 32-byte shared key for 16 seeded capsules",
+        "[INV-2] A capsule with any single flipped bit, or one made for another key, never throws and never yields null or non-key output",
+        "[INV-3] A bent capsule yields a repeatable 32-byte fallback key that is never an honest key and never computable from public bytes",
+        "[INV-4] Distinct bent capsules map to pairwise distinct, unrelated-looking fallback keys and never expose stored secret-key bytes",
+        "[INV-5] The honest shared key is bound to the exact capsule bytes: key = SHA-256(m || capsule)",
+        "[INV-6] The same unexpected capsule gives two key holders different fallback keys, each tied to that holder's own secret"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "4a47537c107598f7bcf3cdc724e72b7ac4c679c32e57a9eb457ba23a77dbeaee"
+    },
+    {
+      "id": "case-2",
+      "tier": "Fault Diagnosis Lab",
+      "title": "Self-Consistent Ring Multiplier That No Peer Agrees With",
+      "pager_alert": "SEV-2 INTEROP: since the 14:05 rollout of the rewritten polynomial multiplier, 100% of key exchanges against the conformance peer derive mismatched secrets. The built-in self-test is green: fast transform path and slow schoolbook path agree on 10,000 random pairs. Products of two short polynomials (every term below degree 64) match the peer bit for bit; dense degree-127 operands disagree in 127 of 128 coefficients. The smallest failing known-answer vector is number 7, X^127 times X; its expected and actual outputs sit unopened in the conformance log. Latency and memory are flat. Parameters: q = 3329, n = 128.",
+      "observable_symptom": "The two multipliers in solution.mjs agree with each other and round-trip cleanly, yet any product with a term reaching degree 128 or higher differs from the reference ring.",
+      "socratic_rules": [
+        "Before editing solution.mjs, write down what X^128 must equal in this ring and predict the output of X^127 times X on each path.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Fix the slow path first, re-run ftl verify, and use it as the oracle while you repair the fast path."
+      ],
+      "socratic_nudges": [
+        "Short products are right and wrapped products are wrong. Which single line decides what happens to a term whose degree reaches n?",
+        "The fast path multiplies slot by slot, which is only valid if each slot is the polynomial evaluated at a root of the ring modulus. Raise one slot of ntt(X) to the n-th power. What do you get, and what should you get?",
+        "The file defines a 2n-th root of unity but the transform only ever uses its square. What would have to happen to coefficient j before and after the transform for the evaluation points to move?"
+      ],
+      "invariants": [
+        "[INV-1] Transform round-trips and both multipliers agree with plain convolution when no term reaches degree n",
+        "[INV-2] X^(n-1) * X lands where the ring's reduction rule for X^n puts it, on both paths",
+        "[INV-3] Schoolbook product equals the test-owned ring oracle for 12 dense seeded pairs",
+        "[INV-4] Transform product equals the test-owned ring oracle for 24 dense seeded pairs",
+        "[INV-5] Every slot of ntt(X) is a root of X^n + 1, and the n slots are distinct",
+        "[INV-6] Multiplying by X n times negates any polynomial, and 2n times restores it",
+        "[INV-7] The transform of a dense polynomial is its value at each slot's root of X^n + 1, and slotwise products invert to the ring product"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "29a1e8b126922bf387ecc1c7baea71be7b11e9fa5e062490e4583efc2b9b7f79"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Hybrid Handshake Confirms a Session the Client Never Negotiated",
+      "pager_alert": "SEV-1 SECURITY: the edge gateway's hybrid key exchange (a classical Diffie-Hellman share plus a lattice KEM, mixed by one key schedule) passes every interop test, yet the weekly red-team run on build 4.18 filed three findings. (1) An on-path box rewrote 2 bytes of the client's first flight in 5,000 sampled sessions; all 5,000 still connected, and the negotiated-group counter reads classical-only for every one of them although both ends support hybrid. (2) Clients answered 1,200 bit-flipped server ciphertexts with a different error string than 1,200 bit-flipped confirmation tags. (3) The audit vector for the combined secret is 4 bytes shorter than the published layout: both 2-byte length prefixes are missing. Live handshakes always pass 8 and 0 or 32 bytes, so none collide today, but the helper's variable-length vectors do. Scope: the confirm tag shows the server holds both secrets; it does not identify the server. Honest classical-only peers must keep connecting.",
+      "observable_symptom": "Honest hybrid and classical-only handshakes confirm and both ends agree on a session key, but a hello edited in transit still confirms on a classical-only key, the combined-secret bytes lack the published 2-byte length framing, and a bent KEM ciphertext draws its own error string.",
+      "socratic_rules": [
+        "Before editing solution.mjs, list every byte each side feeds into the confirm tag, and mark which of those bytes an on-path editor can change without the tag changing.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Fix one stage at a time (combiner, transcript, decapsulation), run ftl verify after each, and say which invariant moved and why.",
+        "Do not close the downgrade by refusing the classical-only group: [INV-1] keeps honest classical-only peers connecting."
+      ],
+      "socratic_nudges": [
+        "Client and server each compute a digest of the handshake. Write down the inputs of that digest. Which parts of the client hello are missing from the list?",
+        "Live handshakes pass 8 classical bytes and 0 or 32 lattice bytes, but the helper accepts any lengths. If it were handed 9 and 31 bytes of the same stream instead of 8 and 32, what would the key schedule receive? What has to be written down so those two calls can never look alike?",
+        "A sender bends one bit of the ciphertext and watches the reply. How many different replies can it see today, and what does each one tell it about the private key?",
+        "The private key stores a value that no code path reads. What could decapsulation hand back for an unexpected ciphertext so that the only visible outcome is the ordinary failed confirmation?"
+      ],
+      "invariants": [
+        "[INV-1] Honest hybrid and classical-only handshakes confirm and both ends hold the same 32-byte session key",
+        "[INV-2] combineSecrets frames the classical then the lattice secret behind 2-byte lengths, so variable-length inputs cannot collide",
+        "[INV-3] A client hello edited in transit never ends in a confirmed session, above all when the hybrid group is stripped",
+        "[INV-4] Session key and confirm tag equal a test-owned key schedule over the full framed transcript and both secrets",
+        "[INV-5] A bent KEM ciphertext yields a repeatable pseudo-random key and the same refusal as a bent confirm tag",
+        "[INV-6] A session confirms only when the classical secret and the lattice secret both match the server's",
+        "[INV-7] Fresh runtime-seeded handshakes match the test-owned oracle for honest, stripped-offer and bent-ciphertext inputs"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "66dc089ec22896a93ab7c5ac84e5f0e19ac97bfe6d850bb7535e30b06e2aa4c9"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "You own key exchange for a content network with 40,000 edge nodes and clients you do not control. You must add a lattice key encapsulation alongside the existing elliptic-curve exchange in the same handshake. Sessions recorded today must stay confidential for 25 years. About 0.3% of client paths drop a first handshake message that spans more than one network packet, and support wants those users fixed within a week. Design how the session key is produced from the handshake, say what else feeds that derivation, state what the hybrid costs on the wire and what you would measure during rollout, and name what you refuse to ship.",
+        "required_insights": [
+          "Either secret suffices: both 32-byte secrets enter one key derivation together, concatenated in a fixed specified order (extract, then expand). They are never XORed and never selected between, so the session stays confidential while either component problem is unbroken.",
+          "Context binding: the derived keys depend on both key shares, the capsule and the negotiated parameters. Inside a handshake key schedule that already absorbs the transcript hash, ordered concatenation in place of the single classical secret is sufficient; for a standalone combiner the public values are hashed in explicitly. The answer names which of the two it relies on.",
+          "Wire cost in numbers: the 768-size lattice parameter set adds a 1,184-byte encapsulation key to the client share and a 1,088-byte capsule to the server share, about 2,272 bytes per handshake. Whether the first message spans two packets depends on its other extensions and on the transport's packet size, so the rollout measures it per path.",
+          "No downgrade the network can trigger: an automatic classical-only retry turns the 0.3% of broken paths, and every path an attacker chooses to break, into recordable classical sessions and voids the 25-year claim for them. Acceptable alternatives fail closed with telemetry, or retry in a form that still carries the lattice share and is itself bound into the transcript.",
+          "Ordering of the migration: the 25-year confidentiality requirement is met by the key exchange alone; signature and certificate migration can follow, because authentication only has to hold at the moment of the handshake."
+        ],
+        "common_handwaves_to_probe": [
+          "\"XOR the two secrets, then hash\": XOR lets a known or attacker-influenced component relate or cancel outputs and ties the key to nothing that was on the wire. A robust combiner is one derivation over both secrets in a fixed order.",
+          "\"Hybrid is strictly safer, so any fallback is fine\": a fallback the network can force removes the lattice half from exactly the sessions a recorder selects, so those sessions get classical protection only.",
+          "\"The handshake hashes the transcript anyway, so the combiner never needs context\": correct inside that key schedule, wrong the moment the combiner output is reused in a standalone capsule interface, key wrapping or another protocol where no transcript is bound. Ask where the output goes.",
+          "\"It is only a couple of kilobytes\": for 0.3% of paths it is a hard failure, and the support pressure that failure creates is what produces the unsafe fallback. The cost has to be measured per path and designed for, not dismissed."
+        ],
+        "socratic_follow_up": "Your combiner computes the curve secret XOR the lattice secret, feeds no public values into the derivation, and you plan to reuse it outside the handshake. I run two exchanges with the same two secrets but a different lattice public key and capsule on the wire in the second. Do the output keys differ? What in your design would notice the swap, and how does your answer change inside a transcript-bound key schedule?",
+        "cross_domain_mapping": "Two-system approval in payments: a transfer above a limit is released only when two independent systems approve, and the release record names the exact payee and amount. Needing both approvals mirrors feeding both secrets into one derivation; recording payee and amount mirrors transcript binding. A rule that says 'approve with one system when the other is down' is the classical-only fallback: a bypass an attacker triggers by taking one system offline.",
+        "passing_bar": "Derives the key from an ordered concatenation of both secrets in one derivation with the either-secret argument; binds shares, capsule and transcript and names the mechanism; quantifies the roughly 2.3 kilobyte cost and what decides packet count; rejects XOR and any fallback the network can trigger with a concrete downgrade story; answers the swap follow-up correctly; gives a transfer whose bypass path maps to the fallback."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "A penetration test of your key-capsule endpoint reports that 4,200 capsules, each with one flipped bit, all drew status 412, while honest handshakes draw 200. The key pair is 90 days old and the endpoint serves 300 requests per second. The encryption core is proven secret against passive observers only. After a first fix, the load balancer still answers a failed handshake 6 ms slower than a success, and a per-node counter named decap_reject_total is exported to a shared dashboard. Write the autopsy: what each signal could reveal about the private key, how you decide from the code and the access logs which case you are in, and what you change.",
+        "required_insights": [
+          "Case split on what acceptance depends on: if a modified capsule is accepted or rejected according to the decrypted value, with no re-encryption check, every verdict is a secret-dependent bit and adaptive queries against a 90-day key can recover it. If the receiver re-encrypts and compares byte for byte, a modified capsule is rejected whatever the key is, so the 412 told the sender only what it could already predict.",
+          "Evidence procedure: read the decapsulation path for the re-encrypt-and-compare step and for what is returned on mismatch; in the logs, check whether the prober's flips adapt to earlier replies and whether any modified capsule was ever accepted. 4,200 predictable rejects are not evidence of key recovery and do not on their own justify key rotation.",
+          "Implicit rejection is still required: on mismatch, return a 32-byte pseudorandom value derived from a stored secret seed and the capsule bytes, with the same type and length as a real key. That removes the failure value callers mishandle (unchecked null, fixed fallback key, distinct status) and leaves the layers above no decapsulation verdict to act on or publish.",
+          "Residual signals are classified one by one: the 412 and the 6 ms delay after key confirmation fails are predictable to a sender that modified its own capsule, so they are not evidence of key recovery. The standard still classifies the comparison result as secret, so the delay must be shown not to vary with secret-dependent work, and the per-node reject counter, which re-creates a decapsulation verdict, should be removed. Equal return shape is not an argument about timing."
+        ],
+        "common_handwaves_to_probe": [
+          "\"Any distinguishable rejection leaks the key\": an overclaim for this evidence. After a byte-exact re-encryption check the verdict for a capsule the sender modified is predictable to that sender; a practical leak requires acceptance to depend on the decrypted value. The standard still treats the comparison result as secret, so the repair removes the signal instead of arguing it is harmless.",
+          "\"Then an explicit error is fine, keep the null\": the specification returns a key for every well-sized capsule. A null or an exception forks every caller, and the first caller that skips the test or substitutes a fixed key turns a predictable verdict into a real flaw.",
+          "\"Return an all-zero or constant key on failure\": the sender can compute that key, complete key confirmation with a modified capsule, and see that two rejects share a key. The fallback must depend on a secret seed and on the capsule bytes.",
+          "\"The comparison is constant-time, so we are done\": a timing-safe compare says nothing about what is returned afterwards, and a uniform return value says nothing about timing. Each needs its own argument.",
+          "\"Rate-limit the prober\": a limit slows the queries but leaves the verdict in place; it changes how long an attack takes, not whether information flows."
+        ],
+        "socratic_follow_up": "Suppose the decapsulator re-encrypts and compares, and every rejected capsule yields the same fixed fallback key. I send two modified capsules and check whether both sessions' confirmation tags verify under one key. What did I learn that I could not predict? Now delete the re-encryption check and accept whatever decrypts: what does the very same observation depend on, and how many observations per day does 300 requests per second give me?",
+        "cross_domain_mapping": "Padding-check errors in web encryption: a server that answers 'bad padding' differently from 'bad checksum' lets a sender decrypt traffic byte by byte, because that verdict depends on secret plaintext. A server that verifies an integrity tag over the whole message first rejects every altered message identically, so its verdict is predictable. Same split: feedback is dangerous exactly when it depends on a secret-derived value, and the durable repair is one uniform failure path.",
+        "passing_bar": "Separates secret-dependent acceptance from a publicly predictable reject after byte-exact re-encryption and declines to claim key recovery from the 412s alone; gives the code-and-log procedure; requires implicit rejection with a secret-seeded, capsule-dependent fallback; classifies the delay and the counter without overclaiming; answers both halves of the follow-up, including about 26 million queries per day; maps the split onto another feedback channel."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "Your lattice decryptor works modulo 3329: it subtracts the secret-dependent part of each capsule, then turns each of 256 coefficients back into a bit. The fleet handles 2 million handshakes per second. A colleague from flash-storage engineering says this is 'just a read threshold with a noise margin' and proposes treating a rare wrong bit the way storage does: detect, retry and log. Explain what survives the subtraction, give the exact integer rule and noise bound for decoding one bit, estimate failures per day if a single coefficient fails with probability 2^-40, and say which parts of the storage playbook carry over and which do not.",
+        "required_insights": [
+          "What survives: the large terms that pass through the public matrix cancel exactly. What remains is encode(bit) plus small noise of the form e*r + e2 - s*e1, products of small values that do not cancel and have to be bounded by parameter choice.",
+          "Two-sided integer window: decode 1 only when 4*v lies strictly between q and 3q for q = 3329, that is v in 833..2496, with encode(1) = 1665. An encoded 1 tolerates noise from -832 to +831 and an encoded 0 from -832 to +832, so the bound that covers both is |noise| <= 831. The real-valued q/4 = 832.25 wrongly admits 832: 1665 + 832 = 2497 decodes as 0.",
+          "Scale estimate: 2,000,000 x 256 x 86,400 is about 4.4 x 10^13 coefficient decodes per day; at 2^-40 each, roughly 40 handshakes fail per day. 'Rare' is a daily event at fleet scale.",
+          "What carries over and what does not: margin budgeting and thresholds placed midway between levels carry over. Detect-retry-log does not, because lattice failures correlate with the secret: a sender who learns which honest capsules failed gains information about the key each time. Noise cannot simply be removed either, since zero noise turns key recovery into linear elimination; standard parameters instead push the failure rate to 2^-138 or lower."
+        ],
+        "common_handwaves_to_probe": [
+          "\"Decode 1 when the value is past q/4\": a one-sided threshold reads 3324, a 0 with noise -5, as a 1. Small negative noise wraps to just below q, so half of all noise signs decode wrong.",
+          "\"|noise| < q/4, so 832 is safe\": q/4 is 832.25, but encode(1) is 1665, half a step above q/2. 1665 + 832 = 2497 and 4 x 2497 = 9988, which exceeds 3q = 9987, so it decodes as 0. The integer bound is 831.",
+          "\"The noise cancels out\": only the cross terms through the public matrix cancel. The noise products survive and must be bounded, not assumed away.",
+          "\"A rare failure is just a retry\": failures are not independent of the key. Observable failures of honest capsules are a leak, not only a reliability cost, and 40 a day is a steady signal."
+        ],
+        "socratic_follow_up": "One coefficient comes out as 3324, and your rule says that is far past a quarter of 3329, so you output 1. The sender encrypted 0 and the noise was -5. Which rule decodes this correctly, and why does the window need two edges? Then: storage engineers cut error rates by widening the gap between levels. What is the equivalent move here, and what does it cost in security or in bytes on the wire?",
+        "cross_domain_mapping": "Multi-level flash cells: each cell stores a voltage, read thresholds sit between levels, and charge drift plays the part of noise. Margin budgets and thresholds placed midway between levels map exactly onto the 833..2496 window. The break: flash errors come from physics and are repaired with error-correcting codes and retries, while lattice noise is deliberately injected hardness, and each visible failure correlates with the secret key.",
+        "passing_bar": "States the surviving noise expression, the two-sided window with the integer bound 831 for q = 3329, and a failures-per-day estimate near 40; explains the hardness-versus-failure trade; identifies retry-and-log as the part of the storage playbook that becomes a leak; answers the 3324 follow-up and names what widening the margin costs; keeps the break in the mapping explicit."
+      }
+    ]
+  }
+}

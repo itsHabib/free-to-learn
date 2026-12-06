@@ -1,0 +1,137 @@
+{
+  "slug": "post-quantum-cryptography",
+  "questions": [
+    {
+      "id": "Q01",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Decryption failures here are not random bad luck: they cluster on particular keys, so every visible retry tells an observer something about the secret. A retry hides the latency cost and leaves the leak, and a 0.64% failure rate is astronomically above the negligible bound a key-exchange primitive needs.",
+        "B": "A one-sided threshold breaks the other bit. An encoded 0 with small negative noise wraps to just below 3329, for example 3324 for noise of -5, and now reads as 1. Roughly half of all zero bits would decode wrong.",
+        "C": "Noise up to 831 is a sufficient bound for correct decoding, and some larger errors still decode, so the measured 0.64% message-error rate is the figure to drive down. Width, dimension, failure probability and running time form one jointly analysed set: a larger dimension adds noise terms and cost, so all of them are rechecked together.",
+        "D": "Five coefficients per bit leaves 256 / 5 = 51 usable bits, far short of the 256-bit message the scheme must carry, and the residual failures still depend on the secret key, so the leak is thinner but not gone."
+      },
+      "invariant_rationale": "Decryption is guaranteed only while the accumulated noise in every coefficient stays inside the decoder's window, at most 831 here. Noise width is a budget shared between hardness and correctness, failures that depend on the key are a leak, and dimension, failure rate and latency move together, so the parameters are re-analysed as one set and the failure probability is made negligible by analysis, not patched by retries."
+    },
+    {
+      "id": "Q02",
+      "correct": "B",
+      "option_explanations": {
+        "A": "The multiplicative group modulo 3329 has order 3328 = 2^8 x 13. An element of order 512 would need 512 to divide 3328, and it does not, so the search over all residues comes back empty.",
+        "B": "A full split of X^256 + 1 into linear factors needs a 512th root of unity, and 512 does not divide 3328. A 256th root does exist, so seven layers reach 128 quadratic factors, and pairwise base multiplication finishes the product in exactly the representation the standard serializes.",
+        "C": "Arithmetic modulo 7681 is not arithmetic modulo 3329. True product coefficients can reach about 256 x 3328^2, near 2.8 billion, so they wrap modulo 7681 and the final reduction modulo 3329 yields unrelated values; the known-answer vectors still fail.",
+        "D": "The matrix and keys arrive already in the seven-layer transform domain. Karatsuba on plain coefficients cannot consume them without that same transform's inverse, so byte-for-byte agreement with the standard is lost even if the speed target is met."
+      },
+      "invariant_rationale": "A transform can only split a ring as far as the modulus has roots of unity. With q - 1 = 2^8 x 13 the field holds 256th roots and no 512th roots, so X^256 + 1 splits into 128 quadratics and no further. The algorithm's shape is dictated by the arithmetic of q, and the wire format fixes that shape for everyone."
+    },
+    {
+      "id": "Q03",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Two frames cost 80 ms, well inside the 200 ms budget, and leave the ciphertext bit-exact. The failure bound, the security category and interoperability with certified peers all depend on the standard compression widths staying untouched.",
+        "B": "The re-encryption comparison rejects any ciphertext that differs from the honest one by even a bit. With 64 bytes zero-filled, every decapsulation takes the rejection path and the two sides derive different keys on every handshake.",
+        "C": "ML-KEM-512 sits in a lower security category than the policy demands, and rotating keys more often does not raise the hardness of the underlying lattice problem. Recorded traffic stays exposed at the weaker level.",
+        "D": "Rounding error in the vector part is multiplied by the secret during decryption, so dropping a bit roughly doubles that error term and pushes the failure probability far above the analysed 2^-164. The result is also a private variant that no certified peer can decapsulate."
+      },
+      "invariant_rationale": "Compression in a lattice ciphertext is not free packing: every dropped bit adds rounding noise that spends the same error budget as the secret-dependent noise. The parameter set is one jointly analysed object, so size problems are solved in the transport, never by re-tuning encodings."
+    },
+    {
+      "id": "Q04",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Random delay only adds noise with a known distribution, and averaging more probes cancels it. The attack needs more samples, but the 180 ns step survives in the mean, so the leak is still present.",
+        "B": "With no early exit and no verdict-dependent branch, execution time and memory access are identical for honest and modified ciphertexts. Nothing observable depends on where, or whether, the re-encrypted bytes differ, which is the property the decapsulation design assumes.",
+        "C": "The re-encryption check is what stops chosen-ciphertext attacks. Without it, the session key for a crafted ciphertext depends on secret-key coefficients in a way the sender can test, and a modest number of crafted queries recovers the key.",
+        "D": "Limits are per source: at 10 requests per second each source gathers 36,000 samples an hour, so about 56 cooperating sources still reach 2 million against one key, and the secret-dependent timing remains for anyone who does."
+      },
+      "invariant_rationale": "Decapsulation must not let anyone outside learn whether, or where, the re-encrypted ciphertext matched. That verdict is a function of the secret key, so the comparison, the key selection and everything after them must run in time independent of it. Reducing sample rates only delays an attacker."
+    },
+    {
+      "id": "Q05",
+      "correct": "D",
+      "option_explanations": {
+        "A": "For a crafted ciphertext the decrypted message depends on the secret key, and the sender can confirm guesses about it through the derived session key. That is the chosen-ciphertext attack the re-encryption check exists to stop.",
+        "B": "The cache is exactly the shared state the constraint forbids, and it only moves the tell: replay the ciphertext after 61 seconds and the key changes. It also lets a sender fill memory with one cache entry per junk ciphertext.",
+        "C": "Every input to that hash is public. The sender computes the fallback itself and checks whether the server's key matches it, for example by testing the next authenticated message, which hands back the accept-or-reject verdict directly.",
+        "D": "A hash of the ciphertext keyed by a secret seed is deterministic, so replays agree on every replica without shared state, and it is unpredictable without the private key, so a rejected ciphertext yields a key that looks like any honest one. One hash call fits the 5 microsecond budget."
+      },
+      "invariant_rationale": "A rejected ciphertext must be indistinguishable from an accepted one to everyone without the private key. That requires a fallback that is deterministic per ciphertext, so replays agree, and keyed by a secret, so the sender cannot compute it. Fresh randomness fails the first test and public inputs fail the second."
+    },
+    {
+      "id": "Q06",
+      "correct": "A",
+      "option_explanations": {
+        "A": "The decode-and-re-encode test accepts exactly the canonical encodings with every coefficient below 3329. It costs 4 of the 50 spare microseconds, keeps the arithmetic inside its analysed bounds, and matches the input check the standard requires before encapsulation.",
+        "B": "The lazy reduction is only sound for inputs below 3329. Fields up to 4095 exceed the bounds it was analysed for, so intermediate values can overflow and produce wrong ciphertexts, and the mandatory input check is still skipped.",
+        "C": "Silent reduction lets several byte strings stand for the same key, so the bytes hashed into the shared secret and the transcript are no longer a canonical name for it. It also accepts input that the standard's mandatory check rejects, which breaks conformance.",
+        "D": "The re-encryption comparison validates ciphertexts during decapsulation, which the key's owner runs. It never examines the encapsulation key the gateway was handed, so a malformed key passes straight through to encapsulation."
+      },
+      "invariant_rationale": "Inputs from the network are validated before any bounds-dependent arithmetic touches them. An encapsulation key must be the single canonical encoding of coefficients below q; accepting anything else breaks the range assumptions of the arithmetic and the one-key-one-encoding property that hashing and binding rely on."
+    },
+    {
+      "id": "Q07",
+      "correct": "A",
+      "option_explanations": {
+        "A": "The attempt count comes from fresh per-attempt masking, and every released signature has passed the checks that make its distribution independent of the key. Twenty-one serial attempts at 0.35 ms put the p99 at 7.35 ms before queueing, so the target has to move; extra signers only shorten queues.",
+        "B": "A candidate that failed the bound checks has a distribution that depends on the secret key, which is exactly what rejection hides. About 17% of signatures would hit the cap; verifiers reject them for exceeding the bound, and each released one leaks key information.",
+        "C": "The margin of beta is the largest shift the secret can add to the mask. Accept responses inside that margin and their distribution is no longer independent of the key, so statistics over many signatures recover it. Standard verifiers also reject them.",
+        "D": "Two signatures that share a masking vector but have different challenges differ by the challenge difference times the secret. Subtracting them cancels the mask and leaves a linear equation in the secret key, which is then solved directly."
+      },
+      "invariant_rationale": "A lattice signature is the secret hidden under a random mask, and rejection sampling throws away every case where the mask failed to hide it. The safety rule is that only accepted candidates leave the signer and each mask is used once. Tail latency is the price: it is paid with a target set above the serial floor and capacity for queueing, never by weakening the checks."
+    },
+    {
+      "id": "Q08",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Some faults produce a signature that still verifies, for example one that perturbs how the mask is expanded, so the self-check passes it while the attacker still collects two related signatures over the same manifest.",
+        "B": "Fresh randomness means a glitched re-signing of the same manifest no longer shares a mask with the first run. That holds only while the 32 bytes are fresh: the same key, message and repeated random value reproduce the same seed, so on a failed health test the token stops signing. One signing run fits the 400 ms deadline.",
+        "C": "Two runs take 620 ms against a 400 ms deadline. An attacker who can repeat the same glitch in both runs also gets matching faulty results, so the comparison passes them.",
+        "D": "With randomness as the only input, the 1-in-10,000 boots where the generator fails produce repeated or predictable masks, and two signatures under one mask reveal the key. The design trades a fault attack for a randomness failure."
+      },
+      "invariant_rationale": "The mask must never repeat across two different signatures, under faults as well as in normal operation. Determinism repeats masks for repeated messages; pure randomness fails with the generator. Hedging mixes both and keeps masks unpredictable when randomness is merely weak, but a repeated random input brings back the deterministic case. A failed health test therefore needs a defined policy: stop signing, or apply a separately justified fault check."
+    },
+    {
+      "id": "Q09",
+      "correct": "C",
+      "option_explanations": {
+        "A": "The security argument assumes a short response. With no size bound a forger may use responses of any magnitude, a far easier problem than the one the parameters were chosen for, so the hash comparison alone no longer protects. Accepted re-encodings also already defeat a revocation list keyed by signature hash.",
+        "B": "Accepting non-canonical hints lets one valid signature be rewritten into other byte strings that still verify. A revoked image is re-admitted under a new signature hash, so the revocation list no longer does its job.",
+        "C": "Full verification costs 70 ms of the 120 ms budget. The bound is what makes forgery hard, strict hint decoding gives each signature one accepted encoding so hash-keyed revocation works, and nothing secret is handled, so stopping at the first failed check leaks nothing.",
+        "D": "Both builds omit the same checks, so they agree on every forged or re-encoded signature. Two passes also take 140 ms against a 120 ms boot budget."
+      },
+      "invariant_rationale": "A signature verifier is defined by all of its checks together: the size bound carries the hardness, and canonical encoding guarantees one accepted byte string per signature. Verification handles only public values, so there is no side-channel reason to skip or delay a check, and no performance reason worth a forgery."
+    },
+    {
+      "id": "Q10",
+      "correct": "C",
+      "option_explanations": {
+        "A": "XOR has no binding to the ciphertexts: by mixing components of a target exchange with its own and XORing the resulting keys, an attacker with decapsulation access cancels the unknowns. It also derives different keys from every stack that follows the group definition, so interoperability fails.",
+        "B": "All secrecy then rests on ML-KEM alone. If it is ever broken, recorded sessions open even though X25519 was sound, which is the single point of failure a hybrid exists to remove.",
+        "C": "Concatenation in a fixed order followed by the key-derivation hash keeps the output unpredictable while either 32-byte half is unknown, the transcript hash binds both shares to the session, other stacks compute the same bytes, and the record layer is unchanged, so its CPU cost does not move.",
+        "D": "Double encryption roughly doubles record-layer work against a 5% allowance, and no other stack speaks that record format, so the interoperability requirement fails as well."
+      },
+      "invariant_rationale": "A hybrid exchange must be at least as strong as its stronger half. That holds when both secrets pass together through one key-derivation function, in an agreed order, bound to the full transcript: the output is unpredictable unless both inputs are known, and both peers and all vendors compute identical bytes."
+    },
+    {
+      "id": "Q11",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Saving 32 bytes leaves a hello of about 1,708 bytes, still two packets, so the 3% failure rate is unchanged. It also removes the classical component that protects the session if the lattice scheme turns out to be flawed.",
+        "B": "The retry is a new connection with a new transcript, so nothing records that hybrid was ever offered. An on-path attacker drops the first hello, the client downgrades itself, and the recorded classical session can be decrypted later.",
+        "C": "Everything sent before the key update, including the first request and its credentials, is protected by classical keys only. A recorded session gives up that data once the classical exchange can be broken.",
+        "D": "Inside one authenticated handshake the transcript hash covers the offered groups, so removing the hybrid offer breaks Finished. Finished equally confirms an honest server's choice of a classical group, so the client checks that the selected group is hybrid before sending the records. A timeout stays a visible failure, never a silent classical session."
+      },
+      "invariant_rationale": "Downgrade protection only covers what one transcript can see. Any fallback that starts a fresh, weaker handshake after a failure hands the decision to whoever can cause failures. For long-lived secrets the client treats an unreachable hybrid path as an outage to fix, and confirms that a hybrid group was actually negotiated before it sends anything that must outlive the classical exchange."
+    },
+    {
+      "id": "Q12",
+      "correct": "D",
+      "option_explanations": {
+        "A": "A signature must be forged while verifiers still trust the key, so the threat begins only when the machine exists. The trust anchors can be updated in the field years before then; nothing signed today is retroactively at risk.",
+        "B": "A 24-hour certificate authenticates a live connection and is worthless a day later. No quantum computer arriving in 10 years can go back and impersonate a service in a session that has already ended.",
+        "C": "Waiting a year adds a year of recorded medical traffic to the exposed set, and a single cutover of three systems to algorithms with no classical safety net concentrates risk instead of reducing it.",
+        "D": "Recorded ciphertext is the one asset that a future machine attacks retroactively. Records needing 25 years of secrecy outlive a 10-to-15-year estimate, so every day of classical key exchange adds data that will be exposed. The hybrid keeps today's classical assurance while closing that gap."
+      },
+      "invariant_rationale": "Confidentiality can be attacked retroactively and authentication cannot. If the required secrecy lifetime plus the migration time exceeds the time until a capable machine exists, exposure has already begun. Key exchange for long-lived data is therefore migrated first, and signatures follow before the machine arrives."
+    }
+  ]
+}

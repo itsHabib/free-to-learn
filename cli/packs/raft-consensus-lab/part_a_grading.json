@@ -1,0 +1,137 @@
+{
+  "slug": "raft-consensus-lab",
+  "questions": [
+    {
+      "id": "Q01",
+      "correct": "D",
+      "option_explanations": {
+        "A": "A majority of 4 is 3, so losing either site leaves 2 voters and no quorum; learners hold data but cannot vote, and promoting one by hand during an outage is itself a membership change that needs the missing quorum.",
+        "B": "A majority of 6 is 4, yet losing either site leaves only 3 voters, so writes halt exactly as they did in the 22-minute outage; the even split buys tolerance for single crashes, not for the loss of a site.",
+        "C": "A majority of 5 is 3, so the cluster survives losing site B but not site A, where 3 of the 5 voters sit; the requirement names any one site, and this layout fails for one of the two existing sites.",
+        "D": "A majority of 5 is 3 and no site holds more than 2 voters, so any site loss leaves 3 or 4. Normal commits need one local peer plus the other main site at 4 ms; after a loss the worst case is the measured 9 ms round trip plus under 1 ms to apply, about 10 ms and still under 15 ms."
+      },
+      "invariant_rationale": "Availability follows from arithmetic: a cluster of N voters needs floor(N/2)+1 of them, so it survives a site loss only if no single site holds enough voters to take the remainder below that number. Non-voting copies preserve data but never count toward a quorum, and even-sized clusters add cost without adding fault tolerance."
+    },
+    {
+      "id": "Q02",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Ignoring a higher term breaks the rule that the term is compared first on every message; S1 could keep leading after a legitimate later-term leader exists elsewhere, which is two leaders accepting writes at once.",
+        "B": "Stepping down honours term-first ordering, the vote check keeps S5 with its 3,000-entry deficit from winning, and pre-vote removes the cause: a cut-off server cannot find a majority willing to vote, so its term stays at 12 and its return disturbs nobody.",
+        "C": "A high term proves only that S5 timed out many times. Voters refuse a candidate whose log is behind theirs, and if S5 did lead, the 3,000 committed entries it lacks could be overwritten on every follower.",
+        "D": "Saved terms must only move forward: after a rewind S5 can cast a second vote in a term where it already voted, which is how two leaders come to share one term, and a manual script races every unattended reconnect."
+      },
+      "invariant_rationale": "Terms are a logical clock that every message is checked against first, so a leader that sees a higher term must step down; safety then comes from the vote rule, which keeps a server with a stale log from winning. Liveness is a separate concern: asking for provisional support before raising the term keeps an isolated server from disrupting a healthy leader."
+    },
+    {
+      "id": "Q03",
+      "correct": "B",
+      "option_explanations": {
+        "A": "All five timers still expire together, so votes keep splitting at any fixed value, and 40 ms is barely twice the 18 ms vote round, so a healthy leader's slightly late heartbeat now triggers needless elections.",
+        "B": "Spreading timeouts over 150 to 300 ms means one server usually fires well before the rest; an 18 ms vote round finishes long before the next timer, so the first round normally elects a leader within about 320 ms. A rare tie costs one more randomised round and never a second leader, since majority voting is untouched.",
+        "C": "Two votes out of five is not a majority; in a 2-2 split both candidates hold the most votes and both would take leadership of the same term, each accepting writes the other never sees.",
+        "D": "A server grants one vote per term and persists it; if ballots can move, one candidate may count 3 votes before the switch while another counts 3 after it, producing two majorities and two leaders in one term."
+      },
+      "invariant_rationale": "Leader election stays safe because a term has at most one winner: each server casts one persisted vote per term and a winner needs a strict majority. Liveness is bought separately by randomising timeouts over a range much wider than one vote round, so that a single candidate usually starts, and finishes, before any other timer expires."
+    },
+    {
+      "id": "Q04",
+      "correct": "A",
+      "option_explanations": {
+        "A": "A term-4 entry on 3 servers means any future winner needs a vote from a server whose last term is 4, which S5 with last term 3 cannot get; index 2 is then safe, and a 3-of-5 quorum still tolerates one server down.",
+        "B": "If S1 crashes now, S5 can collect votes from S2, S3 and S4 because its last term 3 beats their term 2, then overwrite index 2 on all of them; the client was told a write was permanent that then disappears.",
+        "C": "Requiring all 5 copies means a single server outage stops every commit, breaking the stated requirement to keep committing with one server down, and S5's conflicting entry still has to be removed by the normal consistency check first.",
+        "D": "An entry is identified by its index and term together; restamping it leaves the same command filed under two different terms on different servers, which destroys the log-matching property that every consistency check and vote comparison relies on."
+      },
+      "invariant_rationale": "A copy count proves durability only for an entry created in the leader's current term, because only then does every possible future winner need a vote from a server that holds it. Older entries on a majority can still lose to a candidate whose last entry has a higher term, so they commit indirectly, carried by the first current-term entry that reaches a majority."
+    },
+    {
+      "id": "Q05",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Appending at 5001 on top of a log that ends at 1200 leaves a hole and skips the previous-entry check, so matching index and term no longer implies an identical prefix and the leader would count a broken replica toward commits.",
+        "B": "A follower's own commit point can trail the cluster's, so entries above it may already be committed with this server counted in the majority; deleting them can drop a committed entry below a majority of copies.",
+        "C": "The hint replaces 3,840 single steps with two or three round trips, about 6 ms; shipping 3,840 entries at 20,000 per second adds about 0.2 seconds, well inside the 1-second budget. Deleting only entries whose term differs removes the 40 stale ones without discarding anything the leader may have counted.",
+        "D": "Shipping 2.1 GB takes 45 seconds against a 1-second budget, and it is unnecessary: the leader still holds every entry S4 lacks, so ordinary log repair from index 1161 converges in about 0.2 seconds."
+      },
+      "invariant_rationale": "The previous-entry check is an induction step: a follower appends only when its log matches the leader's at the preceding index and term, so equal index and term always imply an identical prefix. Backtracking may be accelerated with hints, but a follower removes an entry only on a proven conflict, never speculatively, because entries it acknowledged may already be committed."
+    },
+    {
+      "id": "Q06",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Entries from a deposed leader carry no promise. Those clients timed out and many already retried through S3, so replaying the 340 entries executes requests twice and reports success for writes ordered after state they never saw.",
+        "B": "S3's 500 entries are committed and some were acknowledged to clients; replacing committed entries violates the core guarantee, and wall-clock timestamps play no part in ordering, only terms and indexes do.",
+        "C": "Leadership belongs to the higher term, not to uptime or server ID; S1 in term 5 must yield to term 6, and merging logs index by index would discard entries that S3 has already committed.",
+        "D": "A higher term forces S1 and S2 to follow, the previous-entry check locates the divergence at 801, and removing 340 uncommitted entries loses nothing that was promised; retries with the same request IDs let the service apply each write once."
+      },
+      "invariant_rationale": "Only committed entries are permanent. A leader commits an entry of its own term directly by storing it on a majority, and entries from older terms commit indirectly once a current-term entry that follows them reaches a majority. A leader stranded with a minority can append but never commit, so everything it wrote is provisional and is erased when the log of a higher term reaches it. Clients may treat a write as done only after an explicit success reply."
+    },
+    {
+      "id": "Q07",
+      "correct": "A",
+      "option_explanations": {
+        "A": "A vote that is on disk before the reply leaves cannot be forgotten, so S2 would have refused S3 in term 8; 9 ms per election round is 3% of the shortest timeout, and none of the other three proposals stops a second vote in one term.",
+        "B": "The delay outlasts the election but not the term: 600 ms later S3 can still stand for term 8 if it missed S1's heartbeats, and S2, remembering only term 7, grants a second vote in term 8.",
+        "C": "The vote is not stored in the log, and the highest log term can be 7 when the server has already voted in term 8, so the rebuilt state lets it vote again in a term where it already voted.",
+        "D": "With 5 voters a majority is 3: S1 wins with S1, S2 and S4, S2 forgets, and S3 wins with S3, S5 and S2. One forgetful voter is still the overlap between two majorities."
+      },
+      "invariant_rationale": "Two majorities always share a server, and that shared server is the only thing preventing two leaders in one term, which works only if it remembers its vote. The current term and the vote must therefore reach stable storage before the reply is sent; a promise that can be lost in a power cut was never made."
+    },
+    {
+      "id": "Q08",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Whatever the order, for part of the 90 seconds S1 and S2 still use the 3-member list while S3, S4 and S5 use the 5-member list; 2 of 3 and 3 of 5 are both majorities with no shared server, so each group can elect a leader.",
+        "B": "No two configurations ever coexist, so it is safe, but the cluster is down for the whole 6-minute copy plus restarts, which is twelve times the 30-second unavailability budget.",
+        "C": "Learners copy 40 GB without affecting quorum, and when exactly one voter is added, any majority of the old set and any majority of the new set must overlap, so two leaders cannot be elected and writes continue throughout.",
+        "D": "Servers adopt the entry at different moments, so S1 and S2 can form a majority of the old 3 while S3, S4 and S5 form a majority of the new 5. The empty voters also make all three originals mandatory for 6 minutes."
+      },
+      "invariant_rationale": "During a membership change two configurations briefly coexist, and safety requires that no majority of the old one can act without overlapping a majority of the new one. Changing one voter at a time, or using an explicit joint phase, guarantees that overlap; switching by file or adding several voters at once does not. New servers should catch up before they are counted as voters."
+    },
+    {
+      "id": "Q09",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Applied entries are committed, so the snapshot holds only permanent state; the index and term keep the consistency check working at the boundary, and the retry table preserves exactly-once behaviour. Syncing the file makes its bytes durable, but the new name lives in the directory, so the parent directory is synced as well before any log is deleted; a crash then leaves the old snapshot with its full log, or the new one.",
+        "B": "Without the last included index and term the server cannot pass the previous-entry check for the first entry after the snapshot, renumbering breaks index identity across servers, and dropping the retry table lets resent requests execute twice after a restart.",
+        "C": "The unacknowledged tail can still be replaced by a later leader, so the snapshot bakes in commands that no other server will ever apply, and with the log deleted there is nothing left to repair from.",
+        "D": "An in-place save interrupted by a crash leaves a torn file, and the state file and commit index are not captured at the same instant, so on restart some entries are applied twice or skipped, which corrupts counters and balances."
+      },
+      "invariant_rationale": "A snapshot stands in for a log prefix, so it must contain only applied, committed state plus everything the discarded prefix was providing: the boundary index and term for the consistency check, the membership, and the duplicate-detection table. It must replace the old file atomically, and the log may be trimmed only after both the snapshot's bytes and its directory entry are durable, which on Linux means syncing the file and then, after the rename, the parent directory."
+    },
+    {
+      "id": "Q10",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Followers apply entries some time after the leader commits them, so a follower a few heartbeats behind returns balance = 100 after 70 was committed and acknowledged, and it has no way to know how stale its applied state is.",
+        "B": "A 2-second pause between checking the clock and sending the reply outlasts the 150 ms window, so S3 can be elected and commit balance = 70 while S1 still returns 100; the lease is only as sound as its timing assumption.",
+        "C": "A heartbeat majority gathered after the read arrives proves no newer leader existed at that moment; cut off, S1 gets no acknowledgements and never replies. Having committed an entry of its own term, the leader knows its commit index covers every earlier acknowledged write. The cost is one 1.2 ms round plus at most 0.5 ms of apply lag, inside the 5 ms budget, with no dependence on clocks.",
+        "D": "Reads through the log are linearizable, but each one costs the 9 ms replicated append at p99, nearly double the 5 ms read budget, and fills the log with entries that change nothing."
+      },
+      "invariant_rationale": "A linearizable read must reflect every write acknowledged before it began, so the server needs proof that it still leads at some moment after the read arrived, and a commit index it can trust. A heartbeat round with a majority supplies the first through quorum overlap alone. Having committed an entry of its own current term supplies the second, because a new leader does not yet know which inherited entries are committed. Local clocks and local belief supply neither."
+    },
+    {
+      "id": "Q11",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Two genuine 40 debits from one customer are byte-identical and the second would be silently dropped; the scan also misses resends older than 1,000 entries or behind a snapshot, and the connection changes on failover.",
+        "B": "The table lives only in the memory of the leader that crashed, which is exactly when a resend happens; S2 has no record of the request applied at index 512 and commits it again.",
+        "C": "The debit at index 512 did take effect, so the user is told a completed payment failed, and when they submit it again the account is still debited 80; the duplication has only moved to a human.",
+        "D": "Because the table is built by applying log entries, every replica, including any future leader, holds the same record after the same index; it survives failover and snapshots, the entry at 519 is recognised and skipped, and the client receives the original result, even when it retries an older request after a newer one has committed."
+      },
+      "invariant_rationale": "Consensus gives at-least-once delivery when clients retry, so exactly-once effects need duplicate detection inside the replicated state machine itself. Tagging each command with a client identity and sequence number and recording each outcome as applied state means every replica reaches the same verdict at the same log position, and the record survives leader changes and compaction. Keeping a result per request, not only the newest, lets a late retry of an earlier request still receive its original answer."
+    },
+    {
+      "id": "Q12",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Entries 885 and 886 were never on a majority; if S2 applies them, serves a read, and crashes, a server without them can win the next election, so a client has observed state that the cluster then discards.",
+        "B": "A term-12 entry stored on a majority commits everything before it, including 885 and 886, which leave v alone; S2 learns that 881 through 884 are committed and applies v = 7. The heartbeat round then proves it still leads, and the read reflects every acknowledged write.",
+        "C": "Followers do not push commit information to a leader and the previous leader is dead, so after 300 ms S2 still knows only index 880; time passing cannot substitute for committing an entry in the new term.",
+        "D": "The writing client's read stalls until some unrelated term-12 write happens to commit, and any other client carrying no index still receives v = 6 after v = 7 was acknowledged, which is not linearizable."
+      },
+      "invariant_rationale": "Winning an election guarantees the new leader stores every committed entry, but not that it knows which of its entries are committed. It learns its true commit point only by committing an entry from its own term, so a fresh leader must do that before serving reads; confirming leadership with heartbeats is necessary but does not establish what state is safe to read."
+    }
+  ]
+}

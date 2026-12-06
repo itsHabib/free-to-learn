@@ -1,0 +1,542 @@
+{
+  "schema_version": 2,
+  "slug": "small-llm-runtime",
+  "order": 14,
+  "title": "Small Language-Model Runtime & KV-Cache Engine",
+  "summary": "Trace the scores behind a generated word, resume a paused conversation, and build a fixed-size store that lets replies share earlier work while each reader gets an independent continuation.",
+  "url": "https://freetolearn.world/small-llm-runtime.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-same-story",
+      "title": "Module 1 — Would the next word change?",
+      "read_minutes": 5,
+      "stakes_hook": "A reader waits half a second each time your writing app chooses the next piece of a story. After the first 30 pieces, the app gives each possible next piece a score and picks the highest. You try a shortcut that reuses earlier work. Both runs print the same word. What could you compare to find out whether the shortcut changed how that word won?",
+      "diagram_ascii": "text so far: \"a red\" --> numbered pieces: [2, 9]\n                                      |\n                                      v\n                              scores for \"fox\", \"kite\"\n                                      |\n                             choose one and extend",
+      "mental_model": [
+        {
+          "label": "Give each piece a number",
+          "explanation": "The model is the part of the writing app that scores what could come next. It reads pieces of text called tokens. Here, “a” is token 2 and “ red” is token 9. The tokens seen so far, in order, form the prefix."
+        },
+        {
+          "label": "Keep the whole score list",
+          "explanation": "Suppose the only possible next pieces are “ fox” and “ kite”. The model gives each a raw score, also called a logit. If you always choose the largest score, [3, 1] selects “ fox”."
+        },
+        {
+          "label": "Read only what came before",
+          "explanation": "To replay a finished story, feed its tokens to the model again in their original order. When it scores what comes after the second token, it can read only the first two. Hiding later tokens is the rule called causal attention."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const choices = [\" fox\", \" kite\"];\nconst fresh = [3, 1], saved = [3, 2.5];\nconst pick = s => choices[s.indexOf(Math.max(...s))];\n[pick(fresh), pick(saved)]",
+        "question": "Which pieces will the reader see on these two attempts, and which score exposes a difference?",
+        "why_intuition_fails": "Both attempts display “ fox”. Its score wins both times. The score for “ kite” moves from 1 to 2.5. A reader who only sees the winning word would miss that change, which could affect a later choice made by drawing randomly from these scores."
+      },
+      "one_variable_flip": {
+        "change": "Raise only the saved score for “ kite” from 2.5 to 3.5.",
+        "before_after": "Before the change both runs print “ fox”. Afterward the saved run prints “ kite” and the fresh run still prints “ fox”.",
+        "mental_model_check": "Which comparison would have caught the discrepancy before either run printed a different word?",
+        "expected_insight": "Compare all scores for the same numbered prefix under the same model. A small tolerance can allow for arithmetic rounding while still exposing a large difference in the runner-up."
+      },
+      "transfer_check": {
+        "prompt": "A transit display shows the fastest route between two stops. Two planners show the same route. What would you record to test whether their calculations agree?",
+        "answer_key": "Compare the estimated times for every available route under the same departure time and timetable. An unchanged winning route can hide a changed estimate, just as the printed piece conceals a changed score."
+      },
+      "takeaways": [
+        "Compare each possible next piece on the same prefix when checking whether saved work is reusable.",
+        "A replay must hide pieces that had not arrived when the original choice was made."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-position-after-pause",
+      "title": "Module 2 — Resume at the next position",
+      "read_minutes": 6,
+      "stakes_hook": "A chat with two pieces gives its first piece about 27 percent of the say in what follows. Pause after one piece, then continue, and its share jumps to 50 percent. You have the same words on screen. Which stored numbers could explain the jump?",
+      "diagram_ascii": "full call:   token A at 0   token B at 1\nsplit calls: token A at 0 | token B at ?\nsaved rows:  [key A, value A] <- query B compares here",
+      "mental_model": [
+        {
+          "label": "Match and retrieve",
+          "explanation": "For each piece, the model prepares a query describing what it seeks, a key describing how it can be found, and a value carrying its information. A query scores each visible key, then a weighted average of their values provides the result."
+        },
+        {
+          "label": "Keep the old rows",
+          "explanation": "Processing the prompt in one go is called prefill. Generating one further step is called decode. The key/value cache, or KV cache, keeps the earlier keys and values so decode can compare a new query with them."
+        },
+        {
+          "label": "Turn at the right position",
+          "explanation": "Some models rotate pairs of query and key coordinates by an angle determined by their logical position. A saved key keeps its original rotation. Two perpendicular unit vectors have a dot product of zero, while two identical unit vectors have a dot product of one."
+        },
+        {
+          "label": "Convert scores to shares",
+          "explanation": "Exponentiate each visible score and divide by the sum of those exponentials. This normalization is called softmax. Mask out future or padded positions before the sum so they cannot take any share."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const oldKey = [1, 0]; // position zero\nconst q = [0, 1];      // position one in this quarter-turn example\nconst selfKey = q;\nconst dot = (a,b) => a[0]*b[0] + a[1]*b[1];\n[dot(q, oldKey), dot(q, selfKey)]",
+        "question": "Which two match scores will the new query give the saved key and its own key, in order?",
+        "why_intuition_fails": "The scores are zero and one. Normalizing them gives the older piece about 27 percent of the weight, since 1 / (1 + exp(1)) is about 0.27. Rotation changes the angle to the saved key even though both vectors have length one. The query and its own key rotate together, so a check using only that pair would miss a position error."
+      },
+      "one_variable_flip": {
+        "change": "Reset the new piece’s position to zero when the second call begins.",
+        "before_after": "The resumed query and its own key both become [1, 0]. The two scores change from [0, 1] to [1, 1], giving both pieces equal weight.",
+        "mental_model_check": "Why does checking the match to an older key expose the restart?",
+        "expected_insight": "The older key anchors the coordinate system. Counting processed pieces across calls restores the query’s original angle to that anchor and reproduces the uninterrupted result."
+      },
+      "transfer_check": {
+        "prompt": "A sensor sends readings numbered 0 through 9 in two packets. Both packets label their first reading zero. How can replay preserve the original sample times?",
+        "answer_key": "Store the stream origin and a count of earlier readings. Add the local offset to that count to recover the original time slot. A missing packet needs an explicit gap rather than an assumed count."
+      },
+      "takeaways": [
+        "Use the count of processed pieces to position the next query and key after a pause.",
+        "Check a resumed query against an old key as well as its own key."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-prefix-identity",
+      "title": "Module 3 — Find a page you can reuse",
+      "read_minutes": 6,
+      "stakes_hook": "Two requests each begin with the same 64 pieces of instruction. A server can save time and memory by preparing those pieces once. Then a third request arrives with one word changed near the beginning. How far into its saved work can the server safely reach?",
+      "diagram_ascii": "page width 2          first page     second page\nrequest A: [1,2,7,8]    [1,2]   ---->    [7,8]\nrequest B: [9,2,7,8]    [9,2]   ---->    [7,8]\n                        different history reaches this page",
+      "mental_model": [
+        {
+          "label": "Group rows into pages",
+          "explanation": "A page holds a fixed maximum number of saved rows. Each request keeps an ordered list of physical page addresses called its page table. With two rows per page, positions zero and one both live on its first page."
+        },
+        {
+          "label": "Identify what produced a row",
+          "explanation": "In a multi-layer model an earlier layer mixes information from preceding pieces into later ones. The row for piece 8 can change when piece 1 changes. Identical local token numbers alone cannot establish that two saved rows agree."
+        },
+        {
+          "label": "Look up a complete prefix",
+          "explanation": "Use a separate pool for each fixed model and compatible position settings. In that pool, identify each reusable page by the preceding prefix and the token numbers on this page. A second request can then point at the same physical page."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const a = [1, 2, 7, 8], b = [9, 2, 7, 8];\nconst tag = xs => JSON.stringify(xs.slice(-2));\ntag(a) === tag(b)",
+        "question": "What answer does this lookup give for the final page, and which piece of evidence did it discard?",
+        "why_intuition_fails": "It returns true because both tails are [7, 8]. The lookup forgot that the first pieces differ. Reusing that page in a model with several layers can carry information from the wrong request into the new scores."
+      },
+      "one_variable_flip": {
+        "change": "Replace the last-two-piece signature with a signature of the entire prefix through this page.",
+        "before_after": "The old comparison returns true. With the full four-piece histories the signatures differ, so the server computes the second request’s own rows.",
+        "mental_model_check": "If both histories start with [1, 2] but end differently, which page remains eligible for sharing?",
+        "expected_insight": "The first page has identical input history and model settings. Hashing each page together with the preceding page signature can capture that full history without storing a second copy of every prefix."
+      },
+      "transfer_check": {
+        "prompt": "A build service sees identical final instructions in two build recipes. Which earlier inputs should it include before giving the second build an existing result?",
+        "answer_key": "Include earlier inputs, the tool version and the settings that affect output. A matching final instruction is like a matching final page. Both may receive different intermediate values from the earlier history."
+      },
+      "takeaways": [
+        "Identify a reusable page by the model settings and all input that produced its rows.",
+        "Each request can have its own list of addresses while several lists point at the same data."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-partial-tail",
+      "title": "Module 4 — Write one reply without changing another",
+      "read_minutes": 6,
+      "stakes_hook": "Two readers see the same five pieces of a suggested reply. One chooses “yes”, the other “later”. Each page holds three pieces. Both replies still have room in their second page. Trace the first write that could put either reader’s choice into the other reply.",
+      "diagram_ascii": "A pages: [0, 1] ----.\n                    +--> page 1: [d, e, _]    owners: 2\nB pages: [0, 1] ----'\nafter A writes: A -> [0, 2]    B -> [0, 1]",
+      "mental_model": [
+        {
+          "label": "Count live owners",
+          "explanation": "A reference count records how many active page-table entries point at a page. If both tables are [0, 1], each physical page has count two even though its rows exist only once."
+        },
+        {
+          "label": "Copy the partial tail",
+          "explanation": "Before a request writes into a shared partial page, copy its occupied rows to a spare page. Point just that writer’s table at the new page and adjust both counts. This is copy-on-write."
+        },
+        {
+          "label": "Leave a full page alone",
+          "explanation": "When the last page is full, the next piece starts a new page. Earlier full pages can stay shared while both requests grow. Reading across pages follows each request’s own table in logical order."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const tail = [\"d\", \"e\"];\nconst a = tail, b = tail;\na.push(\"yes\");\nb.push(\"later\");\n[a[2], b[2]]",
+        "question": "Which pieces occupy slot two for the two readers when you inspect their tables after both writes?",
+        "why_intuition_fails": "Both entries read “yes” because both variables point to one array. The second push places “later” at index three, beyond a three-slot page. Separate request names cannot stop a write through one address from becoming visible through the other."
+      },
+      "one_variable_flip": {
+        "change": "Give the first writer a private shallow copy of the tail array before either push.",
+        "before_after": "With immutable entries the two slot-two reads change from [“yes”, “yes”] to [“yes”, “later”]. The original first page still serves both readers.",
+        "mental_model_check": "What must be true of the saved rows for a shallow copy of the page to suffice?",
+        "expected_insight": "Rows must stay immutable after projection. Copying their references protects the page’s membership and order. Changing a nested row would still affect every page that points to it."
+      },
+      "transfer_check": {
+        "prompt": "Two editors open the same saved document and append different paragraphs. How can their working copies share previous paragraphs and still save independent revisions?",
+        "answer_key": "Use immutable paragraph records and give each editor a private list when that editor first changes the order or appends a paragraph. If paragraph contents can be edited in place, the paragraph being edited also needs isolation."
+      },
+      "takeaways": [
+        "Sharing saves space until a writer needs to change what the other readers can see.",
+        "When only one request remains on a page, it may fill the spare slot in place."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-capacity-and-release",
+      "title": "Module 5 — Make a full cache safe to retry",
+      "read_minutes": 7,
+      "stakes_hook": "A server has three pages. Two replies share a five-piece prompt on two of them, and another request holds the last page. A reader asks for one more piece. If the write fails now, the reader must be able to try again after the other request closes.",
+      "diagram_ascii": "pages 0,1: A and B share the prompt   page 2: C\nA append -> needs 1 private page       free: 0\nC closes -> page 2 reusable            free: 1\nA retry  -> copy tail to page 2        free: 0",
+      "mental_model": [
+        {
+          "label": "Price a write",
+          "explanation": "At page width three, a five-piece prompt uses two pages. Its tail has a physical spare slot, but two owners. A writer needs one free page. A sole owner could use its spare slot without allocating anything."
+        },
+        {
+          "label": "Make a refusal retryable",
+          "explanation": "Check that the pool has enough pages for the whole operation before changing tables, lengths or ownership. A refused request must still be able to produce the same scores as a fresh replay of its last successful prefix."
+        },
+        {
+          "label": "Close the last owner",
+          "explanation": "On close, remove the request’s table and subtract one owner for each page it held. When a count reaches zero, remove its lookup entry and return the physical page to the pool for another prompt."
+        },
+        {
+          "label": "Measure the reader’s wait",
+          "explanation": "Time from arrival to the first emitted piece includes prompt processing and queueing. Time between emitted pieces measures decode delay. Track both with occupied page counts and refusal rates when deciding whether sharing helped a busy service."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const width = 3, length = 5, owners = 2;\nconst free = 0;\nconst needsPage = length % width === 0 || owners > 1;\nconst canAppend = free >= Number(needsPage);",
+        "question": "What does canAppend report, and which parts of the original request must a failed append preserve?",
+        "why_intuition_fails": "It reports false. The sixth logical position fits inside the current page, but writing there would change a page that another reader still owns. Keep both tables, all rows, the logical lengths and the counts exactly as they were."
+      },
+      "one_variable_flip": {
+        "change": "Change only the number of free pages from zero to one.",
+        "before_after": "Before release the append is refused at length five. After one unrelated page is released, a retry can copy the tail and reach length six.",
+        "mental_model_check": "Why must a retry use logical position five even if the allocator chooses physical address two?",
+        "expected_insight": "The sixth piece follows five committed pieces. Its numeric position comes from that count, while the new page address only locates storage and may have held unrelated rows earlier."
+      },
+      "transfer_check": {
+        "prompt": "A ticket service must reserve two adjacent seats together. Only one is free. What state must be preserved so a later retry can safely succeed?",
+        "answer_key": "Check both seats before committing either reservation. A refusal leaves the seat map and buyer history unchanged. A later release can make room just as a closing request can free a cache page."
+      },
+      "takeaways": [
+        "Estimate free pages from ownership and tail occupancy before publishing any part of a request change.",
+        "On final release, erase lookup entries as well as data so an old identity cannot reach a reused page."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Causal attention and replay"
+      },
+      {
+        "id": "D2",
+        "title": "Prefix identity and shared ownership"
+      },
+      {
+        "id": "D3",
+        "title": "Capacity, retries, and release"
+      },
+      {
+        "id": "D4",
+        "title": "Scheduling and serving fidelity"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "One short reply in a padded batch",
+        "scenario": "A chat service processes prompts of 3 and 8 tokens together. Each token should read only its own prompt up to its position. Changing the five filler tokens in the short prompt changes its third output, although every attention row still sums to 1. Which change would make the batched result match the short prompt processed alone?",
+        "options": {
+          "A": "Give every filler position the lowest score observed among the real tokens, then renormalize over the eight positions for each request.",
+          "B": "Replace each filler value vector with zeros, keep its score in the normalizing sum, and compare the resulting third output with the single-request trace.",
+          "C": "Exclude filler and future positions from each row before computing weights. Compare the output for each real token with the output for that same token in the unpadded request.",
+          "D": "Normalize over all eight positions once per row, discard contributions from invisible tokens, and retain the original weights on the visible tokens."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "A pause halfway through the prompt",
+        "scenario": "A decoder represents position by rotating each new query and key before computing their dot product. The first chunk has 4 tokens and the second has 2. Cached keys match their saved copies, but the fifth token's query matches the rotation used at position zero. Which repair and replay would preserve the uninterrupted six-token result?",
+        "options": {
+          "A": "Leave the saved keys in place, rotate incoming queries and keys at positions four and five, and compare both resumed rows with full replay.",
+          "B": "Restart each chunk at position zero for both queries and keys, keep the older saved rows, and compare the six winning token IDs.",
+          "C": "Use positions four and five for incoming keys, leave the two queries at chunk-local positions, and compare score vectors after normalization.",
+          "D": "Rotate the saved keys forward by four places when resuming, leave incoming positions at zero and one, and inspect both resumed rows."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "The row that changes during lunch",
+        "scenario": "A decoder accepts an array of key and value numbers for one token at a time. The caller may reuse that array as soon as the call returns. A trace records position 0 correctly at first. After position 1 arrives, reading position 0 returns the new numbers. Which change meets that calling contract?",
+        "options": {
+          "A": "Record the caller's array address with the logical position, then use the saved address to retrieve the right numbers during later attention.",
+          "B": "Copy the incoming numbers before returning. Test the saved rows by overwriting the caller’s arrays after the call and then decoding the next token.",
+          "C": "Hold the caller's array until its successor arrives, then copy the older row into permanent storage immediately before ingesting the next token.",
+          "D": "Copy the outer list of row objects before returning, keep their numeric arrays by reference, and test isolated calls with fresh caller buffers."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "Identical words at the end",
+        "scenario": "Two requests use the same model and position rules. Their first 16 tokens differ, followed by the same 8 tokens at the same positions. The server stores keys and values from every layer. A proposed lookup would share the last block based only on those 8 token IDs. Which reuse rule preserves full-replay scores for both requests?",
+        "options": {
+          "A": "Match the eight token IDs, their block position, and the number of cached layers, then attach the existing block to the second request.",
+          "B": "Match the complete preceding token history as well as the block and model context, computing fresh rows past the first disagreement.",
+          "C": "Share blocks at equal positions when their text and position encodings match, and allocate private blocks for any later generated tokens.",
+          "D": "Compare only the embedding vectors for those eight tokens before reusing the block, since matching vectors represent identical model inputs at those positions."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "Two revisions behind one endpoint",
+        "scenario": "A service rolls out revised model weights to half its requests. Both versions use the same tokenizer, token IDs, row width, and 32-token introduction. Each day brings thousands of exact prompt repeats within each version. Which prefix-cache policy can retain those hits while guaranteeing each version gets the rows it would compute on its own?",
+        "options": {
+          "A": "Route lookups by the public endpoint name and tokenizer version, then reuse the saved prefix if its length and block boundaries match.",
+          "B": "Compare the first generated token across revisions before serving a shared entry, and allow sharing whenever both versions choose that same token.",
+          "C": "Use the token IDs and row width as the lookup, then retire entries after the rollout completes and the older workers drain.",
+          "D": "Include an immutable model revision in the lookup alongside exact prefix identity and reuse entries only inside a matching model context."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "One spare block for two writers",
+        "scenario": "Two replies share a 6-token prefix in two 4-slot blocks. The first block is full and the tail has two occupied slots. The pool has one spare block. Each reply must append one different token, and both six-token prefixes must stay intact. Which ownership change lets both appends succeed?",
+        "options": {
+          "A": "Copy the tail for the first writer, keep its ownership claim on the original until release, and require a copy on every shared-tail write.",
+          "B": "Give both writers distinct logical tail block numbers that resolve to the same backing block, then advance each reply's length after its own write.",
+          "C": "Copy the occupied tail into the spare for the first writer, retarget that writer, and let the sole remaining owner append in place.",
+          "D": "Give each reply a private copy of both prefix blocks before either append, then use the two unused positions in each new tail."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "A promise for the next two steps",
+        "scenario": "A pool holds 8 blocks of 4 tokens. Three active replies share two full prefix blocks and each owns a private block containing 3 tokens. All three have been promised two more appends without waiting. A fourth request with the same prefix wants one token immediately. Eviction is disabled. Which admission decision honors every existing promise?",
+        "options": {
+          "A": "Defer the fourth reply until a block is released, because each existing reply needs one of the three spares for its second append.",
+          "B": "Admit the fourth reply against the two shared prefix blocks, charging its first private block only after the first token has been returned.",
+          "C": "Admit the fourth reply using one spare block, since the three private tails already have three vacant token slots between them.",
+          "D": "Defer until one active reply fills its private tail, then use the newly occupied last slot as evidence that enough capacity remains."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "Retry after an empty free list",
+        "scenario": "A reply shares its partly filled tail with a lookup entry that another live request still needs. A decode step must append one token, but the pool reports 0 free blocks. The scheduler will retry the identical step after an unrelated release. Which behavior makes the failure observable and lets the retry produce exactly one new token?",
+        "options": {
+          "A": "Remove the reply's reference to the shared tail first, return exhaustion if allocation fails, and reconstruct the old reference from the retry token.",
+          "B": "Advance the reply's length before allocating, retain the failed length for accounting, and let the retry write at the next available logical position.",
+          "C": "Write into the shared tail temporarily, return an exhaustion signal, and copy the updated tail on retry when a free block appears.",
+          "D": "Check for a spare before changing ownership or length, report exhaustion, then replay the original append when a block becomes available."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "The cancellation that arrived late",
+        "scenario": "The server reuses a numeric request slot immediately after a reply finishes. A cancellation message from the old reply may arrive 20 milliseconds later. Its arrival must never release blocks belonging to a newer reply in the same slot. The transport can redeliver messages. Which cancellation design satisfies both requirements?",
+        "options": {
+          "A": "Use the numeric slot as the cancellation key, process each received message once per network connection, and log the released block count.",
+          "B": "Delay recycling each numeric slot for ten milliseconds after completion, then treat the first cancellation for that slot as authoritative.",
+          "C": "Attach a unique lifetime identifier to the slot, check it against the active reply, and make closing that lifetime idempotent.",
+          "D": "Allow a cancel message to release only blocks with one remaining owner, since shared prefix blocks may still belong to active replies."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "One long prompt beside a live reply",
+        "scenario": "One device runs a single piece of work at a time. A live reply needs 4 milliseconds of work per token, with at most 20 milliseconds between completed tokens. A waiting prompt needs 40 milliseconds before it can generate text. Its preparation can pause at any boundary without extra cost. Which schedule finishes preparation while meeting the live reply's bound?",
+        "options": {
+          "A": "Run one 20 millisecond preparation chunk between successive decode steps, and collect completed tokens immediately after each four millisecond decode.",
+          "B": "Limit preparation between decode steps to 16 milliseconds, preserve its progress, and interleave the remaining preparation with later decode steps.",
+          "C": "Alternate a 24 millisecond and a 16 millisecond preparation chunk around decode steps, using the shorter second chunk to absorb the first overrun.",
+          "D": "Prepare the entire prompt after a decode step completes, then issue five successive decode steps to restore the reply's average completion rate."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "A fast guess for the next word",
+        "scenario": "A fast model proposes red or blue with probabilities 0.75 and 0.25. The serving model should emit red with probability 0.25 and blue with probability 0.75. Approval already accepts one third of red proposals and every blue proposal. The server must emit one word this step. What should happen after a proposal is rejected?",
+        "options": {
+          "A": "Draw again from the fast model after each rejection and apply the same approval test repeatedly until some proposal is accepted.",
+          "B": "Draw once from the serving model's original probabilities after each rejection, preserving the intended distribution for all requests that reach this path.",
+          "C": "Choose red and blue with equal probability on rejection, using the fact that accepted proposals currently contribute equal amounts of both colors.",
+          "D": "Emit blue whenever a proposal is rejected, since accepted red proposals already supply all of the required red probability."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "Which speedup can you ship?",
+        "scenario": "A prefix-sharing change claims 30 percent faster replies. The old run used 64 different introductions, while the new run used one repeated introduction. The service must handle both patterns and preserve scores at every step. You have a recorded traffic sample and capacity for two complete replays. Which comparison supports a rollout decision?",
+        "options": {
+          "A": "Replay identical arrivals and inputs on both versions, compare scores each step, and report first-token delay, whole-reply latency and memory by prefix reuse.",
+          "B": "Run the old version on unique introductions and the new version on repeats, then stratify each run by output length to control for decoding work.",
+          "C": "Use repeated introductions on both replays, compare peak tokens per second, and estimate unique-prefix memory demand by scaling the repeated-prefix result.",
+          "D": "Compare the fastest new run with the median old run, then verify the final chosen token on each request that completes within its deadline."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "title": "The attention weight changes when a chat resumes",
+      "pager_alert": "Token two gives token one 41.94% of its attention when your chat server processes the two-token test prompt in one call. Replay the pair on an empty cache, keeping it in memory between two one-token calls, and the weight rises to 50%. Trace the first calculation that differs before you resume serving replies.",
+      "observable_symptom": "With the pair in the verification suite, the first output row is identical on both paths. The second row changes from about [0.4194, 0.5806] to [0.5, 0.5] when the cache takes two calls.",
+      "socratic_rules": [
+        "Replay the two tokens as one chunk. Which cached key and current query contribute to token one’s share of the second output?",
+        "Keep verify.test.mjs unchanged. Record the cache length and the first attention score that differs across the two traces.",
+        "Change solution.mjs, run ftl verify, and explain why the same repair covers a prompt split into chunks of unequal length."
+      ],
+      "socratic_nudges": [
+        "The two value vectors are [1, 0] and [0, 1]. What does each coordinate of their weighted sum tell you?",
+        "Write down the query and keys used for token two in each replay. Which inputs to their dot products changed?",
+        "Where does token two sit in the new chunk? Where does it sit relative to the key already saved?"
+      ],
+      "invariants": [
+        "[INV-1] A two-token prompt produces the two causal attention rows",
+        "[INV-2] Resuming after one token preserves the second row's attention shares",
+        "[INV-3] Unequal chunks preserve both rotary frequencies at every position",
+        "[INV-4] Cache entries survive caller buffer reuse and rejected input chunks",
+        "[INV-5] Distinct queries and keys retain their own projections across calls"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "9bef1d6f8639deedd4b39b0ca40a9b78502f534b6c0f75cf4c06da41255b5a31",
+      "tier": "Core Mechanism Lab"
+    },
+    {
+      "id": "case-2",
+      "title": "Two suggested replies end with the same token",
+      "pager_alert": "Two suggested replies share the first six tokens of a message. The server records token 71 for the first reply and 82 for the second. When the client reads them back, both end in 82. Replay those two writes in order and find where the first reply loses its token.",
+      "observable_symptom": "The two replies have distinct sequence IDs and the right length. Reading the first reply immediately after appending to the second changes its final token.",
+      "socratic_rules": [
+        "Draw the two page tables just after fork. Each page holds four token slots. Predict which slots the two appends will reach.",
+        "Keep verify.test.mjs unchanged. Capture each reply's physical page IDs and token sequence after each write.",
+        "Run ftl verify after the repair. Account for each page when both replies are live and after each one closes."
+      ],
+      "socratic_nudges": [
+        "After six tokens, which physical page and slot hold token six? Where will token seven go?",
+        "Both replies contain the same first four tokens. How much storage does the pool spend on those four before and after the first append?",
+        "At zero free pages, which values and table entries must a caller still see if it retries the append later?"
+      ],
+      "invariants": [
+        "[INV-1] A six-token sequence spans two four-slot pages and releases both",
+        "[INV-2] Forked replies retain their own seventh token under interleaved appends",
+        "[INV-3] Forks share full pages and spend exactly one page to isolate a shared tail",
+        "[INV-4] A failed shared-tail append leaves both replies intact and can be retried",
+        "[INV-5] Forking at a full page preserves the prefix and allocates one new page per writer"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "a2f8baa51dd5b9bba4690ddc6a158fd91f354231656dd9273c44bbccea7d5a85",
+      "tier": "Fault Diagnosis Lab"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Serve two continuations from one saved prompt",
+      "pager_alert": "Your completion service admits two readers on the same five-piece prompt. With three rows per page, the first decode writes into the spare row of the shared second page. The second reader now sees the first reader’s choice. Later, reopening a closed prompt can return scores for a different story. Trace both requests through admission, decode and release.",
+      "observable_symptom": "Fresh replay predicts separate score pairs for the two readers. Interleaving their appends changes a page visible to both. After a close, a reused address can still answer to its old prompt.",
+      "socratic_rules": [
+        "createCache returns an object with blockSize, slots, sequences and prefixIndex. slots is an array indexed by page address. A free slot is null. An occupied slot has refs (the number of owners) and rows containing token, position, key and value.",
+        "sequences is a Map from request ID to { length, pages }, where pages lists physical addresses in token order. prefixIndex is a Map from a reusable prompt prefix’s signature to its page address. After the last request closes, its size must be zero.",
+        "Keep a flat token list for each request. allocatePrefillBlocks and appendDecodeToken each return two raw scores in order, [-score, score]. Compare both with a fresh replay. releaseSequence returns true when it closes a live request and false for an unknown or already closed ID.",
+        "On a refusal, record the tables, lengths, owner counts and lookup entries before retrying the same call.",
+        "Edit solution.mjs and run ftl verify. Explain which request can still read each page before and after the final close."
+      ],
+      "socratic_nudges": [
+        "Which prompts share their entire history through the page being looked up?",
+        "Which physical addresses appear in both tables immediately before the first append?",
+        "When a physical address is reused, what can still point to it under its former identity?"
+      ],
+      "invariants": [
+        "[INV-1] One request spans pages and yields fresh replay scores",
+        "[INV-2] A shared partial page detaches before either reply changes",
+        "[INV-3] A released page cannot answer under its former prefix",
+        "[INV-4] Admission and decode can retry after capacity refusals",
+        "[INV-5] Prefix hits respect earlier pages and a sole writer's changed tail",
+        "[INV-6] Interleaved requests retain private histories through pool reuse",
+        "[INV-7] Invalid input leaves every live request readable"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "46ab0d30a805997a1e2fea7de4bfcda6cc0175e37fd3622ff5952bc64e3c3581"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "Your writing service has 16 physical pages, four rows per page and eight readers on an identical six-piece prompt. Each admitted reader must be able to append three private pieces without waiting, even if all readers advance together. Design admission and storage for the largest guaranteed group. How would you check the guarantee on a busy server?",
+        "required_insights": [
+          "Initially every reader can reference the same two prompt pages. At length nine the full first page stays shared while each reader needs its own second and third pages.",
+          "For n readers the worst case uses 1 + 2n pages. Seven readers need 15, while eight need 17. Reserve enough capacity or queue the eighth before promising its three steps.",
+          "Preserve row order and logical position across the copy, then compare each reader’s scores with independent replay under interleaved writes. Measure wait times separately from page usage."
+        ],
+        "common_handwaves_to_probe": [
+          "Counting two current prompt pages ignores future simultaneous divergence.",
+          "Multiplying three pages by every reader double-counts the immutable first page.",
+          "A mean load of six readers cannot establish the promised bound for eight simultaneous arrivals."
+        ],
+        "socratic_follow_up": "The prompt is shortened by two pieces so it now ends exactly on a page boundary. Under the same three-piece promise, how many of the eight readers can start together?",
+        "cross_domain_mapping": "An image editor with immutable base tiles and private edited tiles can admit jobs using a common base allocation plus the worst-case private changes each active job can make.",
+        "passing_bar": "Derive the current and peak occupancy, size admission correctly in both prompt variants, and transfer the accounting to shared storage in another system."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "A two-piece prompt scored in one call gives its older piece an attention share of 0.42. In two calls of one piece each, the share becomes 0.50. Both calls pick the same next word and use the same fixed weights. Which trace would locate the first mismatch, and which replay would convince you the repair covers longer conversations?",
+        "required_insights": [
+          "Capture each token’s absolute position, projected query and saved key before comparing dot products. A resumed query at position zero can make an old key look too similar.",
+          "Compare the visible positions, scores before normalization and resulting shares at the earliest changed row. Distinguish a changed query angle from a stale saved key or mask.",
+          "Run split and full replay over identical prefixes with several uneven boundaries and compare every score within a stated tolerance. The winning token alone can agree on an incorrect row."
+        ],
+        "common_handwaves_to_probe": [
+          "Equal vector lengths only verify that rotation preserved magnitude. Direction can still differ.",
+          "A row whose shares sum to one can assign some of its mass to a future or padded token.",
+          "Matching the score against the current key can conceal a position reset because query and current key rotate together."
+        ],
+        "socratic_follow_up": "In a seven-piece replay split into groups of two, four and one, the current query matches the full run but the last group still diverges. Which earlier rows and visibility decisions would you compare?",
+        "cross_domain_mapping": "An audio stream can preserve sample amplitudes yet click after a pause when its phase counter restarts. Compare sample timestamps and phase against a continuous replay before trusting the recovered sound.",
+        "passing_bar": "Identify the first inconsistent intermediate value, distinguish at least two causes with evidence, test unequal boundaries, and map the timing error to another stream."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A report editor reuses paragraphs across drafts. It stores three paragraph references per page. Two readers start from the same five paragraphs, append different endings, then close their drafts. A third reader opens the original draft and sees one of those endings. How would you transfer what you learned serving replies to this editor and show where the analogy breaks?",
+        "required_insights": [
+          "Track the shared first page and the two-reader partial tail. The first writer needs a private tail, while unchanged paragraph contents may remain shared if their records are immutable.",
+          "A lookup must identify the saved draft revision through the page in question. Remove stale lookup entries at last release and test closing both drafts before reopening the original.",
+          "Unlike a forward-only decoder, an editor can change an earlier paragraph. Invalidate downstream cached layout that depends on that paragraph, and model durable saved revisions as owners if they keep pages live."
+        ],
+        "common_handwaves_to_probe": [
+          "A new draft ID with the same writable page table can still expose another editor’s changes.",
+          "Removing the draft from the open list leaves stale addresses reachable if a revision index still names them.",
+          "Counting only open readers can reclaim a page that a saved revision still needs."
+        ],
+        "socratic_follow_up": "An editor changes paragraph two and saves while both readers are offline. What should a new reader rebuild, and what can a reader reopening the older revision safely share?",
+        "cross_domain_mapping": "The decoder’s prefix becomes a document revision and its page table becomes an ordered paragraph list. Documents add middle edits and durable snapshots, so reader lifetime alone cannot specify ownership.",
+        "passing_bar": "Trace both writes and final releases, handle durable ownership and the middle edit, and distinguish reusable paragraph contents from layout that depends on earlier text."
+      }
+    ]
+  }
+}

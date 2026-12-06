@@ -1,0 +1,137 @@
+{
+  "slug": "tcp-bbr-lab",
+  "questions": [
+    {
+      "id": "Q01",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Averaging still admits the 20 packets/ms outlier; with clumps arriving every round the mean settles far above 1.7, and the windowed maximum downstream keeps the highest averaged value anyway.",
+        "B": "The 40 packets took about 24 ms to send, so the longer interval holds the sample near the 1.7 packets/ms that actually departed however tightly the ACKs are bunched, and unclumped samples are unaffected.",
+        "C": "A doubling cap lets consecutive clumps ratchet the estimate up by 2x per round, reaching the same flooded state three rounds later while also slowing a legitimate startup.",
+        "D": "On this path every ACK arrives in a clump, so every sample is discarded and the estimate never updates; real capacity changes become invisible."
+      },
+      "invariant_rationale": "A bandwidth filter that keeps the maximum believes its highest sample, so ACK timing must not be able to inflate one. Dividing by the longer of the send and ACK intervals bounds each sample by the rate at which the sender's packets actually departed; it remains a measurement of delivery, not a certificate of the link's physical capacity."
+    },
+    {
+      "id": "Q02",
+      "correct": "D",
+      "option_explanations": {
+        "A": "A 62 ms delay estimate includes 22 ms of queue, and tripling the multiplier on top of it holds roughly 577 packets in flight on a 200-packet pipe while pacing still wastes 38% of the link.",
+        "B": "Pacing at 3.1 on a 5.0 link idles 38% of capacity permanently; the low samples came from idle rounds and cross traffic, which say nothing about what the link can carry.",
+        "C": "A maximum RTT of 95 ms is mostly queue; sizing the window from it gives 950 packets in flight, which keeps that queue standing and raises the next maximum further.",
+        "D": "The disturbances in this trace are one-sided, so the extreme value is the least contaminated one: 5.0 packets/ms and 40 ms give a 200-packet pipe and a pacing rate that uses the whole link. Both remain estimates that later samples may revise."
+      },
+      "invariant_rationale": "Choose each filter from the direction in which the expected measurement errors push a sample. Queues, cross traffic and idle rounds lower observed delivery rate and raise observed round-trip time, so the windowed maximum rate and windowed minimum delay are the least contaminated values, provided ACK clumping is already kept from inflating the rate samples."
+    },
+    {
+      "id": "Q03",
+      "correct": "A",
+      "option_explanations": {
+        "A": "The health-check flights were delivered long ago, so the first response packet enters an empty pipe and its sample is tiny; keeping the limited mark alive across that restart stops the sample from retiring the 4 packets/ms peak.",
+        "B": "A 60-round window delays the same collapse to lull 61 and makes the sender six times slower to notice a real capacity drop, since a stale peak now survives 60 rounds.",
+        "C": "Startup at 2.77x discards a valid estimate and overshoots a shared bottleneck by up to a pipe of queue after every lull, which punishes the other flows on that link.",
+        "D": "Health checks every 100 ms mean the silence timer never fires, yet the pipe is just as empty; the trigger must follow what was in flight, not wall-clock gaps."
+      },
+      "invariant_rationale": "Whether a sample measures the link or the application is decided when the packet is sent, not when its ACK arrives. Packets sent into a pipe the application left empty measure the application, so they may raise the bandwidth estimate but never lower it."
+    },
+    {
+      "id": "Q04",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Rounds 6, 7 and 8 reach 8.3, 8.3 and 8.4, none of them 25% above the stored 8.1, so the count reaches three; a round that cleared the bar would reset both baseline and count. The sub-unity drain then removes the queue the 2.77x rounds left behind.",
+        "B": "Waiting for loss fills the one-pipe buffer completely, adding a full 30 ms of delay for every flow, and on deep buffers the loss may not arrive for seconds.",
+        "C": "One sub-doubling round can be a single delayed ACK or an idle application; exiting on it strands flows below capacity, and cruising at 1.0x keeps the startup queue standing.",
+        "D": "The plateau test is right, but at 1.0x arrivals equal departures, so the queue from the overshoot rounds never shrinks; only pacing below the link rate removes it."
+      },
+      "invariant_rationale": "The search phase ends when delivery has failed to rise meaningfully above a stored baseline across several rounds, a test that cumulative growth resets and one noisy round cannot trigger. The queue the search created must then be removed by sending below the link rate, because sending at the link rate preserves any queue that already exists."
+    },
+    {
+      "id": "Q05",
+      "correct": "C",
+      "option_explanations": {
+        "A": "At gain 1.0 arrivals equal departures and the 8 packets stay queued indefinitely; a shorter bandwidth window changes nothing because the estimate was never wrong.",
+        "B": "The probe adds a quarter pipe, not a whole one, and a 1.05 gain with no repayment still accumulates queue until the 66-packet cap stops it, only five times more slowly.",
+        "C": "Sending 25% above the link for one round trip queues 0.25 x 33 = 8.25 packets, about 10 ms; four such cycles reach the 66-packet cap. A following round at 25% below removes exactly that, so the cycle nets zero.",
+        "D": "A one-pipe cap leaves no room to put extra packets in flight, so the sender can never detect new capacity, and any ACK aggregation stalls it below the link rate."
+      },
+      "invariant_rationale": "Any interval spent above the bottleneck rate must be matched by an equal interval below it, so that the average gain over a cycle is exactly 1.0. A cycle averaging more than 1.0 converts the excess into a standing queue that grows until the in-flight cap stops it and then never drains."
+    },
+    {
+      "id": "Q06",
+      "correct": "C",
+      "option_explanations": {
+        "A": "The filter keeps a maximum, so it would adopt a higher sample immediately; none arrives because the sender never sustains a higher rate long enough to measure one.",
+        "B": "At 2.0x for a single packet interval the sender adds roughly one extra packet, still far too few to move a delivery-rate sample measured over a 42 ms round trip.",
+        "C": "A probe must stay above the link rate for one round trip so the extra packets are delivered and acknowledged while the gain is still high; the one-packet probes in the trace add under one packet and are never measured.",
+        "D": "Counting ACKs ties phase length to the delivery rate, 16 ms here and different on every path, so a probe still ends before one round trip of evidence returns."
+      },
+      "invariant_rationale": "A probe is an experiment whose result takes one round trip to come back. Each gain phase must therefore last at least one base round trip, measured from the moment that phase began, or the sender changes the input before it can observe the output."
+    },
+    {
+      "id": "Q07",
+      "correct": "D",
+      "option_explanations": {
+        "A": "A 20-packet burst still fills the buffer to its brim in one instant, and once the cap returns to 84 the stale pacing clock releases the remaining 40 together, so the bursts and the drops both remain.",
+        "B": "Ten packets per millisecond is five times the link rate; over 6 ms the link forwards 12 and 48 must queue, more than twice what the buffer holds.",
+        "C": "The stale send clock is still 2 s behind, so every packet is already eligible to leave; halving a rate that is not the binding constraint changes nothing.",
+        "D": "Restarting the pacing clock from the present spends only current capacity: arrivals at 2 packets/ms match the drain rate, so the 20-packet buffer is never stressed."
+      },
+      "invariant_rationale": "A pacing rate describes what the bottleneck can forward now. Capacity that went unused while the sender was idle or blocked no longer exists, so send opportunities must never accumulate; the pacing clock restarts from the present."
+    },
+    {
+      "id": "Q08",
+      "correct": "C",
+      "option_explanations": {
+        "A": "A cap of 150 packets is still three pipes of a 50 ms path and still rises with every millisecond of queue, so the feedback loop remains.",
+        "B": "Smoothing only slows the same loop: the average converges on 150 ms and the cap on 300 packets within a second.",
+        "C": "With the queue-free 50 ms sample still inside the window, the minimum excludes queueing delay, so the cap stays at two pipes of the real path and this sender can add at most about one pipe to the queue however long the delay becomes.",
+        "D": "If ACKs stall or the bandwidth estimate is stale and high, a pacer keeps emitting packets with nothing to stop it; the cap exists for exactly those moments."
+      },
+      "invariant_rationale": "The in-flight limit must be derived from properties of the path, not from the congestion currently on it. A windowed minimum round trip that holds a recent queue-free sample keeps queueing delay out of the limit, which breaks the loop where delay enlarges the window and the window enlarges delay."
+    },
+    {
+      "id": "Q09",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Delivery is a fact about packets, not about ACKs. Counting each packet once makes the delivered total equal what the link carried, so the estimate returns to 0.5 and the cap to 42, which removes the room for 14 extra queued packets.",
+        "B": "A hard-coded 4/3 is wrong on every path without that middlebox, where it would under-pace by 25%, and wrong again when the duplication pattern changes.",
+        "C": "Genuine ACKs released in a clump by a radio hop also arrive within 1 ms; discarding them loses real deliveries and leaves packets counted as in flight forever.",
+        "D": "Every sample on this path is inflated by the same factor, so their average is 0.67 as well, and averaging also drags the estimate down on idle rounds."
+      },
+      "invariant_rationale": "Every quantity in the model is derived from the delivered count, so it must advance exactly once per packet delivered. Counting acknowledgment messages instead of delivered packets lets the return path inflate bandwidth and deflate in-flight at the same time."
+    },
+    {
+      "id": "Q10",
+      "correct": "B",
+      "option_explanations": {
+        "A": "A cached value is never re-validated: after a route change every flow inherits a stale floor, and with no probing no flow deliberately creates the conditions to observe the queue-free delay again.",
+        "B": "The minimum equals propagation delay only if the queue was empty when sampled. One flow's probe removes just its own packets; probes that overlap across the flows holding the queue are what let arrivals dip below the link rate, making a 20 ms sample likely though not certain each cycle.",
+        "C": "Paths do change, and the ninth flow's all-time minimum is 32 ms, which overstates its pipe by 60% and makes it hold extra packets in the queue permanently.",
+        "D": "The queue belongs to the eight incumbents; a lone newcomer draining to 4 packets still waits behind their 12 ms of packets and learns nothing."
+      },
+      "invariant_rationale": "A minimum round-trip sample equals the path's propagation delay only when the bottleneck queue is empty. Because the queue is shared, one flow backing off removes only its own packets; the floor becomes observable when aggregate arrivals stay below the service rate long enough, which requires the flows holding the queue to keep probing as well."
+    },
+    {
+      "id": "Q11",
+      "correct": "D",
+      "option_explanations": {
+        "A": "A multiplier of 6 keeps six pipes in flight on every path that was not rerouted, tripling standing queues fleet-wide to patch one failure, and still fails for a path seven times longer.",
+        "B": "Freezing the estimate hides the symptom while the cap stays at 0.67 of the pipe, so delivery remains at 3.3 packets/ms and pacing at 5 just builds sender-side backlog.",
+        "C": "Ordinary congestion also doubles RTT; restarting at 2.77x gain on that signal makes thousands of flows surge into an already congested link together.",
+        "D": "A drained-queue sample is a fresh measurement of the path, so it may raise the minimum. With bandwidth decayed to 3.3 the cap becomes 2 x 3.3 x 120, about 800 packets, two pipes at the current rate, so it stops binding and the 1.25x probe rounds rediscover 5 packets/ms over the next few cycles."
+      },
+      "invariant_rationale": "An expired estimate must be replaced by a fresh measurement, not merely compared with it. A minimum that can only fall encodes the best path the flow has ever seen, and sizing the window from a path that no longer exists starves the flow; once corrected, the limit follows the current bandwidth estimate and probing restores the rate."
+    },
+    {
+      "id": "Q12",
+      "correct": "B",
+      "option_explanations": {
+        "A": "A 2 s hold from entry costs a 20 ms path 20% of its sending time, and on a path with several seconds of queue it is still too short.",
+        "B": "Gating on drained in-flight plus a completed round means the samples kept were sent into a nearly empty pipe, so they exclude this flow's own queue; the cost scales with the path's round trip instead of being a fixed 200 ms.",
+        "C": "The correction depends on the bandwidth and minimum-delay estimates that the probe exists to validate, so an error in either one is fed straight back into the result.",
+        "D": "A 0.75x round removes only this flow's own quarter pipe; queue held by other flows remains, so the floor stays hidden exactly where the probe is most needed."
+      },
+      "invariant_rationale": "The probe's sample is valid only if it was taken after the flow's own queue has drained. The hold must therefore be timed from the moment in-flight reaches the floor and must span both the fixed 200 ms and one full packet-timed round begun in that state, not be timed from the moment the state is entered."
+    }
+  ]
+}

@@ -1,0 +1,556 @@
+{
+  "schema_version": 2,
+  "slug": "raft-consensus-lab",
+  "order": 3,
+  "title": "Raft Consensus & Split-Brain Fault Injector",
+  "summary": "Term-first elections, AppendEntries log matching, commit safety across leader changes, quorum-confirmed reads and crash recovery, each stressed with scripted partitions, crashes and restarts.",
+  "url": "https://freetolearn.world/raft-consensus-lab.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-one-ordered-list",
+      "title": "Module 1 — Why Three Computers Must Agree on One Ordered List",
+      "read_minutes": 5,
+      "stakes_hook": "A bank keeps your balance on three computers, a group called a cluster, so that one dead machine never loses your money. At 03:12 the network between them hiccups for six seconds. Two of the machines, call them S1 and S3, each decide they are in charge of accepting changes. One accepts a 500 dollar withdrawal, the other a 400 dollar transfer, both against the same 600 dollar balance. Both customers see success. When the network heals, the second entry of their change lists disagrees, and no rule says which is true. Keeping copies, called replication, was easy. Keeping every copy in the same order, through crashes and network failures, is the problem this course teaches you to solve.",
+      "diagram_ascii": "client = the program asking for a change; S1, S2, S3 = the cluster\nclient: \"withdraw 500\"              client: \"transfer 400\"\n         |                                   |\n         v                                   v\n  [ S1: in charge? ]  X  link down  X  [ S3: in charge? ]\n    slot 1: deposit 600                  slot 1: deposit 600\n    slot 2: withdraw 500 (tentative)     slot 2: transfer 400 (tentative)\n  two tentative slot 2 entries: at most one may become agreed history",
+      "mental_model": [
+        {
+          "label": "One ordered list of changes",
+          "explanation": "Every server keeps a numbered list: slot 1 deposit 600, slot 2 withdraw 500. The front part the group has agreed on, the committed history, is identical on every server, and a server's balance comes from replaying it from slot 1. The newest slots may still be tentative, and those can differ between servers for a while."
+        },
+        {
+          "label": "One writer at a time",
+          "explanation": "Only one server at a time, the leader, should fill the next empty slot; the others copy what it sends. A leader that has not yet heard it was replaced may briefly fill the same slot with something else. Left unchecked that is split brain, the failure every later rule in this course prevents by keeping such slots tentative."
+        },
+        {
+          "label": "A majority must hold it before anyone says yes",
+          "explanation": "With 3 servers, a change made by the current leader counts as committed once 2 of them store it. Any two groups of 2 out of 3 share at least one server, so no later leader can be chosen without someone who has seen the change. An unfinished change from an earlier leader becomes committed only when a later change from the current leader does."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const majority = (n) => Math.floor(n / 2) + 1;\nconst survives = (n) => n - majority(n);\nconsole.log(majority(3), survives(3));\nconsole.log(majority(4), survives(4));\nconsole.log(majority(5), survives(5));",
+        "question": "Each line prints the majority size and how many servers can fail while a majority still remains. Going from 3 servers to 4 costs one more machine; how many failures does the 4-server cluster survive?",
+        "why_intuition_fails": "It prints 2 1, then 3 1, then 3 2. Four servers still survive only one failure, because the majority grew from 2 to 3. Intuition says more machines means more safety, but an even-sized cluster pays for an extra server and gains nothing: lose two of four and the remaining two cannot outvote a possible other pair. Tolerance improves only at odd sizes: 3 survives 1, 5 survives 2, 7 survives 3."
+      },
+      "one_variable_flip": {
+        "change": "Change the rule for 'saved' from 'the leader stored it' to 'a majority of servers stored it', and keep everything else the same.",
+        "before_after": "Before: S1 alone holds withdraw 500, tells the customer yes, then dies; S2 and S3 never saw it, so the withdrawal vanishes. After: S1 waits for S2's copy before saying yes; S1 dies, and S2 still holds withdraw 500 in slot 2.",
+        "mental_model_check": "If S1 said yes after S1 and S2 both stored the change, and then both S1 and S2 were destroyed for good, would the change still be safe in a 3-server cluster?",
+        "expected_insight": "A yes is a promise that the change outlives every failure the cluster is sized for. One copy dies with one machine. A majority copy survives any single failure among 3 servers, because every pair that could carry on includes a server holding the change. Losing two of three for good exceeds what 3 servers ever promised, so the answer is no."
+      },
+      "transfer_check": {
+        "prompt": "A company requires two of its three directors to sign any contract. How does that signing rule mirror the majority rule here, and what is the equivalent of two servers both believing they are in charge?",
+        "answer_key": "Any two signing pairs share a director, so two conflicting contracts can both be fully signed only if that shared director signs both. Seeing both is not enough: the shared director must refuse the second, conflicting signature, just as the overlap server refuses a conflicting change. Two directors each signing alone and telling the customer it is done is split brain. What breaks: a person remembers a signature after a nap, while a server must write it to disk or forget it on restart."
+      },
+      "takeaways": [
+        "Replication means keeping copies on several machines; the hard part is every copy applying the same changes in the same order while machines crash and links drop.",
+        "A change from the current leader is committed once a majority stores it, because any two majorities of the same group share a member; tentative slots at the end of a list can still be replaced.",
+        "Use odd cluster sizes: 3 servers survive 1 failure and 5 survive 2, while a fourth or sixth server adds cost without adding tolerance."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-terms-and-elections",
+      "title": "Module 2 — Terms and Elections: Choosing One Leader at a Time",
+      "read_minutes": 6,
+      "stakes_hook": "A five-server cluster loses its leader at 09:00:00. Each follower waits a random 150 to 300 milliseconds for a heartbeat that never comes, then asks the others for their vote. If two followers time out together and each collects enough votes, you get two leaders, which is the bank disaster from Module 1. Raft, the agreement protocol this course builds, prevents it with a counter called the term and one promise: each server gives at most one vote per term. With 5 servers a win needs 3 votes, and two candidates cannot both collect 3 out of 5.",
+      "diagram_ascii": "term 6: S1 leads -----X crash\nterm 7: S2 timer fires -> term 7, votes for itself, asks S3 S4 S5\n        S3: yes (no vote yet in 7)   S4: yes   S5: no reply\n        S2 holds 3 of 5 votes -> leader for term 7\nrule A: one vote per server per term\nrule B: see a higher term -> adopt it and become a follower first\nrule C: refuse a candidate whose log is behind your own",
+      "mental_model": [
+        {
+          "label": "Term: a numbered reign",
+          "explanation": "Time is cut into terms 1, 2, 3 and so on, and each term has at most one leader. Every message carries the sender's term, so a server can tell a current leader from one that was replaced while it was cut off."
+        },
+        {
+          "label": "Term-first rule",
+          "explanation": "On any message, compare terms before anything else. Higher term than mine: adopt it, clear my vote, become a follower. Lower term: reject it. A leader in term 6 that hears term 7 stops leading immediately."
+        },
+        {
+          "label": "One vote per term",
+          "explanation": "A server records who it voted for in the current term and refuses every other candidate in that term. Winning takes 3 of 5 votes, and two groups of 3 share a server, so two winners would need one server to vote twice."
+        },
+        {
+          "label": "Up-to-date check",
+          "explanation": "A voter compares the last entry of its log with the candidate's: the higher last term wins, and with equal last terms the longer log wins. A voter refuses any candidate whose log is behind its own."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const upToDate = (cand, voter) =>\n  cand.lastTerm !== voter.lastTerm ? cand.lastTerm > voter.lastTerm\n                                   : cand.lastIndex >= voter.lastIndex;\nconst voter = { lastTerm: 4, lastIndex: 3 };\nconsole.log(upToDate({ lastTerm: 2, lastIndex: 9 }, voter));\nconsole.log(upToDate({ lastTerm: 4, lastIndex: 3 }, voter));",
+        "question": "The voter's log ends at index 3 with an entry from term 4. A candidate holding nine entries, the last one from term 2, asks for its vote, and then a second candidate asks. What do the two lines print?",
+        "why_intuition_fails": "It prints false, then true. The nine-entry candidate looks more complete, but its last entry is from term 2, so it missed whatever leaders wrote in terms 3 and 4; its extra length is stale history that never reached a majority. Raft compares the last term first and uses length only to break ties. The second candidate's log ends exactly where the voter's does, and an equal log is acceptable, so it is eligible for the vote. Whether it actually receives it also depends on the voter's term and on whether the voter has already voted in this term."
+      },
+      "one_variable_flip": {
+        "change": "Flip the comparison order in the vote check: compare log length first, and use the last entry's term only as the tie-breaker.",
+        "before_after": "Before: candidate (last term 2, 9 entries) is refused by voter (last term 4, 3 entries). After: 9 > 3, so the vote is granted; the stale candidate can win and overwrite the term-4 entry at index 3 on its followers, even if that entry was already committed.",
+        "mental_model_check": "Why can a log be long and still be missing an entry that a majority of servers already stored and acknowledged?",
+        "expected_insight": "Length counts entries a server received, not entries that survived. A leader cut off from the majority can keep appending entries nobody else ever stores. The last term shows which reign a server most recently heard from. A committed term-4 entry sits on a majority whose logs end in term 4 or later, so comparing terms first stops any candidate lacking it from collecting 3 votes."
+      },
+      "transfer_check": {
+        "prompt": "A distributed lock service hands out each lock with a number that increases on every grant, and the storage system rejects any write carrying a lower number than one it has already seen. How does that number map to the term, and where does the mapping stop working?",
+        "answer_key": "The lock number is a term: a paused client that wakes holding number 33 is rejected once storage has seen 34, just as a term-6 leader is rejected after term 7 begins. What holds: stale authority is refused by comparing numbers, not clocks. What breaks: the check protects only writes that pass through that one storage system, so anything the paused client sends elsewhere goes unfenced, whereas every Raft server checks the term on every message."
+      },
+      "takeaways": [
+        "Compare terms before doing anything else with a message: a higher term means adopt it and step down, a lower term means reject it.",
+        "One vote per server per term plus overlapping majorities gives at most one leader per term without trusting any clock.",
+        "Elect by last term first and length second; a long log of stale entries must lose to a shorter log that ends in a newer term."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-log-matching-and-commit",
+      "title": "Module 3 — Matching Logs and Knowing When a Write Is Permanent",
+      "read_minutes": 7,
+      "stakes_hook": "A five-server ledger told a client that the write in slot 2 was permanent. The entry was stored on three of the five machines, which is a majority. Seconds later the leader crashed, a different server won the next election, and all five machines ended up with another value in slot 2. No disk failed and no message was corrupted. The leader had counted copies of an entry created under an earlier leader, and for those entries a majority of copies proves nothing. Two rules make 'permanent' true: followers verify that their log matches before appending, and a leader counts copies only of entries from its own term.",
+      "diagram_ascii": "index:     1    2    3      (each cell = the term that wrote that entry)\nS1 (L4)    1    2    4   <- leader of term 4\nS2         1    2    4\nS3         1    2    4   index 3 (term 4) on 3 of 5 -> commit 1..3\nS4         1\nS5         1    3        <- log ends in term 3 < 4: S1 S2 S3 refuse it\nbefore index 3 existed, S5 (last term 3 > 2) could win and erase index 2",
+      "mental_model": [
+        {
+          "label": "The consistency check",
+          "explanation": "Each append message says: this entry goes right after index 1, whose term is 1. A follower holding a different term at that index refuses. The leader then steps back one index and retries until the logs agree, and overwrites the follower's conflicting tail."
+        },
+        {
+          "label": "Log matching",
+          "explanation": "If two logs hold an entry with the same index and the same term, they are identical from slot 1 up to that index. So one pair of numbers, last index and last term, summarises a server's entire history."
+        },
+        {
+          "label": "Commit only your own term",
+          "explanation": "A leader marks an index committed only when a majority stores an entry from the leader's current term at that index. Older entries become committed along with it, never by counting their own copies."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const log = [null, 1, 2], currentTerm = 4;  // log[i] = term of entry i\nconst match = [2, 2, 2, 1, 1];              // highest index on S1..S5\nconst copies = (n) => match.filter((m) => m >= n).length;\nlet commit = 1;\nif (copies(2) >= 3 && log[2] === currentTerm) commit = 2;\nconsole.log(copies(2), commit);",
+        "question": "S1 leads term 4, and index 2, written in term 2, is stored on S1, S2 and S3, which is a majority of five. The line prints the number of copies of index 2 and then the commit index; what are the two numbers?",
+        "why_intuition_fails": "It prints 3 1. Three of five servers store index 2, but log[2] is a term-2 entry and the leader is in term 4, so the count is ignored. Intuition says a majority copy is permanent. It is not: S5 may hold a term-3 entry at index 2, and S2, S3 and S4 would each vote for S5 because their own logs end in term 2 or earlier. S5 would then replace index 2 on every server."
+      },
+      "one_variable_flip": {
+        "change": "Append one entry from the leader's own term 4 at index 3 and replicate it to S2 and S3; the commit rule itself stays exactly the same.",
+        "before_after": "Before: log terms [1, 2], match [2, 2, 2, 1, 1], commit stays at 1. After: log terms [1, 2, 4], match [3, 3, 3, 1, 1]; the same test at index 3 passes, commit jumps to 3, and index 2 is committed along with it.",
+        "mental_model_check": "Once index 3 from term 4 is on S1, S2 and S3, which servers would still vote for S5, whose log ends in term 3?",
+        "expected_insight": "The term-4 entry changes who can win. S1, S2 and S3 now end in term 4, so each refuses S5, which is left with 2 votes of 5: its own and S4's. Every server that can still be elected holds index 3 and, by log matching, index 2 too. That is what committed means: no future leader can lack it. New leaders therefore append an empty entry of their own term right after winning."
+      },
+      "transfer_check": {
+        "prompt": "Git refuses a normal push when the remote branch has commits your local branch does not contain, and a commit hash identifies its entire ancestry. How do those two behaviours map to the append consistency check and log matching, and what does a forced push correspond to?",
+        "answer_key": "The commit hash plays the role of index plus term: equal hashes mean equal history, which is log matching. The rejected push is the failed consistency check, and pulling first is the leader stepping back to the point of agreement. A forced push is a leader overwriting a follower's conflicting tail. What breaks: Git lets anyone force over shared history, while Raft only ever overwrites entries that were never committed."
+      },
+      "takeaways": [
+        "An append succeeds only if the follower's entry just before it has the expected index and term, which keeps every log identical to the leader's up to that point.",
+        "Stored on a majority is not the same as committed: count copies only for entries of the leader's current term, and let older entries commit with them.",
+        "A new leader should append an entry of its own term immediately, because until that entry commits it cannot know how far its log is committed."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-crash-recovery-split-brain",
+      "title": "Module 4 — Crashes, Restarts and What Must Reach the Disk First",
+      "read_minutes": 6,
+      "stakes_hook": "A three-server cluster that records which database is the primary showed two leaders in term 9 for four seconds. Each leader told a different client that its change was saved at index 12. The disks were healthy. One server, S2, had lost power for 800 milliseconds at the wrong moment: it had saved the new term number, answered yes to S1's request for its vote, and died before saving who it had voted for. When it came back it remembered term 9, found no vote on record, and said yes to S3 as well. A missing write of a few bytes created two leaders.",
+      "diagram_ascii": "S2 during term 9                           S2's disk afterwards\n1. vote request from S1 arrives            term=8  vote=none\n2. write term=9                            term=9  vote=none\n3. reply \"yes\" to S1    <-- too early      term=9  vote=none\n4. POWER LOSS (vote=S1 was only in memory) term=9  vote=none\n5. restart; S3 asks for a term-9 vote      term=9  vote=none -> \"yes\"\nresult: S1 and S3 each count 2 of 3 votes in term 9",
+      "mental_model": [
+        {
+          "label": "Three things must survive a crash",
+          "explanation": "The current term, the vote cast in that term, and the log entries. Everything else, such as the commit index and who the leader is, can be rebuilt from messages after a restart. Lose any of the three and a server can contradict a promise it already made."
+        },
+        {
+          "label": "Write, flush, then reply",
+          "explanation": "A reply is a promise other servers act on at once. So the order is: update the state, force it to disk with fsync, the call that returns only when the bytes are physically stored, and only then send the vote or the acknowledgement."
+        },
+        {
+          "label": "Restart as a follower",
+          "explanation": "A restarted server reloads term, vote and log, starts as a follower, and waits to hear from a leader. It never resumes leading from memory, because the cluster may have moved on by several terms while it was down."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const disk = { term: 9, votedFor: null };  // crash hit before vote was saved\nconst grant = (d, term, from) =>\n  term === d.term && (d.votedFor === null || d.votedFor === from);\nconsole.log(grant(disk, 9, \"S3\"));\nconst good = { term: 9, votedFor: \"S1\" };  // vote flushed before the reply\nconsole.log(grant(good, 9, \"S3\"), grant(good, 9, \"S1\"));",
+        "question": "S2 answered yes to S1 in term 9 and then lost power. After the restart, S3 asks for S2's term-9 vote. What does each line print, and how many leaders can term 9 have in the first case?",
+        "why_intuition_fails": "It prints true, then false true. With the vote missing from disk, S2 says yes to S3 although S1 already counted its yes, so S1 and S3 each hold 2 of 3 votes: two leaders in term 9. Intuition says saving the term is enough, because the term is what orders leaders. But the one-vote promise lives in votedFor. With it flushed, S3 is refused, while a retry from S1 is answered yes again, harmlessly."
+      },
+      "one_variable_flip": {
+        "change": "Move the single step that flushes the vote to disk from after the reply to before it; no other logic changes.",
+        "before_after": "Before: a crash between reply and flush leaves disk {term 9, vote none}; S2 grants S3; leaders in term 9 = 2. After: a crash before the flush means no reply was sent, and a crash after it leaves {term 9, vote S1}; S2 refuses S3; leaders in term 9 = 1.",
+        "mental_model_check": "With the flush first, what does S1 observe if S2 crashes after writing the vote but before sending its reply, and is that outcome safe?",
+        "expected_insight": "Durability before reply leaves only safe crash windows. If S2 dies before the flush, no promise left the machine. If it dies after the flush but before replying, S1 sees a lost reply and retries, and the recorded vote makes S2 answer yes to S1 again and no to everyone else. The promise and the record can no longer disagree."
+      },
+      "transfer_check": {
+        "prompt": "A payment service calls a card network to charge 80 dollars, and only afterwards writes 'charged' to its own database. Where is the same crash window as in the lost vote, what does the customer experience, and what is the equivalent of flushing before replying?",
+        "answer_key": "The charge is the reply that left the building; the database row is the saved vote. A crash between them restarts a service that does not remember charging, so it charges again: 160 dollars instead of 80. The fix mirrors Raft: durably record the intent under a unique request ID before calling out, so a restart repeats the same charge instead of creating a new one. What differs: the card network must also deduplicate by that ID."
+      },
+      "takeaways": [
+        "Term, vote and log must be on disk before any reply that depends on them is sent; a promise made from memory is forgotten by a crash.",
+        "Two leaders in different terms are normal during a partition and harmless; two leaders in the same term mean some server voted twice.",
+        "A retry from the same candidate may be answered yes again; the violation is a yes to two different candidates in one term."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-fresh-reads-exactly-once-writes",
+      "title": "Module 5 — Running a Real Service: Fresh Reads and Run-Once Writes",
+      "read_minutes": 7,
+      "stakes_hook": "A key-value store built on Raft takes 60,000 requests per second, 95 percent of them reads. Two bugs appear only during leader changes. First, a leader cut off from the other servers keeps answering reads from its own memory for 250 milliseconds and returns x=1 after the new leader has already committed x=2. Second, a client that sent 'add 10 to the counter' gets no answer when the leader crashes, retries against the new leader, and the counter goes up by 20. Every server agreed on every log entry. The log was correct, and the service on top of it was still wrong.",
+      "diagram_ascii": "READ x -> leader notes readIndex = commitIndex (say 7)\n       -> heartbeat round: do 2 of 3 servers still accept my term?\n          yes -> wait until applied >= 7 -> answer from state\n          no  -> refuse with \"not leader\"; client tries elsewhere\nWRITE (client c9, seq 4, \"add 10\") -> log -> committed -> apply:\n          results[c9][4] saved ?  return that saved result, do not re-run\n          otherwise            :  run it, save results[c9][4] = result",
+      "mental_model": [
+        {
+          "label": "Linearizable read",
+          "explanation": "A read must reflect every write that was acknowledged before the read began. Having been leader a moment ago proves nothing, because a newer leader may already have committed a newer value where this server cannot see it."
+        },
+        {
+          "label": "Read-index steps",
+          "explanation": "The leader records its commit index when the read arrives, confirms it still leads with a fresh heartbeat round that a majority answers, waits until its state has applied everything up to that index, and only then answers."
+        },
+        {
+          "label": "Sessions make retries safe",
+          "explanation": "Each client tags a command with its ID and a sequence number and waits for the answer before sending the next. The table of saved results, one per client and sequence number, is part of the replicated state and changes only when an entry is applied, so every future leader can answer a retry of any earlier command with its original result."
+        },
+        {
+          "label": "Own-term entry first",
+          "explanation": "A fresh leader cannot trust its commit index until an entry from its own term commits, so it appends an empty entry at election and serves read-index requests only after that entry is committed."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const state = { counter: 0 }, sessions = new Map();\nconst apply = (e) => { state.counter += e.add; };  // runs once per entry\nconst log = [{ client: \"c9\", seq: 4, add: 10 },    // via the old leader\n             { client: \"c9\", seq: 4, add: 10 }];   // retry, new leader\nlog.forEach(apply);\nconsole.log(state.counter);",
+        "question": "The client sent 'add 10' once, got no reply because the leader crashed after replicating it, and retried against the new leader. Both entries were committed. What does the counter print, and what did the client intend?",
+        "why_intuition_fails": "It prints 20; the client intended 10. Nothing in the agreement protocol went wrong: both entries were committed in order on every server. Intuition says a consensus log gives run-once execution, but it only guarantees that every server applies the same entries. The first entry survived the crash, so the retry is a second, separate log entry. Only a check at apply time against the client's ID and sequence number can recognise it as a repeat."
+      },
+      "one_variable_flip": {
+        "change": "Add one guard at the top of apply: if the sessions table already holds a result for this client and sequence number, return that saved result instead of running the command.",
+        "before_after": "Before: the entry (c9, seq 4, add 10) applied twice gives counter 20. After: the first apply sets counter 10 and stores result 10 under (c9, seq 4); the second finds (c9, seq 4) already done and returns 10 without running, so the counter stays 10.",
+        "mental_model_check": "Why must the session table be updated when an entry is applied on every server, and not kept in the memory of the leader that first received the request?",
+        "expected_insight": "The duplicate reaches a different server than the original did, after a crash. A table held in the old leader's memory died with it. A table that changes only when a committed entry is applied is rebuilt identically on every server from the same log, so whichever server leads next recognises sequence 4 from client c9 and returns the saved result, and it can do the same for sequence 3 if that retry arrives late."
+      },
+      "transfer_check": {
+        "prompt": "A payment service accepts an idempotency key with each charge request, and a customer's phone retries a 25 dollar charge after a timeout. How do the key and the stored response map to the client ID, sequence number and session table here, and what is the equivalent of answering a read from a deposed leader?",
+        "answer_key": "The idempotency key is the client ID plus sequence number, and the stored response is the saved result, returned on retry so the card is charged 25 dollars once. It works only if the key table is stored as durably as the charge itself, like sessions inside replicated state. The stale-read equivalent is showing a balance from a cache or lagging replica without confirming it is current: correct history, wrong moment."
+      },
+      "takeaways": [
+        "A correct replicated log is not yet a correct service: reads need proof of current leadership, and writes need duplicate detection.",
+        "Serve a linearizable read only after a majority confirms your term in a round that began after the read arrived, and after applying up to the recorded commit index.",
+        "Keep the result of each client command, filed under client ID and sequence number, inside the replicated state, so a retry after failover returns the saved answer instead of running twice."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Elections, Terms and Quorum Sizing"
+      },
+      {
+        "id": "D2",
+        "title": "Log Replication, Matching and Commit Safety"
+      },
+      {
+        "id": "D3",
+        "title": "Persistence, Crash Recovery and Membership Change"
+      },
+      {
+        "id": "D4",
+        "title": "Client Semantics: Linearizable Reads and Deduplication"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "Surviving the Loss of a Whole Site",
+        "scenario": "A lock service runs 4 Raft voters, 2 in site A and 2 in site B. Last month a 22-minute outage of site B halted every write. A third site C is now available. Measured at p99 with the receiving server's disk sync included, a replication round trip takes 4 ms between A and B and 9 ms between C and either of them; applying a committed entry adds under 1 ms and nothing else queues. Requirements: keep committing through the loss of any one whole site, and hold p99 commit latency under 15 ms (it is 5 ms today) both before and after such a loss. Which voter layout meets both requirements?",
+        "options": {
+          "A": "Keep the 4 voters at 2 + 2 and add two non-voting learners in site C that receive the log continuously, so a full copy of the data survives outside A and B and an operator can promote one of them during an outage.",
+          "B": "Grow to 6 voters placed 3 + 3 across sites A and B, so each site holds half of the cluster and the extra replica in each site absorbs a single server crash without ever touching the slower 9 ms link to site C.",
+          "C": "Grow to 5 voters with 3 in site A and 2 in site B, so a leader in site A reaches a majority of 3 entirely over local links and commit latency drops below today's 6 ms without using site C at all.",
+          "D": "Grow to 5 voters with 2 in site A, 2 in site B and 1 in site C, so any single site loss leaves at least 3 voters, and a leader in A or B commits with one local peer plus one remote reply."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "A Returning Server With a Runaway Term",
+        "scenario": "A 5-server cluster uses election timeouts of 150 to 300 ms. Server S5 was cut off for 40 seconds, timed out again and again, and raised its term from 12 to 187 while its log fell 3,000 entries behind. When the link heals, leader S1 (term 12) receives a reply stamped term 187, and every rejoin of this kind stalls writes for about 400 ms against a 250 ms budget. What should S1 do with that reply, and what change stops the stalls?",
+        "options": {
+          "A": "S1 keeps leading and discards any reply whose sender has a shorter log than its own, treating term 187 as noise from a stale server; followers are patched with the same filter so the higher term never spreads through the cluster.",
+          "B": "S1 adopts term 187 and steps down at once; S5 cannot win because its log is behind, so an up-to-date server wins a later term. Add a pre-vote round so a cut-off server must find a willing majority before raising its term.",
+          "C": "S1 steps down and the cluster lets S5 lead, because the highest term identifies the most recent authority; S5 then pulls the 3,000 missing entries from its followers before it starts accepting any new client writes.",
+          "D": "S1 keeps leading while an operator script rewrites the saved term on S5 from 187 back to 12 before it reconnects; the step is added to the rejoin runbook so a returning server always matches the cluster's current term."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "Seven Split Votes in a Row",
+        "scenario": "All 5 voters in a metadata cluster use a fixed election timeout of exactly 150 ms; one round of vote requests, including the disk sync, takes 18 ms at p99. After the leader crashed, the trace shows terms 31 through 37 each ending with votes split 2-2 or 2-1-1, and writes were refused for 1.1 seconds against a 500 ms failover target. Which change keeps at most one leader per term and gives failover the best chance of finishing inside the target?",
+        "options": {
+          "A": "Shorten the fixed timeout on every server from 150 ms to 40 ms so each failed round is retried almost four times sooner, which brings seven split rounds down from 1.1 seconds to roughly 280 ms on the same trace.",
+          "B": "Have each server draw a fresh random timeout between 150 and 300 ms for every election, so one server usually times out first, collects 3 votes within about 18 ms, and its heartbeats reset the others.",
+          "C": "Let the candidate holding the most votes when its timer expires take leadership for that term, so a 2-2 or 2-1-1 split resolves in the first round instead of burning another 150 ms on a fresh election.",
+          "D": "Allow a voter to move its vote within the same term to the candidate with the lowest server ID once it sees a split, so all five ballots converge on a single candidate without having to start a new term."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "An Old-Term Entry Reaches a Majority",
+        "scenario": "Five servers. S1 has just won term 4. Its log holds an entry from term 2 at index 2, which S1 has now copied to S2 and S3, so 3 of 5 servers store it. S5 holds a different entry, from term 3, at index 2, and S4 has nothing at that index. Product wants clients acknowledged the moment a majority stores an entry, and the service must keep committing with any one server down. How should S1 decide that index 2 is committed?",
+        "options": {
+          "A": "Append a new entry stamped term 4 at index 3, replicate it, and advance the commit point only when that entry is stored on 3 servers; index 2 commits along with it, and S5 can then no longer win an election.",
+          "B": "Mark index 2 committed immediately, because 3 of 5 servers store identical bytes at that position and a majority copy is the definition of durable; acknowledge the waiting client now and let S4 and S5 catch up afterwards.",
+          "C": "Hold index 2 uncommitted until all 5 servers store the same entry there, since a unanimous copy leaves no server able to replace it; acknowledge the client only after S4 and S5 have both confirmed that write on disk.",
+          "D": "Restamp the entry at index 2 from term 2 to term 4 on S1, S2 and S3, so it counts as a current-term entry held by a majority and can be committed and acknowledged under the usual counting rule."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "Catching Up a Follower That Is 3,840 Entries Off",
+        "scenario": "Follower S4 returns after a 90-second outage holding 1,200 entries; its last 40 (indexes 1161 to 1200) are uncommitted leftovers from term 7. The term-9 leader holds 5,000 entries, and its first AppendEntries, with previous index 5000, is rejected. Stepping back one index per rejection would take 3,840 round trips at 2 ms each, about 7.7 seconds; the catch-up budget is 1 second. Once the two logs agree on a starting point the leader ships 20,000 entries per second, S4's disk sync included; a full 2.1 GB snapshot takes 45 seconds. How should the pair converge?",
+        "options": {
+          "A": "S4 accepts the entries from index 5001 onward right away so it stops falling further behind, while a background task requests indexes 1161 to 5000 from the leader in batches until the gap between the two ranges is filled.",
+          "B": "On every rejection S4 truncates its log to its own commit point and reports that index, so the leader can resend everything after it in one large batch without probing for the place where the two logs actually diverge.",
+          "C": "S4's rejection carries its log length and the first index of its conflicting term, so the leader jumps back to 1161 in two or three round trips; S4 then drops only entries whose term differs and appends the leader's.",
+          "D": "The leader treats any rejection as proof that the follower is too far behind for log repair and immediately ships the full 2.1 GB snapshot, after which normal AppendEntries resumes from index 5001 with no probing at all."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "340 Writes Stranded on the Minority Side",
+        "scenario": "A 5-server cluster splits for 12 seconds. Leader S1 (term 5) is isolated with S2 and keeps appending client writes: 340 entries at indexes 801 to 1140, none of them acknowledged to clients. On the other side S3 wins term 6 and commits 500 entries at indexes 801 to 1300. The partition heals and S1 receives a term-6 heartbeat. What must happen to S1's 340 entries, and what are the clients that sent them entitled to assume?",
+        "options": {
+          "A": "S1 keeps its 340 entries and re-appends them after index 1300 through S3, so that no client write is lost; those clients are then told their original requests succeeded, just later than the writes that S3 accepted during the split.",
+          "B": "S1's 340 entries win at indexes 801 to 1140 because they carry earlier wall-clock timestamps than S3's, so S3, S4 and S5 replace their entries in that range and then re-propose the displaced writes after index 1300.",
+          "C": "S1 remains leader because it never crashed and holds the lower server ID; S3 steps down, and the two sides compare logs entry by entry, keeping whichever side's entry at each index had reached more servers.",
+          "D": "S1 and S2 adopt term 6 and follow S3; the consistency check fails at index 801, so they delete all 340 entries and copy S3's log. Those clients never got a success reply and must retry with the same request IDs."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "The Vote That Was Forgotten in a Power Cut",
+        "scenario": "To cut vote latency from 9 ms to 1 ms, a 3-voter cluster now replies to vote requests before syncing its term and vote to disk; a background sync runs every 50 ms. Incident: S2 granted S1 its vote for term 8, lost power 20 ms later, and restarted believing it was in term 7 with no vote cast. It then granted S3 a vote for term 8, and both S1 and S3 led term 8. Election timeouts are 300 to 600 ms, and the measured p99 of the synced vote reply is 9 ms. Which fix restores one leader per term while adding the least time to each failover?",
+        "options": {
+          "A": "Sync the current term and the vote to disk before any vote reply leaves the server and accept the 9 ms; that cost is paid once per election round and is small against a 300 ms timeout, so failover barely slows.",
+          "B": "Keep the 50 ms background sync but make a restarted server refuse all vote requests for 600 ms after boot, so that whichever election it might have forgotten has finished before it is able to vote in any term again.",
+          "C": "Sync only log entries before replying, since they carry the client data, and on restart rebuild the term from the highest term found in the log while treating the vote for that term as not yet cast.",
+          "D": "Grow the cluster from 3 to 5 voters and keep the fast unsynced reply, so that a single voter forgetting its ballot after a power loss is outnumbered and cannot hand a second candidate the majority it needs."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "Growing From 3 Voters to 5 Under Load",
+        "scenario": "A 3-voter cluster (S1, S2, S3) serving 2,000 writes per second must grow to 5 voters during business hours. S4 and S5 start empty and need about 6 minutes to copy 40 GB of state. The unavailability budget for the whole change is 30 seconds. The draft runbook pushes a new 5-member configuration file to every server and restarts them one at a time over 90 seconds. Which procedure is safe and stays inside the budget?",
+        "options": {
+          "A": "Follow the draft runbook but restart in the order S5, S4, S3, S2, S1, so the newest members learn the 5-member list first and the original voters switch last, keeping the mixed-configuration window to the 90 seconds of restarts.",
+          "B": "Stop client writes, shut down S1, S2 and S3 together, copy the 40 GB to S4 and S5, then start all five servers with the 5-member file, so that no two servers ever run with different membership lists.",
+          "C": "Attach S4 as a non-voting learner until it has caught up, then commit a one-server membership change through the log; repeat for S5. Each step changes one voter, so every old majority and every new majority share a server.",
+          "D": "Commit a single log entry that adds S4 and S5 as voters together, with each server switching to the 5-member list as soon as it stores that entry, since both servers are needed to reach the target size anyway."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "Compacting a 48 GB Log Without Losing Safety",
+        "scenario": "A key-value server's log has grown to 48 GB and replaying it after a restart takes 11 minutes; the restart target is 60 seconds. The team will snapshot every 100,000 applied entries. The state machine also holds a per-client table used to detect retried requests. A crash or power cut can strike at any instant, including halfway through writing a snapshot file or just after renaming it. Which snapshot design is safe?",
+        "options": {
+          "A": "Capture state as of the last applied entry with that entry's index and term, the retry table and the membership list; write a temporary file, sync it, rename it, sync the parent directory, and only then delete the log up to that index.",
+          "B": "Capture only the key-value pairs as of the last applied entry, delete the log up to that entry, and renumber the remaining log from index 1 so that offsets stay small and the snapshot needs no extra metadata.",
+          "C": "Capture the state machine after feeding it every entry up to the server's last log index, including the unacknowledged tail, then delete the entire log so that a restart loads one file and replays nothing at all.",
+          "D": "Skip snapshot files; instead save the state machine in place every 5 seconds and, on restart, trust that file and resume applying from the commit index that was written to disk during the same 5-second cycle."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "A Deposed Leader Serves a Stale Balance",
+        "scenario": "Five voters. At t = 0 leader S1 (term 8) is cut off from the others. S3 wins term 9 at t = 0.4 s and commits balance = 70 at t = 0.6 s. At t = 0.8 s a client reads from S1, which still believes it leads, and gets balance = 100. Constraints: reads must be linearizable with p99 under 5 ms; a heartbeat round trip is 1.2 ms; a leader's applied state trails its commit index by at most 0.5 ms at p99; a replicated log append with disk sync is 9 ms at p99; virtual machine pauses of up to 2 seconds have been observed. Which read path meets every constraint?",
+        "options": {
+          "A": "Clients send reads to any of the four followers in rotation, since followers only apply committed entries, and spreading reads across them keeps p99 well under 5 ms while taking the read load off the leader entirely.",
+          "B": "The leader replies from local state whenever its own clock shows that a majority acknowledged a heartbeat within the last 150 ms, the minimum election timeout, on the grounds that no other server can have been elected inside that window.",
+          "C": "A leader that has committed an entry of its own current term notes its commit index when the read arrives, confirms leadership with a heartbeat round acknowledged by 3 of 5 voters, itself included, waits until it has applied up to that index, then replies from local state.",
+          "D": "Every read is appended to the log as a regular entry, replicated and synced on a majority, and served when it is applied, which makes each read exactly as safe as a write at the cost of the 9 ms append path."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "One Debit Request, Two Debits Applied",
+        "scenario": "A payments ledger runs on Raft with 1,900 clients. Trace: a client sends 'debit 40'; leader S1 commits and applies it at index 512, then crashes before replying. After its 800 ms timeout the client resends to the new leader S2, which commits the same command again at index 519, and the account is debited 80. About 0.3% of requests are retried this way, and logs are compacted by snapshot every 100,000 entries. Which design makes each request take effect exactly once?",
+        "options": {
+          "A": "Before appending, the leader scans the most recent 1,000 log entries for a byte-identical command that arrived on the same connection and, when it finds one, returns success to the client without appending the resend a second time.",
+          "B": "Each leader keeps an in-memory table of the request IDs it has already replied to, together with their results, and when a resend arrives it replies from that table instead of proposing the command to the log again.",
+          "C": "Clients stop resending automatically; a timeout is shown to the user as a failed payment and the user decides whether to submit it again, so the system itself never issues the same debit twice on its own initiative.",
+          "D": "Each command carries a client ID and sequence number; every replica's state machine records the result of each client's sequence numbers, saved in snapshots, and on applying one it has already run it skips execution and returns that request's stored result."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "A Fresh Leader That Does Not Know Its Commit Point",
+        "scenario": "S2 wins term 12 at 10:00:00.000. Its log runs to index 886, but the commit index it knows is 880. The previous leader had committed through 884 and acknowledged a client's write of v = 7 at index 884 before dying; entries 885 and 886 were never stored on a majority, and neither of them changes v. At 10:00:00.050 that client reads through S2, whose heartbeat round succeeds, and S2 returns v = 6 from state applied through 880. Which change makes S2 return v = 7 for this read without giving up safety?",
+        "options": {
+          "A": "On winning, S2 sets its commit index to its last log index, 886, because an elected leader's log contains every committed entry; it then applies through 886 and serves the read from that state once its heartbeat round succeeds.",
+          "B": "On winning, S2 appends a no-op entry stamped term 12 and holds all reads until it commits; that commit carries the commit index past 884, and S2 applies through it before serving reads after a heartbeat round.",
+          "C": "S2 waits one full election timeout, 300 ms, after winning before it serves any read, which gives the commit information from the previous leader time to reach it through the other followers' own heartbeat replies.",
+          "D": "Each client attaches the highest log index it has seen acknowledged, here 884, and S2 serves a read only when it has applied at least that far; otherwise it tells the client to back off and retry shortly."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "tier": "Core Mechanism Lab",
+      "title": "Phantom Commit: Applied Write Erased After Leader Churn",
+      "pager_alert": "SEV-1 DATA LOSS: ledger cluster raft-use1 (5 voters). At 03:12:44 S1, leader for term 4 and elected only seconds earlier, reported log index 2 committed and applied x=2; the entry sat on 4 of 5 servers at that moment. S1 then crashed. By 03:12:53, one leader change later, S2, S3 and S4 hold x=3 at index 2 and the apply audit reports 'index 2: S5 applied {x:3} over {x:2}'. No disk errors, clock skew under 4 ms, no dropped fsyncs, and every happy-path replication test is green.",
+      "observable_symptom": "Steady-state replication and minority-partition tests pass, but a leader that returns in term 4 reports an entry written in term 2 as committed, and the next leader replaces that slot on every follower.",
+      "socratic_rules": [
+        "Before editing solution.mjs, write down which servers could still win an election at the instant S1 applied index 2, and what each of them holds at index 2.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Make the smallest change that turns the failing invariants green, run ftl verify, then explain why [INV-4] still commits the old entry."
+      ],
+      "socratic_nudges": [
+        "Right after the returning leader's first heartbeat, list every server's last log term. Which of those servers would the others vote for?",
+        "What does the word committed promise about the log of every future leader, and does a count of copies deliver that promise in this script?",
+        "Which property of an entry guarantees that any server lacking it loses every later election, and where does the leader get the chance to check for it?"
+      ],
+      "invariants": [
+        "[INV-1] Healthy cluster: every server applies the same commands in the same order",
+        "[INV-2] A term-4 leader does not declare a term-2 slot durable just because a majority stores it",
+        "[INV-3] No slot is ever applied with two different commands after the next leader change",
+        "[INV-4] Once a term-4 entry reaches a majority, slot 2 commits with it and S5 loses every election until its log catches up",
+        "[INV-5] A leader cut off with a minority never advances its commit point"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "22f88f2f9583f4a878ccf1e51d89ee7bcf6b9cd86a690225eb5792beb3667283"
+    },
+    {
+      "id": "case-2",
+      "tier": "Fault Diagnosis Lab",
+      "title": "Two Leaders in One Term After a Voter Reboot",
+      "pager_alert": "SEV-1 SPLIT BRAIN: config store cfg-raft (3 voters) shows S1 and S3 both reporting role=leader with currentTerm=1 for 6.2 seconds. S1 accepted x=1 at index 1 and replicated it to S2; S3 accepted x=99 at the same index and term, and the log audit reports 'index 1, term 1: S2 holds {x:1}, S3 holds {x:99}' while S3 counts S2 as a matching replica. Timeline: S1 won term 1 with S2's vote while S3 was cut off. S2 was then OOM-killed and came back in 1.4 s with its term and log intact. A switch failover moved the partition, leaving S1 alone and S2 able to reach only S3, and 180 ms later S3 started its election. fsync p99 is 2.1 ms, zero disk errors.",
+      "observable_symptom": "Elections and replication are correct while every process stays up, but after one follower restarts mid-term a second server wins the same term, and the two leaders write different commands at the same index and term.",
+      "socratic_rules": [
+        "Before editing solution.mjs, list every field S2 held in memory when it answered S1, and mark which of those its disk also held at that instant.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "After your minimal fix, run ftl verify and explain why [INV-6] holds: which messages change nothing that has to survive a crash?"
+      ],
+      "socratic_nudges": [
+        "In the failing run, list which candidates each server answered yes to in term 1. How many different candidates may one server say yes to in a single term?",
+        "Compare what S2 knew just before it died with what the restarted S2 knows. Which promise did it make that it can no longer recall?",
+        "A reply is a promise the receiver will act on. What has to be true of that promise before the reply is allowed to leave the server?"
+      ],
+      "invariants": [
+        "[INV-1] Without crashes: one vote per term, one leader, and every server stores the same log",
+        "[INV-2] A vote that was answered is still spent after the voter's process restarts",
+        "[INV-3] At most one leader is ever elected in a term, across a voter reboot and a moving partition",
+        "[INV-4] Writes offered on both sides of the partition never leave two commands at one index and term",
+        "[INV-5] Restart recovers term and acknowledged log entries; a higher term frees the vote",
+        "[INV-6] A retried vote request and an empty same-term heartbeat are answered without another disk write"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "50891b72a3f968a58f111b73911f81f7f32d908f7521e9cb9c00993da53c5b9e"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Double-Applied Retries and Stale Reads Across a Leader Change in a Replicated Key-Value Service",
+      "pager_alert": "SEV-1 CORRECTNESS: wallet store kv-raft-usw2 (5 voters). During the 02:41 network split, 312 payment retries changed balances twice. Client pay-7741 sent 'inc balance 50' with seq 1, timed out when leader S1 was cut off, resent the same clientId and seq to the new leader S2, and the balance moved by 100 on every node. In the same window the quota dashboard kept reading limit=100 off S1 for 9.4 seconds after S4 had committed limit=250, and a leader elected 80 ms earlier answered a read for a key as missing although its write had been acknowledged to the client. With one stable leader and no retries every node holds identical data and every read is current. No disk errors, clock skew under 3 ms, and the logs on all five voters are identical once the split heals.",
+      "observable_symptom": "With one stable leader and no resent commands, writes commit and reads match on every node. Across a leader change, a command resent with the same clientId and seq changes the data twice, an old leader cut off with a minority keeps answering reads, and a brand-new leader answers reads that miss writes already acknowledged to clients. The contract: each clientId and seq pair runs once, and a resend of any earlier command, however old, is answered with that command's first result.",
+      "socratic_rules": [
+        "Before editing solution.mjs, write down which node holds the fact 'clientId pay, seq 1 has already run' at the instant the new leader accepts the resend, and where that fact came out of.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Repair one failing invariant at a time and rerun ftl verify between repairs; do not add timers, leases, wall-clock checks or per-test special cases.",
+        "Once the suite is green, explain what a read still needs after a majority has confirmed the leader, and name the earlier acknowledged write that each check protects."
+      ],
+      "socratic_nudges": [
+        "The log reaches every node. List the other pieces of state each node keeps, and for each one say whether a node that becomes leader next can rebuild it using nothing but that log.",
+        "The same clientId and seq can sit in the log twice. At which exact moment does a node decide whether to run an entry, what does it look at when it decides, and which result should a resend of seq 1 get once seq 2 has also run?",
+        "When S1 answers a read, what evidence does it hold at that instant that no node has been elected with a higher term? How old is that evidence allowed to be?",
+        "A new leader's commit point can sit below a write the previous leader already acknowledged. Which event at the new leader proves its commit point has caught up with everything acknowledged before its election?"
+      ],
+      "invariants": [
+        "[INV-1] Healthy cluster: the leader accepts writes, every node applies them in order, and leader reads return them",
+        "[INV-2] A command resent with the same clientId and seq runs exactly once on every node, across a leader change or a timeout",
+        "[INV-3] Every node keeps each client command's first result by applying the log, and any leader answers a resend with it, even after newer commands from that client",
+        "[INV-4] A leader cut off with a minority refuses reads instead of returning a value the majority has replaced",
+        "[INV-5] A newly elected leader answers not_ready until an entry of its own term commits, then returns every acknowledged write",
+        "[INV-6] 24 fixed and 8 runtime-seeded fault scripts: every ok read and every resent command's result match the suite's replay of the committed prefix, and all nodes converge on it"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "945bf2c0adf50717d794af5ba435e280eb3372f72674fd4a59c7d1c35f3d4ba2"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "You run a Raft-backed metadata store with 5 voters spread across three regions; a cross-region round trip takes 40 ms. Reads are 95 percent of 60,000 requests per second, and product wants reads that never return stale data at under 5 ms p99 from the nearest replica. Operations requires correct behaviour when the old leader can still reach clients but not a majority, and reports that a hypervisor live migration freezes the leader for about 3 seconds roughly once a week. Design the read paths you would offer, state what each one assumes and costs, and say which requests get which path.",
+        "required_insights": [
+          "Defines a linearizable read: the value reflects every write acknowledged before the read began; having been leader at some earlier instant proves nothing about now.",
+          "Read-index path: record commitIndex on arrival, confirm leadership with a majority heartbeat round that starts after the read arrived, wait until lastApplied reaches that index, then answer. One round can cover a whole batch of reads, so the cost is roughly one 40 ms round trip per batch, not per read.",
+          "A new leader must commit an entry of its own term (an empty entry appended at election) before its commitIndex can be trusted for any read.",
+          "Lease reads replace the quorum round with a clock assumption: the lease, measured on the leader's clock plus the drift bound, must expire before any follower's election timer can fire. A 3-second freeze outlives any sensible lease, so the leader must re-check the lease after resuming or fall back to read-index.",
+          "States the conflict in numbers: a linearizable read in under 5 ms from every region cannot include a 40 ms quorum round, so it needs trusted clocks or must be relaxed. Follower reads need a leader-confirmed read index, or must be labelled bounded-stale with a measured and enforced lag limit."
+        ],
+        "common_handwaves_to_probe": [
+          "\"The leader always has the latest data, so read locally.\" A partitioned ex-leader believes it leads until it hears a higher term, and serves values a newer leader has already replaced.",
+          "\"Leases are safe because we run clock synchronisation.\" Clock sync bounds neither virtual machine pauses nor step corrections; a 3-second freeze outlives the lease while the process still believes it holds it.",
+          "\"Read from any replica that has caught up.\" Caught up to what? Without a leader-confirmed read index the replica cannot know that a newer commit exists.",
+          "\"Follower reads are bounded-stale.\" The bound exists only if the replica measures the time since its last leader-confirmed commit point and refuses or redirects past the limit; an isolated follower otherwise ages without limit."
+        ],
+        "socratic_follow_up": "The old leader loses the other two regions at t=0 but keeps its client connections. At t=200 ms the other regions elect a new leader, which commits x=2. At t=250 ms a client asks the old leader for x; it still has role=leader and x=1. What does each of your read paths return, and what had to happen first to prevent a stale answer?",
+        "cross_domain_mapping": "A DNS resolver or content cache answers from a stored record until its time-to-live expires: that is a lease read, fast and trusting the clock. Revalidating with the origin before answering is the read-index path, correct but one round trip slower. In both systems the design question is identical: which requests may tolerate bounded staleness, and what enforces the bound when the clock or the link misbehaves.",
+        "passing_bar": "Defines linearizable reads, gives the read-index sequence including the own-term commit precondition and the post-arrival heartbeat round, states the clock bound that lease reads depend on, admits that a 5 ms linearizable read cannot contain a 40 ms quorum round, answers the 250 ms stale-leader twist correctly for every path offered, and gives a valid cross-domain mapping."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "A three-server Raft cluster holding service configuration showed two leaders in term 9 for about 4 seconds, and two clients were each told a different value was saved at log index 12. One server had been restarted by its supervisor 300 ms before the incident. Disks report no errors, clock skew is under 4 ms, and fsync p99 on these shared disks is 40 ms against a 150 ms election timeout. Write the autopsy: how you would establish from logs and persisted state what happened, which guarantee broke first, every place in a server where that guarantee has to be enforced, and what you would change.",
+        "required_insights": [
+          "Election safety broke first: at most one leader per term, which requires each server to grant its vote to at most one distinct candidate per term over its whole lifetime, restarts included.",
+          "The diagnosis counts distinct candidates per voter per term in the vote records. Two yes replies to the same candidate are a harmless retry; a yes to S1 and a yes to S3 in term 9 from one voter is the violation, and with 3 servers each candidate then holds 2 of 3 votes.",
+          "currentTerm, votedFor and the log entries must be durable (fsync complete) before any reply that depends on them leaves the server: vote replies, append acknowledgements, and a candidate's vote for itself.",
+          "Two same-term leaders defeat log matching: followers infer the same command from the same index and term, so divergent entries at index 12, term 9 are accepted as duplicates and the damage is silent.",
+          "The fix keeps durability ahead of every acknowledgement. Batching fsyncs is acceptable only if the replies wait for the batch; a stall longer than the 150 ms election timeout then costs availability through extra elections, never safety."
+        ],
+        "common_handwaves_to_probe": [
+          "\"Two leaders is normal during a partition.\" Two leaders in different terms is normal and harmless; two leaders in the same term is a safety violation and is never legitimate.",
+          "\"The term was on disk, so the restart was safe.\" A recovered term without the recovered vote lets the restarted server grant a second vote in that same term.",
+          "\"A voter said yes twice in one term, so that is the bug.\" Yes twice to the same candidate is a retry; the violation is yes to two different candidates in one term.",
+          "\"Reply now and batch the fsync; the write lands within a millisecond.\" The crash window is exactly between the reply and the write, the candidate has already counted the vote, and with a 40 ms p99 that window is wide."
+        ],
+        "socratic_follow_up": "A teammate proposes group-committing vote and append acknowledgements every 10 ms to hide the 40 ms fsync p99. Which replies may wait for the batch, which state may never be acknowledged before it is durable, and what happens to availability and to safety if one batch stalls for 300 ms against the 150 ms election timeout?",
+        "cross_domain_mapping": "A database that reports a transaction committed before its log record is flushed has the same defect: the promise leaves the machine before the evidence is durable. A payment service that charges a card and only then records the charge repeats it after a crash. In each case the repair is the same ordering, record durably and then reply, and the price is the same, latency bounded by the flush.",
+        "passing_bar": "Names one distinct candidate per voter per term across restarts as the first broken guarantee, treats a same-candidate retry as legitimate, requires term, vote and log durable before every dependent reply, explains how same-term leaders silently defeat the index-and-term match, keeps durability ahead of acknowledgement under group commit, and maps the ordering to another domain."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "An order system processes 'reserve 3 units of item 77' commands from an at-least-once message queue. Consumers crash and restart about 20 times a day, and a redelivery can arrive up to 30 seconds later at a different consumer. Stock for item 77 started at 10 and ended at 1 after two customers each reserved 3. Separately, a dashboard read from a node that had been disconnected for 8 seconds showed stock 10 after both reservations were confirmed. Using what Raft does about duplicate client commands, leader changes and reads, explain both symptoms, design the fixes, and say where the correspondence with Raft breaks down.",
+        "required_insights": [
+          "Arithmetic: 10 - 3 - 3 = 4 was expected; ending at 1 means three decrements ran, so one reservation executed twice. A consumer crashed after applying the command but before acknowledging the message, and the queue redelivered it.",
+          "At-least-once delivery of a non-idempotent command needs Raft's session rule: tag each command with a client ID and sequence number, store each sequence number's saved result in the same durable transaction as the stock change, and return the saved result on a repeat.",
+          "The duplicate record must live in shared durable state, not in consumer memory, because the redelivery lands on a different consumer after a crash, just as a retry lands on a new leader. It must be kept longer than the 30-second redelivery window.",
+          "The stale dashboard is a read answered by a node that could not confirm it was current. The Raft-shaped fix is the read-index pattern, confirm with the authoritative majority after the read arrives and wait until applied up to that point, or an explicit staleness bound the node measures and enforces.",
+          "Where it breaks: a queue has no terms and no majority election, so authority must come from the database's own transaction ordering or an added fencing number; without one, a slow consumer can still write after its replacement has taken over."
+        ],
+        "common_handwaves_to_probe": [
+          "\"The queue guarantees exactly-once delivery.\" Across consumer crashes delivery can only be at-least-once; a run-once effect comes from deduplicating at the point where the change is applied.",
+          "\"Have each consumer keep a local cache of message IDs it has seen.\" The cache dies with the consumer, and the redelivery goes to a different one; the record has to be durable and shared.",
+          "\"Write the duplicate record right after applying the change.\" A crash between the two writes recreates the bug; both must commit atomically, the way session and state change together in one applied log entry.",
+          "\"The dashboard was only 8 seconds behind, so call it eventually consistent.\" Without a measured lag and a refusal threshold there is no bound; the node would answer the same way if it were 8 minutes behind."
+        ],
+        "socratic_follow_up": "Suppose your duplicate table kept only the last sequence number per client. A client sends sequence 5, times out, sends sequence 6, and then the network delivers its original sequence 5 again after 6 has been applied. What would that table do with it, what does a table with one saved result per request tell the client instead, and when is it safe to forget a client's entry altogether?",
+        "cross_domain_mapping": "Raft's client session table and a payment service's idempotency keys are one mechanism: a durable record from caller and request number to result, consulted at the single point where effects happen. Raft's read-index corresponds to revalidating a cache entry with its origin before answering. What holds: deduplicate at apply time and prove freshness after the request arrives. What breaks: outside a consensus log no term fences a slow writer, so one must be added.",
+        "passing_bar": "Derives the double execution from 10 - 3 x 3 = 1, places the duplicate record in durable shared state committed atomically with the effect, explains the stale dashboard as an unconfirmed-freshness read and fixes it with a confirm-after-arrival check or an enforced bound, resolves the out-of-order sequence 5 twist, and names at least one place where the Raft mapping does not carry over."
+      }
+    ]
+  }
+}

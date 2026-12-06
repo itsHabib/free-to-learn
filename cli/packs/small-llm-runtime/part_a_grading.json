@@ -1,0 +1,137 @@
+{
+  "slug": "small-llm-runtime",
+  "questions": [
+    {
+      "id": "Q01",
+      "correct": "C",
+      "option_explanations": {
+        "A": "A finite minimum score can receive positive weight. Adding five copies of it still changes the denominator even if each copy contributes little.",
+        "B": "A zero value removes that position's direct contribution, but its score still takes probability away from the three visible values.",
+        "C": "With right padding, the third token can read positions 0, 1 and 2. With left padding it can read positions 5, 6 and 7. In either layout, exclude filler and future positions from each real token’s denominator.",
+        "D": "Removing a contribution after normalization leaves too little total weight on the legal positions. Without another normalization the short result remains biased."
+      },
+      "invariant_rationale": "A token's attention weights must sum to one over the positions that token can actually read. Agreement on the row sum alone cannot establish agreement on membership."
+    },
+    {
+      "id": "Q02",
+      "correct": "A",
+      "option_explanations": {
+        "A": "The first chunk occupies positions zero through three. Continuing the same sequence assigns four and five to both incoming projections and preserves their relative angles with earlier keys.",
+        "B": "The old keys remain in their original coordinate frame. Repeated winners can conceal changed scores when the largest entry keeps its lead.",
+        "C": "The query and the new keys would use different origins. Even the new token's score against its own key could differ from uninterrupted scoring.",
+        "D": "Moving old keys forward while starting the query at zero changes the relative angles. Translating into a new frame would require the opposite shift on old keys."
+      },
+      "invariant_rationale": "A saved key represents its original logical position. Every query scored against it must use a compatible coordinate frame so splitting the same history into calls preserves the score."
+    },
+    {
+      "id": "Q03",
+      "correct": "B",
+      "option_explanations": {
+        "A": "An address continues to identify the storage after its contents change. Position metadata cannot recover the numbers that occupied it earlier.",
+        "B": "Taking ownership of the numeric contents during the call gives the decoder a stable snapshot before the caller can overwrite its working space.",
+        "C": "The caller can overwrite the array between calls. Copying it at the next entry can preserve the successor's values under the older position.",
+        "D": "A new outer list can still contain aliases to the same mutable arrays. Fresh inputs in every test would hide precisely the supported reuse."
+      },
+      "invariant_rationale": "An incremental decoder retains the values supplied at each logical step. Its ownership of those values has to begin before the producer is free to reuse its storage."
+    },
+    {
+      "id": "Q04",
+      "correct": "B",
+      "option_explanations": {
+        "A": "This lookup omits earlier history. Two equal-shaped blocks with matching token IDs can hold different deeper-layer values after attention to different preceding words.",
+        "B": "Every deeper layer can incorporate earlier positions through attention. Matching the full causal prefix under identical model settings gives the two runs the same inputs throughout.",
+        "C": "Private future writes preserve the integrity of a block once attached. They cannot repair an attached block whose deeper rows were computed from different history.",
+        "D": "Input embeddings can agree while later hidden states differ. Comparing the embeddings alone cannot establish equality of all the saved layer rows."
+      },
+      "invariant_rationale": "Reusable model state is identified by the history that produced it. For layers that read earlier representations, equality of a local stretch of tokens omits part of that input."
+    },
+    {
+      "id": "Q05",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Workers for both weight revisions serve the same endpoint and tokenizer. The proposed identifiers cannot distinguish the computations that created the rows.",
+        "B": "Two different score vectors can choose the same token. That comparison cannot establish equality of all earlier keys and values.",
+        "C": "Matching shapes permit the rows to fit in memory but say nothing about the numbers computed by the two weight sets during the overlap.",
+        "D": "Changing weights can change saved projections for identical token IDs. A revision boundary preserves reuse for repeated requests within each unchanged model context."
+      },
+      "invariant_rationale": "Prefix identity includes the parameters that produced the stored state. A cache entry may outlive a rollout step, so its lookup must still distinguish the two computations."
+    },
+    {
+      "id": "Q06",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Retaining the departed writer's claim leaves the original apparently shared. The second writer then asks for another spare even though it alone uses that block.",
+        "B": "Distinct table entries do not imply distinct storage. Two logical tail numbers mapping to one physical slot still overwrite the same numbers.",
+        "C": "One private tail makes the old tail exclusive to the other writer. Both tail slots can now be written independently while the full prefix page stays shared.",
+        "D": "Copying a full prefix for either writer needs two free blocks. The shared full block will never receive this append and can remain shared."
+      },
+      "invariant_rationale": "Each branch needs exclusive access to a slot it writes. One copy can separate two owners of a partial block while preserving a single physical copy of the full prefix."
+    },
+    {
+      "id": "Q07",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Two shared blocks plus three private blocks leave three spares in the eight-block pool. All three spares are already needed to fulfill the promised writes.",
+        "B": "Both shared blocks are full. Writing the first new token requires physical storage even if accounting for the allocation is postponed.",
+        "C": "Each active reply can use its own last slot for just the first append. The three second appends then need three distinct new blocks.",
+        "D": "Filling an unused slot does not release a physical block. The three reserved boundary crossings still require all three spare blocks."
+      },
+      "invariant_rationale": "Admission must cover each promised request at its next block boundaries. Aggregate vacant token slots are only useful to requests that can legally address them."
+    },
+    {
+      "id": "Q08",
+      "correct": "D",
+      "option_explanations": {
+        "A": "The retry token describes the new row only. It cannot identify or recreate the old tail and its complete ownership relationships.",
+        "B": "The retry now starts one position too far along. A logical length committed ahead of storage can introduce a hole or count the same step twice.",
+        "C": "Other owners can observe the temporary write before the retry. Reporting an error cannot undo a value that has already escaped into another request.",
+        "D": "An unavailable copy must leave every referenced block, owner count, and token position intact. A later successful attempt can commit the single append from that original state."
+      },
+      "invariant_rationale": "An append commits a row, its logical position, and any ownership change together. A retryable failure must preserve the state that a fresh attempt would read."
+    },
+    {
+      "id": "Q09",
+      "correct": "C",
+      "option_explanations": {
+        "A": "The old and new replies can share a numeric slot. Processing a message once per connection does not establish which lifetime it targeted.",
+        "B": "A message can arrive twenty milliseconds late. Reusing a slot after ten milliseconds leaves a window in which old traffic can close its successor.",
+        "C": "Testing the pair distinguishes reused slot numbers, and a second close for the same completed lifetime has no additional effect on ownership.",
+        "D": "A newer reply can be the sole owner of private blocks. Even a correct reference count cannot authorize cancellation by a former slot occupant."
+      },
+      "invariant_rationale": "A reusable slot names a location, while a cancellation applies to one lifetime in that location. Reclamation must be authorized by that lifetime and take effect at most once."
+    },
+    {
+      "id": "Q10",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Each gap includes both the twenty millisecond preparation chunk and four milliseconds of decode. A twenty-four millisecond gap exceeds the stated bound.",
+        "B": "Sixteen milliseconds plus one four millisecond decode meets the twenty millisecond limit. Two full chunks and one eight millisecond remainder finish the waiting prompt.",
+        "C": "The first gap is twenty-eight milliseconds even before considering later steps. Averaging consecutive gaps does not satisfy an individual completion deadline.",
+        "D": "Five fast completions can improve average throughput, but they cannot undo the initial forty-four millisecond gap experienced by the reader."
+      },
+      "invariant_rationale": "A per-token latency bound constrains each uninterrupted stretch of competing work plus the decode that completes the next token. Sustained throughput can hide a single visible stall."
+    },
+    {
+      "id": "Q11",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Repeated proposals until acceptance normalize the two equal accepted masses against each other, producing a half red and half blue distribution.",
+        "B": "Rejections occur with probability one half. Drawing from the original target adds another one eighth red to the quarter already delivered by accepted proposals.",
+        "C": "Equal replacement would add a quarter to each color. The final result would be balanced even though the serving model favors blue three to one.",
+        "D": "Accepted proposals contribute one quarter red and one quarter blue. The remaining half of all requests must produce blue to reach the required three quarters."
+      },
+      "invariant_rationale": "Acceptance and replacement jointly determine the emitted distribution. The replacement draw must supply only target probability mass still missing after the accepted proposals have been counted."
+    },
+    {
+      "id": "Q12",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Replaying the same workload isolates the change. Paired scores check the computation, and timing both the first token and the full reply shows where readers gain or lose time.",
+        "B": "Output length can control decode work without controlling prefix reuse. The two implementations would still be tested against different opportunities to avoid preparation.",
+        "C": "Repeated-only trials never observe the cold lookup and private allocation costs of distinct prefixes. Scaling their measurements cannot establish behavior on the required traffic mix.",
+        "D": "The chosen runs represent different workload mixes and speed percentiles. A matching final token can also conceal earlier score changes among the completed requests."
+      },
+      "invariant_rationale": "A serving comparison must hold model inputs and traffic constant while checking numerical behavior and resource costs. A changed mix of reusable prefixes can mimic an implementation speedup."
+    }
+  ]
+}

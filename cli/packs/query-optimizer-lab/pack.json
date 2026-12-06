@@ -1,0 +1,532 @@
+{
+  "schema_version": 2,
+  "slug": "query-optimizer-lab",
+  "order": 10,
+  "title": "Database Query Optimizer & Join Planner",
+  "summary": "Trace a missing account through a join, compare the full cost of ordered reports, then plan and run a library pickup query that preserves every matching slip within its hash-table budget.",
+  "url": "https://freetolearn.world/query-optimizer-lab.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-pickup-slips",
+      "title": "Module 1 — Which slips reach the lookup desk?",
+      "read_minutes": 5,
+      "stakes_hook": "Before the library opens, a volunteer needs a member's name for each of today's 8 pickup slips. She has 400 dated slips and 300 member cards. Each card lists a name. Each of today's slips shows a member number that appears on exactly one card. On an older slip and one damaged card, the number has rubbed off. At the lookup desk, the reader checks every card for each slip submitted. Which slips should the volunteer hand over, and how many times will the reader go through the cards?",
+      "diagram_ascii": "400 slips -- keep today's --> 8 slips\n                              |\n                        match member numbers\n                              |\n                        8 pickup slips with names",
+      "mental_model": [
+        {
+          "label": "Keep a slip",
+          "explanation": "A filter asks a yes-or-no question about each slip. Reading all 400 dates takes one pass. Only the eight slips bearing today's date need a name lookup."
+        },
+        {
+          "label": "Match two numbers",
+          "explanation": "A join pairs a slip with each card showing the same member number. The blank on the older slip gives the reader no number to look up. Pairing it with the damaged card could give someone else's name, so those blanks never match."
+        },
+        {
+          "label": "A promised missing match",
+          "explanation": "A left join also gives a slip with no member match a blank name. Moving a test on that name can change which slips survive. Trace a missing match before moving such a test."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "400 slips, 8 dated today, 300 member cards\nFor each slip on the desk, check every card.\nPlan 1: put all slips on the desk; keep today's matches.\nPlan 2: put today's slips on the desk; keep every match.",
+        "question": "How many number comparisons does each plan make, and how many named slips reach the volunteer?",
+        "why_intuition_fails": "The first plan makes 400 times 300 comparisons, or 120,000. The second makes 8 times 300, or 2,400. Both deliver eight named slips because the date belongs to the slip and each of today's slips has one matching card."
+      },
+      "one_variable_flip": {
+        "change": "Change only the number of slips dated today from eight to four hundred.",
+        "before_after": "The early date check now leaves 400 slips on the desk. Both plans make 120,000 number comparisons.",
+        "mental_model_check": "Which part of the work stayed fixed when all the dates became equal?",
+        "expected_insight": "The volunteer still reads 400 dates. The saving came from reducing the number of member lookups, so a date shared by every slip eliminates that saving."
+      },
+      "transfer_check": {
+        "prompt": "A photo service makes a small preview for each picture and then checks its capture date. When could it check dates first and deliver the same gallery?",
+        "answer_key": "The service can check the original capture date before resizing if resizing leaves that date unchanged. A check on the finished preview's size needs information that only exists after the resize."
+      },
+      "takeaways": [
+        "Move a test earlier when its inputs are available and the surviving record pairs stay the same.",
+        "Count the card checks, then compare which pickup slips get a name and how many times each slip appears in the report."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-count-the-crowd",
+      "title": "Module 2 — Estimate how many slips one shelf holds",
+      "read_minutes": 6,
+      "stakes_hook": "One shelf holds 100 pickup slips for five branches numbered 10 through 14. A cart fits 45 slips. The librarian needs branches 12 and 13. An even split says she can take one cart, but a separate count shows that branch 12 alone has 60 slips. Decide what to count once and what to estimate.",
+      "diagram_ascii": "100 slips in branches 10..14\n  +-- branch 12: 60 counted exactly\n  +-- other 40: spread over 10, 11, 13, 14\n                 about 10 slips per remaining branch",
+      "mental_model": [
+        {
+          "label": "A separate tally",
+          "explanation": "A most-common-value list records individual counts for unusually frequent keys. Branch 12 has 60 slips. Giving it the usual count of 20 would hide the queue that already fills the cart."
+        },
+        {
+          "label": "Divide the remainder",
+          "explanation": "A histogram groups neighboring numbers into a band. Here its 40 residual slips exclude the named branch. Divide by the four remaining branch numbers to estimate ten per number. That uniform spread is an assumption."
+        },
+        {
+          "label": "Two tests on one slip",
+          "explanation": "Suppose 20 of 100 slips are rushed and 20 are red. Multiplying the two fractions predicts four red rushed slips only if color and urgency are independent. Count pairs on the same slips to check."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "exact[12] = 60\nband[10..14] = 40 residual slips\nrequested branches = 12..13\ncart capacity = 45 slips",
+        "question": "What load would you plan for, and which part of that number could differ when the librarian actually counts the slips?",
+        "why_intuition_fails": "Plan for 70 slips and two carts. Sixty is the named count. Ten is an estimate for branch 13. Dividing the 40 remaining slips among all five branches would give branch 12 another share after it was already counted."
+      },
+      "one_variable_flip": {
+        "change": "Move only the last requested branch from number 13 to number 14.",
+        "before_after": "The planned load goes from 70 to 80 slips as one more residual branch contributes its estimated ten slips.",
+        "mental_model_check": "Why does adding this branch change the estimate by ten slips rather than sixty?",
+        "expected_insight": "The extra branch has no named count. It receives one share of the residual band, while the 60 counted slips stay attached to branch 12."
+      },
+      "transfer_check": {
+        "prompt": "A video service records the busiest channel separately and groups the others by audience size. How would you estimate total viewers in a group that contains the busiest channel?",
+        "answer_key": "Add the measured channel once and apply the group estimate only to the remaining channels. Audiences can overlap across channels, so estimating distinct viewers also requires a measure of that overlap."
+      },
+      "takeaways": [
+        "A frequency estimate should account for each row once across named values and the remaining bands.",
+        "Individual counts cannot reveal how often two traits occur on the same row without an assumption about their overlap."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-price-the-middle",
+      "title": "Module 3 — Count what reaches the next lookup",
+      "read_minutes": 6,
+      "stakes_hook": "A pickup list must match slips to cards and then to reserved rooms. The library has 100 slips, two for each of 50 members. Every member has 10 room entries, but only two members have an active card. Both sequences of matches give the same pickup list. Which sequence leaves less work on the desk between steps?",
+      "diagram_ascii": "100 slips -- match active cards --> 4 pairs -- match rooms --> 40 triples\n100 slips -- match rooms -------> 1000 pairs -- match cards -> 40 triples\n                                     ^\n                        count these before the next step",
+      "mental_model": [
+        {
+          "label": "Repeated keys multiply",
+          "explanation": "For one member, two slips and ten room entries produce twenty different pairs. Joining on a number establishes which rows may match. Each row with that number still keeps its own identity."
+        },
+        {
+          "label": "Estimate a subset",
+          "explanation": "Multiply frequencies for each key across the lists already joined, then add across keys. The two active members each contribute two slips times one card to the small intermediate result."
+        },
+        {
+          "label": "Reuse a smaller search",
+          "explanation": "A planner can build up from one list to pairs and then triples. This technique, dynamic programming, reuses an earlier decision for a subset when the remaining work sees equivalent rows and physical properties."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "active members = {4, 8}\nslips per member = 2; rooms per member = 10\nrooms exist for all 50 members\neach active member has 1 card",
+        "question": "Which first match produces 4 rows, which produces 1,000, and why do they end with the same 40 triples?",
+        "why_intuition_fails": "Starting with cards removes 48 members before rooms multiply their slips. Starting with rooms expands every member's slips, including those without an active card. Both are inner joins, so each final triple still requires one matching row from every list."
+      },
+      "one_variable_flip": {
+        "change": "Give member four a second active card and leave every other list alone.",
+        "before_after": "The card-first intermediate grows from four pairs to six. Final triples increase from forty to sixty because each extra pair matches ten rooms.",
+        "mental_model_check": "Which extra slip and room combinations does the second card introduce into the final pickup list?",
+        "expected_insight": "Each of member four's two slips can now pair with the second card and each of ten rooms. Keep all twenty additional triples even though the member number repeats."
+      },
+      "transfer_check": {
+        "prompt": "A calendar service combines proposals, available dates, and translators. Only two proposals need translation. When could testing this requirement earlier shrink intermediate work without changing the bookings it offers?",
+        "answer_key": "If every returned booking requires a proposal that needs translation, discard the others before expanding dates. If the service also promises ordinary bookings, discarding those proposals would change the answer."
+      },
+      "takeaways": [
+        "The size of a join depends on how frequently each shared value occurs on both sides.",
+        "Compare the work of complete alternatives and retain the physical properties that later steps can use."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-keep-an-order",
+      "title": "Module 4 — Put a price on the order of the slips",
+      "read_minutes": 7,
+      "stakes_hook": "The desk now promises a pickup list in member-number order. One pair of lists costs 18 work units to match if the result may come in any order. Another pair of instructions delivers the same rows already ordered for 23 units. Sorting the first result costs 35 more. Decide which partial plans the planner needs to keep.",
+      "diagram_ascii": "same two lists\n  +-- unordered result: 18 -- sort: 35 --> ordered result: 53\n  +-- ordered result:   23 -------------> ordered result: 23",
+      "mental_model": [
+        {
+          "label": "Order as a property",
+          "explanation": "An interesting order is one a later operation can use. A merge join walks two lists ordered on the same key, advancing the smaller key and combining all matching runs of duplicate entries."
+        },
+        {
+          "label": "Keep two prices",
+          "explanation": "For each subset of lists, keep the cheapest candidate for each relevant ordering. The 18-unit candidate still matters to a consumer that accepts any order. The 23-unit candidate can save a later sort."
+        },
+        {
+          "label": "Finish the plan",
+          "explanation": "An ordered index is a separate path through stored records. A request for ordered results can use such a path or pay to sort. Compare all costs through delivery in the same units."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "two-list state: unordered 18, ordered 23\nnext list: ordered, ready to read\nhash route from unordered: +8, then final sort +35\nmerge route from ordered: +12, then final sort +0",
+        "question": "Which completed route costs fewer units, and which intermediate would disappear if the planner kept only one price?",
+        "why_intuition_fails": "The ordered route costs 35 units, while the unordered route costs 61. Saving five units at the intermediate step would discard the route that saves 26 in the final comparison. The downstream operator pays different prices for different orders."
+      },
+      "one_variable_flip": {
+        "change": "Change only the cost of the final sort from 35 units to three.",
+        "before_after": "The hash route drops from 61 units to 29. The ordered route still costs 35, so sorting at the end now wins.",
+        "mental_model_check": "Why keep the ordered candidate during the search even if the cheaper final plan uses a sort?",
+        "expected_insight": "Which route wins depends on a later consumer. Pruning is justified when another candidate offers the same useful properties at an equal or lower cost."
+      },
+      "transfer_check": {
+        "prompt": "A graphics service can hand a frame to an encoder in either of two color formats. How would you decide whether to keep a slower rendering route in the search?",
+        "answer_key": "Track rendering cost separately for each format the encoder can consume. Add the conversion needed by each route before comparing totals. A format change can lose color information, which also constrains eligible plans."
+      },
+      "takeaways": [
+        "A cheaper partial plan can cost more at delivery when the next operator needs a property it discarded.",
+        "Keep the best price per useful order and compare candidates after including any conversion the consumer requires."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-fit-the-build",
+      "title": "Module 5 — Choose which list can stay in memory",
+      "read_minutes": 7,
+      "stakes_hook": "The pickup export has 720 bytes for a temporary lookup table. One list has 10 wide rows and the other has 20 narrow rows. The planner expects either choice to run quickly. Halfway through the first run a list turns out to be larger than yesterday's count. Decide which measurements should control the choice before a single lookup entry is allocated.",
+      "diagram_ascii": "wide list:    10 * (64 + 16) = 800 bytes\nnarrow list:  20 * (16 + 16) = 640 bytes\nscratch limit:                  720 bytes",
+      "mental_model": [
+        {
+          "label": "Build and probe",
+          "explanation": "A hash join stores every build-side row under its key, then looks up each probe key. Rows with duplicate keys share a bucket, but each still needs space and must contribute its own matches."
+        },
+        {
+          "label": "Measure in bytes",
+          "explanation": "Multiply the count by payload width plus space per entry. Here the scratch budget covers only the temporary hash index. The input and output buffers have separate storage in this model."
+        },
+        {
+          "label": "Guard the estimate",
+          "explanation": "At execution, check actual build bytes before filling the index. If that side grew, the other side may fit. If neither fits, scanning matching pairs with two loops preserves the result at greater cost."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "limit = 720 bytes\nwide:   10 rows * 80 bytes per entry\nnarrow: 20 rows * 32 bytes per entry\nrequested output: every matching pair",
+        "question": "Which list can the runner index, and how many bytes of headroom does that leave for this operation?",
+        "why_intuition_fails": "The narrow side uses 640 bytes and leaves 80. The wide side needs 800. Building on the side with fewer rows would exceed the budget before the join could look up a single matching pair."
+      },
+      "one_variable_flip": {
+        "change": "Change only the actual number of narrow rows from twenty to twenty-three.",
+        "before_after": "The narrow side goes from 640 to 736 bytes. Both indexes now exceed the 720-byte limit, so the runner can use two loops.",
+        "mental_model_check": "Why would reversing the build and probe sides a second time fail to recover the memory budget?",
+        "expected_insight": "The two footprints are 736 and 800 bytes. Reversing an operation exchanges those numbers. Finishing within the limit now requires a different physical operation, with its cost measured separately."
+      },
+      "transfer_check": {
+        "prompt": "A message relay buffers either incoming batches or outgoing replies. Counts and widths differ, and replaying messages must preserve duplicates. What would you measure before choosing the buffered side?",
+        "answer_key": "Measure bytes including per-message bookkeeping and check the actual peak before admitting a batch. Switching sides preserves the result only if duplicate delivery and ordering requirements of the relay still hold."
+      },
+      "takeaways": [
+        "Estimate capacity during planning and check the real allocation footprint again before building a temporary structure.",
+        "A slower fallback can preserve every row when estimated inputs grow beyond the memory allowed for a faster path."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Rewrite equivalence and row identity"
+      },
+      {
+        "id": "D2",
+        "title": "Frequency, overlap and selectivity"
+      },
+      {
+        "id": "D3",
+        "title": "Join search and delivered order"
+      },
+      {
+        "id": "D4",
+        "title": "Build memory and runtime recovery"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "A receipt that disappears",
+        "scenario": "A report must show accounts with no receipt and accounts with an undated receipt. It first left joins accounts to receipts, padding a missing receipt with blank fields, then keeps blank dates. Account 7 has only one dated receipt. A change moves the date test into the receipt scan. Which review decision preserves the requested report?",
+        "options": {
+          "A": "Keep the date test above the left join so account 7 first matches its dated receipt and then drops out when the report keeps only blank dates.",
+          "B": "Apply the date test before and after the join so each surviving receipt and each padded row meets the same condition.",
+          "C": "Retain early filtering and remove duplicate account numbers at the end so the report emits at most one padded row per account.",
+          "D": "Switch to an inner join after filtering the receipt dates so accounts with a dated match disappear from the final report."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "Four slips for one booking",
+        "scenario": "An inner join pairs reservations with room entries on member number. Member 41 has two different reservations and two different room entries. A second member has one reservation and no room entry. A billing partner charges for each reservation and room pair, including repeated member numbers. Which comparison would establish whether a new plan preserves the bill?",
+        "options": {
+          "A": "Compare counts of each reservation and room identity pair, expecting four distinct pairs for member 41 and none for the second member.",
+          "B": "Compare the grand total of four rows across both runs and verify each reservation number belongs to a current member.",
+          "C": "Compare distinct reservation numbers and distinct room numbers independently, then confirm that each list still has two entries for member 41.",
+          "D": "Compare the number of participating members in both runs and require the count to stay at one throughout the billing interval."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "Moving a test into the scan",
+        "scenario": "A pickup query inner joins 600 slips to a unique member directory by number. It keeps slips dated Friday and members whose cards are active. Fifteen slips are dated Friday, and six have an active matching card. The disk budget favors fewer lookups. Which rewrite preserves the six rows and sends the fewest slips to the directory?",
+        "options": {
+          "A": "Filter slips to Friday, left join them to active cards and deliver each slip with a blank name when the lookup misses.",
+          "B": "Join all slips to active cards first, then apply the date test to the combined records before delivering the six qualifying rows.",
+          "C": "Filter slips by Friday and cards by active status on their own inputs, then join the remaining rows by member number.",
+          "D": "Join all slips to the full directory and keep Friday matches, then group by member number before checking whether their cards are active."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "A holiday branch in a range",
+        "scenario": "A range index covers branch numbers 20 through 24. The statistics record branch 22 separately with 56 slips. Its range band contains 44 more slips across the four remaining branch numbers, assumed evenly populated. A cart fits 70 slips and a request includes branches 21 through 23. Which estimate should control the initial cart booking?",
+        "options": {
+          "A": "Book one cart for 60 expected slips by spreading all one hundred slips evenly over the five branch numbers before applying the range.",
+          "B": "Book two carts for 78 slips. The four unlisted branches get eleven slips each, so branches 21 and 23 add 22 to the named branch's 56 slips.",
+          "C": "Book two carts for 89 expected slips by assigning three shares of eleven to the requested interval before adding the named branch.",
+          "D": "Book one cart for 56 expected slips because the named branch lies inside the interval and both neighboring branch counts lack individual measurements."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "Two accurate counts agree too often",
+        "scenario": "Of 10,000 holds, exactly 200 are marked red and exactly 200 are marked urgent. Both counts were checked this morning. A plan expects four red urgent holds, but a full execution finds 180. Each selected hold scans 500 entries. Which change would explain the work and improve estimates for this paired request?",
+        "options": {
+          "A": "Refresh both individual frequency tables hourly and continue multiplying their selectivities once both updated totals match the independently recorded counts.",
+          "B": "Use the smaller individual count as the estimate for every color and urgency pair and reserve space for that many scans.",
+          "C": "Double the resolution of each separate color and urgency summary, then charge for the larger of the two predicted single-filter scan counts.",
+          "D": "Measure the joint red-and-urgent frequency on the same holds and compare the predicted scan count with the observed 90,000 entry checks."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "Two towns with different keys",
+        "scenario": "Two equally sized rosters each have 100 distinct member numbers, one row per number. By construction the first roster uses 1 through 100 and the other uses 101 through 200. A plan predicts 100 matches from the distinct counts. The query is an inner join on equal numbers, and the ranges are enforced constraints. Which action is justified?",
+        "options": {
+          "A": "Keep the estimate of one hundred matches because distinct counts are exact and a match cannot multiply either unique input row.",
+          "B": "Prove the ranges have empty intersection and replace this join with an empty result under the stated constraints.",
+          "C": "Retain one hundred possible matches and move the narrower roster into a hash table to cap the number of comparisons.",
+          "D": "Return one blank partner per member from the first roster, keeping one hundred rows to match the planner's current estimate."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "The last page must be ordered",
+        "scenario": "A report needs all rows in member-number order. Joining two lists with a hash table costs 47 units and sorting that output costs 39 more. A merge join costs 63 units including two ordered reads and delivers the requested order directly. Both fit memory and return identical rows. The deadline is 70 work units. Which plan should run?",
+        "options": {
+          "A": "Admit the hash join for 47 units and bill the final sort to the export writer when it emits the rows.",
+          "B": "Sort the merge output again to protect the report order, charging the extra 39 units against the same end-to-end deadline.",
+          "C": "Choose the hash join and keep its rows in arrival order, since each row carries the member number needed by the reader.",
+          "D": "Admit the merge join with ordered reads because its complete delivery cost is 63 units within the report deadline."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "A useful order before the last join",
+        "scenario": "Two plans cover the same first three lists. One costs 30 units without order, another costs 38 ordered by member number. A final list already comes in member order. The cheapest remaining work costs 34 units from the unordered state and 15 from the ordered state, including delivery. Which search rule gives the least-cost complete plan?",
+        "options": {
+          "A": "Retain each prefix with its price and ordering. Extend both to the fourth list, then choose the ordered route at 53 units after charging for its final join.",
+          "B": "Keep the 30-unit prefix per subset and append its cheapest possible continuation after every subset has finished competing for the slot.",
+          "C": "Keep both prefixes until the last table arrives, then choose the more expensive prefix only when the report explicitly requests a final sort.",
+          "D": "Charge each prefix the average of the two continuation prices to keep the comparison consistent across all paths through the search."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "A rare first match",
+        "scenario": "A planner can choose either of two first joins; each costs 300 units. The room-first route creates 4,000 intermediate pairs, while the card-first route creates 80. The remaining join costs one unit per incoming pair on either route. Both deliver the same 40 triples with identical ordering and memory use. Which decision meets a 500-unit budget?",
+        "options": {
+          "A": "Keep the room-first route because its first join fits the budget and the forty final triples leave room for later processing.",
+          "B": "Reserve 340 units for either route by adding the shared first-join price to one lookup per final triple delivered.",
+          "C": "Choose the card-first route at 380 units, charging 300 for the first join and one lookup for each of the 80 pairs it produces.",
+          "D": "Choose between the first joins using output width as a tiebreaker, then reserve one lookup for each of the original input lists."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "A footprint measured in bytes",
+        "scenario": "A hash join has 7,000,000 bytes for build entries. One side has 100,000 rows carrying 64 bytes each. The other has 120,000 rows of 40 bytes. Each entry adds 16 bytes; probe rows stream independently. No spilling is available and either orientation has the same output. Which build should be admitted under this budget?",
+        "options": {
+          "A": "Build on the 100,000 wide rows using their 6,400,000 payload bytes, and keep the narrower side streaming through the table.",
+          "B": "Admit either orientation after dividing the total payload by the combined row count and applying that average width to the smaller input.",
+          "C": "Build on the 120,000 narrow rows using 6,720,000 bytes, and stream the wider rows as probes through that index.",
+          "D": "Decline both orientations after charging the raw payload of the complete probe stream together with the build entries against the index allowance."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "An estimate that aged overnight",
+        "scenario": "The chosen hash build was expected to need 600 bytes. Before allocation, the runner sees that it needs 880 bytes and its planned probe side needs 720 bytes as an index. The limit is 768 bytes. This inner join allows either orientation, requires all duplicate pairs, and promises no order. Which response keeps this run within its contract?",
+        "options": {
+          "A": "Retain the estimated build and allocate its original 600-byte reservation, relying on the probe stream to complete once the excess rows arrive.",
+          "B": "Exchange build and probe roles before allocating the index and retain every row in each matching bucket on the new build side.",
+          "C": "Keep the original build and retain one representative row per key to shrink its footprint while probing every input row.",
+          "D": "Reject the request as soon as the planned build exceeds its reservation and schedule both inputs unchanged under the next identical memory grant."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "A partition still too large",
+        "scenario": "A join puts rows into groups on disk by member number. Rows with the same number from either input go into the same group, called a partition. The hash join has 1,000 bytes of build memory per partition. Each build entry takes 20 bytes. It writes 4,000 build bytes into eight partitions. Seven partitions have 200 bytes each and the eighth has 2,600 bytes, all from one member number. Matching pairs must stay complete, and both inputs can be reread. Which next step guarantees bounded memory for the large partition?",
+        "options": {
+          "A": "Hash the large partition again by the same member number into eight new partitions and admit each child using its average predicted width.",
+          "B": "Start loading the large partition because the mean across eight partitions is 500 bytes, leaving half the measured allowance as reserve.",
+          "C": "Divide each input into four consecutive chunks, then join only pairs of chunks with the same position in their respective partitions.",
+          "D": "Load at most 50 build entries at a time. For each batch, read the entire probe partition and emit every matching pair before replacing the batch."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "title": "Two missing rows in the reconciliation report",
+      "pager_alert": "4 rows in the accountant’s reconciliation report became 2 on the same snapshot after a planner rollout. She needs every receipt with a missing payment date and every account with no matching receipt. Trace the four accounts through both plans and find where their results first disagree.",
+      "observable_symptom": "Bo’s two undated receipts still appear. Cy has no receipt and Dee has no account key. Both accounts vanish from the optimized report.",
+      "socratic_rules": [
+        "Predict the output as account and receipt pairs before running the case. Keep one entry per match.",
+        "Edit solution.mjs and keep verify.test.mjs intact. Retain input filtering wherever it preserves the query result.",
+        "Run ftl verify. Use one account that had a receipt and one that lacked a match to explain the change."
+      ],
+      "socratic_nudges": [
+        "Which receipts match Bo before anyone checks a date? What happens to Ada’s dated receipt?",
+        "What does the join emit for Cy? Which predicate sees that row in the original plan?",
+        "How does the executor represent a missing receipt when it evaluates WHERE? What value does the planner use to make the same decision?"
+      ],
+      "invariants": [
+        "[INV-1] An inner join pushes the receipt filter down and returns both qualifying receipts",
+        "[INV-2] The optimized left join preserves all four qualifying account and receipt pairs",
+        "[INV-3] A missing account key preserves the account and never matches an unassigned receipt",
+        "[INV-4] Account filters and receipt equality still move to their respective inputs"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "9ccbec8f8fd1070e4827e9a08ae8398390db765898421736fff695f643b74e33",
+      "tier": "Core Mechanism Lab"
+    },
+    {
+      "id": "case-2",
+      "title": "A 2,116-unit plan for a 256-row export",
+      "pager_alert": "2,116 work units for a sorted account export pushed the estimate past its 200-unit budget. The query joins two 16-row extracts and estimates 256 result rows. The same query costs 68 units without the ordering request. Trace the prices and find the cheapest plan that delivers the promised order.",
+      "observable_symptom": "The current planner sorts 256 rows after the join. The two extracts each take only two units to scan, and their join key is also the export key.",
+      "socratic_rules": [
+        "Write down the row count and delivered order after every operator in the 2,116-unit plan.",
+        "Keep the published scan, join and sort prices and the checks in verify.test.mjs. Edit the planner in solution.mjs.",
+        "Run ftl verify and justify each plan you discard by tracing what a later operator would pay to use it."
+      ],
+      "socratic_nudges": [
+        "What work makes up the 68 units, and what operation accounts for the other 2,048?",
+        "How much would it cost to sort each 16-row input and then read both once? What order would the result have?",
+        "When two alternatives cover the same tables, what would a later merge or an ordered export need to know about each?"
+      ],
+      "invariants": [
+        "[INV-1] The unordered extracts use a 68-unit hash join and produce 256 estimated rows",
+        "[INV-2] The cheapest plan that delivers account order fits the export budget",
+        "[INV-3] Ordered index inputs can win even when the report requests no final order",
+        "[INV-4] Three-table plans price each requested key independently of table declaration order",
+        "[INV-5] The cheapest completed three-way join can use a costlier ordered intermediate"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "4e7b0fe29a173a26757dfc42e44d01fc1220197a43cccf5c7174accc2c7f423c",
+      "tier": "Fault Diagnosis Lab"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Route the pickup report through a bounded join engine",
+      "pager_alert": "The library needs one row for every matching combination of pickup slip, card and room entry, sorted by member number. One member has six holds counted separately, yet estimates for neighboring member numbers come out too small. An ordered index path disappears during planning, and the runner keeps reversing a planned hash build under a 120-byte scratch limit. Trace one report from its estimated rows through its final pair identities.",
+      "observable_symptom": "A four-row list joined to four slips of the same member pays for a final sort. Another report prices a three-row wide index as affordable even though only the five-row narrow index fits.",
+      "socratic_rules": [
+        "Use the documented work prices and the inclusive integer ranges in solution.mjs. Preserve the three exported functions and the supplied tests.",
+        "Compare each combination of pickup slip, card and room-entry identities, including how often it appears. When the report requires order, check the sequence of member numbers before sorting rows for comparison.",
+        "Run ftl verify after tracing a histogram estimate, a subset's candidate costs and an actual build allocation by hand."
+      ],
+      "socratic_nudges": [
+        "How much of a band's row count is left for a member number once that number has its own measured tally?",
+        "Which discarded access path could the next join use directly, and how much would the alternative cost through delivery?",
+        "Which physical side is being indexed? What happens when the number of rows on that side changes between planning and execution?"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "9c623dccd1def191cd285d74be29d271b6916b663b3e685b92fdd3fee7294fea",
+      "invariants": [
+        "[INV-1] A pickup list keeps each matching slip and skips unknown members",
+        "[INV-2] Residual bands and named hot keys conserve mass under range filters and joins",
+        "[INV-3] A slightly dearer ordered scan can remove the final sort",
+        "[INV-4] The affordable hash build can have more rows and fewer bytes",
+        "[INV-5] A stale estimate never forces a hash index over its byte limit",
+        "[INV-6] Three lists keep ordered intermediates and every qualifying slip combination",
+        "[INV-7] A costlier two-list order pays for itself at the third list",
+        "[INV-8] Every reported cost matches the least cost for the requested order and budget"
+      ]
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "A library must print returned books in loan-number order. It has 12,000 loans and 800 return slips, at most one per loan. Reading the two files costs 20 and 3 units in storage order, or 35 and 8 in loan-number order. A hash join adds 30 units and leaves the result unordered. A merge of ordered streams adds 18. Sorting the joined rows costs 70. Each hash entry takes 24 bytes, with 20,480 bytes available. Which plan would you ship, and which alternatives can the planner safely discard?",
+        "required_insights": [
+          "Price complete plans. Ordered reads and a merge cost 35 + 8 + 18 = 61 units. Unordered reads, a hash join and a final sort cost 20 + 3 + 30 + 70 = 123.",
+          "Only the return slips fit on the build side at the stated sizes. Their 19,200 bytes fit, while the loans require 288,000 bytes. Enforce capacity during execution if row estimates can drift.",
+          "Compare alternatives for the same joined tables and delivered ordering. Retain the ordered stream while a later operation can use it and explain how the chosen merge emits loan numbers in order."
+        ],
+        "common_handwaves_to_probe": [
+          "Calling the hash join cheapest prices a result the printer cannot use until it has been sorted.",
+          "Keeping the cheapest read for each file alone discards the two streams the merge needs.",
+          "Calling both join inputs interchangeable overlooks the space the build side occupies before the probe starts."
+        ],
+        "socratic_follow_up": "The next batch contains 980 return slips. The planner still sees 800. Which operation can now exceed its allowance, how would execution detect it, and can the ordered merge still finish? Where would the same preservation of order save work for a video editor combining two streams of clips?",
+        "cross_domain_mapping": "A video editor can read clips cheaply in file order or pay more to read in time order. A later merge can reuse that order only if both readers preserve it.",
+        "passing_bar": "Price both complete plans, account for the build bytes, justify which ordered states survive, and trace the larger batch and the video-reader counterpart."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "Yesterday a search for failed deliveries at one branch took 12 milliseconds. Today its plan forecasts 240 matching rows but emits 6,000. Of one million rows, 10,000 belong to that branch and 24,000 record failures. Those two counts are current. The plan fetches one detail page for each match. Which measurement would locate the first bad estimate, and how would you test a repair without changing the results?",
+        "required_insights": [
+          "Multiplying the two individual fractions yields 240 rows. The measured intersection is 25 times larger. Accurate individual counts can coexist with a poor estimate of their overlap.",
+          "Compare estimated and observed counts immediately after each filter and at their intersection, using the same stored rows. Check the detail lookup separately to distinguish selectivity error from its downstream cost.",
+          "Use a joint frequency or a representative conditional sample for this pair. On held-out branches or days check estimates, page work and all returned identifiers with their duplicate counts."
+        ],
+        "common_handwaves_to_probe": [
+          "Refreshing both single-column totals can reproduce the same wrong prediction because neither total records the overlap.",
+          "Adding a faster detail lookup may reduce time while leaving the estimate and future join choices unchanged.",
+          "Matching the old response time alone could reward a query that silently drops some failed deliveries."
+        ],
+        "socratic_follow_up": "A second branch has the same 10,000 deliveries and only 12 failures. How would you test whether your statistic distinguishes the two branches and still behaves sensibly for a branch absent from its sample? How would you look for the same dependence between busy times and slow requests when sizing a work queue?",
+        "cross_domain_mapping": "A queue operator measuring how often requests arrive and how often work is slow can miss that slow work clusters at peak times. Measure the conditional workload before sizing the queue.",
+        "passing_bar": "Trace the first divergence, calculate its magnitude, propose and test a joint estimate, then handle the rare branch and explain the queue analogy."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A journey planner keeps one partial route per station. Two equal-fare trains reach the same station at minutes 9 and 12 on different platforms. Walking to the onward train takes 8 and 2 minutes respectively. The train departs at minute 15, then again at 45. Design a rule for discarding partial routes, and show how you would use the same rule when building a database report.",
+        "required_insights": [
+          "The earlier arrival reaches the departure platform at minute 17 and misses the first train. The later arrival reaches it at minute 14 and catches it.",
+          "Include the platform or the onward transfer costs in the state. One route dominates another only when every allowed continuation can be taken at least as cheaply and as early under the stated fare rules.",
+          "Map visited tables to work already covered and platform to delivered row order. Compare costs within compatible properties or include a proved conversion cost before discarding an alternative."
+        ],
+        "common_handwaves_to_probe": [
+          "Keeping the fastest arrival confuses reaching a station with being ready for a particular departure.",
+          "Keeping every route avoids wrong pruning but leaves the designer without a bounded rule for equivalent arrivals.",
+          "Calling both systems graphs leaves out the specific property that changes the price of the next step."
+        ],
+        "socratic_follow_up": "Both arrivals now use the same platform, but the earlier train carries a ticket that excludes the onward service. Which part of your rule would change before you could discard either route?",
+        "cross_domain_mapping": "Platform, walking time and ticket rights describe which departures a passenger can use. Delivered order and the cost of adding a sort describe which report operations a partial join can serve.",
+        "passing_bar": "Show the two connection outcomes, state a valid dominance test, adapt it to the ticket restriction, and give a concrete join and sort example."
+      }
+    ]
+  }
+}

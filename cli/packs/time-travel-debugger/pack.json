@@ -1,0 +1,566 @@
+{
+  "schema_version": 2,
+  "slug": "time-travel-debugger",
+  "order": 5,
+  "title": "Deterministic Time-Travel Debugger & Wasm Replay",
+  "summary": "Deterministic record-and-replay on a small byte VM: isolated register and memory snapshots, a recorded I/O tape for clock, input and random reads, pre-write watchpoints, reverse last-writer search, and a bounded checkpoint ring with what-if forks.",
+  "url": "https://freetolearn.world/time-travel-debugger.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-the-bug-that-vanishes",
+      "title": "Module 1 — The Bug That Vanishes When You Look at It",
+      "read_minutes": 5,
+      "stakes_hook": "A checkout service crashes once in about 40,000 requests. An engineer reruns it with logging on, so the program prints a line about each step, and it runs clean 300 times in a row: the clock reads differently, the network reply that was 3 milliseconds late arrives on time, and the random number that sets how long to wait before retrying a failed call differs from last night's. The failure cost 212 abandoned orders, and nobody can make it happen on purpose. Had the first run been recorded so it could be played back exactly from the same starting state, the crash would happen every time, on demand. This course builds that recorder and teaches it to step backwards.",
+      "diagram_ascii": " live run #1      clock=17  reply 3 ms late  rand=204   -> CRASH\n live run #2      clock=95  reply on time    rand=11    -> fine\n live run #3      clock=31  reply on time    rand=140   -> fine\n                  ^ the answers from outside change on every run\n recorded run #1  answers saved in order:  [17, late, 204]\n replay of #1     reads 17, late, 204 from the saved list -> CRASH\n                  (every time: same start, steps one by one, same saved answers)",
+      "mental_model": [
+        {
+          "label": "Two kinds of steps",
+          "explanation": "This course's machine runs one instruction at a time on a single thread: one sequence of steps, nothing alongside. Most steps are arithmetic on values it already holds: 2 + 3 is 5 on every run. A few steps ask the outside world a question, such as the time, a key press or a random byte (a number from 0 to 255). Only those answers can differ between two runs."
+        },
+        {
+          "label": "Record the answers, not the program",
+          "explanation": "During the first run, write each outside answer to a list in the order it was asked: 17, then late, then 204. This list is called a tape. It is tiny compared with a full history of every step, because the steps in between can always be recomputed."
+        },
+        {
+          "label": "Replay feeds the tape back",
+          "explanation": "Replay needs three things: an identical starting memory image, meaning every stored value matches at step 0; steps that run one at a time in a fixed order between outside answers; and the saved answers handed back in order. Then every in-between step recomputes to the same value and the crash reappears at the same step. With two threads sharing memory, their running order is one more answer to record."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const tape = [];\nconst ask = (live) => { const v = live(); tape.push(v); return v; };\nconst run = (clock) => (clock() % 2 === 0 ? \"crash\" : \"fine\");\nconst first = run(() => ask(() => 18));\nconst again = run(() => 23);\nconsole.log(first, again, tape);",
+        "question": "The first run saved its clock answer on the tape; the second run asked a live clock that now says 23. What does this print, and what would the second run return if it read the tape instead?",
+        "why_intuition_fails": "It prints crash fine [ 18 ]. Intuition says the same code gives the same result, but run takes its branch from a value that came from outside, and the outside moved from 18 to 23. Nothing in the program changed. Hand the second run tape[0] and it returns crash again, because 18 % 2 is 0 on every machine, every time. The code was never the unstable part; the answer was."
+      },
+      "one_variable_flip": {
+        "change": "Change only where the second run gets its clock answer: from the live clock function to the first entry of the recorded tape.",
+        "before_after": "Before: run(() => 23) returns fine, so the pair prints crash fine. After: run(() => tape[0]) reads 18 and returns crash, so the pair prints crash crash on every execution.",
+        "mental_model_check": "If the program also drew a random byte after reading the clock, how many entries would the tape need, and in what order would replay hand them back?",
+        "expected_insight": "For a single-threaded program started from the same state, the code is a fixed recipe and the only free variable is the stream of outside answers. Pinning that stream to the recorded values removes the last source of difference, so the run becomes repeatable. Two outside questions need two tape entries, handed back in the order they were asked."
+      },
+      "transfer_check": {
+        "prompt": "A multiplayer game wants to show a full replay of a 20-minute match without storing 72,000 frames of video. Every player's machine runs the same simulation code. What is the smallest thing to record, and what would make the replay drift away from the original match?",
+        "answer_key": "Record the starting state, the random seed (the one number every later random draw is computed from) and the ordered player inputs with the frame each applied to; the simulation recomputes every frame. Replay drifts if any step depends on something unrecorded: the real time on the machine's clock, a collection that lists its items in a different order on each run, two threads interleaving differently, or arithmetic that rounds differently on another machine. The rule holds inside its scope: identical start, deterministic single-threaded steps between recorded inputs, every outside answer on the tape."
+      },
+      "takeaways": [
+        "A failure that will not reproduce usually depends on an outside answer, such as time, input or randomness, that was different on the run that failed.",
+        "For a single-threaded program started from the identical state, recording the ordered outside answers of one run is enough to repeat it exactly; the steps in between never need to be stored.",
+        "Replay must read from the recording and never from the live world, or the two runs are different experiments.",
+        "Thread ordering, or arithmetic that differs between machines, is one more input to record or remove; replay promises nothing beyond what it pinned."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-recorded-tape-by-call-order",
+      "title": "Module 2 — Same Start, Same Answers, Same Run: The Recorded Tape",
+      "read_minutes": 6,
+      "stakes_hook": "A replay that is right 99.9% of the time is worse than no replay, because it sends engineers to a line of code that never ran. One team stored each clock answer under the step number where it was read: steps 1, 2 and 4. Then a two-step patch went in ahead of the first read. The reads now happened at steps 3, 4 and 6, the lookup at step 3 found nothing, the debugger quietly asked the live clock, and 1,340 overnight jobs reported totals that changed from run to run.",
+      "diagram_ascii": " guest program            host (the debugger)            tape\n ADD r0, 5   (pure step, recomputed, never recorded)\n READ clock  ---------->  record: ask world, append -->  #0 clock  = 17\n READ input  ---------->  replay: tape[cursor++]    <--  #1 input  = 42\n READ random ---------->  source differs at #n: STOP     #2 random = 204\n\n checkpoint = { registers, memory, pc, cursor }\n              cursor = number of the next answer to hand out",
+      "mental_model": [
+        {
+          "label": "Pure step versus outside read",
+          "explanation": "The program being debugged is the guest; the debugger running it is the host. A pure step such as ADD uses only registers and memory, so it recomputes identically. An outside read crosses to the host, and its answer is the only thing worth recording."
+        },
+        {
+          "label": "Answers are numbered by call order",
+          "explanation": "The first outside read takes answer number 0, the next takes 1, and so on. That position is called the ordinal, and a cursor holds the ordinal of the next answer. Step counts and timestamps are never the key, because a patch shifts both."
+        },
+        {
+          "label": "Replay checks the question too",
+          "explanation": "Each tape entry stores which source was asked, clock or input or random, beside the answer. If replay asks for random where the tape holds a clock answer, the run has left the recorded path. The host stops and reports a divergence instead of guessing."
+        },
+        {
+          "label": "The cursor is part of the state",
+          "explanation": "A checkpoint, a saved copy of the machine, holds registers, memory, the program counter and the cursor. Restore the registers without the cursor and the next read receives an answer that belonged to a later moment of the run."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const tape = { 1: 17, 2: 42, 4: 204 };   // keyed by step number\nconst reads = [3, 4, 6];                 // read steps after the patch\nconst live = () => 99;\nconst got = reads.map((step) => tape[step] ?? live());\nconsole.log(got);",
+        "question": "The original run read outside answers at steps 1, 2 and 4. A patch inserted two idle steps first, so the reads now happen at steps 3, 4 and 6. What does got contain, and how many of its three values are the ones the original run saw at that read?",
+        "why_intuition_fails": "It prints [ 99, 204, 99 ]. Intuition expects two misses and one hit, but the hit is the worst part: the second read receives 204, a genuine recorded value that belonged to the third read. Zero of three reads get the right answer, and one wrong answer looks legitimate. Keying by step number ties the tape to one exact path. Keying by call order returns [ 17, 42, 204 ] however many idle steps are inserted."
+      },
+      "one_variable_flip": {
+        "change": "Change the tape key from the step number of the read to a cursor that counts outside reads: the first read takes entry 0, the next takes entry 1.",
+        "before_after": "Before: reads at steps 3, 4 and 6 return [ 99, 204, 99 ] with two calls to the live world. After: tape = [17, 42, 204], each read takes tape[cursor++], and the result is [ 17, 42, 204 ] with zero live calls.",
+        "mental_model_check": "If the patch removed the second read entirely, which recorded answer would the final read receive under call-order keys, and should the debugger hand it over silently?",
+        "expected_insight": "Call order belongs to the conversation with the outside world, not to the path between questions, so adding or removing pure steps cannot shift it. Removing a read does change the conversation: the final read would take entry 1, an input answer served to a random request. Storing the source name beside each answer lets replay catch that mismatch and halt as a divergence."
+      },
+      "transfer_check": {
+        "prompt": "A payments service replays a day of recorded requests against a new build to check that balances still match. Each handler calls a pricing service and reads the current time. How should those two outside answers be captured and matched during replay, and what should the harness do when the new build makes one extra pricing call?",
+        "answer_key": "Capture each outside response per request in the order the handler asked, tagged with the dependency name, and serve them by position during replay. Matching by timestamp breaks as soon as the new build runs faster or slower. An extra pricing call has no recorded answer at that position, so the harness flags the request as diverged and does not call live pricing; a live answer would mix two changes into one result."
+      },
+      "takeaways": [
+        "A run is a pure function of its starting state and the ordered outside answers; record those answers and recompute everything else.",
+        "Identify each recorded answer by its position in call order, and save that cursor inside every checkpoint next to registers and memory.",
+        "Store the source name with each answer so a changed question is reported as a divergence instead of being served a mismatched value."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-rewind-is-restore-plus-replay",
+      "title": "Module 3 — Going Backwards Is Restoring a Snapshot and Replaying Forward",
+      "read_minutes": 6,
+      "stakes_hook": "A processor cannot run backwards: once ADD overwrites a register, the old value is gone. Yet an engineer staring at a crash at step 9,000,000 wants to see step 8,999,990. Replaying from step 0 takes 45 seconds per rewind; saving the full 64 MB machine after every step would need 576 terabytes. The workable answer sits between the two: save a copy of the machine every so often, jump to the nearest earlier copy, and replay the short remaining distance forward.",
+      "diagram_ascii": " tick:   0        100       200       300       400\n snap:  [S0]-----[S100]----[S200]----[S300]----[S400]   interval K = 100\n                             |\n rewind to tick 257:         +--> restore S200 into a private copy\n                                  step forward 57 ticks, outside reads\n                                  served from tape at S200.cursor\n                                  => exact state at 257\n cost: at most K-1 = 99 replayed ticks;  memory: (ticks / K) snapshots",
+      "mental_model": [
+        {
+          "label": "A snapshot is a full, private copy",
+          "explanation": "One executed instruction is a tick. A snapshot stores registers, every memory byte, the program counter and the tape cursor after some tick. It must be a separate copy: if it shares a buffer with the running machine, later writes leak into the saved past."
+        },
+        {
+          "label": "Rewind = restore + replay",
+          "explanation": "To reach tick 257 with a snapshot every 100 ticks, copy snapshot 200 into the machine, then step forward 57 ticks. Outside reads during those 57 ticks come from the tape starting at the snapshot's cursor, so the result matches the first run byte for byte."
+        },
+        {
+          "label": "The interval K is a trade",
+          "explanation": "A smaller K means shorter replays, at most K minus 1 ticks, but more snapshots: total ticks divided by K. With 1,000,000 ticks and 1 MB of state, K = 100 costs 10 GB; K = 10,000 costs 100 MB and up to 9,999 ticks per rewind."
+        },
+        {
+          "label": "Restore must copy too",
+          "explanation": "Restoring by handing the machine the snapshot's own buffer is the same fault in the other direction. The first replayed write edits the snapshot, and the second rewind to that tick shows a value from the future."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const mem = new Uint8Array(4);\nconst snap = { mem, tick: 0 };          // \"saved\" at tick 0\nmem[2] = 7;                             // tick 1 writes 7\nconst restored = snap.mem;              // rewind to tick 0\nconsole.log(restored[2]);",
+        "question": "The snapshot was taken at tick 0, when every byte of memory was 0, and tick 1 then wrote 7 into byte 2. After rewinding to tick 0, what value does byte 2 show, and why?",
+        "why_intuition_fails": "It prints 7, not 0. The snapshot object holds a reference to the same Uint8Array the machine keeps writing into, so there is one buffer and the saved past changes whenever the present does. The name snap suggests a frozen copy, but nothing was copied. A real snapshot needs mem.slice() at capture, and restore needs its own slice so that replaying forward cannot edit the saved bytes."
+      },
+      "one_variable_flip": {
+        "change": "Change the capture from storing the live buffer to storing a copy of it: snap = { mem: mem.slice(), tick: 0 }.",
+        "before_after": "Before: after tick 1 writes 7, snap.mem[2] is 7 and rewinding to tick 0 shows 7. After: snap.mem[2] stays 0 while the live mem[2] is 7, and rewinding to tick 0 shows 0.",
+        "mental_model_check": "With capture fixed, restore still assigns machine.mem = snap.mem; what does a second rewind to tick 0 show once the first replay has run tick 1 again?",
+        "expected_insight": "A snapshot means something only if no later write can reach it. Copying at capture cuts the link from the present into the past. Restore needs the same cut: if the machine adopts the snapshot's buffer, the replayed tick 1 writes 7 into it and the second rewind shows 7. Both directions must copy."
+      },
+      "transfer_check": {
+        "prompt": "A database keeps a full backup every night and a log of every change since. Restoring to 14:37 means loading last night's backup and applying the log up to that minute. How do snapshot interval and replay cost map onto backup frequency and restore time, and what plays the role of the private copy?",
+        "answer_key": "The nightly backup is the snapshot, applying the change log is the replay, and backup frequency is K: weekly backups mean up to seven days of log to apply, hourly backups mean far more storage. The private copy maps to restoring into a fresh volume. Applying the log directly onto the backup itself destroys it, so a second restore to an earlier minute is no longer possible."
+      },
+      "takeaways": [
+        "Reverse execution is built from two forward operations: restore the nearest earlier snapshot, then replay forward to the target tick.",
+        "The snapshot interval K bounds each rewind at K minus 1 replayed ticks and costs total ticks divided by K snapshots of memory.",
+        "Snapshots must be isolated on capture and on restore; a shared buffer lets future writes appear in the past, and the damage shows on the second rewind."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-reverse-watchpoint-last-writer",
+      "title": "Module 4 — Who Wrote This Byte? Reverse Watchpoints Without Scanning the Whole Run",
+      "read_minutes": 7,
+      "stakes_hook": "A balance byte holds 0x07 when the program is paused at tick 8, and it should hold 0x05. The next question is always the same: which instruction last stored to it? One debugger answered tick 1, which had stored 0x02 and was overwritten long before the pause, and three teams spent 11 hours auditing a write that no longer mattered. Checked against a full log of store events, that debugger was wrong on 31% of queries with snapshots every 16 ticks and right on all of them with snapshots every tick.",
+      "diagram_ascii": " state at tick:  0    1    2    3    4    5    6    7    8 (paused)\n mem[9]:         00   00   02   02   02   05   05   07   07\n store events:   t1=02   t4=05   t6=07   t7=07   t8=09 (not run yet)\n snapshots:     [S0]                [S4]                [S8]      K = 4\n\n a store is stamped with the tick count BEFORE its instruction runs\n query: last store to mem[9] strictly before tick 8?\n   restore S4 -> run instructions 4,5,6,7 -> keep the LAST store event\n   answer: tick 7  (same value as tick 6, still a store; t8 has not run)",
+      "mental_model": [
+        {
+          "label": "Ticks are stamped before execution",
+          "explanation": "A tick counts finished instructions, so the state at tick n is the machine just before the instruction stamped n runs. A store stamped 6 is visible from tick 7 onward. Paused at tick 8, which the labs call boundary 8, instructions 0 through 7 have run and the store stamped 8 has not. The exam and the capstone use this same convention."
+        },
+        {
+          "label": "Scan forward, keep the last store event",
+          "explanation": "Inside one snapshot interval the search runs forward. Restore the earlier snapshot, step to the pause, and have every store instruction report an event: tick, address, old value, new value. Keep the last event for the watched address. Byte comparison would miss a same-value store; events answer both the last store (exam, capstone) and the last store that changed the value (Lab 2)."
+        },
+        {
+          "label": "Walk back one interval at a time",
+          "explanation": "If the newest interval held no store to the byte, move to the previous snapshot and scan up to the next one. Stop at the first interval with a hit. A recent write then costs one or two intervals of replay, not the whole recording."
+        },
+        {
+          "label": "Bisect only on what never goes backwards",
+          "explanation": "Comparing the byte's value at two snapshots can miss a write: 05 to 07 and back to 05 looks unchanged, and so does 07 stored twice. A per-address store count saved in each snapshot only grows, so it can be binary searched safely to find the interval holding the last store."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const stores = [[1, 0x02], [4, 0x05], [6, 0x07], [7, 0x07], [8, 0x09]]; // [tick, value]\nlet answer = null;\nfor (const [tick] of stores) {\n  if (tick < 8 && answer === null) answer = tick;\n}\nconsole.log(answer);",
+        "question": "Each store to mem[9] is stamped with the tick count before its instruction ran, and the run is paused at tick 8. The loop is meant to report the last store strictly before the pause. Which tick does it print, and which tick should it print?",
+        "why_intuition_fails": "It prints 1; the right answer is 7. The guard answer === null keeps the first event found and ignores the rest, so a forward scan reports the oldest store in the window. That store wrote 0x02 and was overwritten at ticks 4, 6 and 7, so it explains nothing about the 0x07 on screen. A forward scan has to overwrite its answer on every event. Tick 7 stored the same 0x07 that tick 6 did; it is still the last writer, and only an explicit store event shows it. The store stamped 8 is excluded because it has not run at the pause."
+      },
+      "one_variable_flip": {
+        "change": "Remove the answer === null condition so every store event before the pause overwrites the stored tick instead of only the first one.",
+        "before_after": "Before: the loop prints 1 for a pause at tick 8. After: it prints 7 for a pause at tick 8, 6 for a pause at tick 7, 4 for a pause at tick 5 and 1 for a pause at tick 3.",
+        "mental_model_check": "With the fixed loop and a pause at tick 6, is the store stamped 6 included, and what would the loop report if the comparison were tick <= 6?",
+        "expected_insight": "A forward scan visits stores oldest first, so the latest store is whichever one was seen last. Overwriting on every event turns the scan into a last-writer search. At tick 6 the instruction stamped 6 has not run, so it is excluded and the answer is tick 4; with tick <= 6 the loop blames a store whose value is not in memory yet. Counting store events, not value changes, is what lets tick 7 beat tick 6 at a pause of 8."
+      },
+      "transfer_check": {
+        "prompt": "A team finds a wrong value in a production configuration file and wants the commit that last changed line 40. The repository has 90,000 commits and a tagged release every 500 commits. How does the snapshot-interval search map onto this, and where does comparing only the tagged versions of line 40 give the wrong answer?",
+        "answer_key": "Tagged releases are snapshots and commits are ticks. Start at the newest tag before the bad state, walk its commits forward and keep the last one that touched line 40; if none did, step back one tag. Comparing line 40 only at tags misses a change that was made and reverted between two tags, or a commit that rewrote the line with the same text, and it cannot say which of several commits inside one interval came last."
+      },
+      "takeaways": [
+        "The last writer is the final store event a forward scan sees strictly before the pause tick, never the first one found; a store stamped with the pause tick has not run yet.",
+        "Search the newest snapshot interval first and walk back; the cost then follows the distance to the write, not the length of the recording.",
+        "Equal values at two snapshots do not prove that nothing was written between them; record store events, and bisect only on a quantity that only grows, such as a store count.",
+        "A query replays on a private copy and reads the tape, so it never moves the paused run and never asks the live world."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-what-if-branches-whole-engine",
+      "title": "Module 5 — What-If Branches: Patch One Step, Hold the World Constant, Wire the Engine",
+      "read_minutes": 8,
+      "stakes_hook": "An engineer believes one comparison at tick 5,120 causes the crash at tick 9,000. The direct test is to rewind to 5,120, change that single instruction and run forward. If the patched run reads a fresh clock and fresh random bytes, two things changed at once and the result proves nothing. One lab learned this when 212 of 9,200 overnight what-if jobs aborted and many others gave totals that differed from run to run. A fair experiment changes one instruction and keeps every recorded outside answer where it was.",
+      "diagram_ascii": " parent:  0 ----[S4096]---- 5120 ------------------ 9000 CRASH\n tape:    #0 .............. #37 ................... #81   (recorded)\n                             |\n branch(5120, patch):        +--> private copy of state, cursor = 37\n   read #n, same source   -> serve the recorded answer (world held still)\n   read #n, other source  -> DIVERGENCE: halt, report tick + both sources\n   read past #81, replay-only branch  -> halt, report recorded: null\n   read past #81, branch given a world -> new answer, branch tape only\n the branch never writes the parent's tape or the parent's snapshots",
+      "mental_model": [
+        {
+          "label": "A branch starts as a private copy",
+          "explanation": "Forking at tick 5,120 restores the nearest snapshot, replays to 5,120, then copies that state and the tape cursor into a new machine. The patch is applied to the copy. The parent run, its snapshots and its tape stay byte-identical and replayable."
+        },
+        {
+          "label": "Future answers are held constant by ordinal",
+          "explanation": "The branch is served recorded answers by position: its next read takes answer 37 whether it happens two ticks early or ten ticks late. Clock, input and random values stay equal across parent and branch, so a different outcome is caused by the patch alone."
+        },
+        {
+          "label": "A changed question is a finding",
+          "explanation": "If the patched code asks for random where the recording answered a clock read, the branch has left the recorded conversation. The engine halts at an intact boundary and reports the ordinal and both source names. A request past the last recorded answer is the same finding, reported with recorded: null. Serving any value there would invent a run that never happened."
+        },
+        {
+          "label": "The pieces compose",
+          "explanation": "Recording appends answers and takes a snapshot every K ticks. Rewind is restore plus replay. A reverse watchpoint runs rewinds on private copies. A branch is a rewind followed by a copy and a patch. All four rest on isolated snapshots and answers keyed by call order."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const tape = [[\"clock\", 17], [\"rand\", 204]];\nconst branch = { tape, cursor: 1 };            // forked after answer #0\nconst next = branch.tape[branch.cursor++];     // serves [\"rand\", 204]; cursor = 2\nbranch.tape.push([\"clock\", 55]);               // cursor 2 is past the end\nconst parentReplay = tape.map(([, v]) => v);\nconsole.log(next[1], parentReplay.length, parentReplay);",
+        "question": "The parent's recording holds two outside answers. The branch consumes the recorded answer at index 1 and then, with the tape exhausted, an experimental mode appends a third answer from the branch's own world. How many answers does a replay of the parent now see, and is the parent still the run that was recorded?",
+        "why_intuition_fails": "It prints 204 3 [ 17, 204, 55 ]. The cursor started at 1, so the branch first consumed index 1, the recorded 204; only then, at cursor 2, was the two-entry tape exhausted. The branch stored a reference to the parent's tape array, so its extra read was appended to the parent's history. A later replay of the parent finds an answer the original run never received, and a second branch would be served 55 as if it had been recorded. A replay-only branch, the capstone's mode, halts at cursor 2 and reports recorded: null; a branch given its own world must write to its own copy."
+      },
+      "one_variable_flip": {
+        "change": "Give the branch its own copy of the tape at fork time: branch = { tape: tape.slice(), cursor: 1 }.",
+        "before_after": "Before: it prints 204 3 [ 17, 204, 55 ]; the parent tape grew after the branch read. After: it prints 204 2 [ 17, 204 ]; the parent tape keeps length 2 and only branch.tape holds the third, unrecorded answer.",
+        "mental_model_check": "If two branches are forked from the same tick, each is given its own world and each reads one answer past the end of the recording, how many tapes exist and which of them contains both new answers?",
+        "expected_insight": "A recording is evidence, and evidence must not change because an experiment ran. Copying the tape at the fork gives each branch its own future while the shared past stays fixed. Two branches mean three tapes: the parent's, unchanged, and one per branch, each ending in its own new answer. No tape holds both. In replay-only mode neither branch gets a new answer: each halts with recorded: null."
+      },
+      "transfer_check": {
+        "prompt": "A data team reruns last month's billing job with one pricing rule changed to estimate the revenue impact. The job reads exchange rates and a customer table that both change daily. What must be held constant, and what should the rerun do when the new rule requests a rate the original job never asked for: first if only the requested rates were logged, then if that day's full rate table was archived?",
+        "answer_key": "Hold every input the original job read at its recorded value, served from the archive and never from today's data, so the rule is the only difference. If only the requested rates were logged, that log is a tape: an unrequested currency has no recorded answer, so the rerun stops or flags those rows as diverged. If the full rate table for that day was archived, it is a snapshot of the outside world, and the rate is a legitimate held-constant input. Filling in today's rate in either case would mix a second change into the estimate."
+      },
+      "takeaways": [
+        "A what-if branch changes one thing; every outside answer after the fork is served from the recording by ordinal so the patch is the only variable.",
+        "Forking copies state and tape history; a branch never writes into the parent's tape or snapshots, so the parent stays replayable.",
+        "When a branch asks a different source than the recording holds at that ordinal, or asks past the last recorded answer (recorded: null), halt and report a divergence instead of substituting a value.",
+        "Record, rewind, reverse watchpoint and branch are one engine resting on two rules: isolated snapshots and answers keyed by call order."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Deterministic Execution and Hidden Nondeterminism"
+      },
+      {
+        "id": "D2",
+        "title": "Recording Outside Inputs on a Replay Tape"
+      },
+      {
+        "id": "D3",
+        "title": "Snapshots, Rewind Cost and Reverse Watchpoints"
+      },
+      {
+        "id": "D4",
+        "title": "What-If Branches, Divergence and Long-Recording Budgets"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "Thread Switches Replay Differently on a Faster Host",
+        "scenario": "A two-thread guest was recorded on a laptop where the recorder logged each thread switch as 'after 10 ms of wall time'. The recorder runs the guest's threads one at a time on a single core, and its executed-instruction counter measured 1.2x overhead on this workload. Replay on the same laptop usually matches, but on a build server that runs 1.7x faster the replay diverges at tick 4,118,220: thread B reads a shared counter as 41 where the recording saw 40. The team needs replay to reproduce the recorded interleaving on any host that executes the same guest instructions, with recording overhead kept under 1.5x. How should thread switches be captured and reproduced?",
+        "options": {
+          "A": "Pin replay to the same processor model as the recording laptop and throttle the build server by 1.7x, so each 10 ms slice covers roughly the same number of guest instructions as it did originally.",
+          "B": "Log the wall-clock timestamp of every switch at nanosecond resolution, and have the replayer sleep until the same offset from start before it switches threads, keeping the original 10 ms rhythm.",
+          "C": "Log each switch as the count of guest instructions executed when it happened, using the counter already measured at 1.2x, and have replay force the switch at exactly that count however long the host takes.",
+          "D": "Remove preemption while recording by running each thread until it blocks or exits, log only the order in which threads ran, and keep the 10 ms timer for replay since ordering is now fixed."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "Hash Table Iteration Order Changes Between Replays",
+        "scenario": "A single-threaded guest stores 12,000 objects in a hash table keyed by their memory addresses and then iterates it to build a report. The recorder lets the host allocator hand out the addresses, and address layout is randomized per process. Out of 40 replays, 3 diverge near tick 912,004 because iteration visits objects in a different order. Recording overhead must stay under 1.3x and the guest binary cannot be modified. In trials, loading the unmodified binary into one fixed linear memory image with its allocator running as guest instructions measured 1.12x, and taping every computed pointer measured 2.4x. What should the team change?",
+        "options": {
+          "A": "Run the guest inside a linear memory that starts from the same byte image every time, with the allocator running as guest code, so each address is a function of the instructions executed.",
+          "B": "Write every pointer value the guest computes onto the tape during recording, and during replay overwrite each computed pointer with the recorded one before the guest can use it as a hash key.",
+          "C": "Have the debugger sort the hash table's buckets by object id before each iteration during replay, so the report is built in one fixed order regardless of where the host placed the objects.",
+          "D": "Replay up to 40 times in a loop, compare a checksum of the report against the recording after each attempt, and keep the first attempt whose address layout happens to match the original run."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "Fast Compiled Replay Stops 37 Instructions Late",
+        "scenario": "Recording runs a serial guest in an interpreter that counts one tick per guest instruction. To make replay 8x faster, the team runs it as compiled code that only updates the tick counter at loop back-edges. A request to stop at tick 7,300,412 now halts 37 instructions late, a reverse-step lands in the wrong place, and an input consumed mid-loop is attributed to the wrong tick. Loop bodies are at most 64 instructions, and recorded inputs and stop requests together average one per 200,000 ticks. Rewinds must stay exact and replay should keep most of the 8x gain. What is the right design?",
+        "options": {
+          "A": "Keep counting at back-edges and treat any stop within 64 instructions of the requested tick as a hit, showing the user the true position so they can single-step manually to the instruction they wanted.",
+          "B": "Keep one tick per guest instruction in every mode: run compiled code to the last back-edge before the next stop target or recorded input, then interpret the remaining instructions singly to land on it.",
+          "C": "Record in compiled mode too and store the compiler version with the recording, so both sides count ticks at the same back-edges and a tick always means the same block boundary in both runs.",
+          "D": "Translate the target tick into wall time using the measured 8x speedup, stop the compiled run after that many microseconds, and correct any overshoot by restoring the nearest snapshot and retrying."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "Short Network Read Replays as a Full Buffer",
+        "scenario": "During recording the guest called read on a socket with a 4,096-byte buffer and the host returned 1,460 bytes, one network packet. The recorder saved the complete 9 MB response body to a file. At replay the same call is served from that file and returns 4,096 bytes, so the guest's parser takes a different branch and execution diverges at tick 88,410. The recording has 61,000 such reads. What should be stored on the tape for each call?",
+        "options": {
+          "A": "Store the complete response body once per connection, and at replay serve each read from it using the buffer size the guest passes, so the guest always receives the same byte stream in order.",
+          "B": "Store the return value of each call and the exact bytes it copied into guest memory, in call order, and at replay skip the real call and apply those recorded effects instead.",
+          "C": "Store a 32-byte checksum of each read's data, perform the real network call again during replay, and raise a divergence error whenever the checksum of the fresh data does not match.",
+          "D": "Store the wall-clock arrival time of every packet, then replay the traffic through a local proxy that releases each packet at the same offset so reads see the same 1,460-byte chunks."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "Rewound Guest Reads Inputs From the Future",
+        "scenario": "A debugger snapshots memory, registers and the tick count every 2,000,000 ticks. A user runs to tick 6,500,000, by which point the guest has consumed 5,112 tape entries, then rewinds to tick 2,300,000. The engine restores the snapshot at tick 2,000,000 and replays forward, but the first clock read returns the value in tape entry 5,112 instead of entry 1,387, and state diverges within 400 ticks. What is the correct fix?",
+        "options": {
+          "A": "Reset the tape position to entry 0 on every rewind, then let the replay from the restored snapshot consume entries from the beginning of the tape as the guest asks for them again.",
+          "B": "Keep the tape position where it is but cache the last value served for each input kind, and serve the cached clock value again whenever a rewound guest repeats a clock read.",
+          "C": "Stamp every tape entry with the wall-clock time at which it was recorded, and on rewind binary-search for the entry closest to the time the restored snapshot was taken.",
+          "D": "Treat the tape position as machine state: save it in every snapshot with memory, registers and the tick count, and restore all of them together before replaying forward."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "Timer Interrupt Handler Runs at the Wrong Instruction",
+        "scenario": "A guest installs a timer handler that the host fires roughly every 4 ms; the handler increments a counter that the main loop also reads. The tape stores the 2,250 interrupt payloads in order, 4 bytes each plus 2 bytes of framing, and replay delivers each one the next time the guest calls into the host. Replays diverge within 1,200 ticks of the first interrupt because the main loop sees the counter change at a different point. Each interrupt's whole tape entry, payload and framing included, must stay under 16 bytes. How should these events be recorded and replayed?",
+        "options": {
+          "A": "Record each interrupt's wall-clock offset from the start of the run in 8 bytes, and during replay arm a host timer that fires the handler at the same offset from the start of replay.",
+          "B": "Record how many interrupts arrived between consecutive host calls in 2 bytes, and during replay run that many handler invocations back to back when the guest reaches the same host call.",
+          "C": "Disable the host timer during replay, and run the handler whenever a recorded clock value served to the guest shows that another 4 ms has passed since the previous handler invocation.",
+          "D": "Record with each interrupt the tick at which it was delivered in 8 bytes, 14 bytes per entry in all, and during replay run the guest to exactly that tick and inject the handler before the next instruction."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "Choosing a Snapshot Interval for a 250 ms Rewind Budget",
+        "scenario": "A recording is 3.6 billion ticks long. A snapshot is saved at tick 0, at every interval boundary and at the final tick. Replay runs at 50 million ticks per second, each snapshot costs about 6 MB after page sharing, and restoring one takes under 5 ms. Product requires that a rewind to any tick completes within 250 ms worst case, and snapshot storage is capped at 4 GB. Which snapshot policy meets both limits?",
+        "options": {
+          "A": "Snapshot every 10 million ticks: 360 intervals need 361 snapshots, about 2.2 GB, and the worst rewind restores one snapshot then replays under 10 million ticks, which takes 200 ms.",
+          "B": "Snapshot every 50 million ticks: 73 snapshots use only 438 MB, leaving 3.5 GB of headroom, and the worst rewind replays just under 50 million ticks from the restored snapshot.",
+          "C": "Snapshot every 1 million ticks: 3,601 snapshots keep the worst replay distance under 1 million ticks, about 20 ms, giving more than a tenfold safety margin on the rewind latency target.",
+          "D": "Snapshot every 2 seconds of wall-clock recording time, since the recorder runs at a steady pace, so snapshots land evenly and the count stays predictable for any length of recording."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "Reverse Watchpoint Lands on a Write That Has Not Happened",
+        "scenario": "A user is stopped at tick 9,400, meaning 9,400 instructions have executed, and sees the value 77 at address 0x2A10. The write log labels each write with the tick count before its instruction ran: tick 3,100 stored 77, tick 6,240 stored 12, tick 8,870 stored 77, and tick 9,400 will store 77 again when the next instruction executes. Snapshots exist every 1,000 ticks. The user asks which instruction produced the 77 on screen. What should the reverse watchpoint do?",
+        "options": {
+          "A": "Report tick 9,400, the newest log entry for the address, and rewind to it by restoring the snapshot at tick 9,000 and replaying 400 ticks forward to that instruction.",
+          "B": "Report tick 3,100, the first write that stored 77 at the address, and rewind to it by restoring the snapshot at tick 3,000 and replaying 100 ticks forward to that instruction.",
+          "C": "Report tick 8,870, the last log entry whose tick is strictly below 9,400, and rewind to it by restoring the snapshot at tick 8,000 and replaying 870 ticks forward.",
+          "D": "Report tick 9,000, the newest snapshot in which the address already holds 77, since comparing snapshots avoids the log, and let the user step backward from there by hand."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "Finding the Last Write Without a Write Log",
+        "scenario": "Logging every write would cost 14 bytes for each of 400 million writes, so the team keeps only snapshots: 123 of them, one every 5 million ticks. Stopped at tick 612 million, a user sees 0 at a flag address and asks for its last write. The flag often goes 0, then 5, then back to 0; the measured gap between consecutive writes is 2 million ticks at the median and under 6 million at the 99th percentile. Replay runs at 50 million ticks per second and 99% of queries should finish within 500 ms. Which search is correct?",
+        "options": {
+          "A": "Restore the snapshot at tick 610 million and replay the 2 million ticks to the current tick with a write trap; if nothing trapped, repeat on each previous 5 million ticks, and report the last trapped write.",
+          "B": "Compare the flag in the snapshots at ticks 605 and 610 million; if both hold 0, conclude nothing wrote it in that span and repeat the comparison on earlier pairs, doubling the step each time.",
+          "C": "Restore the snapshot at tick 0 and replay all 612 million ticks with a write trap on the flag, remembering only the most recent trapped write when the replay reaches the current tick.",
+          "D": "Binary-search the 123 snapshots for the latest one in which the flag differs from 0, then replay only the 5 million ticks after it with a write trap to find the store that set it back."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "What-If Branch Corrupts the Recorded Timeline",
+        "scenario": "At tick 5,000,000 a user patches a register and runs a what-if branch forward for 20,000 ticks. The branch shares the debugger's single machine state and tape position with the recorded timeline. Back on the recorded timeline, a reverse-step shows the guest receiving tape entry 1,912 where the original run consumed entry 1,907, and 3 memory pages differ from the recording. Users open about 30 branches per session, keep up to 3 open side by side with the recorded timeline for comparison, and switching between open timelines must take under 1 ms. State is 512 MB and replay runs at 50 million ticks per second. What should the engine do?",
+        "options": {
+          "A": "After each branch ends, subtract the number of entries it consumed from the shared tape position and write back the original contents of every page the branch modified, using an undo list kept during the branch.",
+          "B": "Make the tape read-only inside branches by returning zero for every input the patched guest requests, so a branch can never advance the shared tape position past the fork point.",
+          "C": "Start every branch from a copy-on-write copy of the state at the fork tick, including its own tape position, so the recorded timeline's memory, registers and tape position are never written by a branch.",
+          "D": "After each branch ends, rebuild the recorded timeline by restoring the snapshot at tick 0 and replaying all 5,000,000 ticks, which resets memory and the tape position to recorded values."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "Patched Branch Asks for an Input the Recording Never Gave",
+        "scenario": "In a what-if branch forked at tick 7,100,000, a patch flips one comparison, and at tick 7,100,220 the guest calls random. In the recorded run the next request after the fork was a clock read at tick 7,100,950, stored as tape entry 3,301 with kind clock and an 8-byte value. The branch has its own tape position, currently at entry 3,301. The user is comparing the branch with the recorded run to see what the patch changes. How should the engine handle this request?",
+        "options": {
+          "A": "Serve entry 3,301 anyway because it is the next recorded input, using the clock's 8 bytes as the random result, and advance the branch's tape position to entry 3,302 as usual.",
+          "B": "Scan forward from entry 3,301 to the next entry whose kind is random, serve that value, and leave the branch's tape position just after it so later requests continue from there.",
+          "C": "Call the host's real random generator to satisfy the request, leave the branch's tape position at entry 3,301, and continue running, since a branch is hypothetical by nature and needs fresh inputs.",
+          "D": "Compare the request's kind with entry 3,301; on the mismatch, mark the branch as diverged at tick 7,100,220, stop serving recorded entries, and tell the user later inputs are synthetic."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "Fitting a 72-Hour Recording Into 24 Checkpoints and 2 GiB",
+        "scenario": "A service is recorded continuously for 72 hours and receives 40,000 outside inputs per second, each one incompressible byte. The debugger may keep 24 checkpoints and 2 GiB of tape. Replay runs 20x faster than the original execution. Operators need any moment in the most recent 11 hours to be reachable within 2 minutes; older history may be discarded. Which retention policy satisfies every limit?",
+        "options": {
+          "A": "Keep the full 72 hours of tape by running it through a general-purpose compressor, and space the 24 checkpoints 3 hours apart so every moment of the recording stays reachable from some checkpoint.",
+          "B": "Keep 24 checkpoints spaced 30 minutes apart over the last 12 hours and drop tape older than the oldest checkpoint: about 1.6 GiB of tape, and the worst rewind replays 30 minutes in 90 seconds.",
+          "C": "Spread the 24 checkpoints evenly over all 72 hours, one every 3 hours, and keep tape for only the last 12 hours, so old states can still be inspected while recent ones can be replayed.",
+          "D": "Keep 24 checkpoints spaced 30 minutes apart over the last 12 hours, but keep tape for only the last 6 hours, halving tape storage to about 0.8 GiB and leaving headroom for bursts."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "tier": "Core Mechanism Lab",
+      "title": "Patched What-If Branches Diverge on Reads the Patch Never Touched",
+      "pager_alert": "SEV-2 REPLAY LAB: 1,340 of last night's 9,200 bisect jobs cannot be trusted. Each job rewinds a recorded crash, patches one instruction and reruns with the recorded pickup, clock and random bytes held constant. 212 jobs abort with 'tape divergence' on reads the patch never touched. The rest report totals that change from run to run, and requests to live entropy went from 0 to 4,100 per hour. Plain rewind-and-replay of the same 50,000 recordings is still byte-identical. Every bad job used a patch that made the branch at least one instruction shorter or longer than the original run.",
+      "observable_symptom": "Rewinding and replaying an unpatched recording is exact, but a fork whose patch changes how many instructions run before the next outside read either throws a tape divergence or quietly asks the live world for a fresh byte.",
+      "socratic_rules": [
+        "Before editing solution.mjs, predict for the idle-frame skip which instruction count each outside read lands on in the parent and in the branch, and which recorded answer each read should get.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Make the smallest change that removes the fault, run ftl verify, then explain why plain rewind-and-replay never exposed it."
+      ],
+      "socratic_nudges": [
+        "List every tape entry once the parent run finishes. Which facts in an entry stay true inside a branch whose path changed length, and which become stale?",
+        "In the branch that skips one idle frame, what does answer() look for when the clock read executes, and what does it find there?",
+        "Number the outside requests 0, 1, 2 in the order they are made. Does that number move when a patch adds or removes instructions between reads, and what already tracks it at every boundary?"
+      ],
+      "invariants": [
+        "[INV-1] Rewinding a recorded run replays the same outside answers at every boundary without asking the live world again",
+        "[INV-2] A branch that skips an idle frame receives the recorded answers in call order with zero new world requests",
+        "[INV-3] A branch that runs extra instructions keeps answers aligned and rewinds through its own history identically",
+        "[INV-4] Forking leaves the parent replayable, and reads past the recorded tape use the branch's own world",
+        "[INV-5] A patch that changes which outside source is asked halts as a divergence at an intact boundary"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "15f7f8857a63f66bc98da0233976a9a7c2d521613910d0830ea7ead65f4d383f"
+    },
+    {
+      "id": "case-2",
+      "tier": "Fault Diagnosis Lab",
+      "title": "Reverse Watchpoint Blames a Write That Was Already Overwritten",
+      "pager_alert": "SEV-2 DEBUGGER TRUST: the reverse watchpoint is sending engineers to the wrong line. On crash dump 8841 the corrupted balance byte holds 0x07 at boundary 8, yet 'who wrote this?' answers instruction 1, which stored 0x02. Three teams burned 11 engineer-hours auditing writes that no longer mattered. Sampling 2,000 queries against a full write log shows 31% wrong at a checkpoint interval of 16, 9% wrong at 3 and 0% wrong at 1. Forward replay, rewind and state hashes are all clean. Only the blame answer is off.",
+      "observable_symptom": "reverseWatch(addr, stop) returns a genuine write to the right address, but the value it reports does not match the byte in memory at the stop boundary, and the error rate climbs as checkpoints get further apart.",
+      "socratic_rules": [
+        "Before editing solution.mjs, write down every instruction in the ledger program that changes byte 1 and which one a query at boundary 8 must name.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Fix it without re-executing from instruction zero on every query, run ftl verify, then explain why a checkpoint interval of 1 hid the fault."
+      ],
+      "socratic_nudges": [
+        "Compare the value in the reported write with the byte actually in memory at the stop boundary. What does a mismatch say about the instructions between that write and the stop?",
+        "Replay can only run forward. Inside one checkpoint interval, in what order does the scan meet the writes, and in what order does the question care about them?",
+        "The outer loop already walks intervals from newest to oldest. What must be true of the answer an interval hands back before the outer loop is allowed to stop?"
+      ],
+      "invariants": [
+        "[INV-1] A recorded run rewinds exactly, and a byte changed once in the window reports that instruction",
+        "[INV-2] When a byte changes twice inside one checkpoint interval, the latest change before the stop boundary wins",
+        "[INV-3] Reverse watch agrees with a memory history the test interprets on its own, for every address, stop boundary and checkpoint spacing, in straight-line and looping programs",
+        "[INV-4] A query never moves the paused run, never calls the live world, and rejects out-of-range addresses and boundaries",
+        "[INV-5] The search walks back across checkpoint intervals that never touched the byte",
+        "[INV-6] Inside a loop the answer is the dynamic instruction number of the change, not the program counter of the store",
+        "[INV-7] A query for a recent change re-executes no more than the distance back to that change plus two checkpoint intervals, counted by the test as Machine.step calls, never the whole recording"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "9f3105a717d99e018cad20493b898799e682b7e83f05ac747c93f73fcaf18962"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Three Engineers, Three Pasts: Snapshot Rewind, Reverse Watchpoint and What-If Branch Disagree",
+      "pager_alert": "SEV-2 DEBUGGER ALERT: A customer recorded a 9-hour payment-service session (3.1 billion instructions, 41 million host answers, one snapshot every 250,000 ticks) to chase a corrupted balance. Playing the recording straight through reproduces the crash byte for byte. Rewinding does not. Memory and registers restored from a snapshot are right, but the first host request replayed after restoring any snapshot past tick 0 is served tape entry 0: a clock read silently receives the startup clock value from 9 hours earlier, and a request of any other kind aborts with a kind mismatch. The reverse watchpoint on the balance byte answers 'never written', although the guest initialised that byte during boot. A what-if branch that patches the balance at tick 2,750,112 ends with the unpatched value, because an instruction 40 ticks before the fork stored over the patch. Three engineers got three different pasts from one recording, and each component looks correct when read alone.",
+      "observable_symptom": "A straight-through recording matches the live run, but the first host request replayed after restoring any snapshot past tick 0 receives tape entry 0 or fails the kind check, reverse-watchpoint answers for early stores come back null, and what-if branch results disagree with the recording.",
+      "socratic_rules": [
+        "Before editing solution.mjs, list every piece of state the guest's next instruction can depend on, then check that list against what one sealed snapshot actually holds.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Repair one cooperating function at a time, run ftl verify after each change, and note which invariants moved and why the straight-through recording never exposed that fault.",
+        "Do not special-case the test programs: every repair must hold for any guest program, snapshot interval, watched address and patch."
+      ],
+      "socratic_nudges": [
+        "A replay that starts at tick 0 is always right. What does it get for free that a replay starting from a later snapshot has to be told?",
+        "The reverse watchpoint searches one snapshot interval at a time, newest first. For a 10-tick run with interval 3, count the intervals, then count how many the loop visits when the only store happened at tick 1.",
+        "A what-if patch is defined at one tick. Between restoring a snapshot and standing at that tick, which instructions run, and should they see the patched byte or the recorded one?",
+        "Once all three repairs are in, why can a patched guest still reach a host request that the tape cannot answer, and what is the honest result to report then?"
+      ],
+      "invariants": [
+        "[INV-1] Recording runs the guest once and logs every host answer in the order it was consumed",
+        "[INV-2] One complete snapshot per interval boundary: memory, registers, pc and tape cursor",
+        "[INV-3] Replay to any tick rebuilds the exact recorded state from the nearest snapshot and the tape",
+        "[INV-4] Reverse watchpoint returns the last store strictly before the pause, in any interval",
+        "[INV-5] A what-if branch patches memory at exactly the fork tick and then follows the recorded tape",
+        "[INV-6] A branch that asks for a different kind of input stops and reports it; history stays intact",
+        "[INV-7] A guest and host drawn from a fresh runtime seed record, replay, rewind and branch like the independent interpreter"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "3d95ec332661a5883fb5c9ea88a606c3c52a7150779e0a2c872a806762058e43"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "Design the recording and seek layer for a debugger that must reverse-step through a 72-hour recording of a single-threaded guest program. The guest makes 40,000 reads of outside input per second, and each answer is one incompressible byte. You have 2 GiB for recorded answers and room for 24 full-state checkpoints. An engineer wants to land on any instruction near the crash in under 5 seconds and wants to know how far back they can go. State what you record, how recorded items and checkpoints are identified, your retention policy, and the limits you will report to the user.",
+        "required_insights": [
+          "Execution is a pure function of initial state, program and the ordered outside answers, so only answers crossing the host boundary are recorded; each is identified by its ordinal in call order together with its source name, never by instruction count or wall time.",
+          "The tape sets the horizon, not the checkpoint count: 72 h x 3,600 s x 40,000 bytes/s = 10,368,000,000 bytes, while 2 GiB = 2,147,483,648 bytes holds about 53,687 s, roughly 14.9 hours. A checkpoint older than the first surviving answer cannot be replayed forward, so a seek before that point must fail loudly.",
+          "A retention policy comes with numbers: 24 evenly spaced checkpoints across 14.9 hours leave gaps of about 37 minutes, which meets a 5-second seek only if replay runs roughly 450 times faster than real time; tiered spacing, dense near the crash and sparse further back, meets 5 seconds inside a stated recent window and reports a larger worst-case seek outside it.",
+          "Every checkpoint is an isolated copy holding registers, memory, program counter and the absolute answer cursor; the tape is trimmed only before the oldest surviving checkpoint's cursor, and lookups subtract a trim base so no saved cursor is ever renumbered."
+        ],
+        "common_handwaves_to_probe": [
+          "'Snapshot every step and reverse is trivial': memory grows as steps times state size, and it still does not explain how stepping forward from a snapshot receives the same clock or random byte.",
+          "'Key each answer by the instruction count where it was read': correct only while the path is unchanged; one patched or inserted instruction shifts every later read off its key, so the lookup misses or returns another read's answer.",
+          "'Tier the 24 checkpoints and all 72 hours stay reachable': the 2 GiB tape runs out after about 14.9 hours, and a checkpoint with no tape after it cannot move forward past its next outside read.",
+          "'After trimming the tape, reset the cursors to zero': surviving checkpoints still hold absolute ordinals, so renumbering makes them read the wrong entries and replay diverges with no error raised."
+        ],
+        "socratic_follow_up": "The oldest surviving checkpoint has consumed nine answers and you have dropped those nine tape entries. Its next read asks for answer number nine. Which array slot holds it, and what does a checkpoint whose cursor you reset to zero read instead? Then the guest gains a second thread sharing memory: what new outside input appears, and what does recording it do to your 2 GiB budget?",
+        "cross_domain_mapping": "Point-in-time restore in a database has the same shape: base backups are the checkpoints, the change log is the tape, and log retention, not the number of backups, decides how far back a restore can reach. Log positions stay absolute after old segments are deleted, exactly like tape ordinals after a trim, and a backup with no surviving log after it can be restored only to its own instant.",
+        "passing_bar": "Passes only if the answer computes the tape-limited horizon of about 14.9 hours instead of assuming 72, identifies answers by call-order ordinal with source name, gives a retention policy with a numeric worst-case seek gap, trims by absolute cursor with a base offset, answers the follow-up without renumbering any cursor, and maps the design onto another domain correctly."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "A customer reports that reverse-stepping in your record-and-replay debugger is correct the first time, but a second rewind to the same instruction shows one memory byte holding a value the program only writes forty instructions later. Forward-only replays of the same recording pass the end-of-run state hash on 50,000 of 50,000 attempts. The guest is single-threaded. Lay out your investigation: which hypotheses you rank first and why, what you measure and at which boundary, what result would confirm or eliminate each hypothesis, and what fix and regression check you would ship.",
+        "required_insights": [
+          "A saved boundary must be immutable: restore has to hand the machine a private copy, or reset copy-on-write ownership, otherwise replaying forward writes into memory a checkpoint still references and the damage appears only on the second visit.",
+          "Three fault classes have different signatures: a mutated snapshot is wrong at the restore boundary itself before any step runs; a wrong tape answer diverges exactly at an outside read; unrecorded nondeterminism diverges at an instruction that performs no read.",
+          "Hash every checkpoint at capture and again before each restore; a changed hash proves mutation after capture independently of the tape. The final-state hash cannot see it here, because the damaged byte is stored again before any instruction loads it.",
+          "The regression check is to rewind twice to the same boundary and compare full state hashes, backed by a counter of in-place writes to checkpoint-owned memory that must stay at zero."
+        ],
+        "common_handwaves_to_probe": [
+          "'It is a race, add a lock': the guest is single-threaded and the fault reproduces on every second rewind; a lock does nothing about a buffer shared between a checkpoint and the live machine.",
+          "'Checkpoint more often': a shorter interval shrinks how far into the future the leaked value comes from, but every checkpoint is still writable by the live machine.",
+          "'The final hash matches 50,000 times, so replay is correct': a final hash only catches corruption that a later instruction reads; here the byte is rewritten first, so the end state heals while intermediate boundaries stay wrong.",
+          "'Re-record the session': the tape and the first rewind are correct, and a fresh recording would be damaged by the same restore path on its second rewind."
+        ],
+        "socratic_follow_up": "Checkpoints now share 4 KiB pages copy-on-write across 10,000 snapshots of a 2 GiB heap. Immediately after a restore, which pages may the live machine write in place? What single counter on a production trace would prove your answer, and what would the final hash have shown if a later instruction had loaded the bad byte before it was overwritten?",
+        "cross_domain_mapping": "A filesystem snapshot that shares blocks with the live volume fails the same way when a write lands on a shared block without copying it first: last Tuesday's snapshot starts showing Thursday's data, and only in files modified since. Verifying the newest state passes; the fault shows only when the old snapshot is read again. The cure is identical: copy before write, and checksum snapshots at creation and at use.",
+        "passing_bar": "Passes only if snapshot sharing on restore is ranked first with the restore-boundary signature as evidence, the three fault classes are separated by where they first diverge, capture-time versus restore-time checkpoint hashes are named as the proof, the follow-up answer is that no page is writable in place right after a restore, and the cross-domain mapping holds."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "Carry deterministic replay into a different system. A payments ledger processes 12,000 commands per second. It must rebuild any account's state as of any second in the last 90 days within 30 seconds, and answer the question 'which command last changed this balance before 14:37:05?'. Command handlers call a fraud-scoring service and read the wall clock. Auditors also want to rerun one full day with a corrected fee rule and compare the outcome with what really happened. Design the log, the snapshots, the last-change query and the rerun, and state what each one costs.",
+        "required_insights": [
+          "State must be a pure function of a snapshot plus the ordered log: the fraud score and clock value each handler received are recorded with the command, keyed by command sequence and call position, and replay never calls the live scoring service or reads the clock.",
+          "Entries are identified by a gapless sequence number, not a timestamp, and each snapshot stores the sequence it covers. Snapshot spacing is derived from the budget: at an assumed replay rate of 1,000,000 commands/s, 30 s allows 30,000,000 entries, which at 12,000 commands/s is about 2,500 s, roughly 41 minutes of traffic between snapshots.",
+          "The last-change query is a reverse watchpoint: find the newest snapshot interval in which the account changed and scan forward keeping the final change at or before the target sequence. Comparing balances at two snapshots misses a debit and a matching credit between them, so the search uses a per-account version that only grows.",
+          "The fee-rule rerun is a branch: it runs on a copy, appends to its own log, is served recorded scores and clock values by position, and reports any command where the new rule asks a different outside question as diverged instead of fetching a live answer."
+        ],
+        "common_handwaves_to_probe": [
+          "'Replay just calls the fraud service again': the scoring model and its data have changed since that day, so the rebuilt state differs from what customers were actually charged and the audit cannot be reproduced.",
+          "'Order the log by timestamp': two commands in the same millisecond, or a clock that steps backwards, give an ambiguous or wrong order; only an assigned sequence number defines the run.",
+          "'Diff the balance between nightly snapshots to find the last change': a balance that went 500, 420, 500 looks untouched, and when it did change the diff cannot say which of about 1,036,800,000 daily commands came last.",
+          "'Run the corrected rule against the live ledger behind a flag': the rerun then reads current data and shares storage with production, so results mix the rule change with weeks of drift and can write into real history."
+        ],
+        "socratic_follow_up": "Under the corrected fee rule, command 5,000,017 no longer makes a fraud-score call that the original run made. If recorded scores form one global stream, what does the next scoring call anywhere in the day receive? Would you key recorded answers per command instead, what does the rerun do at command 5,000,017 itself, and what do you tell the auditor about that command?",
+        "cross_domain_mapping": "This is the debugger's design under new names: the command log is the instruction stream plus tape, a ledger snapshot is a checkpoint with its cursor, the balance question is a reverse watchpoint, and the fee-rule rerun is a what-if branch. Granularity is what changes: answers keyed per command contain a divergence to one command, where a single-stream debugger tape would shift every later ordinal.",
+        "passing_bar": "Passes only if outside answers are recorded and replayed by position, ordering uses sequence numbers, snapshot spacing is derived from a stated replay rate and the 30-second budget, the last-change query keeps the final change without relying on value comparison, the rerun is isolated and flags divergence, and every element is mapped back to its debugger counterpart."
+      }
+    ]
+  }
+}

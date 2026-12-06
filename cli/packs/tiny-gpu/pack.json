@@ -1,0 +1,571 @@
+{
+  "schema_version": 2,
+  "slug": "tiny-gpu",
+  "order": 2,
+  "title": "Tiny GPU: SIMT Warp Execution & Tile Rasterizer",
+  "summary": "One program counter, 32 lanes: predicated warp execution, nested divergence mask stacks, shared-memory bank conflicts, exact top-left tile rasterization, and scoreboarded warp scheduling that hides load latency.",
+  "url": "https://freetolearn.world/tiny-gpu.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-one-pointer-32-lanes",
+      "title": "Module 1 — One Counter, 32 Workers: What Disagreement Costs",
+      "read_minutes": 5,
+      "stakes_hook": "On our simulated 32-lane core, a game must colour 2 million pixels 60 times a second. The core cuts a corner: instead of giving each pixel a program counter (the line number of the instruction to run next), it lines 32 pixels up in lanes and marches every lane through the same instruction on the same tick. That is cheap while the lanes agree. When 16 take one side of an if and 16 the other, the group walks both sides in turn, half the lanes idle each time. Here a careless branch doubles that code's cost, and one mistake about which lanes sit idle silently corrupts pixels. You will learn to predict both.",
+      "diagram_ascii": "one program counter (next line to run) --> [ ADD r1 = r1 + r2 ]\n                                                   |\n lane:    0    1    2    3   ...   31              v  same step, same tick\n        [r1] [r1] [r1] [r1]  ...  [r1]  register: a lane's own number slot\n agree:    1 instruction = 1 tick, all 32 lanes do work\n disagree: then-side 1 tick (16 work, 16 idle)\n           else-side 1 tick (16 work, 16 idle)  => 2 ticks, same work",
+      "mental_model": [
+        {
+          "label": "One counter, many lanes",
+          "explanation": "On this simulated core a warp is a group of 32 lanes. Each lane owns its registers, private slots holding one number each, but the group shares one program counter, so at step 7 every lane is either executing instruction 7 or sitting it out. Some real chips track a counter per lane yet still step only agreeing lanes together."
+        },
+        {
+          "label": "The active mask says who takes part",
+          "explanation": "A 32-bit mask lists the participating lanes: bit 5 set means lane 5 writes its result. A lane whose bit is clear leaves no trace at all: no register write, no memory write, no fault."
+        },
+        {
+          "label": "Cycles are billed per instruction, not per lane",
+          "explanation": "In this simulator's cost model an instruction costs one cycle, one tick of the core, whenever at least one lane is live. A branch that splits 16/16 pays for both sides: 12 cycles for two 6-instruction sides, where an agreeing warp pays 6."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const lanes = 32, thenLen = 6, elseLen = 6;\nconst yes = 16;           // a COUNT of lanes whose test is true, not a bitmask\nconst cycles = (yes > 0 ? thenLen : 0) + (yes < lanes ? elseLen : 0);\nconst useful = yes * thenLen + (lanes - yes) * elseLen;\nconsole.log(cycles, useful / (cycles * lanes));",
+        "question": "On our simulated core a warp runs a branch with 6 instructions on each side, and 16 of its 32 lanes go each way. Here yes is a count of lanes, not a bitmask. Which two numbers print, and what changes if yes is 31 instead of 16?",
+        "why_intuition_fails": "It is tempting to think each lane simply runs its own 6 instructions, so the branch costs 6 cycles. With one shared program counter the warp must walk all 12 instructions, so it prints 12 and 0.5: on every cycle half the lanes sit idle. With yes = 31 nothing improves. One stray lane still needs the else side, the warp still pays 12 cycles, and utilisation is still 0.5, because 31 lanes now idle through six of them. The count says how many lanes dissent, not which one; naming the lane takes a 32-bit mask with one bit per lane."
+      },
+      "one_variable_flip": {
+        "change": "Change yes from 16 to 32, so every lane's test is true and no lane needs the else side.",
+        "before_after": "Before: yes = 16 -> 12 cycles, 192 useful lane-steps out of 384 slots, utilisation 0.5. After: yes = 32 -> 6 cycles, 192 useful lane-steps out of 192 slots, utilisation 1.0.",
+        "mental_model_check": "If yes is 31 instead of 32, how many cycles does the branch cost, and how many lanes are responsible for the extra six?",
+        "expected_insight": "The bill is set by whether any lane needs a side, not by how many lanes do. One disagreeing lane makes the whole warp walk the else side, so a 31/1 split costs the same 12 cycles as 16/16. The count tells you one lane dissents; only a per-lane bit mask says which. Grouping work so the lanes of a warp agree is what buys the time back; on this core the lanes can never take different paths at the same moment."
+      },
+      "transfer_check": {
+        "prompt": "A database engine that stores each column together filters a table 32 rows at a time, running one shared loop per operation, not one loop per row. This version uses fixed-width masked execution: every batch keeps all 32 slots and a mask marks surviving rows, never compacted into a shorter list (a selection vector). Where does the warp's structure of one program counter plus a list of who takes part show up in that engine, and what plays the role of the idle lanes?",
+        "answer_key": "The engine runs one operation over a batch and carries a mask of rows that still qualify: one program counter plus an active mask. Because this fixed-width masked version still processes all 32 slots, a batch with 2 survivors out of 32 wastes about 94% of its capacity. That penalty belongs to masked execution without compaction: an engine that compacts survivors into a selection vector schedules only the 2 live rows. What holds: masked rows must produce no output and raise no error. What differs: a warp cannot regroup lanes mid-kernel without scheduler help."
+      },
+      "takeaways": [
+        "On our simulated core a warp is 32 lanes sharing one program counter; the active mask, not per-lane control flow, decides which lanes an instruction touches.",
+        "In this cost model a divergent branch costs the sum of both sides in cycles, and a single disagreeing lane is enough to bill the whole warp for a side.",
+        "A lane whose mask bit is clear must leave no trace: no register write, no memory write, no fault."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-branch-masks-stack",
+      "title": "Module 2 — Parking Lanes Safely: Branch Masks and the Mask Stack",
+      "read_minutes": 6,
+      "stakes_hook": "A particle simulation marks 16 of the 32 particles in a group as dead, then runs a second test on the 16 survivors. After one compiler rollout, 2,400 dead particles per frame came back to life. The inner else side had been computed as the plain bitwise inverse of the inner then lanes, which switched on every lane the outer test had parked. No crash, no trap, just wrong numbers in 31% of groups. The repair is a single AND against the parent mask, and this module builds the three rules that keep nested branches safe at any depth.",
+      "diagram_ascii": "parent = 0x0000ffff   lanes 0-15 live, 16-31 parked by an outer branch\ncond   = 0x00ff00ff   per-lane result of the inner test\nIF    : push {parent, then};  active = parent & cond   = 0x000000ff\nELSE  : active = parent & ~then                        = 0x0000ff00\nENDIF : pop;  active = parent                          = 0x0000ffff\nwrong ELSE:  ~then = 0xffffff00   -> wakes parked lanes 16-31",
+      "mental_model": [
+        {
+          "label": "IF narrows, it never widens",
+          "explanation": "then = parent AND cond. With parent 0x0000ffff and cond 0x00ff00ff the then side is 0x000000ff, lanes 0-7. Lanes 16-23 also passed the test, but they were already parked, so they stay parked."
+        },
+        {
+          "label": "ELSE is the rest of the parent",
+          "explanation": "else = parent AND NOT cond = 0x0000ff00, lanes 8-15. The two sides are disjoint and their union is exactly the parent, so every parent lane runs one side and no outside lane runs either."
+        },
+        {
+          "label": "ENDIF restores from the stack",
+          "explanation": "Each open IF pushes one stack entry holding its parent mask and its then mask. ENDIF pops the entry and makes that parent active again, so depth 3 unwinds to depth 2's mask, never to all ones."
+        },
+        {
+          "label": "An empty side is free",
+          "explanation": "If a side's mask is zero, no lane is live there and its instructions are skipped for zero cycles. A uniform branch therefore costs one side, a divergent branch costs both."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const parent = 0x0000ffff, cond = 0x00ff00ff;\nconst then = parent & cond;\nconst naiveElse = ~then >>> 0;\nconst safeElse = (parent & ~cond) >>> 0;\nconst hex = (m) => m.toString(16).padStart(8, \"0\");\nconsole.log(hex(then), hex(naiveElse), hex(safeElse));",
+        "question": "Lanes 16-31 were parked by an outer branch before this code runs. Which three masks print, and how many parked lanes does the naive else switch back on?",
+        "why_intuition_fails": "Inverting the then mask feels right because at the top level of a full warp the parent is all ones, and there ~then and parent & ~cond are the same number. Here it prints 000000ff ffffff00 0000ff00: the naive else has 24 lanes on, 16 of them lanes the outer branch parked. Those lanes run the else body and overwrite registers their own one-lane program would never touch. The bug stays hidden in every flat branch on a full warp and appears only under nesting or a partial launch mask."
+      },
+      "one_variable_flip": {
+        "change": "Replace the else computation ~then with parent & ~then: one extra AND against the parent mask saved on the stack.",
+        "before_after": "Before: else = 0xffffff00, 24 lanes run the else body and parked lanes 16-31 receive r1 = 200. After: else = 0x0000ff00, exactly lanes 8-15 run it and lanes 16-31 keep their old registers.",
+        "mental_model_check": "With parent = 0xffffffff, can ~then and parent & ~then ever differ, and what does that say about which tests would have caught this bug?",
+        "expected_insight": "With an all-ones parent the two expressions are identical, so flat branches on full warps can never tell them apart. The AND restores the subset rule: a child mask may only remove lanes from its parent. Once every mask is a subset of its parent, a lane that was off when an IF began stays off on both sides of it, at every depth."
+      },
+      "transfer_check": {
+        "prompt": "Nested database transactions use savepoints: rolling back an inner level must return to the inner savepoint, not to an empty database. How does the mask stack's rule that a child is a subset of its parent and ENDIF restores the parent map onto savepoints, and what is the savepoint version of the plain-inverse bug?",
+        "answer_key": "Each savepoint is a stack entry recording the state to return to, like the parent mask pushed at IF. Leaving the inner level restores that saved state and nothing wider. The plain-inverse bug corresponds to an inner rollback that resets to a global default, undoing or resurrecting work the outer transaction had already settled. What differs: savepoints restore data, while the mask stack restores only who may act; lane registers are never rolled back."
+      },
+      "takeaways": [
+        "then = parent AND cond and else = parent AND NOT cond: disjoint sides whose union is exactly the parent, at every nesting depth.",
+        "ENDIF pops the stack and restores the saved parent mask; it never resets the warp to all ones.",
+        "Flat branches on full 32-lane warps cannot expose mask bugs; test nesting and partial launch masks against a one-lane-at-a-time interpreter."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-bank-conflict-cycles",
+      "title": "Module 3 — Thirty-Two Doors: Shared-Memory Banks and Conflict Cycles",
+      "read_minutes": 5,
+      "stakes_hook": "Two kernels each have 32 lanes read one word of fast on-chip shared memory per step. The first finishes each step's reads in 1 cycle. The second needs 32 cycles for the same number of words: 32 times slower, with no error and no warning. The only difference is the addresses. The first reads words 0, 1, 2 up to 31; the second reads words 0, 32, 64 up to 992. Shared memory is split into 32 banks, each able to serve one address per cycle, and the second kernel sends every lane to the same bank.",
+      "diagram_ascii": "bank = address mod 32        a bank serves 1 distinct address per cycle\naddrs 0,1,2,...,31     -> banks 0,1,2,...,31    1 per bank  -> 1 cycle\naddrs 0,32,64,...,992  -> bank 0, 32 addresses  32 in line  -> 32 cycles\naddrs 5,5,5,...,5      -> bank 5, 1 address     broadcast   -> 1 cycle\ncycles = max over banks of (distinct addresses landing in that bank)",
+      "mental_model": [
+        {
+          "label": "Bank = address mod 32",
+          "explanation": "Word 0 lives in bank 0, word 33 in bank 1, word 64 back in bank 0. Stride-1 access spreads 32 lanes over 32 banks; stride-32 access piles all of them onto one."
+        },
+        {
+          "label": "One distinct address per bank per cycle",
+          "explanation": "A bank delivers one word each cycle. If three lanes want words 0, 32 and 64, bank 0 serves them on three successive cycles while the whole warp waits."
+        },
+        {
+          "label": "Same address is a broadcast, not a conflict",
+          "explanation": "If all 32 lanes read word 5, bank 5 fetches it once and fans it out in 1 cycle. Conflicts count distinct addresses per bank, not lanes per bank."
+        },
+        {
+          "label": "The warp pays for its worst bank",
+          "explanation": "Access cost equals the largest number of distinct addresses in any single bank. Thirty-one empty banks do not help: one crowded bank stalls all 32 lanes."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const lanes = [...Array(32).keys()];\nconst cost = (addrs) => {\n  const perBank = new Map();\n  for (const a of addrs) perBank.set(a % 32, (perBank.get(a % 32) ?? new Set()).add(a));\n  return Math.max(...[...perBank.values()].map((s) => s.size)); };\nconsole.log(cost(lanes.map((i) => 32 * i)), cost(lanes.map((i) => 33 * i)), cost(lanes.map(() => 64)));",
+        "question": "Each call passes the 32 addresses one warp reads from a 32-bank shared memory. Which three cycle counts print for stride 32, stride 33, and all lanes reading word 64?",
+        "why_intuition_fails": "Stride 32 and stride 33 look almost identical, and all lanes hitting one bank sounds like the worst case for the third call. It prints 32 1 1. Stride 32 puts words 0, 32, 64 and so on in bank 0: thirty-two distinct addresses served one per cycle. Stride 33 lands lane i in bank i, one each. And 32 lanes reading word 64 share a single address, so bank 0 fetches once and broadcasts. Cost follows distinct addresses per bank, not lanes per bank or distance between addresses."
+      },
+      "one_variable_flip": {
+        "change": "Pad each row of a 32-column, 32-row table with one unused word, so walking down a column uses stride 33 instead of stride 32.",
+        "before_after": "Before: a column read touches words 0, 32, 64 up to 992, all in bank 0 -> 32 cycles. After: words 0, 33, 66 up to 1023 fall in banks 0, 1, 2 up to 31 -> 1 cycle, for 32 extra words of storage.",
+        "mental_model_check": "After padding rows to 33 words, what does a walk along a single row at stride 1 cost, and did the padding hurt it?",
+        "expected_insight": "Padding changes which bank each column element lands in without changing the data. Stride 33 leaves remainder 1 when divided by 32, so consecutive column elements step through consecutive banks, while a row walk still covers 32 consecutive addresses. Both directions now put at most one distinct address in each bank, so each access is back to 1 cycle."
+      },
+      "transfer_check": {
+        "prompt": "A hash table spreads its keys over 32 locks using key mod 32, and a batch job happens to use keys that are all multiples of 32. How does this map onto bank conflicts, what is the counterpart of the broadcast case, and which fix carries over?",
+        "answer_key": "Every key lands on lock 0, so 32 threads queue on one lock while 31 locks sit unused, just like stride-32 addresses on bank 0. The broadcast counterpart is many readers of the same key sharing one read lock or one cached lookup. The fix that carries over is changing the mapping, not adding capacity: hash the key, or use a stride that shares no factor with 32. What differs: lock convoys add scheduling overhead, while bank conflicts cost a fixed, countable number of cycles."
+      },
+      "takeaways": [
+        "Shared-memory access cost is the maximum number of distinct addresses in any one bank; a single crowded bank stalls the whole warp.",
+        "Identical addresses broadcast in one cycle, so count distinct addresses per bank and never lanes per bank.",
+        "Fix conflicts by changing layout or stride, such as padding 32-wide rows to 33 words, instead of by reducing the work."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-edge-functions-top-left",
+      "title": "Module 4 — Who Owns the Seam: Edge Functions and the Top-Left Rule",
+      "read_minutes": 6,
+      "stakes_hook": "A glass panel is drawn as two triangles that share one level edge, with additive blending so overlapping light adds up. On a 640x480 test frame, 1,917 pixels along such seams came out twice as bright as they should: both triangles had claimed the pixel centres lying exactly on the shared edge. Flip the comparison the other way and those pixels are claimed by neither triangle, leaving a crack you can see through. A rasterizer has to hand every on-edge pixel centre to exactly one triangle, using integer arithmetic only.",
+      "diagram_ascii": "       (2,6) *------------------* (12,6)    shared level edge, y = 6\n  upper tri: this is its BOTTOM edge  -> E == 0 does not count\n  lower tri: this is its TOP edge     -> E == 0 counts as inside\n  centre (7,6): E == 0 for both   => shaded once, by the lower tri\n  inside <=> on every edge:  E > 0,  or  E == 0 and edge is top or left",
+      "mental_model": [
+        {
+          "label": "Edge function = which side of a line",
+          "explanation": "For edge a->b and pixel centre p, E = (b.x-a.x)*(p.y-a.y) - (b.y-a.y)*(p.x-a.x). Its sign says which side of the edge p is on, and zero means exactly on the line. On integer subpixel coordinates the result is exact."
+        },
+        {
+          "label": "Inside means the same side of all three edges",
+          "explanation": "After the triangle's winding is normalised, a centre with E > 0 on all three edges is inside and any E < 0 puts it outside. No rounding and no epsilon are involved."
+        },
+        {
+          "label": "Ties go to top and left edges only",
+          "explanation": "When E == 0 the centre counts only on a top edge (level, with the interior below it) or a left edge (interior to its right). A shared edge runs in opposite directions in its two triangles, so it is top-or-left for exactly one of them."
+        },
+        {
+          "label": "Tiles reuse the same tie-break",
+          "explanation": "A tile rasterizer first accepts or rejects whole tiles from their corner centres, then tests single pixels. Both stages must use the identical tie-break, or a seam crossing a tile boundary is owned twice or not at all."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const E = (a, b, p) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);\nconst p = { x: 7, y: 6 }, L = { x: 2, y: 6 }, R = { x: 12, y: 6 };\nconst upper = E(R, L, p), lower = E(L, R, p);  // same edge, opposite directions\nconst inclusive = (upper >= 0) + (lower >= 0), strict = (upper > 0) + (lower > 0);\nconsole.log(upper, lower, inclusive, strict);",
+        "question": "Pixel centre (7,6) sits exactly on the level edge shared by an upper and a lower triangle. Which four numbers print, and how many times is the pixel shaded under the inclusive test versus the strict test?",
+        "why_intuition_fails": "It feels as if one of >= or > must be the right comparison. It prints 0 0 2 0: the centre is exactly on the line for both triangles, so >= lets both shade it, doubling the brightness under additive blending, and > lets neither shade it, leaving a crack. No single comparison applied to both triangles can produce exactly one owner. Ownership needs a rule that looks at the direction of the edge, which is opposite in the two triangles: the top-left rule."
+      },
+      "one_variable_flip": {
+        "change": "Replace the uniform test E >= 0 with: E > 0, or E == 0 on an edge that is a top or left edge of this triangle.",
+        "before_after": "Before: centre (7,6) gets 2 fragments, and a pixel-aligned 16x12 rectangle of two triangles emits 226 fragments over 221 pixels. After: the lower triangle alone owns (7,6), and the rectangle emits exactly 192 fragments over 192 pixels.",
+        "mental_model_check": "The endpoint (12,6) of the shared edge lies on the outer boundary of the mesh. If no triangle shades that pixel centre, is it a crack or correct behaviour?",
+        "expected_insight": "A shared edge is traversed in opposite directions by its two triangles, so it can be a top or left edge for only one of them. Giving ties to top and left edges hands every centre in the interior of a shared edge to exactly one triangle: no double, no crack. Centres on the mesh's outer boundary may belong to nobody, which makes the covered footprint half-open: 16 x 12 = 192."
+      },
+      "transfer_check": {
+        "prompt": "A booking system stores meetings as time intervals, and a meeting ending at 10:00 abuts one starting at 10:00. How does the top-left rule's treatment of points exactly on a shared boundary map onto interval conventions in calendars, array slices or database range partitions, and what breaks if both neighbours use closed intervals?",
+        "answer_key": "Half-open intervals [start, end) give the boundary instant to exactly one neighbour, just as the top-left rule gives an on-edge pixel centre to exactly one triangle. With closed intervals on both sides, 10:00 belongs to two meetings, a double booking like double shading; with open intervals it belongs to none, a gap like a crack. What holds: exact comparison plus an asymmetric tie-break. What differs: in two dimensions the tie-break depends on the direction of the edge, not just on which end it is."
+      },
+      "takeaways": [
+        "Coverage is three exact integer edge-function sign tests; an epsilon moves ties around but can never make ownership exclusive.",
+        "The top-left rule gives each on-edge pixel centre to exactly one of the two triangles sharing the edge, because the edge runs in opposite directions in each.",
+        "Tile classification and per-pixel tests must share one tie-break, and the proof is an overdraw count of exactly 1, not a visual check."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-scoreboard-warps-barriers",
+      "title": "Module 5 — Hiding a 20-Cycle Wait: Scoreboards, Warp Scheduling and Barriers",
+      "read_minutes": 7,
+      "stakes_hook": "A load from main memory takes 20 cycles to come back, and the core can issue only one instruction per cycle. Run a single warp and the core idles for 19 of those 20 cycles. Run several warps and the scheduler can issue another warp's instruction during the wait. The first attempt at this shipped a bug: an add read register r1 one cycle after its load was issued, 19 cycles before the value arrived. The sum looked plausible and was wrong. Hiding latency safely needs a ledger of writes still in flight, and a meeting point for warps that share memory.",
+      "diagram_ascii": "cycle:     0          1 .. 19             20\nwarp 0:  LOAD r1    (r1 pending)        r1 lands, ADD r2 = r1 + r1 issues\nwarp 1:             ADD, MUL, ...       fills the wait with ready work\nscoreboard[warp] = registers whose write is still in flight\nissue only if:  no SOURCE is pending  and  DEST is not pending\nbarrier: an arriving warp parks until every warp of the block arrives",
+      "mental_model": [
+        {
+          "label": "Scoreboard: a ledger of pending writes",
+          "explanation": "When warp 0 issues LOAD r1 at cycle 0, r1 goes on warp 0's scoreboard until cycle 20. The entry means one thing: this register's new value has not arrived yet."
+        },
+        {
+          "label": "Two checks before every issue",
+          "explanation": "An instruction may not issue while any source register is pending, or it reads a stale value. It may not issue while its destination is pending either, or the older, slower write lands last and overwrites the newer result."
+        },
+        {
+          "label": "Only ready work hides latency",
+          "explanation": "While warp 0 waits, the scheduler issues from a warp whose next instruction passes both checks. If each warp does 1 load plus 4 register instructions per round, 5 warps can fill the issue slot in steady state if their turns are staggered 5 cycles apart; launched together they batch loads and leave gaps. A sixth adds state, not speed."
+        },
+        {
+          "label": "Barriers order shared memory",
+          "explanation": "A barrier parks each arriving warp until all warps of the block have reached it. Every shared-memory write issued before the barrier is therefore visible to every read issued after it, under any scheduling policy."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const pending = new Map([[\"r1\", 20]]);         // LOAD r1 issued at 0, lands at 20\nconst add = { dst: \"r2\", src: [\"r1\", \"r1\"] };  // ADD r2 = r1 + r1 wants cycle 1\nconst busy = (r, now) => (pending.get(r) ?? 0) > now;\nconst destOnly = !busy(add.dst, 1);\nconst full = !busy(add.dst, 1) && !add.src.some((r) => busy(r, 1));\nconsole.log(destOnly, full);",
+        "question": "A teammate's scheduler checks only the destination register before issuing. Which two values print for cycle 1, and what value of r1 would the ADD read if it issued then?",
+        "why_intuition_fails": "Checking the destination sounds sufficient, because not overwriting a busy register is the obvious hazard. It prints true false: r2 is free, so the destination-only test issues the ADD at cycle 1, where it reads whatever r1 held before the load, 19 cycles ahead of the new value landing at cycle 20. The full test sees r1 pending as a source and stalls. The stale sum raises no error, and it differs from what the warp computes running alone, one instruction at a time."
+      },
+      "one_variable_flip": {
+        "change": "Add the source-register check to the issue test: stall when any source of the next instruction is on the warp's scoreboard, not only when its destination is.",
+        "before_after": "Before: ADD r2 = r1 + r1 issues at cycle 1 and computes with the old r1. After: the ADD stalls through cycles 1-19 and issues at cycle 20 with the loaded r1, while warp 1 issues its own instructions in those 19 cycles.",
+        "mental_model_check": "With both checks in place and warps sharing no written memory, does switching from round-robin to oldest-first change any warp's final registers, or only the idle-cycle count?",
+        "expected_insight": "The two checks guarantee that each warp's instructions see exactly the values they would see running alone, in order. With that guarantee the policy can change only when things issue: idle cycles and fairness, never results. That holds while warps share no written memory; once they do, a barrier is what places every read after the writes it depends on."
+      },
+      "transfer_check": {
+        "prompt": "An asynchronous web service starts a database query that takes 20 ms and uses the wait to serve other requests. How does the scoreboard's rule, never consume a value whose write is still in flight, map onto promises or futures, and what are the counterparts of the destination-only bug and of a barrier?",
+        "answer_key": "A pending promise is a scoreboard entry: the handler that needs the result must await it, while unrelated handlers run in the gap, which is how the event loop hides the 20 ms. The destination-only bug is reading a variable its callback has not filled yet: a stale read with no error. A barrier maps to awaiting every task of one phase before starting the next. What differs: an event loop has no fixed one-per-cycle issue width, so the five-warp saturation point becomes a throughput estimate."
+      },
+      "takeaways": [
+        "Before issuing, check both hazards: no source register pending (read-after-write) and destination not pending (write-after-write).",
+        "Extra warps hide latency only while they have ready work; once the single issue slot is full, more warps add register state and contention, not throughput.",
+        "A correct scoreboard makes scheduling policy a performance choice for independent warps; writes that cross warps through shared memory need a barrier to be ordered."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Warp Execution, Divergence Masks and Reconvergence"
+      },
+      {
+        "id": "D2",
+        "title": "Shared-Memory Banks and Access Cost"
+      },
+      {
+        "id": "D3",
+        "title": "Tile Rasterization, Fill Rules and Exact Coverage"
+      },
+      {
+        "id": "D4",
+        "title": "Warp Scheduling, Scoreboards and Latency Hiding"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "Nested Else Wakes Parked Lanes",
+        "scenario": "A particle kernel runs on a 32-lane warp with one program counter. The outer test `if (alive)` is true only on lanes 0..15, so the live mask inside it is 0x0000FFFF. The inner test `if (fast)` evaluates to 0x00FF00FF across all 32 lanes. After a compiler rollout, lanes 16..31 come back with r1 = 200, a value only the inner else body writes, and 2,400 dead particles reappear per frame. The warp reports clean reconvergence and no traps. Which mask must the inner else body run under, and what must the core keep in order to compute it?",
+        "options": {
+          "A": "Run it under the complement of the inner then mask, 0xFFFFFF00, and rely on the closing ENDIF to restore 0x0000FFFF, so that any lane woken by mistake is switched off again before the outer body continues.",
+          "B": "Run it under parent AND NOT cond, 0x0000FFFF AND 0xFF00FF00 = 0x0000FF00, with the parent mask saved in the stack entry pushed at the inner IF so that ELSE and ENDIF can both read it back.",
+          "C": "Run it under the complement of the raw condition, 0xFF00FF00, because every lane whose `fast` test came out false belongs on the else side, and keep only the condition bits in the stack entry for ENDIF to use.",
+          "D": "Run it under the outer live mask 0x0000FFFF, since every lane that entered the outer body must execute one of the two inner sides, and keep a single saved mask register instead of a stack of them."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "Mixed Warps Blow the Branch Budget",
+        "scenario": "A collision kernel launches 4,096 warps of 32 lanes per frame. Each warp runs one if/else: the then side is 12 instructions, the else side is 20, and an instruction costs one cycle whenever at least one lane is live. One quarter of the particles take the else side, scattered at random, so almost every warp holds both kinds and the branch costs 131,072 cycles per frame against a budget of 80,000. Each particle's result must stay bit-identical. Which change brings the branch under budget?",
+        "options": {
+          "A": "Keep the launch order and skip whichever side has fewer live lanes in each warp; with three quarters of the particles on the then side, nearly every warp pays 12 cycles, about 4,096 x 12 = 49,152.",
+          "B": "Halve the warp width to 16 lanes and launch 8,192 warps, so a divergent instruction idles at most 16 lanes, not 32; halving the idle lanes halves the bill to 131,072 / 2 = 65,536 cycles.",
+          "C": "Replace the branch with predication, computing both sides in every lane and selecting per lane, so no warp diverges and each is billed like an agreeing warp: 0.75 x 12 + 0.25 x 20 = 14 cycles, 57,344 in total.",
+          "D": "Sort particles by the branch condition before launch, so 3,072 warps are all-then and 1,024 are all-else; a side with zero live lanes costs nothing, giving 36,864 + 20,480 = 57,344 cycles."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "Tail Warp Writes Past the Batch",
+        "scenario": "A batch of 1,000 particles is launched as 31 full 32-lane warps plus a tail warp whose launch mask is 0x000000FF (8 live lanes). Each lane stores its result to out[base + lane], and the output buffer has exactly 1,000 slots, followed by another kernel's data. The core builds each else mask as the bitwise complement of the then mask. On the tail warp, the else side of a single-level branch writes 24 slots past the end; full warps are bit-exact. A warp-wide reduction after the branch must also count exactly 1,000 particles. Which fix restores both guarantees?",
+        "options": {
+          "A": "Make the launch mask the root of the mask stack, so then = launch AND cond and else = launch AND NOT cond; lanes 8..31 then stay off on both sides and are left out of the reduction.",
+          "B": "Pad the batch to 1,024 by repeating the last particle 24 times, so every warp launches with all 32 lanes live, and leave the mask logic for then and else untouched because full warps are already bit-exact.",
+          "C": "Launch the tail warp with all 32 lanes live, let both sides of the branch run, and at ENDIF clear the registers of lanes 8..31 so their values never reach the reduction that follows.",
+          "D": "Force the branch condition to true in lanes 8..31 of the tail warp, so those lanes always take the then side, which the trace shows is the side that does not write past the end."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "Column Reads Pile Into One Bank",
+        "scenario": "A separable-filter kernel keeps a 32x32 matrix of 4-byte words in shared memory, which has 32 banks; word w lives in bank w mod 32, and an access costs as many cycles as the largest number of distinct addresses landing in one bank. In the column pass, lane i reads word 32*i + c, and the profiler shows 32 cycles per read. A tile needs 64 column reads within 96 cycles, and the matrix may use at most 4,608 bytes. Which layout change meets both limits?",
+        "options": {
+          "A": "Pad every row to 33 words so lane i reads word 33*i + c; the matrix grows to 33 x 32 x 4 = 4,224 bytes, and because 33 is odd the 32 lanes of a column read land in 32 different banks, one per lane.",
+          "B": "Pad every row to 34 words so lane i reads word 34*i + c; the matrix grows to 4,352 bytes, and consecutive rows land two banks apart instead of all falling in the same bank.",
+          "C": "Keep 32-word rows and split each column read into two masked instructions, lanes 0..15 first and lanes 16..31 second, so that no single access presents more than 16 addresses to the memory.",
+          "D": "Store the matrix as 2-byte values, two per word, halving it to 2,048 bytes; lane i then reads word 16*i + floor(c/2), which spreads a column over more than one bank."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "Which Access Is Actually Conflicting",
+        "scenario": "A shading loop runs 10,000 iterations on the only warp resident on the core. Each iteration makes three shared-memory accesses: X, where all 32 lanes read the same lookup word; Y, where lane i reads word 2*i of an interleaved position/weight array; and Z, where lane i reads word i. Memory has 32 banks of 4-byte words, and an access costs the largest number of distinct addresses in any one bank. The loop spends 40,000 cycles on these accesses and the target is 30,000. A teammate blames X because 32 lanes hit one bank. Where should the fix go?",
+        "options": {
+          "A": "Replicate the lookup word into 32 copies, one per bank, and have lane i read copy i, removing the pile-up on access X at a cost of 124 extra bytes of shared memory.",
+          "B": "Widen each element of the interleaved array to 8 bytes so that lane i reads word 4*i on access Y, moving neighbouring lanes four banks apart instead of two banks apart.",
+          "C": "Move the array behind access Z out to global memory to free shared-memory banks for X and Y, accepting a 20-cycle load on Z that the scheduler is expected to hide.",
+          "D": "Split the interleaved array into separate position and weight arrays so the 32 words read by access Y are consecutive, one per bank, leaving X and Z just as they are."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "Reduction Strides Collide in Shared Memory",
+        "scenario": "A warp sums 64 integer words held in shared memory (32 banks, word w in bank w mod 32; an access costs the largest number of distinct addresses in one bank). The current interleaved reduction runs 6 steps with stride s = 1, 2, 4, 8, 16, 32: each live lane i reads words 2*s*i and 2*s*i + s, then writes word 2*s*i. The trace shows 2 cycles per access in the first five steps and 33 cycles in total; the budget is 20. Which rewrite fits the budget and still produces the same sum?",
+        "options": {
+          "A": "Keep the interleaved strides but shift the array to start at word 1 instead of word 0, so that the words read first in each step fall in odd-numbered banks instead of even-numbered ones.",
+          "B": "Keep the interleaved strides but reverse the lane assignment, so lane 31 - i handles the pair that lane i handled before and the addresses in each step are presented in the opposite order.",
+          "C": "Use sequential addressing: for half-width h = 32, 16, 8, 4, 2, 1, each lane i below h reads words i and i + h and writes word i, so every access touches consecutive words.",
+          "D": "Keep the interleaved strides but split the warp into two halves that reduce words 0..31 and words 32..63 side by side, then add the two partial sums together in one final step."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "Bright Seams on Additive Glass",
+        "scenario": "Additive-blended glass panels show a bright one-pixel line where two adjacent triangles of a panel mesh meet along a horizontal edge at y = 100.5 (y grows downward), which passes exactly through 300 pixel centres. The overdraw counter reads 2 on those 300 pixels and 1 elsewhere. Coverage uses exact integer edge functions, and a centre with E = 0 currently counts as inside for both triangles. Up to 3 glass layers overlap on screen and all of them must blend, and stencil-increment shadow volumes use the same rasterizer. Which coverage rule fixes the seam without creating a new defect?",
+        "options": {
+          "A": "Count a centre as inside only when E is strictly greater than zero on all three edges, so a centre lying exactly on any edge belongs to neither triangle and the doubled row of 300 fragments disappears.",
+          "B": "Count E = 0 as inside only on top and left edges, classified from each triangle's directed edges after winding normalisation, so the triangle below the seam owns the 300 centres and the one above skips them.",
+          "C": "Keep E >= 0 as inside but add a bias of one subpixel unit to the edge functions of the second triangle of every quad, pulling its copy of the shared edge away from the row of pixel centres.",
+          "D": "Keep E >= 0 as inside on every edge and turn on depth writes with a strict less-than depth test for glass, so the second fragment at equal depth on the seam is rejected before it can blend."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "Large Triangles Flip Coverage in a 4,096-Pixel Shadow Pass",
+        "scenario": "A shadow pass renders to a 4,096 x 4,096 target with vertices snapped to 1/256 pixel, so coordinates reach 2^20 subpixel units. Each edge function is a difference of two products of coordinate differences, evaluated in signed 32-bit integers. Triangles under about 180 pixels across are exact, but larger ones show flipped coverage: holes inside triangles and stray pixels outside. The pass must keep the 1/256 snap, and pixel centres on edges shared by two triangles must be shaded exactly once. Which change restores exact coverage for every triangle that fits the target?",
+        "options": {
+          "A": "Evaluate the edge functions in 32-bit floating point, whose range easily covers products near 2^40, and keep the top-left tie rule by comparing the rounded results against zero exactly as before.",
+          "B": "Widen the edge-function arithmetic to signed 64-bit integers: each product is at most 2^40 and their difference at most 2^41, so nothing wraps and E = 0 ties stay exact everywhere.",
+          "C": "Coarsen the snap to 1/16 pixel so coordinates reach only 2^16 subpixel units, shrinking each product by a factor of 256 while keeping the 32-bit integer path and its exact tie handling.",
+          "D": "Keep 32-bit integers and clip every large triangle against the 16x16 tile grid first, so each piece spans at most 16 pixels and its products stay far below 2^31 in magnitude."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "Parallel Tiles With Order-Dependent Blending",
+        "scenario": "A tile renderer splits a 640x480 frame into 1,200 tiles of 16x16 pixels and bins 9,000 translucent triangles into them, 72,000 bin entries in total, spread evenly. Blending is order-dependent, and the golden image is defined by drawing triangles in submission order. Eight warps are available, and the frame must take no more wall-clock time than a single warp needs for 12,000 bin entries. A first parallel build differs from golden on 3.1% of pixels. Which scheme is bit-exact and meets the time limit?",
+        "options": {
+          "A": "Give each warp whole tiles: a tile is owned by one warp, which walks that tile's bin in submission order, and tiles may run in any order or side by side because their pixel sets are disjoint.",
+          "B": "Give each warp whole triangles from the global list: a warp rasterizes its triangle into every tile it touches and takes a per-pixel lock around each blend, so no two warps write a pixel at once.",
+          "C": "Keep one warp walking all 1,200 bins in submission order and move the other seven warps to vertex transform and binning, so only one warp ever touches the framebuffer and order is kept.",
+          "D": "Process one tile at a time with all eight warps sharing its bin, each warp taking every eighth entry, so the 16x16 pixel block stays hot in cache and each bin finishes eight times sooner."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "How Many Warps Hide a 20-Cycle Load",
+        "scenario": "A core issues at most one instruction per cycle. Every warp runs the same loop: one global-memory load whose value lands 20 cycles after issue, then 4 instructions that need it, then the next load. Alone, a warp issues 5 instructions every 24 cycles. The scheduler launches warps 5 cycles apart and serves them in fixed rotation: on its turn a warp issues its 4 dependent instructions, then its next load, and the core idles first if that warp's value has not landed. Each warp context costs 2 KB of register file; the budget is 10 KB. Product wants at least 95% of issue slots filled in steady state, excluding the warm-up rotation in which each warp issues only its first load. Warps share no written memory. How many warps should the scheduler keep resident?",
+        "options": {
+          "A": "Four warps, 8 KB: 4 x 5 = 20 instructions per rotation exactly match the 20 cycles of load latency, so every wait is taken to be covered, with 2 KB of the budget left over as headroom.",
+          "B": "Six warps, 12 KB: one spare warp beyond the saturation point keeps the slot full even if a turn slips, and the extra 2 KB is taken to be acceptable because only one warp issues in any given cycle.",
+          "C": "Five warps, 10 KB: the other four turns take 4 x 5 = 20 cycles, so a warp's value has landed when its turn returns; the rotation is 25 cycles with all 25 slots issued, and the budget is just met.",
+          "D": "Three warps, 6 KB: while one warp waits the other two take their turns, and the loads are taken to overlap so that 3 x 5 = 15 instructions stretch across each 24-cycle window without gaps."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "Scoreboard Lets a Stale Register Through",
+        "scenario": "Six independent warps share a core that issues one instruction per cycle; a global load lands 20 cycles after issue. The scheduler stalls a warp only when its next instruction's destination register has a load in flight. Trace, warp 3: cycle 40 LOAD r1 (lands at cycle 60); cycle 41 ADD r2 = r1 + r3 issues and reads r1 = 0. Across 1,000 seeded runs, final registers differ from running each warp alone in 37% of warps. The fix must make every warp's final registers bit-identical to its run-alone results, and it may stall only a warp whose own next instruction is unsafe to issue. Which issue rule should replace it?",
+        "options": {
+          "A": "Keep the destination-only check but have every load copy the old register value into a shadow slot, so an early reader sees a defined value instead of zero until the load lands.",
+          "B": "Freeze the whole core from the cycle a load issues until it lands, so that no instruction from any warp can observe a register that is still waiting for its value.",
+          "C": "Stall a warp when any source register of its next instruction has a load in flight, and let destination-pending instructions issue, since a later write to the same register should simply win.",
+          "D": "Stall only the affected warp while any source register or the destination register of its next instruction has a pending write, and keep issuing from whichever other warps are ready."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "Lost Counts After Enabling Latency Hiding",
+        "scenario": "Eight warps each finish by adding their tile's fragment count, 512, to one shared counter using three instructions: LOAD r1 = counter (20-cycle latency), ADD r1 = r1 + r2, STORE counter = r1. Under the old run-to-completion policy the total was always 4,096. After the scheduler began switching to another ready warp whenever a load is in flight, 3 runs in 10 report 3,584. Every warp's registers still pass the scoreboard's run-alone check, and the scheduler must keep switching warps during loads. Which change makes the total correct under every schedule?",
+        "options": {
+          "A": "Add the counter's address to each warp's scoreboard, so that a warp's own later instructions cannot issue until its STORE to the counter has completed and the entry has been cleared.",
+          "B": "Return to run-to-completion scheduling for this kernel, so each warp's LOAD, ADD and STORE finish before any other warp issues, and document that the counter depends on that policy.",
+          "C": "Replace the three-instruction sequence with one atomic add on the counter, or accumulate into a private word per warp and sum the eight words after a barrier, leaving the policy alone.",
+          "D": "Delay each warp's final update by 25 cycles times its warp index, so the eight LOAD-to-STORE windows of about 22 cycles each are spaced apart and no two of them can overlap."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "tier": "Core Mechanism Lab",
+      "title": "Parked Lanes Wake Up Inside a Nested Branch",
+      "pager_alert": "SEV-2 SILENT CORRUPTION: Since the 14:10 shader-compiler rollout, 31% of warps in the collision-broadphase kernel fail golden-image comparison. In warp 0x3A, 16 of 32 lanes that were parked by the outer `if (alive)` test come back with register r1 = 200, a value only the inner fallback path writes; dead particles are being resurrected at 2,400 per frame. Cycle counters on kernels with two or more branch levels are up 18%. Single-level branch kernels still match golden output bit for bit when the warp launches with all 32 lanes live; the tail warp of each batch, launched with only 16 lanes, fails even on a single-level branch. No exceptions, no traps, no out-of-range program counters: the warp runs to completion and reports every launched lane reconverged.",
+      "observable_symptom": "Flat IF/ELSE programs on a full 32-lane warp produce correct registers and cycle counts, but lanes that should be switched off (parked by an outer branch or excluded by the launch mask) get overwritten partway through a branch, and branch sides nobody takes are billed cycles.",
+      "socratic_rules": [
+        "Before editing solution.mjs, write down the 32-bit active mask you expect at every pc of the failing nested program, then compare it with what ACTIVEMASK reports.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Make the smallest change that restores the invariant; do not add per-lane program counters or special-case the nesting depth.",
+        "Run ftl verify after your fix and explain why the one-lane-at-a-time scalar interpreter and the warp now agree on registers, final mask and cycles."
+      ],
+      "socratic_nudges": [
+        "Which lanes are live just before the inner IF, and which of those fail the inner condition? Count them.",
+        "Why does the same code give the right answer when the branch sits at the top level of a full 32-lane warp? What is special about the parent mask there?",
+        "The stack entry pushed at IF holds more than one field. Which of them does each later control op actually consult?",
+        "If a lane was off when an IF began, on which sides of that IF is it allowed to be on?"
+      ],
+      "invariants": [
+        "[INV-1] Single-level IF/ELSE on a full warp splits lanes by the condition and ENDIF reconverges all 32 lanes",
+        "[INV-2] A nested ELSE never writes lanes that were parked by the enclosing branch",
+        "[INV-3] Lanes disabled by initMask stay untouched on both sides of a branch",
+        "[INV-4] ENDIF restores the exact parent mask at every nesting depth and unbalanced control flow is rejected",
+        "[INV-5] A branch side with zero live lanes costs zero cycles, including a nested ELSE nobody takes",
+        "[INV-6] 150 seeded nested programs match a one-lane-at-a-time scalar interpreter in registers, mask and cycles"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "2d1236b882a83a7ba15d3ad67350d7b2556913993722cf31ac85f71cb12fee8c"
+    },
+    {
+      "id": "case-2",
+      "tier": "Fault Diagnosis Lab",
+      "title": "Double-Shaded Seams Along Level Mesh Edges",
+      "pager_alert": "SEV-2 RENDER REGRESSION: Additive-blended glass panels show bright one-pixel horizontal lines exactly where two triangles of a quad mesh meet. On the 640x480 golden frame the overdraw counter reports 2 fragments on 1,917 pixels that must report 1, all on rows where a level mesh edge passes through pixel centres. Stencil-increment shadow volumes are off by one on the same rows, and a pixel-aligned 16x12 UI rectangle now shades 208 pixels instead of 192. Diagonal and vertical seams are pixel-exact, both windings agree, interior pixels are untouched, and no pixel is ever dropped. Only doubled.",
+      "observable_symptom": "Single triangles and strictly interior pixels render correctly for every tile size, but pixel centres that sit exactly on a level edge are claimed by both neighbouring triangles, and pixel-aligned rectangles grow an extra row.",
+      "socratic_rules": [
+        "Before editing solution.mjs, take one doubled seam pixel and compute by hand all three edge-function values for each of the two triangles that share the seam.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Stay in exact integer arithmetic: no epsilons, no floating-point nudges, no shrinking or growing the triangle.",
+        "Run ftl verify after your fix and explain why a pixel centre in the interior of a shared edge can no longer be owned by both triangles or by neither, and what your rule does with a centre that lands on a shared vertex."
+      ],
+      "socratic_nudges": [
+        "After winding normalisation, a shared edge runs in opposite directions in the two triangles that meet at it. What does that do to the signs of dx and dy?",
+        "For the triangle lying above a level edge, on which side of that edge is its interior? Should it own a pixel centre that lands exactly on the edge?",
+        "The tie-break is asked about one directed edge at a time. Which directed edges does it currently say yes to, and can it say yes to both directions of the same segment?"
+      ],
+      "invariants": [
+        "[INV-1] Pixel centres strictly inside a triangle are always shaded, strictly outside never, for every tile size",
+        "[INV-2] Pixel centres in the relative interior of a horizontal edge shared by two triangles are shaded exactly once",
+        "[INV-3] A pixel-aligned 16x12 rectangle built from two triangles shades exactly 192 pixels",
+        "[INV-4] Both windings shade the same pixels and barycentric weights follow the original vertex order",
+        "[INV-5] 25 seeded quad meshes with horizontal row seams shade every pixel of the half-open mesh footprint exactly once: no overdraw, no cracks",
+        "[INV-6] A pixel centre on a shared vertex is shaded at most once: exactly once inside a closed fan, zero or one on the mesh boundary"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "21cce4268ecab78d357a9f766b2a07c7834f6f73b68f5513333d52fd835530e7"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Tile Totals Go Missing When One Warp's Load Runs Slow",
+      "pager_alert": "SEV-2 WRONG FRAME TOTALS: the weighted tile-sum kernel on the 3-warp render core reports a grand total of 50 on warps 0 and 1 where the scalar golden model says 130, and warp 2, whose tile sits behind a 7-cycle memory load, reports a tile sum of 0 instead of 80. A single warp with a 3-cycle load starts its weight gather at cycle 3, although its pixels land at cycle 4. The cycle counter disagrees too: a gather in which all 8 lanes read the same weight is billed 8 cycles where the bank model predicts 1, and one seeded kernel finishes in 33 cycles against a predicted 21. Kernels with instant loads and one weight per bank still match golden sums, totals and cycle counts exactly. No traps, no out-of-range addresses, no hang: every warp runs all five instructions to completion.",
+      "observable_symptom": "Two warps with instant loads and conflict-free weight picks give correct sums in exactly 10 cycles, but once a load takes time or lanes share an address, tile sums come back as 0, warps disagree about the grand total, and shared accesses are billed more cycles than the banks need.",
+      "socratic_rules": [
+        "Before editing solution.mjs, write the cycle-by-cycle trace you expect for three warps with load latencies 0, 0 and 7, then compare it row by row with the trace runTiledKernel returns.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Repair one component at a time and rerun ftl verify after each change; say which invariant you expect to turn green before you look.",
+        "Do not special-case latency values, warp counts or address patterns: each repair must restore a rule that holds for every kernel, including one whose load takes 4096 cycles and the kernels the suite draws from a fresh seed on every run."
+      ],
+      "socratic_nudges": [
+        "For the warp with the slow load, at which cycle do its pixels land, and at which cycle does the trace show its GATHER? Which function chose that cycle?",
+        "Eight lanes ask one bank for the same address. How many separate requests does that bank have to serve, and what is the access function actually counting?",
+        "When the first REDUCE row appears in the trace, which warps have already stored their partial sum? What did the barrier assume about the warps that had not?",
+        "A warp that did not run this cycle may be finished, parked or waiting on memory. Which parts of the kernel need to tell those three apart, and do they?"
+      ],
+      "invariants": [
+        "[INV-1] Two warps with instant loads and conflict-free weights report the scalar sums, one shared total and a 10-cycle trace",
+        "[INV-2] The scoreboard keeps a warp off the issue slot until its tile load has landed, even after a 4096-cycle wait, and the core idles when no warp is ready",
+        "[INV-3] A shared access costs the largest count of distinct addresses in one bank; same-address lanes share an access and inactive lanes are free",
+        "[INV-4] The barrier opens only after every warp has arrived, so every warp reduces the full set of partial sums",
+        "[INV-5] Total cycles and the per-cycle trace match an independent cycle-accounting oracle on 80 fixed-seed kernels, 40 runtime-seeded kernels and a 4096-cycle load",
+        "[INV-6] 120 fixed-seed and 60 runtime-seeded kernels with slow loads, bank conflicts and uneven warp counts match the scalar oracle end to end"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "b1a0116aeb973dd72feb8fe286961f6e18f60a4d96c2dfab82834fcd213ea965"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "You are designing the warp scheduler for a small core that issues at most one instruction per cycle. A global-memory load takes 20 cycles to return. In the target kernel each warp repeats one load followed by 4 register-only instructions that use the loaded value; warps then exchange partial sums through a 32-bank shared memory and meet at a barrier before reading each other's sums. Specify what the scheduler must check before issuing an instruction, how many warps are worth running and why, how the barrier interacts with loads still in flight, and what you give up as the warp count grows.",
+        "required_insights": [
+          "Read-after-write check: an instruction may not issue while any of its source registers has a pending write, otherwise it reads a stale value (an ADD issued at cycle 1 reads r1 19 cycles before a cycle-0 load lands).",
+          "Write-after-write check: an instruction may not issue while its destination has a pending write, otherwise the older, slower write lands last and overwrites the newer value. Write-after-read needs no check because each warp issues in program order and reads operands at issue.",
+          "Quantified warp count: alone, a warp issues 5 instructions per 24 cycles (about 21% of issue slots). N warps fill at most min(1, 5N/24): 4 warps reach at most about 83%, and 5 warps can saturate the single issue slot with a 25-cycle round when their turns are staggered 5 cycles apart. That is an attainable steady state after warm-up, not a guarantee: five warps launched together under plain round-robin batch their loads and fill only 62.5% of slots. A 6th adds no throughput.",
+          "Barrier semantics: a warp arrives at the barrier only after its earlier instructions have issued in order with their operands landed, a parked warp is not eligible to issue, and the block is released only when every warp has arrived. That, not the policy, is what makes shared-memory sums written before the barrier visible to all reads after it.",
+          "Costs of more warps: one register file and scoreboard per warp, longer turnaround per warp once the issue slot is saturated, fairness questions under greedy policies, and shared-memory bank conflicts (32 lanes at stride 32 cost 32 cycles, a same-word broadcast costs 1).",
+          "Scope of the guarantee: with a correct scoreboard, every policy gives each independent warp its run-alone registers; results that cross warps are schedule-independent only because the barrier orders them."
+        ],
+        "common_handwaves_to_probe": [
+          "\"Checking the destination register is enough\": that blocks only write-after-write; the dependent instruction issued one cycle after its load still reads the register 19 cycles before the value lands.",
+          "\"More warps is always faster\": issue width is one per cycle, so here the slot is full at 5 staggered warps; beyond that extra warps add register state and bank contention and lengthen each warp's turnaround.",
+          "\"A warp can pass the barrier once its own work is done\": then a read after the barrier can observe a shared word another warp has not stored yet, and the result depends on the schedule.",
+          "\"The scheduling policy changes the answer\" or \"never matters\", stated without scope: for independent warps round-robin versus oldest-first changes idle cycles only; across shared memory it is the barrier that removes the dependence."
+        ],
+        "socratic_follow_up": "Warp 0 issues LOAD r1 at cycle 0 and its next instruction is ADD r2 = r1 + r1, followed by 3 more register instructions and then the barrier. Warp 1 is already parked at the barrier. At cycle 1, what may the scheduler issue, what does the core do when nothing is eligible, and at which cycle is the barrier released?",
+        "cross_domain_mapping": "An out-of-order processor core has the same shape: a rename table or reservation station records which operands are still being produced, and nothing may consume one early. A thread pool hides disk or network latency only while other tasks are runnable. In both, the dependency ledger is what makes reordering safe, and throughput saturates at the narrowest stage: one issue slot here, one commit port or one worker there.",
+        "passing_bar": "States both issue checks and why write-after-read is free, derives about five warps from the 20-cycle load and 5 instructions per round and names the staggered schedule that count assumes, explains that the barrier and not the policy orders shared-memory writes before reads, answers the follow-up with concrete cycles (idle 1-19, ADD at 20, release at 24), and gives a sound mapping to another latency-hiding system."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "QA reports that a translucent mesh drawn with additive blending shows faint bright one-pixel lines along some interior triangle boundaries, but only at certain camera positions. On a 640x480 capture the overdraw counter reads 2 on 1,917 pixels that should read 1, and the count is identical on every rerun. An opaque depth-tested draw of the same mesh looks perfect, and no pixel is ever missing. The frame is binned into 64 tiles across 8 worker threads. Write the autopsy: the root cause, the exact guarantee the rasterizer must give and where on the mesh it applies, the fix, and how you would prove the fix without looking at the image.",
+        "required_insights": [
+          "Watertight coverage: every pixel centre in the relative interior of an edge shared by two triangles is covered by exactly one of them, never both (overdraw) and never neither (crack).",
+          "At a shared vertex the guarantee is at most once: a centre on a vertex inside a closed fan is covered once across the fan, while a centre on a vertex of the mesh boundary may be covered by no triangle, which is correct and not a crack.",
+          "Coverage uses exact integer edge functions on fixed-point subpixel coordinates: E > 0 on all three edges is inside, and E == 0 ties are broken by the top-left rule, never by an epsilon.",
+          "Top and left are properties of the directed edge after winding normalisation: a level edge is a top edge only when the interior lies below it, and a shared edge runs in opposite directions in its two triangles, so exactly one side owns a tie.",
+          "The fault needs a pixel centre exactly on an edge, which is why it comes and goes with camera position; an opaque depth-tested draw hides the second fragment, and a deterministic count of 1,917 rules out a race between the 8 tile workers.",
+          "Tile trivial-accept and trivial-reject must use the same tie-break as the per-pixel test, and the proof is a property test: seeded meshes, including seams that cross tile boundaries, must give an overdraw count of exactly 1 on every pixel of the half-open footprint."
+        ],
+        "common_handwaves_to_probe": [
+          "\"Add a small epsilon to the edge test\": it moves which centres tie but cannot make ownership exclusive, so doubles or cracks reappear elsewhere and exactness is lost.",
+          "\"Treat every level edge as a top edge\": the bottom edge of the upper triangle and the top edge of the lower one are the same segment, so both claim the tie and the seam is shaded twice.",
+          "\"Use >= 0 on every edge so nothing is dropped\": inclusive on all edges double-shades every shared edge, and strict > 0 on all edges leaves cracks.",
+          "\"It is floating-point error in the blend\" or \"a race between tile workers\": blending is not at fault, tiles write disjoint pixels, and a race would not reproduce the same 1,917 pixels on every run; coverage itself emitted two fragments."
+        ],
+        "socratic_follow_up": "Two triangles share the level edge from pixel centre (2,6) to (12,6); one lies above it and one below. Evaluate the edge function at centre (7,6) for both: who shades it under your rule, and how many times does the blend run? Then take the endpoint (12,6) on the mesh boundary: if no triangle shades it, is that a crack?",
+        "cross_domain_mapping": "Range-partitioned databases and time-bucketed metrics have the same ownership problem: a row whose key equals a partition boundary must land in exactly one partition. Half-open ranges [lo, hi) play the role of the top-left rule. Closed ranges double-count boundary rows in every sum, open ranges drop them, and no tolerance value fixes either; only an exact asymmetric tie-break shared by the router and the query planner does.",
+        "passing_bar": "Names exactly-once ownership in the relative interior of shared edges and at-most-once at vertices, exact integer edge functions with a direction-aware top-left rule, explains why only on-edge centres and blended draws expose the fault, rejects the epsilon and race explanations with evidence, keeps one tie-break for tiles and pixels, and proves the fix with an overdraw-count property test."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A payments team is moving a row-at-a-time risk-scoring function onto a vectorised engine that runs one instruction stream over batches of 32 rows. The function has an if/else nested inside another if/else, and a retry loop whose trip count depends on the data: in a typical batch 2 rows need 400 iterations and 30 rows finish in 12. Using the warp execution model from this course, explain what the engine must track so every row gets exactly the result it would get alone, estimate how much of the batch's capacity does useful work in the loop, and say which GPU-side remedies carry over and which do not.",
+        "required_insights": [
+          "The selection vector is an active mask with the same algebra: then = parent AND cond, else = parent AND NOT cond, the two sides disjoint with union exactly the parent, and the end of each branch restores the saved parent from a stack with one entry per open branch.",
+          "A masked-off row has no side effects: no output write, no error or fault raised (for example a divide-by-zero on a path the row did not take), no shared counter touched. Computing and discarding is not enough.",
+          "Loop cost: the batch runs 400 iterations because one row needs them, so capacity is 32 x 400 = 12,800 row-steps while useful work is 2 x 400 + 30 x 12 = 1,160, about 9%. The real speedup over row-at-a-time is 1,160 / 400 = 2.9x, not 32x.",
+          "A divergent branch costs the sum of both sides whenever at least one row needs each; a side nobody takes costs nothing.",
+          "Remedies: sort or bucket rows by expected trip count, and re-batch survivors when the live count drops (for example below 8 of 32). Compaction transfers cheaply to a database because rows are independent; on a GPU, lanes cannot migrate mid-kernel without scheduler or compiler support.",
+          "Run-alone equivalence is scoped to row-local operations; batch-wide operations such as a count of live rows or an any/all vote have no row-at-a-time counterpart and must be specified separately."
+        ],
+        "common_handwaves_to_probe": [
+          "\"The else rows are just the inverse of the then selection\": true only when the parent is every row; under nesting it selects rows an outer branch had excluded and overwrites their results.",
+          "\"Vectorising makes it 32 times faster\": only when rows agree; with 2 long rows and 30 short ones about 91% of row-steps are idle and the gain is 2.9x.",
+          "\"Masked rows are harmless, compute them and throw the result away\": faults, error rows and writes to shared outputs happen at compute time, so side effects must be suppressed, not discarded afterwards.",
+          "\"Let each row branch on its own\": there is one instruction stream per batch, so disagreement is handled by masking and serialising both sides, not by per-row control flow."
+        ],
+        "socratic_follow_up": "Rows 0-15 pass the outer test and rows 0-7 pass the inner one. If the inner else runs under the plain inverse of the inner then-selection, which rows execute it, and what would row 20 have produced running alone? Then: at what surviving-row count would you re-batch the retry loop, and what does re-batching cost you?",
+        "cross_domain_mapping": "Nested access-control scopes and nested feature flags follow the same subset-and-restore structure: an inner scope may only narrow what the outer scope allowed, and leaving it must restore the outer permission set exactly. Computing the inner 'everyone else' group without intersecting it with the outer group grants access to principals the outer scope excluded, the direct counterpart of waking parked lanes.",
+        "passing_bar": "Gives the subset, disjoint and union mask rules with a restore stack, insists that masked rows have no side effects, computes about 9% useful capacity (1,160 of 12,800 row-steps) and the 2.9x real speedup, identifies rows 8-31 in the plain-inverse follow-up, and separates remedies that transfer (re-batching, sorting by trip count) from those needing scheduler support."
+      }
+    ]
+  }
+}

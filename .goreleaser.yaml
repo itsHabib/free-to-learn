@@ -1,0 +1,85 @@
+version: 2
+
+project_name: ftl
+
+before:
+  hooks:
+    - sh -c "cd cli && CGO_ENABLED=0 go vet ./..."
+    - sh -c "cd cli && CGO_ENABLED=0 go test ./..."
+
+builds:
+  - id: ftl
+    dir: cli
+    main: ./cmd/ftl
+    binary: ftl
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/itsHabib/free-to-learn/cli.Version={{ .Version }}
+      - -X github.com/itsHabib/free-to-learn/cli.Commit={{ .ShortCommit }}
+      - -X github.com/itsHabib/free-to-learn/cli.BuildDate={{ .Date }}
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: windows
+        goarch: arm64
+
+archives:
+  - id: ftl-archive
+    ids:
+      - ftl
+    name_template: "ftl_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - src: cli/README.md
+        dst: README.md
+      - src: cli/LICENSE
+        dst: LICENSE
+
+checksum:
+  name_template: "checksums.txt"
+  algorithm: sha256
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^chore:"
+
+brews:
+  - name: ftl
+    ids:
+      - ftl-archive
+    repository:
+      owner: itsHabib
+      name: homebrew-tap
+      branch: main
+    directory: Formula
+    homepage: "https://freetolearn.world"
+    description: "Interactive systems studio, scenario exams, and tamper-locked labs"
+    license: "MIT"
+    dependencies:
+      - name: node
+    install: |
+      bin.install "ftl"
+    test: |
+      ENV["FTL_HOME"] = (testpath/".ftl").to_s
+      assert_match version.to_s, shell_output("#{bin}/ftl version")
+      output = shell_output("#{bin}/ftl list")
+      assert_match "post-quantum-cryptography", output
+      assert_match "rule-lab-masterclass", output
+      assert_match "one-file-world", output

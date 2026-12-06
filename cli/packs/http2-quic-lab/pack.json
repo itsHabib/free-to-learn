@@ -1,0 +1,564 @@
+{
+  "schema_version": 2,
+  "slug": "http2-quic-lab",
+  "order": 9,
+  "title": "HTTP/2 & QUIC Modern Web Transport",
+  "summary": "Fair frame multiplexing, TCP head-of-line blocking versus per-stream QUIC delivery, never-reused packet numbers for exact RTT, stream plus connection flow-control credit, and path-validated connection migration.",
+  "url": "https://freetolearn.world/http2-quic-lab.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-one-lost-packet-forty-stalled-files",
+      "title": "Module 1 — One Lost Packet, Forty Stalled Files",
+      "read_minutes": 6,
+      "stakes_hook": "A shopping page needs 40 files: layout rules called a stylesheet, scripts, product photos. Your browser requests them all over one connection. The server cuts each file into labelled pieces and mixes them into one long run of bytes, which the network carries in packets of about 1,200 bytes. One packet holding part of the stylesheet is lost at a busy router. The connection hands bytes to the browser strictly in the order sent, so for 200 milliseconds everything sent after the gap, pieces of 39 other files already on your phone, waits. Whatever arrived before the gap still renders; the rest stalls. This module shows why one ordered pipe does that and how to share it fairly.",
+      "diagram_ascii": "one ordered byte pipe: bytes are handed up strictly in sequence\nwire:    [styles 1][photo 1][styles 2 LOST][photo 2][data 1][data 2]\nbuffer:  [styles 1][photo 1][     hole     ][photo 2][data 1][data 2]\n(buffer = receiver memory where arrived bytes wait to be read)\napp reads: styles 1, photo 1 ... then nothing until styles 2 is resent\n           photo 2, data 1, data 2 arrived intact but must wait",
+      "mental_model": [
+        {
+          "label": "Slice and take turns",
+          "explanation": "The sender cuts every response into frames: labelled pieces of bounded size, say 16,384 bytes. It takes turns between responses, so a 5 MB (megabyte) video and a 2 KB (kilobyte) price update share the wire instead of one queueing behind the other."
+        },
+        {
+          "label": "One pipe, one order",
+          "explanation": "The classic transport underneath, TCP, numbers every byte of the connection in a single sequence and hands bytes to the application strictly in that order. It knows nothing about which response a byte belongs to, and one of its packets may carry pieces of several responses."
+        },
+        {
+          "label": "A hole stops everything behind it",
+          "explanation": "When bytes 3,000 to 4,199 are missing, bytes 4,200 onward stay in the receiver's buffer, the memory where arrived data waits, although they arrived intact. Every response with bytes behind the hole waits for the resend, which takes at least one round trip: the time for a message to go out and its reply to return."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const arrived = [{ seq: 0, len: 3000 }, { seq: 4200, len: 9000 }]; // 3000..4199 lost\nlet readable = 0;\nfor (const seg of arrived) {\n  if (seg.seq === readable) readable += seg.len;\n}\nconsole.log(readable);",
+        "question": "Twelve thousand bytes have arrived, and 9,000 of them belong to a different response than the lost 1,200. How many bytes can the application read, and what prints?",
+        "why_intuition_fails": "It prints 3000. Intuition counts the bytes that arrived, 12,000, or assumes the 9,000 bytes of the other response are usable because none of them was lost. The ordered pipe advances past byte 2,999 only when byte 3,000 shows up, so the second segment never matches readable. Arrival is not delivery: the transport orders the whole connection, not each response."
+      },
+      "one_variable_flip": {
+        "change": "Move ordering out of the single TCP pipe: carry each response as its own stream inside UDP datagrams (packets delivered separately, in no promised order), as QUIC does, so the transport itself tracks one readable offset (a byte position) per stream.",
+        "before_after": "Before: one connection-wide counter stops at 3,000 and 9,000 intact bytes of the second response wait. Numbering responses separately inside that same TCP connection changes nothing, because TCP still withholds every byte behind its gap. After: the transport orders each stream alone, so the first stops at 3,000 while the second runs from 0 to 9,000, readable at once.",
+        "mental_model_check": "After the flip, which bytes still wait for the resend, and why can no numbering scheme release them early?",
+        "expected_insight": "The transport needs order only inside one stream, so the repair must live in the transport: labels added above TCP cannot pass a TCP gap. Scoping delivery order to the stream confines a loss to its owner. The stream with the hole still waits, since its parser, the code that decodes the bytes, needs them in sequence. This independence covers transport delivery only; an application can still make one response depend on another."
+      },
+      "transfer_check": {
+        "prompt": "A supermarket has one checkout lane, and the customer at the front has a declined card while everyone behind has exact cash ready. How does this map to the ordered pipe, and what would the store's equivalent of separate ordering per response be?",
+        "answer_key": "The single lane is the connection-wide order: ready customers are blocked by one stalled transaction. A lane per customer group matches order kept per stream by the transport, so a declined card delays only its own lane. What holds: the stalled customer still waits. What breaks: cashier capacity is shared, like bandwidth, so extra lanes do not add throughput."
+      },
+      "takeaways": [
+        "Mixing messages at one layer cannot remove blocking created by the ordering guarantee of the layer underneath it.",
+        "Arrival and delivery are different events; measure what the application can read, not what the network card received.",
+        "Bounded frames plus turn-taking keep one large response from starving a small urgent one on the wire."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-separate-order-per-stream",
+      "title": "Module 2 — A Separate Order for Every Stream",
+      "read_minutes": 6,
+      "stakes_hook": "A video-call app moved its signalling to a newer transport named QUIC, which runs over plain datagrams and numbers bytes per stream instead of per connection. On a train with 2% packet loss, chat messages kept flowing while a 3 MB photo upload waited on one missing packet. The win is real, but it has a precise edge: the photo stream still stalls, and the receiver now holds out-of-order bytes for every stream at once. Get the bookkeeping wrong and you hand the application bytes in the wrong order, which corrupts every parser above you.",
+      "diagram_ascii": "packet 17 (LOST)     packet 18            packet 19\n[S4 off 0..99]       [S4 off 100..199]    [S8 off 0..79]\nstream 4: next=0   holds 100..199   -> readable: nothing (gap at 0)\nstream 8: next=0   holds nothing    -> readable: 0..79 immediately\npacket 23 carries S4 off 0..99 again -> stream 4 releases 0..199",
+      "mental_model": [
+        {
+          "label": "A stream frame is (stream, offset, bytes)",
+          "explanation": "Every chunk says which stream it belongs to and where it starts inside that stream. Frame (4, 100, 100 bytes) fills positions 100 to 199 of stream 4 no matter which packet carried it or when it arrived."
+        },
+        {
+          "label": "One read pointer per stream",
+          "explanation": "The receiver keeps a next-offset for each stream and releases bytes only while that offset is present. Stream 4 holding bytes 100 to 199 with next at 0 releases nothing; stream 8 is unaffected."
+        },
+        {
+          "label": "Resend data, not packets",
+          "explanation": "A lost packet is never sent again as it was. Its frames go into a new packet, possibly split differently, so the receiver must accept overlaps: bytes it already holds are ignored and new ones fill the gap."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const held = new Map([[100, \"WORLD\"]]); let next = 0, out = \"\";\nconst arrive = (off, s) => { held.set(off, s);\n  while (held.has(next)) { const p = held.get(next); out += p; next += p.length; } };\narrive(0, \"HELLO\"); // disjoint-chunk trace: stream offsets 0..4\narrive(5, \"-\");     // a resend, split differently, no overlap\nconsole.log(out, next);",
+        "question": "A chunk for offset 100 arrived first, then offsets 0 to 4, then offset 5. What does the stream hand to the application, and where does the read pointer stop?",
+        "why_intuition_fails": "It prints HELLO- 6. The tempting answer is HELLO-WORLD, because all three chunks arrived and WORLD came first. But WORLD sits at offset 100 and offsets 6 to 99 are still missing, so it stays held. Order of arrival is irrelevant; only the contiguous run from the read pointer is deliverable. Releasing WORLD early would splice bytes into the wrong place in the parser's input. This is a disjoint-chunk trace: every chunk starts exactly where another ended, so the map never trims an overlap or drops consumed entries, which a real receiver must do."
+      },
+      "one_variable_flip": {
+        "change": "Change the stored chunk's offset from 100 to 6, so the held bytes sit directly after the byte at offset 5.",
+        "before_after": "Before: output HELLO- with next at 6 and WORLD held behind a 94-byte gap. After: the loop continues past offset 5, the output becomes HELLO-WORLD and next is 11.",
+        "mental_model_check": "If the held chunk started at offset 7 instead of 6, how many bytes would be released, and which single missing byte would be responsible?",
+        "expected_insight": "Delivery is decided by contiguity from the read pointer, not by how much data is buffered. One missing byte holds back everything after it on that stream, and filling it releases the whole run at once. That is why a single resend can free megabytes."
+      },
+      "transfer_check": {
+        "prompt": "A warehouse receives numbered parcels for several customers and may ship an order only when that customer's parcels 1 through N are all present, in sequence. How does stream reassembly map onto this, and what happens to shelf space when one customer's parcel 1 is delayed for a week?",
+        "answer_key": "Each customer is a stream and the parcel number is the offset: a missing parcel blocks only that customer's shipment. What holds: other customers ship on time. What breaks without a limit: the blocked customer's later parcels pile up on shelves everyone shares, which is why a receiver needs a storage budget across all streams."
+      },
+      "takeaways": [
+        "Scope an ordering guarantee to the smallest unit that truly needs it; a wider scope turns one loss into everyone's delay.",
+        "Deliver only the contiguous prefix; bytes beyond a gap are buffered state, never application input.",
+        "Resends carry byte ranges in new packets, so receivers must treat overlapping and duplicate ranges as normal traffic."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-two-budgets-stream-and-connection",
+      "title": "Module 3 — Two Budgets: Stream Credit and Connection Credit",
+      "read_minutes": 7,
+      "stakes_hook": "At 03:12 an edge proxy grew from 2 GB to 31 GB of memory in six minutes and was killed, dropping 48,000 connections. About 260 connections had each opened 1,900 streams and pushed 60 KiB into each while the server read nothing. Every stream stayed under its own 64 KiB limit, so no alarm fired, yet each of those connections held 111 MiB of payload after promising to accept at most 1 MiB. A receiver that checks only its per-stream limit is bounded only by that limit times however many streams the peer is allowed to open.",
+      "diagram_ascii": "advertised: each stream <= 64 KiB       whole connection <= 1024 KiB\nstream 0   [#### 60 KiB]  fits          charged:   60 KiB\nstream 4   [#### 60 KiB]  fits          charged:  120 KiB\n  ...                                   ...\nstream 68  [#### 60 KiB]  fits alone    charged: 1080 KiB -> REFUSE\naccept only if end <= streamLimit AND charged + growth <= connLimit\nend = exclusive end offset (one past the last byte the frame carries)\nREFUSE = flow-control violation: the receiver closes the connection",
+      "mental_model": [
+        {
+          "label": "Credit is an absolute offset",
+          "explanation": "The receiver advertises each limit as an exclusive end offset, for example 65,536 on a stream: bytes 0 to 65,535 may be sent, and the sender must then stop. More credit exists only when the receiver raises the number."
+        },
+        {
+          "label": "Charge the high-water mark",
+          "explanation": "A frame whose exclusive end offset is 900, on a stream whose highest end so far is 400, charges 500 bytes, gaps included, even when fewer bytes are actually buffered. A resend below the mark charges zero. The charged offset is an accounting promise, not a count of bytes held in memory."
+        },
+        {
+          "label": "Two limits, both checked",
+          "explanation": "Each frame must fit the stream's limit and the connection's limit, where the connection is charged the sum of every stream's high-water mark. A frame beyond either limit is a violation, and the receiver closes the connection. Both limits bound stream payload only; heap overhead for stream objects and sparse buffers needs its own budget."
+        },
+        {
+          "label": "Reading returns credit",
+          "explanation": "When the application consumes 10,000 bytes, the receiver raises both limits by 10,000. A stalled reader therefore stops its sender, and unread data behind a gap on one stream can use up credit the others need."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const streamLimit = 400, connLimit = 1000; const high = {}; let charged = 0;\nfunction accept(id, end) { const grow = Math.max(0, end - (high[id] ?? 0));\n  if (end > streamLimit) return false;\n  charged += grow; high[id] = Math.max(high[id] ?? 0, end); return true; }\nconsole.log(accept(0, 400), accept(4, 400), accept(8, 400), charged);",
+        "question": "Three streams each send 400 bytes to a receiver that advertised 400 per stream and 1,000 for the connection. What does this print, and which promise was broken?",
+        "why_intuition_fails": "It prints true true true 1200. Each call looks correct in isolation, since no stream passes 400, and that is why reviews miss it. The connection promised to hold at most 1,000 bytes, yet 1,200 are charged because nothing compares charged plus growth with connLimit. With 1,900 streams the same code is charged 760,000 bytes. A per-stream check alone leaves the total at that limit times a stream count the peer picks, far above what the connection promised."
+      },
+      "one_variable_flip": {
+        "change": "Add one condition to the refusal test: also return false when charged plus grow would exceed connLimit.",
+        "before_after": "Before: true, true, true and 1,200 bytes charged against a 1,000-byte promise. After: true, true, false and 800 charged; the third frame is refused, and a real receiver then closes the connection with a flow-control error.",
+        "mental_model_check": "With the fix in place, would a resend of bytes 0 to 399 on stream 0 be accepted when charged is exactly 1,000, and why?",
+        "expected_insight": "The connection total is its own invariant and needs its own comparison on every frame. Because the charge is growth of the high-water mark, a resend adds zero and still passes at zero remaining credit, while any new byte beyond the promise is refused."
+      },
+      "transfer_check": {
+        "prompt": "A company gives every employee a 500 dollar monthly card limit and also has a 20,000 dollar monthly budget for a department of 60 people. How do the two flow-control limits map onto this, and what goes wrong if finance enforces only the per-card limit?",
+        "answer_key": "The card limit is the stream window and the department budget is the connection window. Sixty cards at 500 allow 30,000, so per-card checks alone overspend by 10,000 with every purchase individually valid. What holds: both limits are checked at purchase time. What differs: refunds map to reading data, which restores credit at both levels."
+      },
+      "takeaways": [
+        "A limit per item bounds the total only at that limit times the item count, which the other side largely chooses.",
+        "Charge flow control by high-water mark, so gaps are paid for in full and repeated ranges are free; charged offsets can exceed buffered bytes.",
+        "Credit must return at the same two levels it was charged, or streams starve each other behind an unread gap."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-every-transmission-gets-a-new-number",
+      "title": "Module 4 — Every Transmission Gets a New Number",
+      "read_minutes": 7,
+      "stakes_hook": "A transit link started dropping 1.5% of packets at 14:20, and within seconds servers believed a 96 ms path had a round-trip time of 11 ms. Probe timers that should have waited over 120 ms fired about every 42 ms, retransmitted bytes rose ninefold, and p99 time to first byte went from 180 ms to 2.4 s. The cause was one line: a resent packet reused its old number, so an acknowledgement could not say which copy it was answering. A timer built on a measurement you cannot attribute will chase its own tail.",
+      "diagram_ascii": "reuse the number:                    fresh number per send:\nt=0    send #7                       t=0    send #7   (frame F)\nt=300  resend #7 (stamp := 300)      t=300  send #12  (frame F again)\nt=310  ack #7 -> sample 10 ms ??     t=310  ack #7  -> 310 ms, exact\ntrue path delay is 305 ms            t=605  ack #12 -> 305 ms, exact\ntimer shrinks -> more resends        one ack names one send time",
+      "mental_model": [
+        {
+          "label": "A sample needs one send time",
+          "explanation": "A round-trip sample is the acknowledgement time minus the send time of the exact packet acknowledged. If two transmissions share a number, the subtraction uses a guess, and the guess is wrong in one direction or the other."
+        },
+        {
+          "label": "Packet numbers only go up",
+          "explanation": "QUIC resends the frames, not the packet. The data rides in a new packet with a strictly larger number, so number 7 always means the copy sent at time 0 and number 12 the copy sent at 300."
+        },
+        {
+          "label": "Loss is judged by distance",
+          "explanation": "Acknowledgement-based loss detection needs a later packet to be acknowledged first. An earlier packet is then declared lost if it is at least 3 numbers behind, or was sent more than 9/8 of a round trip before. Both rules compare positions in send order, which works only if numbers follow send order."
+        },
+        {
+          "label": "The timer feeds on the estimate",
+          "explanation": "The probe timeout fires when no acknowledgement arrives at all. For application data it is the smoothed round-trip time, plus the larger of four times its variation and the 1 ms timer granularity, plus the peer's max_ack_delay, commonly 25 ms. Repeated false short samples drag it below the true delay, causing spurious resends, which create more false samples."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "let srtt = 100, rttvar = 0; // ms, steady path; handshake space: max_ack_delay = 0\nconst sample = 10, gran = 1, maxAckDelay = 0; // late ack matched to the resend\nrttvar = (3 * rttvar + Math.abs(srtt - sample)) / 4;\nsrtt = (7 * srtt + sample) / 8;\nconst pto = srtt + Math.max(4 * rttvar, gran) + maxAckDelay; // was 101 before\nconsole.log(srtt, rttvar, pto);",
+        "question": "One bogus 10 ms sample lands on a path with a steady 100 ms round trip. Does the probe timeout go down or up after this single sample, and to what value?",
+        "why_intuition_fails": "It prints 88.75 22.5 178.75: the timeout goes up, not down. Intuition says a tiny sample shrinks the timer at once. The first bad sample lowers the smoothed value a little but inflates the variation term, which is multiplied by four. The collapse needs repetition: with a 10 ms sample on every resend the variation decays, the timeout first drops below 100 ms on the sixteenth sample and settles near 11 ms, the false 10 plus the 1 ms granularity floor. Application data adds the peer's max_ack_delay, commonly 25 ms, on top. One-off glitches are absorbed; a systematic attribution error is not."
+      },
+      "one_variable_flip": {
+        "change": "Give the resend a new packet number instead of overwriting the send time stored under the old number.",
+        "before_after": "Before: the ack for number 7 at t=310 is matched to the t=300 stamp, sample 10 ms. After: the ack for number 7 matches t=0, sample 310 ms; the copy sent at 300 is number 12 and its ack at 605 gives 305 ms.",
+        "mental_model_check": "If the code kept the original timestamp under a reused number instead, which acknowledgement would then produce a wrong sample, and would it be too large or too small?",
+        "expected_insight": "The error is not which timestamp you keep but that one identifier names two events. With a fresh number per transmission, every acknowledgement identifies exactly one send time, so samples are exact and loss detection by number distance stays meaningful for the resent copy too."
+      },
+      "transfer_check": {
+        "prompt": "A restaurant kitchen reuses ticket number 41 when it remakes a dish that was sent back, and the manager measures cooking time as plate-out time minus the time printed on ticket 41. How does this mirror the retransmission problem, and what is the kitchen's equivalent fix?",
+        "answer_key": "The remade dish and the original share an identifier, so the measured time is either far too short or includes the whole first attempt. The fix is the same: a new ticket number for every firing, linked to the same order. What holds: measurements become attributable. What differs: the kitchen can see the plate, while a sender only ever sees the number."
+      },
+      "takeaways": [
+        "A measurement is only as good as its attribution; never let one identifier name two events you need to time.",
+        "Feedback loops amplify biased inputs: a low delay estimate causes resends that produce more low estimates.",
+        "Resend the data under a new packet number; identity of the data and identity of the transmission are separate things."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-changing-networks-without-amplifying",
+      "title": "Module 5 — Changing Networks Without Becoming an Amplifier",
+      "read_minutes": 8,
+      "stakes_hook": "A phone leaves the house mid-download and its address changes from home Wi-Fi to cellular. The connection survives because it is named by a connection ID, not by the address. That same feature is a loaded weapon: anyone who copies one valid 1,200-byte packet and forwards it with a forged source address could point a 4 GB download at a hospital's network. The server has about one round trip to decide how much it dares send to an address that has proven nothing.",
+      "diagram_ascii": "client @ new address B --- packet #41 (newest, real frames) ---> server\nserver: active path := B at once (no waiting)\nserver --- PATH_CHALLENGE(token T) + capped data ---> B\n   cap: sent_to_B <= 3 x received_from_B   (running totals)\nB --- PATH_RESPONSE(T) ---> server : B validated, cap lifted\nT never echoed : B stays capped, fall back to last validated address",
+      "mental_model": [
+        {
+          "label": "Identity is the connection ID",
+          "explanation": "Packets are matched to a connection by an ID inside the packet, so a new source address breaks nothing. It also means a source address by itself proves nothing about who can receive there."
+        },
+        {
+          "label": "Only the newest real packet moves the path",
+          "explanation": "The server switches its send address only for a packet carrying non-probing frames whose number exceeds every earlier non-probing packet. Probe-only packets neither move the path nor block a later move. A delayed packet numbered 38 arriving after 41 from the old address must not drag the path back."
+        },
+        {
+          "label": "Challenge and echo",
+          "explanation": "The server sends 8 unpredictable bytes to the new address. Only a host that receives at that address and holds the connection keys can echo them. The echo validates the path the challenge was sent on, wherever the echo arrives."
+        },
+        {
+          "label": "Three times, counted as a running total",
+          "explanation": "Until validation, total bytes sent to the address, the challenge and other control packets included, stay at or below 3 times total bytes received from it. After 1,200 received the server may send 3,600 in all, across every flush, not per flush."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "let received = 1200, sent = 0, backlog = 20000; // new, unvalidated address\nfunction flush() { const n = Math.min(backlog, 3 * received);\n  sent += n; backlog -= n; return n; }\nflush(); flush(); flush();\nconsole.log(sent, sent / received);",
+        "question": "The server received one 1,200-byte packet from an unproven address and flushes three times before any echo arrives. How many bytes has it sent there, and what multiple of the received bytes is that?",
+        "why_intuition_fails": "It prints 10800 9. Each flush passes its own check, since 3,600 is three times 1,200, so the code looks compliant. But the limit is on the running total, and nothing subtracts what was already sent. Three flushes make a 9x reflector; a hundred timer ticks would send as much as the backlog holds. An attacker needs only one forwarded packet to aim that at a victim. A budget that resets on every call is not a budget."
+      },
+      "one_variable_flip": {
+        "change": "Replace the per-call allowance 3 * received with the remaining allowance 3 * received - sent, floored at zero.",
+        "before_after": "Before: three flushes send 3,600 each, 10,800 in total, ratio 9. After: the first flush sends 3,600 and the next two send 0, total 3,600, ratio 3, and 16,400 bytes wait in the backlog for validation or for more received bytes.",
+        "mental_model_check": "After the fix, the client at that address sends another 500 bytes; how many more bytes may the server send before validation completes?",
+        "expected_insight": "The invariant is about running totals per address, so the state must carry what was already spent. Subtracting sent turns three independent approvals into one shared budget, and each newly received byte earns exactly three more, which keeps a real client moving while holding a forged one at 3x."
+      },
+      "transfer_check": {
+        "prompt": "An email service lets anyone type an address into a sign-up form and then sends a confirmation message there. How do the anti-amplification rule and the challenge echo map onto this system, and what is the equivalent of sending the full download before validation?",
+        "answer_key": "The typed address is the unproven source address and the confirmation link is the challenge token: only someone who reads mail there can echo it. Sending newsletters before the click is the full download before validation, and lets attackers flood a victim through the service. What holds: send a small bounded amount until the echo. What differs: email has no received-bytes ratio, so the bound is a fixed count."
+      },
+      "takeaways": [
+        "Never let an unproven return address receive more than a small fixed multiple of what it sent you.",
+        "Budgets must be running state; a check that looks only at the current call can be passed forever.",
+        "Bind every challenge token to the path it was issued for, and move the send path only on the newest genuine packet."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Multiplexing, Framing and Head-of-Line Blocking"
+      },
+      {
+        "id": "D2",
+        "title": "Stream and Connection Flow-Control Credit"
+      },
+      {
+        "id": "D3",
+        "title": "Packet Numbers, RTT Sampling and Loss Recovery"
+      },
+      {
+        "id": "D4",
+        "title": "Connection Migration and Path Validation"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "Dashboard Stalls on a Lossy Mobile Link",
+        "scenario": "A trading dashboard loads 60 small JSON resources over one HTTP/2 connection. On a mobile link with 2% packet loss and a 120 ms round trip, p95 completion for any single resource is 900 ms even though each is under 4 KB and server think time is 5 ms. Packet captures show the bytes of stalled responses already sitting in the client's kernel receive buffer. Clients using six HTTP/1.1 connections on the same link see a p95 of 400 ms. The team can change protocol and server configuration this quarter. Which change addresses the measured cause?",
+        "options": {
+          "A": "Raise the HTTP/2 concurrent stream limit from 100 to 1,000 so that all 60 requests are admitted at once and none of them waits in the client's pending queue before being sent.",
+          "B": "Enable server push for the 60 resources so the responses start flowing before the client asks, removing one 120 ms round trip from each resource that is affected by the stall.",
+          "C": "Serve the dashboard over HTTP/3 so the transport orders bytes within each stream separately, and a lost packet delays delivery of just the streams whose bytes it carried.",
+          "D": "Increase the client receive buffer from 256 KB to 4 MB so that responses arriving behind a lost segment have room to wait without the advertised window closing on the server."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "A 2 GB Export Starves the Health Check",
+        "scenario": "An API gateway multiplexes responses over one HTTP/2 connection per client. When a customer downloads a 2 GB export, a 300-byte health response on the same connection takes about 11 s instead of 20 ms; the client's downlink is 12 Mbit/s with no loss. A trace shows the gateway writing the export as one 16,000,000-byte DATA frame per application write, with one such frame queued at a time, which this peer's maximum frame size setting permits, and looking at other streams only after each write completes. The health response must leave within 100 ms while the export keeps at least 90% of the link, and the client keeps its single existing connection; it will not open another. What should the gateway change?",
+        "options": {
+          "A": "Cap DATA frames at 16,384 bytes and have the writer rotate between ready streams after each frame, so the health response waits for at most one small frame of the export.",
+          "B": "Move any response larger than 1 GB to a second dedicated connection as soon as its size is known, and keep the first connection for small responses such as the health check.",
+          "C": "Mark the health stream with the highest priority weight of 256 so that the gateway's scheduler picks it first the next time it chooses which stream to write a frame for.",
+          "D": "Raise the connection flow-control window from 64 KB to 64 MB so the export never pauses for window updates and finishes sooner, clearing the wire for the health response."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "Is HTTP/3 Free of Head-of-Line Blocking?",
+        "scenario": "After migrating a photo-sharing app to HTTP/3, a team reports that head-of-line blocking is gone. A week later, traces from a 300 ms satellite path with 2% loss show stream 12, a 9 MB upload, pausing about 310 ms after each lost packet, and the client's sends on 40 other upload streams stopping for the same interval. During each stall the server's receive accounting reads: connection limit 512,000 bytes; stream 12's high-water mark 500,000, all unread behind a gap; the other 40 streams' marks summing to 12,000; total charged 512,000, credit remaining 0. No packets of those 40 streams were lost. Which explanation and remedy fit the trace?",
+        "options": {
+          "A": "QUIC is falling back to connection-wide ordering under loss; disable the fallback so packets are handed to their streams in arrival order regardless of any gaps that remain in a stream.",
+          "B": "The congestion controller halves its window on each loss and that alone stops the other streams; switch to a controller that ignores isolated losses on long-delay satellite paths.",
+          "C": "The 40 streams are waiting for acknowledgements of stream 12's packets; acknowledge each stream separately so their senders are released without waiting for the gap to be filled.",
+          "D": "Stream 12 still blocks itself, and the offsets charged for it behind the gap use up the shared connection credit; size the connection limit well above one stream's limit so siblings keep credit."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "Proxy Memory Grows Under a Many-Stream Upload",
+        "scenario": "A QUIC proxy advertises 64 KiB per stream, 1 MiB per connection and up to 2,000 concurrent streams. A heap dump taken after an out-of-memory kill shows one connection holding 111 MiB of unread stream data across 1,900 streams, each at or below 60 KiB. No flow-control error was ever sent, and the application had stopped reading from that connection. The fix must hold accepted stream payload to the advertised 1 MiB per connection, with object overhead budgeted separately, without rejecting well-behaved clients, some of which run 200 concurrent small requests and some of which upload 900 KiB on one stream as credit is returned. Which change does that?",
+        "options": {
+          "A": "Lower the advertised concurrent stream limit from 2,000 to 16, so that sixteen streams of 64 KiB each can never hold more than 1,024 KiB in total on one connection.",
+          "B": "Shrink the per-stream window from 64 KiB to 8 KiB and grow it back only for streams the application is actively reading, while keeping the concurrent stream limit at 2,000.",
+          "C": "On every arriving frame, add the growth of that stream's highest end offset to a connection total, and close the connection with a flow-control error if the total would pass the advertised limit.",
+          "D": "Start a 30-second timer per stream and reset any stream whose data has not been read by then, releasing its buffered bytes back to the heap for other connections to use."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "Charging a Repeated Range and a Frame That Opens a Gap",
+        "scenario": "A receiver has charged 990 bytes of its 1,000-byte connection limit. Offsets here are exclusive ends: stream 4's highest received end offset is 300 (bytes 0 to 299 claimed) and its stream limit is 400. Two frames arrive: first a retransmission of stream 4 bytes 100 to 299 (end offset 300), then a 5-byte frame carrying bytes 395 to 399 (end offset 400). The current code charges every frame its payload length and therefore rejects the first frame, which kills healthy connections after any loss. How should the receiver charge these two frames so that the 1,000-byte promise holds and retransmissions never fail?",
+        "options": {
+          "A": "Charge each frame its payload length, but skip the charge when the sender has marked the packet as a retransmission, which accepts both frames and leaves 995 bytes charged.",
+          "B": "Charge only bytes that are contiguous with the read pointer, so the 5-byte frame costs nothing until offsets 300 to 394 arrive, and both frames are accepted for now.",
+          "C": "Charge the first frame zero because its range was seen before, and charge the second frame its 5-byte length, accepting both frames and ending with 995 bytes charged.",
+          "D": "Charge each frame the growth of the stream's highest end offset: zero for the first frame and 100 for the second, which would reach 1,090, so the connection is closed with a flow-control error."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "Uploads Freeze on a Host With Plenty of Memory",
+        "scenario": "A sync client uploads 80 files over one QUIC connection. The server advertises 256 KiB per stream and 1 MiB per connection and raises limits only when the application reads. Uploads freeze for 20 to 30 s at a time. Server traces show stream 8 missing bytes 0 to 1,199, because its first packet was lost and the client's retransmission is delayed by a faulty timer, with 260,944 bytes buffered behind that gap and an exclusive end offset of 262,144 charged. Three more streams are in the same state, so 1,048,576 bytes are charged, the connection has 0 bytes of credit left, and the process holds about 1 MiB of payload on a 64 GiB host for this connection. Which reading of the trace and response is right?",
+        "options": {
+          "A": "Offsets charged behind the gaps hold all the connection's credit, as designed; fix the client's retransmission delay and consider a connection limit above four stream limits.",
+          "B": "The server is leaking credit; it should raise the connection limit by 256 KiB for each stream as soon as the bytes are buffered, without waiting for the application to read them.",
+          "C": "The server should hand the 260,944 bytes behind each gap to the application at once so that reading returns credit, and patch in the missing first bytes when they finally arrive.",
+          "D": "The host has ample memory, so the server should stop enforcing the connection limit while resident memory is under 50% and resume enforcement only when the host is under pressure."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "Smoothed RTT Reads 11 ms on a 96 ms Path",
+        "scenario": "After a link began dropping 1.5% of packets, connections on a 96 ms path report a smoothed round-trip time of 11 ms with 1.5 ms variation. In the application-data packet-number space, with the peer's max_ack_delay of 25 ms and 1 ms timer granularity, probe timeouts therefore fire about every 42 ms (11 + 6 + 25); retransmitted bytes are up 9x. Connections with no loss on the same hosts report 96 ms. The sender's packet log keys its entries by packet number, and its retry path resends a frame under the original number while overwriting the stored send time. Which change removes the cause instead of masking it?",
+        "options": {
+          "A": "Clamp every sample to at least the minimum round-trip time seen so far on the connection, so that a sample below 96 ms can never pull the smoothed estimate down again.",
+          "B": "Send the retried frame in a new packet with the next unused packet number and its own send time, leaving the original entry until it is acknowledged or declared lost.",
+          "C": "Keep the original send time on a retry instead of overwriting it, so that an acknowledgement is always measured from the first time the frame was put on the wire.",
+          "D": "Change the smoothing weight from 1/8 to 1/64 so that any single bad sample moves the estimate by under 2 ms and repeated bad samples take far longer to accumulate."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "Declaring Loss on a Path That Reorders",
+        "scenario": "A sender has packets 20 through 30 outstanding on a path with a 100 ms smoothed round trip. Acknowledgements arrive for 24 and then 27; nothing else is acknowledged yet. The network is known to reorder by up to 2 positions. The loss detector uses a packet threshold of 3 and a time threshold of 9/8 of the round-trip time. Packets 20 to 23 were sent 130 ms ago; 25 and 26 were sent 105 ms ago. Declaring loss too early costs spurious retransmissions, and too late costs a probe timeout of about 300 ms. Which packets should be declared lost now?",
+        "options": {
+          "A": "Packets 20 to 23 and also 25 and 26, because every unacknowledged packet numbered below the largest acknowledged one has been overtaken and waiting longer only delays recovery.",
+          "B": "Packets 20, 21, 22 and 23, which are at least 3 numbers below 27; packets 25 and 26 stay outstanding because they are inside both the packet and the time threshold.",
+          "C": "None yet, because with reordering present the sender should wait for the probe timeout of about 300 ms before it treats any unacknowledged packet as lost and resends it.",
+          "D": "Only packet 20, the oldest outstanding one, since declaring one loss per acknowledgement keeps the retransmission rate in proportion to the acknowledgement rate under reordering."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "Same Bytes, Different Packets",
+        "scenario": "Packet 51 carried stream 4 bytes 0 to 1,199 and was declared lost. The sender's path size estimate has since dropped, so it retransmits the range as packet 58 with bytes 0 to 699 and packet 59 with bytes 700 to 1,199. The original packet 51 turns out to be merely delayed and arrives after 58 but before 59. One receiver implementation drops any stream frame that overlaps data it already holds; it logs 4,000 such drops per hour on lossy links and sometimes stalls streams. What must a correct receiver do with packet 51's frame and with packet 59's frame?",
+        "options": {
+          "A": "Keep the bytes it lacks from packet 51, offsets 700 to 1,199, ignore the part it already holds, and treat packet 59's frame as a duplicate while still acknowledging it.",
+          "B": "Discard packet 51 because its number is lower than 58 and it is therefore stale, then wait for packet 59 to supply offsets 700 to 1,199 in the proper packet order.",
+          "C": "Accept packet 51 in full and overwrite offsets 0 to 699 with its copy, since the bytes that arrived most recently are the freshest, then reject packet 59 as a protocol violation.",
+          "D": "Close the connection with a protocol error when packet 51 arrives, because a sender must never deliver the same stream offsets in two different packets on one connection."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "A Packet From an Address Never Seen Before",
+        "scenario": "A QUIC server is sending a 4 GB download when packet number 9,001, the highest seen so far and carrying a STREAM frame, arrives for that connection from a new source address; 1,200 bytes have been received from it. The handshake is confirmed, the client has not disabled migration, and the packet decrypts correctly. An on-path attacker could have captured a genuine packet and forwarded it with a forged source to aim traffic at a third party; equally, the client's home router may have just rebound its address, and a 300 ms pause would be visible in the video being watched. What should the server do during the next round trip?",
+        "options": {
+          "A": "Keep sending to the old address until a PATH_RESPONSE arrives from the new one, since a decrypted packet proves possession of the keys but not that the new address can receive.",
+          "B": "Switch to the new address at full rate immediately, because successful decryption with the connection keys proves the packet was sent by the real client from that address.",
+          "C": "Send to both the old and the new address at full rate for one probe timeout, then keep whichever address produced acknowledgements and stop sending to the other one.",
+          "D": "Move the send path to the new address now, send a PATH_CHALLENGE with fresh random data, and hold total bytes sent there to three times those received until the echo arrives."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "The Cap Passed Review and Still Leaks 45x",
+        "scenario": "A load test spoofs one 1,200-byte packet from a victim address and measures 54,000 bytes sent to the victim before the server's validation timer gives up after 3 s, a 45x amplification. The send loop runs every 200 ms and its guard reads: if bytesThisFlush is at most 3 times bytesReceivedFromAddress, send. Code review signed this off as the 3x rule. The budget for an unvalidated address is 3x in total. Which change restores the bound without stalling a genuine client that keeps sending acknowledgements from its new address?",
+        "options": {
+          "A": "Shorten the validation timer from 3 s to 600 ms so that the send loop can run at most three times before the server abandons the unvalidated address and reverts.",
+          "B": "Track all bytes already sent to the address, challenge included, and let a flush use only three times bytes received minus bytes sent, so new packets earn more.",
+          "C": "Lower the multiplier in the guard from 3 to 0.2 so that fifteen flushes of 240 bytes each add up to exactly the 3,600 bytes that the rule allows in total.",
+          "D": "Send nothing at all to an unvalidated address, not even the challenge, until a second packet arrives from it, which shows the address is in use by a live client."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "Mass Migration, a Late Echo and a Late Packet",
+        "scenario": "A stadium Wi-Fi fails and 200,000 connections move to cellular within 2 s. For one connection the server sees, in order: packet 70 from cellular address B, so challenge T1 goes to B; packet 71 from a second address C after a carrier rebinding, so challenge T2 goes to C and the active path is C with 300 of 300 allowed bytes sent; then a datagram received from address B carrying a PATH_RESPONSE with T1; and packet 66, delayed on the dying Wi-Fi path, arriving from old address A with stream data. The current code marks the active path validated when any token it issued comes back. What must the server do with the T1 echo and with packet 66?",
+        "options": {
+          "A": "Treat the T1 echo as validating C because the client has shown it holds the keys, and move the send path back to A since packet 66 came from the address validated at the handshake.",
+          "B": "Ignore the T1 echo because B is no longer the active path, and close the connection on packet 66 because a number below the largest received one indicates a replay attack.",
+          "C": "Mark only B validated from the T1 echo, keep C capped until T2 returns, deliver packet 66's stream data, and leave the send path on C because 66 is not the newest packet.",
+          "D": "Treat the T1 echo as validating both B and C since they belong to one carrier, deliver packet 66's data, and send to A and C in parallel until one stops acknowledging."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "tier": "Core Mechanism Lab",
+      "title": "Thousand-Stream Upload Blows Past the Connection Receive Window",
+      "pager_alert": "SEV-2: edge proxy quic-term-14 grew from 2.1 GB to 31 GB resident memory in 6 minutes and was OOM-killed at 03:12, dropping 48,000 live connections. One client address opened 1,900 request streams on a single connection and pushed 60 KiB into each while the upload handler read nothing. That connection advertised a 1 MiB connection-level receive window, yet the heap dump attributes 111 MiB of unread STREAM payload to it. No FLOW_CONTROL_ERROR was raised, and every per-stream counter is under its own 64 KiB limit. The same client reconnected to quic-term-09 four minutes ago.",
+      "observable_symptom": "Each stream stays inside its own advertised window, but the bytes buffered across all streams of one connection grow far beyond the connection-level window and no frame is ever refused.",
+      "socratic_rules": [
+        "Before editing solution.mjs, predict the exact accept() call in the failing test where the receiver first admits a byte it never advertised room for.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Make the smallest change that restores the invariant, run ftl verify, then explain why a one-stream connection never exposed the fault."
+      ],
+      "socratic_nudges": [
+        "Write down, per stream and for the whole connection, which number the peer promised to stay under. How many distinct quantities is that?",
+        "With three streams at 400 bytes each and a 1000-byte connection window, what value does each comparison in accept() see on the third frame?",
+        "Which piece of state already tracks what the connection as a whole has been charged, and which comparison actually consults it?",
+        "Why do a retransmitted range and a frame that leaves a gap need to be charged differently, and does your change keep both cases right?"
+      ],
+      "invariants": [
+        "[INV-1] A single stream is admitted up to its advertised stream window and no further",
+        "[INV-2] The sum of stream high-water marks never exceeds the connection window",
+        "[INV-3] Retransmitted ranges are charged once and a gap is charged up to the new end offset",
+        "[INV-4] Bytes read on one stream return exactly that much connection credit to its siblings",
+        "[INV-5] A peer opening many streams cannot make the receiver buffer more than the connection window",
+        "[INV-6] A retransmission at zero remaining credit is admitted, and a short frame far past the high-water mark is refused when the gap it opens does not fit"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "3c0846301384db0a0cf6970c4cc200de3f534064b1fc18f0e5faa66660470729"
+    },
+    {
+      "id": "case-2",
+      "tier": "Fault Diagnosis Lab",
+      "title": "Smoothed RTT Collapses to 11 ms After the First Retransmission",
+      "pager_alert": "SEV-2: p99 time-to-first-byte on the mobile API tier jumped from 180 ms to 2.4 s when a transit link began dropping 1.5% of packets at 14:20. Connection traces show smoothed RTT falling from 96 ms to 11 ms within seconds of each connection's first retransmission, on paths where ping holds a steady 95 ms. Probe timeouts now fire every 15 to 20 ms, retransmitted bytes are up 9x, and 4% of requests sit until the idle timeout waiting for a frame that was resent once and never again. Connections that saw no loss on the same hosts report correct RTT.",
+      "observable_symptom": "RTT samples and the smoothed estimate are exact while nothing is lost; after a retry, samples of a few milliseconds appear on a 100 ms path and a frame lost twice is never flagged again.",
+      "socratic_rules": [
+        "Before editing solution.mjs, predict the RTT sample the log records when an ACK for the first copy lands 20 ms after a retry.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Run ftl verify after your minimal fix and explain which transmission each acknowledged packet number now identifies."
+      ],
+      "socratic_nudges": [
+        "An ACK arrives for a number that was sent at t=1000 and resent at t=1300. Which of the two departures did the peer actually receive, and can the log tell?",
+        "What is the smallest sample this log can produce on a path whose true round trip is 300 ms, and what does the probe timeout do after one such sample, and after twenty in a row?",
+        "Loss detection compares packet numbers with the largest acknowledged number. After a retry, where does the resent copy sit in that ordering?",
+        "What would have to be true of packet numbers for one ACK to name exactly one send timestamp?"
+      ],
+      "invariants": [
+        "[INV-1] Loss-free sends yield exact RTT samples, a 7/8 smoothed estimate and a matching probe timeout",
+        "[INV-2] Every transmission, including a retry, gets a fresh strictly larger packet number",
+        "[INV-3] A late ACK of the original transmission is timed against the original send",
+        "[INV-4] A spurious retransmission never drags minRtt, smoothed RTT or the probe timeout below real path delay",
+        "[INV-5] A resent frame that is lost again is detected by the packet threshold under its own number",
+        "[INV-6] One ACK far ahead declares loss by packet-number distance while packets inside the threshold stay outstanding",
+        "[INV-7] A retry or ACK rejected for its clock value leaves loss-recovery state exactly as it was"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "0e52185a5fbe8966f65a3d01fc519de34bd8f112614a26eada01a98dadbb4e1c"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "A Download Follows a Forged Address After a Network Change",
+      "pager_alert": "SEV-1 ABUSE REPORT (scenario figures, not measured by the tests): a hosting provider says 38 of our edge nodes sent 2.1 Gbit/s of download traffic to an address that never contacted us. The reproducible part: one 1,200-byte packet arrives from a new address for an established connection, the server emits a 1,200-byte path challenge that is charged to nothing, and fifteen turns of the send loop add 3,600 bytes each. That is 55,200 bytes, 46 times what the address sent, where the limit is 3,600 in total. Separately, some phones that moved from Wi-Fi to cellular saw downloads jump back to the dead Wi-Fi address when a delayed packet arrived, and some connections stopped being capped after the echo of an older challenge came in. Stream delivery and flow-control counters look correct. All three behaviours reproduce against solution.mjs, which counts datagram sizes and uses symbolic tokens; it has no wire encoder and no validation timer.",
+      "observable_symptom": "Data on a validated path is delivered and credited correctly, but after a client address change the challenge and response bytes sent to the unproven address together exceed three times what it sent, the echo of an older challenge lifts the cap on a different address, and a late packet drags the send path backwards.",
+      "socratic_rules": [
+        "Before editing solution.mjs, write a three-row ledger for the failing flush sequence: bytes received from the new address, bytes sent to it so far with the challenge datagram counted, and what the next flush may send.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Repair one cooperating function at a time, run ftl verify after each change, and say which invariant that function owns before moving to the next."
+      ],
+      "socratic_nudges": [
+        "After one 1,200-byte packet from a new address, what is the largest total the server may ever have sent there before validation, however many times the send loop runs?",
+        "A challenge was sent to one address and its echo comes back after the client has moved again. Which address has that echo proven anything about?",
+        "Two data packets arrive out of order from two different addresses, with a higher-numbered probe between them. Which packet tells you where the client is now, and which of the two packet-number fields decides that?",
+        "Which state has to survive between calls for a budget to be a budget, and where does each of the three functions consult it?"
+      ],
+      "invariants": [
+        "[INV-1] Baseline: in-order data is delivered, a validated path sends freely, and a challenged move validates",
+        "[INV-2] Each stream is reassembled on its own: a gap holds back only the stream that owns it",
+        "[INV-3] Stream and connection credit both bind: the sum of stream high-water marks stays inside the connection window",
+        "[INV-4] Every byte sent to an unvalidated address, the path challenge included, is charged against three times the bytes received from it",
+        "[INV-5] Only the token issued for a path validates that path; wrong, stale and replayed tokens leave the cap in place",
+        "[INV-6] Only the highest-numbered non-probing packet moves the send path; late, replayed and probing packets do not, and a probe never outranks later data",
+        "[INV-7] A runtime-seeded mix of moves, probes, echoes and flushes matches an independent path ledger at every step"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "16ec4a128ed616e84ab049b1a6d128e3a19e741a8cae15dbfa9a736e5d959767"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "Design the receive path of a QUIC termination tier for an upload service: 5 million concurrent connections, up to 1,000 streams each, 256 GiB of memory per host shared by 400,000 connections, and uploads arriving over 300 ms paths with 2% loss. Specify how stream bytes are ordered and released to the application, which limits you advertise at stream and connection level, how they are charged and replenished, and how the send side keeps one 2 GB response from starving a 300-byte one. Give numbers for your windows and justify them against the memory budget.",
+        "required_insights": [
+          "Ordering is per stream by offset: only the contiguous prefix from a stream's read pointer is released, a gap blocks that stream alone, and bytes past the gap stay buffered and charged.",
+          "Every frame is checked against two limits: its end offset against the stream limit, and the growth of the stream's highest offset, added to a connection total, against the connection limit. Retransmissions charge zero and gaps are charged in full.",
+          "Worst-case receive memory is connections per host times the connection window, independent of stream count: 400,000 times 512 KiB is about 195 GiB, inside 256 GiB. Per-stream windows times 1,000 streams bound nothing.",
+          "Credit returns only when the application reads, at both levels; unread bytes behind one stream's gap hold connection credit, so the connection window should exceed a single stream window by a clear multiple.",
+          "The sender cuts responses into bounded frames and rotates between ready streams, so the small response waits for at most one frame; any scheduling policy with a bounded wait is acceptable."
+        ],
+        "common_handwaves_to_probe": [
+          "\"QUIC has no head-of-line blocking.\" The stream with the gap still blocks itself, and shared connection credit or the congestion window can stall every stream.",
+          "\"Per-stream windows bound memory.\" The peer picks the stream count, so 1,000 streams times 64 KiB is 62 MiB per connection unless the connection total is enforced.",
+          "\"Hand later bytes to the application and patch the hole afterwards.\" That corrupts the framing of whatever parser reads the stream; HTTP reads from the ordered interface only.",
+          "\"Give the urgent stream top priority.\" Priority acts only at frame boundaries; a single 16 MB frame occupies a 12 Mbit/s link for about 11 seconds regardless."
+        ],
+        "socratic_follow_up": "A client opens 1,000 streams and sends one byte at offset 65,535 on each, never sending offsets 0 to 65,534. How much does each frame charge against your connection limit, how many of those frames do you accept with a 512 KiB connection window, and what can the application read?",
+        "cross_domain_mapping": "This is the two-level quota problem in multi-tenant storage: a per-volume quota and a per-account quota must both be checked on every write, and the account bound is what protects the cluster because the tenant chooses how many volumes exist. Reserved but unwritten ranges in a thin-provisioned volume map to gaps that are still charged.",
+        "passing_bar": "Passes only with per-stream contiguous release, both limits charged by high-water growth, a worst-case memory figure derived from connection count times connection window, bounded-frame interleaving, the correct count of 8 accepted frames at 64 KiB each in the follow-up, and a transfer that keeps both quota levels."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "Incident: at 14:20 a transit link began dropping 1.5% of packets. Within seconds, part of your fleet reported a smoothed round-trip time of 11 ms on paths that ping measures at 96 ms; probe timeouts fired every 15 to 20 ms, retransmitted bytes rose 9x, and 4% of requests hung until the idle timeout waiting for a frame that was resent once and never again. Connections that saw no loss were healthy. Write the autopsy: the mechanism that produces 11 ms, why the system does not correct itself, why some frames are never resent a second time, the fix, and how you would prove the fix in a test.",
+        "required_insights": [
+          "A round-trip sample is valid only when the acknowledgement identifies one transmission; a retry that reuses its packet number and overwrites the send time lets a late acknowledgement of the first copy produce a sample of a few milliseconds.",
+          "The fix is a new, strictly larger packet number with its own send time for every transmission: the frames are resent, never the packet. TCP reuses sequence numbers and so has to discard samples for retransmitted segments or disambiguate them with timestamps.",
+          "The loop feeds itself: the probe timeout is smoothed RTT plus four times variation. One 10 ms sample on a 100 ms estimate raises the timeout from about 101 ms to 178.75 ms, but repeated short samples bring it under 100 ms by the sixteenth and toward 11 ms, each early timeout creating another bad sample.",
+          "Loss detection compares packet numbers with the largest acknowledged. A resend that keeps its old number is marked as already retried, so a second loss of the same frame is never detected under a number of its own, which explains the hung requests.",
+          "The regression test delays the acknowledgement of an original until just after a retry and asserts that the sample equals the true delay, that minimum RTT never drops below path delay, and that a twice-lost frame is flagged again."
+        ],
+        "common_handwaves_to_probe": [
+          "\"Keep the original timestamp instead.\" Then an acknowledgement of the resent copy measures timeout plus round trip and inflates the estimate; either stamp is wrong while one number names two sends.",
+          "\"The moving average smooths it out.\" Every spurious retransmission creates another short sample, so the bias is systematic and the average converges on the wrong value.",
+          "\"Clamp samples to the minimum RTT.\" The minimum is itself poisoned by the first false sample, and a clamp hides a broken attribution that loss detection also depends on.",
+          "\"One bad sample collapses the timer.\" The first short sample raises the timeout through the variation term; the collapse needs repetition, which the bug supplies."
+        ],
+        "socratic_follow_up": "A packet leaves at t=0 and is resent under the same number at t=300; an acknowledgement arrives at t=310 on a path whose delay has just spiked to 305 ms. Smoothed RTT is 100 ms and variation is 0. What sample does a one-timestamp log record, does the next probe timeout rise or fall, and what happens over the next twenty retransmissions?",
+        "cross_domain_mapping": "Distributed tracing fails the same way when a client retries a request under the same span ID: the latency histogram attributes the response to whichever attempt was stamped last. Giving each attempt its own ID under a shared request ID keeps measurements exact, just as a new packet number per transmission does under a shared stream offset.",
+        "passing_bar": "Passes only if the answer names retransmission ambiguity as the root cause, gives fresh packet numbers as the fix, separates the first sample's effect (timeout rises to 178.75 ms) from the repeated collapse, links the never-resent frames to number-ordered loss detection, and maps attempt identity correctly in the transfer."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "You run QUIC termination for five million phones. A packet for an established connection arrives from a source address the server has never seen. First state what the server must do before it sends meaningful volume there and what each rule prevents. Then transfer the design: a webhook platform lets customers register a callback URL and immediately starts delivering up to 10,000 events per second to it. Using the same principles, design the registration and ramp-up rules for the webhook platform, and say which parts of the QUIC design carry over unchanged and which do not.",
+        "required_insights": [
+          "Trigger: a connection is identified by its connection ID, and only the highest-numbered packet carrying non-probing frames moves the send path; replayed, reordered or probing-only packets do not.",
+          "The server moves the send path at once and starts path validation with unpredictable challenge data. The echo validates the path the challenge was sent on, proving the peer receives there and holds the keys; a token issued for one path must not validate another.",
+          "Until validated, cumulative bytes sent to the address stay at or below three times cumulative bytes received from it. The budget is state carried across sends, not a per-send check, and a failed validation returns the server to the last validated address.",
+          "Webhook transfer: the callback URL is an unproven address. Send a small challenge the endpoint must echo, hold unsolicited volume to a fixed small budget until it does, bind each challenge to the URL it was issued for, and validate again when the URL changes.",
+          "What does not carry over: a webhook target sends nothing first, so there is no received-bytes ratio and the bound must be an absolute count; there are no connection keys, so the echo proves control of the endpoint only."
+        ],
+        "common_handwaves_to_probe": [
+          "\"The packet decrypted, so the address is genuine.\" Anyone who captures a valid packet can forward it with a forged source; authentication shows who sealed it, not who receives at that address.",
+          "\"Send nothing until the response arrives.\" That is stricter than the standard and stalls every address rebinding for at least a round trip; the 3x cap, not a freeze, is what bounds the risk.",
+          "\"Check each send against three times what was received.\" Fifteen flushes of 3,600 bytes against one 1,200-byte packet is 45x; the allowance is cumulative per path.",
+          "\"Any valid token validates the current path.\" A late echo of an older challenge then lifts the cap on an address that has proven nothing."
+        ],
+        "socratic_follow_up": "An attacker copies one valid 1,200-byte packet of a victim's connection and forwards it from a spoofed third-party address so that it arrives before the original. You move the send path on arrival. At most how many bytes of the 4 GB download reach the third party, what ends the flow, and where do later packets go?",
+        "cross_domain_mapping": "The same shape appears in email sign-up confirmation and in DNS servers that keep responses to unverified sources small: an unproven return address gets a bounded reply until it echoes something only a real receiver could know. Open resolvers that skipped this bound were used as reflection amplifiers against third parties.",
+        "passing_bar": "Passes with the three migration rules stated separately (newest non-probing trigger, immediate move with token-bound validation and fallback, cumulative 3x cap), the 3,600-byte bound in the follow-up, and a webhook design with a fixed budget and an echo that notes the missing received-bytes ratio."
+      }
+    ]
+  }
+}

@@ -1,0 +1,533 @@
+{
+  "schema_version": 2,
+  "slug": "gc-tricolor-lab",
+  "order": 11,
+  "title": "Concurrent Tri-Color Garbage Collector & Write Barriers",
+  "summary": "Keep a shared picture alive as a drawing app moves its links. Trace reference changes and stack scans, diagnose a lost cache entry, and compact a working heap while preserving every live picture's identity.",
+  "url": "https://freetolearn.world/gc-tricolor-lab.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-follow-the-open-drawing",
+      "title": "Module 1 — Which parts of a closed drawing can you erase?",
+      "read_minutes": 5,
+      "stakes_hook": "Two drawings are saved on disk. Your sketchbook app also keeps copies in memory for editing. Both copies use the same tree picture. Only one uses a blue brush. You close the drawing with the brush, leaving the drawing on screen as the app's only starting point. Follow what that drawing uses. Which pieces can the app clear from memory to make room for your next stroke?",
+      "diagram_ascii": "screen --> open drawing --> tree\n          closed drawing --> tree\n          closed drawing --> brush --> closed drawing",
+      "mental_model": [
+        {
+          "label": "Start where the app can still look",
+          "explanation": "The screen keeps a link to the open drawing. A link the running program can use directly is called a root. Each arrow in the picture points from an item to something it uses."
+        },
+        {
+          "label": "Follow the arrows out",
+          "explanation": "An item is reachable if you can get to it by following arrows from a root. Here the app is paused and the screen is its only root. Following arrows reaches the tree and stops."
+        },
+        {
+          "label": "Make room",
+          "explanation": "A garbage collector is the part of the app that finds unused items and reuses their space. The brush and closed drawing point to each other, but the screen has no path to either."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "screen -> open\nopen -> tree\nclosed -> tree, brush\nbrush -> closed",
+        "question": "Which two items can disappear together, and will the tree on screen still have a link keeping it alive?",
+        "why_intuition_fails": "The brush and the closed drawing each have an incoming link. Neither link starts a path from the screen. Removing both leaves the open drawing's own link to the tree intact."
+      },
+      "one_variable_flip": {
+        "change": "Move the screen's only link from the open drawing to the brush.",
+        "before_after": "Before, two items survived. Now the brush leads to the closed drawing and then the tree, so three items survive.",
+        "mental_model_check": "Which arrow would you have to follow backwards to keep the formerly open drawing?",
+        "expected_insight": "The tree is shared, but its incoming arrows point toward it. Arriving at the tree gives the app no way to reach either drawing by following those arrows in reverse."
+      },
+      "transfer_check": {
+        "prompt": "An offline map downloads other files named in each file it opens. How could you trim the download starting from a single saved trip, even if two unused files name each other?",
+        "answer_key": "Start with the saved trip. Each time you reach a new file, keep it and follow the names inside it. Stop when every file you kept has been read. This works if every file the trip might open, even an optional map, appears somewhere along those paths."
+      },
+      "takeaways": [
+        "Use the program's starting links and follow their direction to decide which stored items remain reachable.",
+        "Two unused items can keep links to each other long after the program loses its last path to both."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-pause-mid-brush",
+      "title": "Module 2 — Pause in the middle of a large brush",
+      "read_minutes": 6,
+      "stakes_hook": "One brush holds 900 links to small dots. Your drawing app has time to inspect only 30 links before it must display the next stroke. Work out what it must remember so it can pause partway through the brush and eventually find every dot.",
+      "diagram_ascii": "root --> brush [a, b, c, d, e]\n         read:  ^  ^\n         next:        ^\n         pending: brush, a, b",
+      "mental_model": [
+        {
+          "label": "Three colours of work",
+          "explanation": "White means unseen, grey means found with a scan pending, and black means every outgoing link has been examined. On first discovery, mark an item grey and put it on the list of pending work."
+        },
+        {
+          "label": "Save the next position",
+          "explanation": "The next unread field of a grey brush is its cursor. Spending 30 reads on positions zero through twenty-nine leaves the cursor at thirty. Keep the brush pending until its last position is read."
+        },
+        {
+          "label": "Charge for leaves too",
+          "explanation": "In the lab, each root slot and each field costs one step to inspect. An object with zero fields costs one step to retire. Finding the same object twice adds one pending scan in total."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "pending = [brush]; cursor = 0\nbrush.fields = [a, a, b, c]\n// all three dots start white and have no fields\nspend 2 field reads on brush",
+        "question": "Where is the brush cursor now, and which objects still have pending scans after these two reads?",
+        "why_intuition_fails": "Both reads find the same dot. The second read advances the cursor to two without adding a duplicate. The brush remains grey because two fields are unread. Only the brush and dot a are pending."
+      },
+      "one_variable_flip": {
+        "change": "Raise the slice budget from two reads to four reads.",
+        "before_after": "After two reads the brush and one dot are pending. After four, the brush is black and all three distinct dots are grey.",
+        "mental_model_check": "How many more steps will the lab charge before those three pending dots have all finished?",
+        "expected_insight": "Each of the three empty dots needs one retirement step. Completing the last brush field finishes the brush itself within that field's existing step."
+      },
+      "transfer_check": {
+        "prompt": "A backup job can list only thirty directory entries before yielding. Which two pieces of progress would you save to finish a large directory and avoid recopying a shared file?",
+        "answer_key": "Save the next entry position and the set of file identities already discovered. Reopening the directory at entry zero loses progress. If entries can move during backup, the saved position also needs a stable listing or change tracking."
+      },
+      "takeaways": [
+        "A pending object stays grey until its cursor has passed the last field it needs to inspect.",
+        "Count work in units that fit the pause budget, including the cost of finishing objects with no outgoing links."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-move-a-picture",
+      "title": "Module 3 — Move a picture between two brushstrokes",
+      "read_minutes": 7,
+      "stakes_hook": "The app moves a picture from the draft layer to the visible layer. The collector finished reading the visible layer one stroke ago and has yet to read the draft. Both operations look ordinary, but their timing determines whether the next redraw can find the picture.",
+      "diagram_ascii": "before: visible (black) --> empty     draft (grey) --> picture (white)\ncopy:   visible (black) --> picture   draft (grey) --> picture\nclear:  visible (black) --> picture   draft (grey) --> empty",
+      "mental_model": [
+        {
+          "label": "Notice a new link",
+          "explanation": "A write barrier is extra work performed when the app changes a link. A Dijkstra insertion barrier shades a new target grey when a black owner gains a link to white. Shading schedules the target's fields for inspection."
+        },
+        {
+          "label": "Remember the erased link",
+          "explanation": "A Yuasa deletion barrier shades the previous target before its link disappears. This protects the starting graph as if the collector had photographed its links. Even an item discarded halfway through can survive this cycle."
+        },
+        {
+          "label": "Combine the two rules",
+          "explanation": "The lab applies both rules. It protects a new link behind a grey object's saved cursor just as it protects a link from black. Ahead of the cursor, the ordinary pending scan will read the new link."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "start: draft grey, visible black, picture white\nvisible.picture = picture\ndraft.picture = null\nscan draft; finish marking; sweep away white",
+        "question": "With both barriers disabled, what colour is the picture at sweep, and which surviving object still points to it?",
+        "why_intuition_fails": "Copying the link before clearing it keeps a program path intact throughout. The scan of the visible layer happened before the copy. The scan of the draft happens after the clear. Neither scan sees the picture, so it stays white."
+      },
+      "one_variable_flip": {
+        "change": "Enable only the deletion barrier and replay those exact two stores.",
+        "before_after": "Before, sweep freed the white picture. Now clearing the draft shades the old picture, and its pending scan keeps the whole picture branch.",
+        "mental_model_check": "If the app also clears the visible layer before sweep, when can the picture first become reclaimable?",
+        "expected_insight": "Marking retains the picture through this cycle even after both links disappear. With no other paths, the following cycle starts without the picture and can reclaim it."
+      },
+      "transfer_check": {
+        "prompt": "A folder backup promises to reflect the instant it began. A document moves from a folder still waiting to be read into one already copied. What must the backup record when the old entry disappears?",
+        "answer_key": "Remember the removed entry and preserve access to its original document version until copying finishes. The removed entry corresponds to an old referent. Copying current file contents alone cannot reproduce the original bytes if editing continues."
+      },
+      "takeaways": [
+        "Read the displaced target before replacing a field so the collector can still schedule its outgoing links.",
+        "Inserting a target into a slot behind a saved scan cursor can hide that target just as a write into a finished object can."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-where-the-walk-begins",
+      "title": "Module 4 — Find the links outside the part being scanned",
+      "read_minutes": 7,
+      "stakes_hook": "A brush preview runs inside a function that keeps its picture in one temporary slot. The same app has a cache of 400 older pictures. You want to trace new pictures quickly while accounting for links from busy functions and the older cache.",
+      "diagram_ascii": "stack frame [preview] ----------------> young tile\nold cache: card 0 [a b c d]             ^\n                  b --------------------+\n                  d ----------------------> young ink",
+      "mental_model": [
+        {
+          "label": "Read the running functions",
+          "explanation": "A stack frame holds a running function's local values. Its reference slots are roots. When scanning them incrementally, record a deleted old root before overwrite and shade a newly published one so even an already read slot stays covered."
+        },
+        {
+          "label": "Collect part of the heap",
+          "explanation": "A nursery is the region for young objects. During a paused nursery collection, a link from an older object into that region acts as another starting point. Keep a record of regions where older fields were written."
+        },
+        {
+          "label": "A card names a region",
+          "explanation": "Group four older objects into one card. A store dirties its card. At collection, inspect every object's current fields on that card, then trace the young objects found. A dirty mark alone identifies neither writer nor target."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "card 2 covers old entries 8, 9, 10, 11\nentry 9 points to young ink\nentry 11 points to young tile\nclear entry 11; card 2 stays dirty\npause app; trace nursery with no stack roots",
+        "question": "Which young object survives the pause, and which four old entries must this card-based collector inspect?",
+        "why_intuition_fails": "The last edited entry now points nowhere, but the card also covers entry nine. Reading entries eight through eleven finds the ink. The tile has lost its only link. A list holding only the last edited entry would miss the ink."
+      },
+      "one_variable_flip": {
+        "change": "Keep survivors young for one more pause before moving them to the older generation, a step called promotion.",
+        "before_after": "With immediate promotion, card two has zero young targets after the pause. With delayed promotion, entry nine still has one young target.",
+        "mental_model_check": "If the app makes no writes before the next pause, what record must be carried forward?",
+        "expected_insight": "The collector must remember card two or an equivalent precise record of its surviving old-to-young edge. Waiting for another write could leave the next collection without any evidence for that edge."
+      },
+      "transfer_check": {
+        "prompt": "A search index groups four source documents under one changed flag. Two documents in that group change before the next refresh. What should the refresher read and when may it clear the flag?",
+        "answer_key": "Read all four documents' current indexing inputs unless a finer record names each change. Clear the flag only after covering the group and handling any intervening writes, which a paused nursery scan excludes."
+      },
+      "takeaways": [
+        "A selective trace must account for links entering its region from every source the application can still use.",
+        "A coarse change record buys cheap writes by making the reader inspect every covered entry at collection time."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-close-holes-keep-names",
+      "title": "Module 5 — Close the holes without changing a picture's identity",
+      "read_minutes": 7,
+      "stakes_hook": "After a drawing session, closing old tabs leaves gaps between three pictures. The app wants the free space in one place. A brush will use the same picture again after cleanup. Trace how a picture can change its storage position while the brush keeps its original link.",
+      "diagram_ascii": "old slots:  [discard] [oak] [discard] [brush -> oak]\nhandles:              12               19\nnew slots:  [oak] [brush -> oak]\nlookup:      12 -> 0; 19 -> 1",
+      "mental_model": [
+        {
+          "label": "Close the cycle",
+          "explanation": "A quiet slice only describes the instant it ended. A later write can add grey work. For the final drain, stop the application, finish every root and object scan, and keep writes stopped until relocation finishes."
+        },
+        {
+          "label": "Reuse a row safely",
+          "explanation": "Sweeping frees white rows. Compaction packs survivors into adjacent rows. Roots and fields hold stable handles, numbers used to look up current row positions. Update that lookup for every survivor before letting the app run again."
+        },
+        {
+          "label": "Start again cleanly",
+          "explanation": "During marking, allocate new objects black with empty fields, then use ordinary barriers for subsequent fills. After finishing, reset surviving objects to white and reset their cursors. An item kept only by an earlier barrier can then disappear."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "before: handle 12 at row 1, handle 19 at row 3\nbrush 19 stores handle 12\nremove rows 0 and 2, pack survivors in order\napp resumes; brush follows its stored handle",
+        "question": "Which row must the lookup for handle twelve return now, and what would the old lookup mistakenly return?",
+        "why_intuition_fails": "A stored handle names a picture independently of its row. Oak moved to row zero. The old lookup still returns row one, which now holds the brush. The handle in the brush stayed correct while its lookup became stale."
+      },
+      "one_variable_flip": {
+        "change": "Let the app resume one operation earlier, before refreshing the lookup table.",
+        "before_after": "During a fully paused move, twelve resolves to oak. With early resumption, twelve can briefly resolve to the brush instead.",
+        "mental_model_check": "Which structures must describe the same layout at the instant the application reads again?",
+        "expected_insight": "The packed rows and handle lookup must agree before any access. The lab excludes all application steps during the move, making the whole layout switch observable as one operation."
+      },
+      "transfer_check": {
+        "prompt": "A photo store rewrites a file containing many albums. Album IDs stay fixed while byte positions change. What must a reader see when it opens an album during the switch?",
+        "answer_key": "A reader needs an index and file from the same generation. Publish them together or pin the old pair for that reader. Unlike the lab's paused move, an active reader may legitimately finish on the old generation."
+      },
+      "takeaways": [
+        "Treat the last drain, sweep, and publication of new positions as one exclusive phase in this runtime.",
+        "Give the application stable identities that survive movement, and repair the lookup before readers reuse those identities."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Tracing roots and budgeting work"
+      },
+      {
+        "id": "D2",
+        "title": "Publishing and replacing references"
+      },
+      {
+        "id": "D3",
+        "title": "Remembering links into a nursery"
+      },
+      {
+        "id": "D4",
+        "title": "Finishing a moving collection"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "Two rings after a tab closes",
+        "scenario": "A paused sketchbook has two rings of 6 objects each. Every object points to its successor. The only root points into the first ring. You have one mark bit per object, a worklist with room for twelve handles, and no reference counts. Which collection strategy frees the entire abandoned ring while keeping every open object?",
+        "options": {
+          "A": "Count incoming links from heap objects and keep every row with at least one incoming link until a later pass removes its predecessor.",
+          "B": "Start from the root and follow outgoing links, marking each object only after all its descendants have been removed from the worklist.",
+          "C": "Mark on discovery starting at the root, follow outgoing links once per discovered object, and free the unmarked rows after the worklist empties.",
+          "D": "Seed the worklist with one representative from each ring and mark forward until each ring returns to a previously seen representative."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "One wide brush per slice",
+        "scenario": "A brush contains 900 fields that all point to the same empty dot. The root scan has finished and the brush is grey with its cursor at zero. Each slice permits 30 field reads or empty-object retirements. Finishing a nonempty object costs nothing beyond its last field. Which schedule respects the slice budget and accounts for all work?",
+        "options": {
+          "A": "Spend thirty slices reading the brush, treating discovery as completion for every target and allowing the sweep to start immediately after the last read.",
+          "B": "Save the cursor between slices, enqueue the dot on first discovery, and allow a thirty-first slice to retire the empty dot.",
+          "C": "Charge one unit for each whole object scanned, spend the first slice completing the brush, and finish the shared dot in the second slice.",
+          "D": "Resume from field zero at each slice and skip previously marked targets, charging the budget for every field examined while searching for new ones."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "A disappearing local value",
+        "scenario": "A running function holds a picture in the last of 80 stack slots. The collector promises to preserve everything reachable at cycle start. It has read the first 40 slots. The function overwrites the last slot with an empty value before the next slice, leaving no other links to the picture. Which change keeps that promise without pausing for another full stack scan?",
+        "options": {
+          "A": "Log the location of every overwritten stack slot and read those locations again during a final pause before freeing white objects.",
+          "B": "Shade the value currently in the slot after every write and drain those pending scans before releasing any storage.",
+          "C": "Shade the old picture before clearing its slot and enqueue it so that later slices can trace the children it held at cycle start.",
+          "D": "Have the collector restart its scan at the first slot after any stack write and keep its current set of discovered pictures."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "The panel receives a replacement",
+        "scenario": "A collector requires every field of a black object to point to a discovered object or be empty after each store. A black panel holds a grey icon. Its replacement is a white icon with 2 fields, each pointing directly to a different white colour sample. Stores are atomic relative to collector steps. Which action meets the rule and accounts for both samples?",
+        "options": {
+          "A": "When storing the new icon, mark it grey and queue it for a scan. Following its two fields during that scan will discover both white samples.",
+          "B": "Colour the replacement icon black at publication and give the next collector slice to scanning other grey objects already on the worklist.",
+          "C": "Record the panel's address on a separate list for the next pause and leave the new target white until that list is processed.",
+          "D": "Shade the grey icon being removed and keep its pending scan on the worklist. Leave the replacement icon for a later root pass."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "Counting discarded previews",
+        "scenario": "At cycle start, a rooted grey cache points to 24 separate one-mebibyte previews with no children. Before its scan, the app clears every cache slot. A deletion barrier saves every displaced referent this cycle. No other links or allocations remain, and the next cycle runs to completion. What should a test expect for the previews across the two sweeps?",
+        "options": {
+          "A": "The first sweep releases all twenty-four mebibytes because the final cache scan has no outgoing references to record for its pending work.",
+          "B": "Both sweeps retain twenty-four mebibytes because recording a displaced target creates a persistent root for every later collection cycle.",
+          "C": "The first sweep retains only one mebibyte because repeated stores to one cache owner combine into a single pending scan of its last victim.",
+          "D": "The first sweep retains twenty-four mebibytes, and the following cycle can release all twenty-four after tracing the now empty cache."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "Writing behind the saved cursor",
+        "scenario": "A grey layer has 100 fields. The marker has inspected fields zero through 49 and will resume at field 50. A weak cache supplies a still-existing white texture with a child. The app publishes the texture into empty field 12. The runtime must preserve current reachability with no final rescan of layers. Which insertion rule handles this store while keeping the saved cursor?",
+        "options": {
+          "A": "Schedule the new target when publishing behind the owner's cursor, then continue the pending scan of the layer at its saved position.",
+          "B": "Apply a deletion barrier to the previous target at field twelve and leave the saved cursor and worklist unchanged for newly inserted targets.",
+          "C": "Colour the layer black immediately after the write, add its replacement target to the worklist, and retire the layer's current scan position.",
+          "D": "Schedule the target only when the owner is already black and let every grey owner resume its existing scan at the saved field position."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "Identical writes, different pauses",
+        "scenario": "A nursery collector groups old entries into full cards of eight. Each write marks its card dirty. At the next pause, the collector reads every entry on each dirty card exactly once. One workload makes 512 writes within a single card. The other writes once to each of 512 distinct cards. Ignore young tracing and assume neither workload has other dirty cards. Which comparison explains the difference in pause cost?",
+        "options": {
+          "A": "Compare 4,096 old entry inspections with 4,096 inspections and measure bytes in one card to estimate the cost charged to every store.",
+          "B": "Compare eight old entry reads with 4,096 and count distinct dirty cards in each workload to explain the difference in their pause costs.",
+          "C": "Compare 512 old entry inspections with 512 inspections and measure the application's store count to explain the reader work in both runs.",
+          "D": "Compare one old entry inspection with 512 inspections and measure the latest writer saved for each card to explain the reader work."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "The short card at the end",
+        "scenario": "A cache holds 11 older entries, numbered zero through ten, on cards of four entries. It records dirtiness only at card granularity. Entries eight and ten acquire different young targets while the app runs. The last card is the only dirty one, and a paused reader cannot examine nonexistent entries. Which policy finds every target with the fewest old entry reads justified by this metadata?",
+        "options": {
+          "A": "Examine entries eight through ten on the marked card and trace every current young target discovered in their fields.",
+          "B": "Read all eleven older entries during the pause and trace young targets from each entry before clearing the final card mark.",
+          "C": "Read only the last writer saved for the final card and trace all young objects reachable from that writer's current target.",
+          "D": "Round the last card down to the nearest full card and scan the four preceding entries for links to the nursery."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "A survivor stays young",
+        "scenario": "A paused nursery collection scans 16 dirty cards. Three cards still contain old fields pointing to surviving young objects after the pause. The remaining thirteen have no young targets. Young objects require two survivals before promotion, and the app makes no writes before the next minor collection. Which record should the collector carry forward to minimize scans and preserve those young objects?",
+        "options": {
+          "A": "Keep all sixteen cards dirty until the next major collection, using their original marks to protect every possible survivor across repeated pauses.",
+          "B": "Keep only a list of cards written between the two pauses and seed the next young trace directly from that new list.",
+          "C": "Clear all sixteen cards after their first scan, since a second minor collection only needs evidence from stores performed after the earlier pause.",
+          "D": "Retain the three cards with remaining old-to-young edges and clear the thirteen whose current fields contain no young targets."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "A brush opens the wrong asset",
+        "scenario": "Before compaction, handle 41 names a tree at row three and handle 58 names a brush at row six. After compaction, their rows are zero and one. The application stores handles in every field. It resumes immediately after the collector announces completion. Which publication rule lets an unchanged brush field still retrieve the tree?",
+        "options": {
+          "A": "Publish the packed rows as soon as copying finishes and update handle positions lazily when each asset receives its next edit.",
+          "B": "Put a forwarding link in the old tree row, reclaim that region immediately, and resolve existing handles by following that original row.",
+          "C": "Publish the packed rows and the updated handle table together before readers resume. Keep forty-one in the brush field so it still names the tree.",
+          "D": "Update the brush field from forty-one to zero during compaction and leave the handle table untouched until the next collection cycle."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "A pause between drain and sweep",
+        "scenario": "At time 14 the marker finishes a slice with all stack slots read and no grey objects. At time 15 an application write publishes a previously white image and enqueues it. A sweep is scheduled for time 16. The image has two white children. Which finish protocol keeps the graph safe with one final exclusive phase?",
+        "options": {
+          "A": "Rescan all current stack slots during the exclusive phase and sweep immediately if the root identities match those recorded at time fourteen.",
+          "B": "Save the empty result at time fourteen, enter an exclusive sweep at time sixteen, and reclaim rows still white according to the saved result.",
+          "C": "Acquire the exclusive phase and promote all newly grey rows to black before sweeping, without extending the pause to inspect their outgoing fields.",
+          "D": "Stop application writes, drain all current and newly discovered mark work, then sweep and publish the final layout before allowing writes again."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "Allocation in a running cycle",
+        "scenario": "During marking, a pen constructs 9 stamps, each with two empty fields. Every new stamp must survive its first sweep even if discarded. The pen then attaches an existing white image to one stamp. The image keeps the same links to its children through the sweep. The image and those children must also survive. Which construction policy keeps both promises without scheduling scans of newly allocated stamps with empty fields?",
+        "options": {
+          "A": "Allocate each stamp grey and enqueue it immediately, scheduling a full scan of every empty stamp before any application field initialization.",
+          "B": "Allocate each empty stamp black and apply the ordinary insertion rule to its later field writes while marking remains active.",
+          "C": "Allocate each stamp white and shade it only when a stack slot or a previously marked drawing eventually receives its handle.",
+          "D": "Allocate each stamp black and exempt its initializer from all store checks until the application first reads back a completed stamp."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "title": "The missing delivery queue entry",
+      "pager_alert": "One queued message and its body vanished during a delivery worker's collection cycle. The inbox and queue both survived. Replay the move one collector step at a time and find out how the sweep freed a message the worker was about to deliver.",
+      "observable_symptom": "After the application moves the inbox's only message into a queue element, the sweep reports that message as freed even though the worker can still reach it.",
+      "socratic_rules": [
+        "Run ftl verify and sketch the two roots, the message and its body at the point where the replay pauses.",
+        "Predict the next object the collector will scan after each store. Keep verify.test.mjs intact and edit solution.mjs.",
+        "Run ftl verify again and use the scan order to explain both the survival of the body and its eventual reclamation."
+      ],
+      "socratic_nudges": [
+        "Which objects has the marker already visited when the worker moves the message?",
+        "Moving the same message to a named field succeeds. Which references could the marker still discover after the inbox slot is cleared in each replay?",
+        "If the queue holds the same message in two elements, how many times should the marker still need to read the message's fields?"
+      ],
+      "invariants": [
+        "[INV-1] A field-to-field handoff keeps the message and its body",
+        "[INV-2] A message published only to the second queue slot survives with its body",
+        "[INV-3] Sweep preserves every object reachable through a moved queue entry",
+        "[INV-4] Two aliases schedule one scan and dropping both allows reclamation",
+        "[INV-5] Dropping a queue entry between cycles lets the next sweep reclaim it"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "5e8ea8d08e8cb98ddd6a763ec20dc9bcc8bc344ae485f84746396e625c405d48",
+      "tier": "Core Mechanism Lab"
+    },
+    {
+      "id": "case-2",
+      "title": "Two cache updates on one heap card",
+      "pager_alert": "Two cache entries received new payloads before the next nursery collection. Both entries are still rooted, yet only the second payload survived. The heap monitor recorded one dirty card, a group of four older objects containing both entries. Reconstruct what the collector read before it freed the first payload.",
+      "observable_symptom": "Two writes in the same four-object group produce one card mark. Swapping their order changes which payload the application loses.",
+      "socratic_rules": [
+        "Run ftl verify and draw the old objects in groups of four along with their current young targets.",
+        "Predict which owners appear in scannedOwners for the two-write replay. Keep verify.test.mjs intact while editing solution.mjs.",
+        "Run ftl verify and account for every promoted and freed object as well as the old objects whose fields the collector read."
+      ],
+      "socratic_nudges": [
+        "What can you infer from a single dirty card if the application wrote to two different objects?",
+        "What happens to the set of live young objects if the last edited entry is cleared before collection?",
+        "How many old objects belong to the final card of an eleven-object old generation, and which of them would you examine?"
+      ],
+      "invariants": [
+        "[INV-1] A rooted young chain is promoted and an isolated cycle is freed",
+        "[INV-2] Independent entries on one card retain both young subgraphs",
+        "[INV-3] Clearing one entry preserves its neighbor and frees the obsolete target",
+        "[INV-4] Scans cover dirty cards including the partial last card and skip clean cards"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "896474f61343208ad607460654345c36c9bf8977699e95fed7e02d8def7fbc2d",
+      "tier": "Fault Diagnosis Lab"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Keep a sketchbook intact while its pictures move",
+      "pager_alert": "The sketchbook promises to keep every picture reachable when marking begins. Clearing a frame slot before the scanner reaches it can break this snapshot-at-the-beginning (SATB) promise. An edit behind the scanner can also leave a newly linked picture unmarked. After compaction, editing a surviving picture can throw 'stale handle mapping'.",
+      "observable_symptom": "The first sweep can free a picture reachable through a frame slot at cycle start, or one newly linked from a field the scanner has passed. After surviving rows move, an edit throws 'stale handle mapping' if the lookup table still lists the picture's old row.",
+      "socratic_rules": [
+        "Run ftl verify and draw the first failing trace with separate columns for root slots, object handles and physical rows.",
+        "Predict the pending scans after each store and each slice. Keep verify.test.mjs intact while repairing solution.mjs.",
+        "Replay a second full cycle to show when a displaced picture becomes reclaimable and where each surviving handle resolves."
+      ],
+      "socratic_nudges": [
+        "At cycle start, which pictures could the app reach through the frame slot? If the app clears the slot before the scanner reads it, which pictures does the SATB promise still cover for this sweep?",
+        "On a grey layer with a saved cursor, which field positions will the next slice still inspect?",
+        "When two holes close in the same pass, which numbers in the sketchbook still name the same pictures?"
+      ],
+      "invariants": [
+        "[INV-1] A drawing and its shared picture survive a quiet cycle",
+        "[INV-2] SATB retains the tree of an unread root through the current sweep",
+        "[INV-3] Publication behind a scan cursor protects an entire picture",
+        "[INV-4] A handoff into a black panel survives detaching the old frame",
+        "[INV-5] Stable handles still resolve after two holes close",
+        "[INV-6] A write after a quiet slice can reopen marking",
+        "[INV-7] Seeded drawings match a walk over independent link lists",
+        "[INV-8] Replacement retains the displaced branch and rejected writes leave it intact",
+        "[INV-9] Two sweeps match a graph walk across edits and a new allocation"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "657b83a6d7fccbf0a04a5b3eee9a2f10ca3c22088b08a09e4adebff1b962c270"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "A drawing app updates its preview 60 times a second. It has 48 open frames of work, each holding 64 places for a reference. One picture holds another 3,000 references to tiles. Marking gets half a millisecond per slice and can check 400 references per millisecond, including its bookkeeping. How would you mark safely while a brush moves tiles? What would you need to measure or change before promising the same time limit for final cleanup and storage reuse?",
+        "required_insights": [
+          "At most 200 reference checks fit in one slice. Reading the 3,072 frame slots alone takes at least 16 slices, and the tile list spans at least 15 more slices at that rate. Count examined slots even when they are empty.",
+          "Carry a cursor within a frame or object. Specify how a store protects both an unseen old target and a new target installed behind the cursor. Explain how allocation and changing frame slots interact with the chosen marking rule.",
+          "Reclaim only after all roots, queued and partially scanned objects, and pending stores are accounted for. The marking rate gives no time bound for sweeping or relocation. Measure their work and throughput, or schedule them in bounded steps with a safe publication point."
+        ],
+        "common_handwaves_to_probe": [
+          "A promise to handle one object per slice leaves a 3,000-slot picture free to consume many slices in a single turn.",
+          "Scanning the frames once without tracking writes can miss a reference moved behind the scanner.",
+          "Calling an empty work queue the end of the cycle overlooks a saved cursor or work still held by a running writer."
+        ],
+        "socratic_follow_up": "The user pastes a picture that owns 6,000 slots just before the current slice ends. What exact state must survive the yield, and how will you keep the final cleanup from consuming the next frame? Which of those rules would a file indexer need when it pauses halfway through a directory?",
+        "cross_domain_mapping": "A file indexer walking a huge directory also needs a position inside that directory and a way to record edits behind it. Its output can tolerate delayed discovery only if its contract allows that delay.",
+        "passing_bar": "Calculate the slice limits, trace a moved reference across a yield, justify reclamation, and explain how the larger paste and the file-indexing example affect the design."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "A brush loses a texture after a collection. At time 1 the collector has finished reading the rooted brush. A frame slot it has yet to read holds texture 31, which points to tile 32. At time 2 the app stores 31 in the brush, then clears the frame slot. Both writes finish before the collector resumes. At time 3 the collector frees 31 and 32. Reconstruct the first missed opportunity to preserve the texture and design a replay that distinguishes two possible faults.",
+        "required_insights": [
+          "Draw the brush as already scanned and the frame slot as still pending. After the move, the brush is the sole incoming live edge to 31. Its ordinary scan is over and the frame scan will read an empty slot.",
+          "The insertion could schedule 31 when the scanned brush receives it. The deletion could preserve the old target before clearing the frame. This trace alone cannot identify which individual protection is missing in a design promising both.",
+          "Observe the worklist immediately after each store. Check insertion on its own, then start a fresh cycle and check a deletion with no new destination. Under the stated old-target retention policy, scanning 31 must schedule 32 as well."
+        ],
+        "common_handwaves_to_probe": [
+          "A larger heap delays reuse of the lost tiles and leaves the same incorrect retention decision.",
+          "Showing that 31 survived one run does not establish which store scheduled it or whether its child was traced.",
+          "Testing only the heap after both writes obscures the independent obligations of the two paths."
+        ],
+        "socratic_follow_up": "The artist now discards the brush between collections. Which objects could legitimately survive the first sweep, and what should a second cycle with no path to the texture eventually reclaim? How would a backup reader encounter the same handoff if an asset moved between two indexes?",
+        "cross_domain_mapping": "Moving an asset between two indexes during a backup can hide it from both scans. A log entry for removal or for publication provides evidence about the handoff and when each scanner could see it.",
+        "passing_bar": "Explain the trace and its diagnostic limits, isolate each store, predict the child and second cycle, and map the evidence to the backup handoff."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A photo archive stores albums as lists of file names. Its nightly cleaner starts from 12 shared catalogs and walks those lists over an hour. Editors stay online and can move a photo from one album to another. File names stay stable when storage is packed into fewer blocks. Design a cleaner that can reclaim unused pictures while keeping every photo promised by your chosen retention policy readable.",
+        "required_insights": [
+          "Define the promise precisely, such as retaining everything reachable when the walk began plus newly published photos. Identify catalogs as roots, albums as containers, and photo references as the edges the walker follows.",
+          "Walk through a move into an already visited album from an unread one. Record old or new targets as needed for the chosen promise and show how the cleaner knows edits are included before it commits deletions.",
+          "Separate a stable name from the current block address. Describe an atomic publication point for the new mapping and when readers of the old mapping have finished, so an old block can safely be reused."
+        ],
+        "common_handwaves_to_probe": [
+          "Waiting a fixed hour assumes every relevant edit and reader has finished without producing evidence of either.",
+          "Protecting only the album names leaves the cleaner free to delete the picture data an album still reaches.",
+          "Updating a file-name map one entry at a time gives no rule for a reader that still holds an old block address."
+        ],
+        "socratic_follow_up": "A download has held an old block address since before compaction and runs for another 20 minutes. Which storage can the cleaner publish now, which space must wait, and what signal releases it?",
+        "cross_domain_mapping": "Catalogs and albums act like roots and objects in a heap. A stable file name plays the role of a handle after compaction, while a long-running download adds a reader-lifetime constraint to reclamation.",
+        "passing_bar": "State the retention promise, trace one album move, account for the reader during relocation, and identify which collector rule carries over to each step."
+      }
+    ]
+  }
+}

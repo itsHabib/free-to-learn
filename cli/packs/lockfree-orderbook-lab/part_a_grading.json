@@ -1,0 +1,137 @@
+{
+  "slug": "lockfree-orderbook-lab",
+  "questions": [
+    {
+      "id": "Q01",
+      "correct": "D",
+      "option_explanations": {
+        "A": "A repeated-id check only catches frames that are entirely stale. A half-copied frame with a new order id and a stale quantity passes the check and is matched, and the race between the tail and the slot contents is still there.",
+        "B": "A larger ring changes how often the matcher sits right behind the gateway, not whether it can. When the ring is nearly empty the matcher still reads the newest slot before the copy lands, and zeroing makes the ghost frame all zeros.",
+        "C": "A lock would hide the race but abandons the lock-free design: a matcher holding the lock stalls the gateway, and handing a lock between two cores costs far more than the 30 ns push budget at 2 million frames per second.",
+        "D": "Writing the slot before publishing the tail means the tail never covers unwritten data, and a release store paired with an acquire load guarantees, even on weakly ordered processors, that the matcher sees the slot contents whenever it sees the new tail."
+      },
+      "invariant_rationale": "A published cursor is a promise that every slot below it is completely written. The producer must finish the slot and only then publish the tail, with release and acquire ordering so the data becomes visible no later than the cursor. Hardware with stronger ordering only narrows the window; it never closes it."
+    },
+    {
+      "id": "Q02",
+      "correct": "B",
+      "option_explanations": {
+        "A": "The flag is written by both threads, so a set and a clear can interleave: the matcher clears it while the gateway sets it for a newer push, and the ring again reads as empty while holding 1,024 frames. It also breaks the one-writer-per-cache-line rule.",
+        "B": "Unmasked counters never wrap within the life of the system, so their difference is the exact number of unread frames from 0 to 1,024. Full and empty are different values, each thread still writes only its own counter on its own line, and indexing stays one AND.",
+        "C": "The count is correct, but both threads now write the same word on every push and pop. That cache line bounces between cores on each operation, which breaks the single-writer rule and drives push latency well beyond 25 ns under load.",
+        "D": "1,025 slots of 64 bytes need 65,600 bytes and no longer fit the 64 KB payload segment, and a modulo by a number that is not a power of two replaces the single AND with a division on every push and pop."
+      },
+      "invariant_rationale": "Occupancy must be computable from two values that each have exactly one writer and its own cache line. Monotonic counters make tail minus head the true number of unread frames, so 0 means empty and capacity means full, with no shared flag, no wasted payload slot and no extra contended write."
+    },
+    {
+      "id": "Q03",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Two busy-spinning threads on sibling hardware threads share one core's execution units, so each runs at roughly half speed and the 3 million frames per second target is lost. The cursors still share a line and still invalidate each other's reads.",
+        "B": "Batching hides the contention at high rates, but a frame can now wait for 63 more pushes before tail is published. At a few frames per second that is many seconds, far beyond the 2 microsecond visibility rule.",
+        "C": "With separate lines the gateway's tail store no longer invalidates the line the matcher writes, and the cached copy of the other cursor removes most cross-core reads. Every frame is still published immediately, so the visibility rule holds. A benchmark then shows how much of the 180 ns this returns.",
+        "D": "A single word written by both threads is the worst case for contention: every push and pop now fights for the same line, and compare-and-swap retries add unpredictable delay, moving latency further from 22 ns."
+      },
+      "invariant_rationale": "Each cursor has one writer, and that writer's cache line should not be invalidated by the other thread's work. Separating the cursors and reading the remote cursor only when needed keeps the common push and pop on core-local memory without delaying publication. A miss share identifies the cause; only a measurement after the change shows whether the latency budget is met."
+    },
+    {
+      "id": "Q04",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Backoff only matters when a swap fails. Here the stale swap succeeds on its first attempt because the head index is 17 again, so no retry ever runs and node 42 is still handed out while in use.",
+        "B": "The swap now compares index and counter together. Thread 2's three operations advance the counter, so thread 1's stale copy of head 17 no longer equals the current word; its swap fails and it re-reads. At 1.2 million updates per second a 32-bit counter repeats only after about 3,579 seconds, far beyond the 2 second stall the watchdog allows.",
+        "C": "Thread 1 copied the link value 42 into a local variable before it was preempted. Clearing the field inside the node afterwards does not change that local copy, so the swap still installs 42 as the head.",
+        "D": "A queue of bare indexes has the same hazard at its head; delaying reuse only shrinks the odds. With about 4,500 free nodes and 600,000 pops per second the free list cycles in about 8 ms, inside a 9 ms preemption."
+      },
+      "invariant_rationale": "A compare-and-swap proves only that the word holds the same bits now, not that nothing happened in between. When values can be recycled, the compared word must change on every update, and its counter must be too wide to wrap within the longest stall the system permits. The enforced bound on stalls is part of the proof, not a detail."
+    },
+    {
+      "id": "Q05",
+      "correct": "A",
+      "option_explanations": {
+        "A": "The per-slot word is written after the frame, and the acquire load guarantees the matcher sees the frame's bytes once it sees the matching position. A stale frame from the previous lap carries the old position, so the pop returns pending at once, inside 60 ns, and later positions wait their turn. A stalled gateway delays the stream but cannot corrupt it.",
+        "B": "The claim still comes before the copy into the shared slot, because a gateway cannot know which slot is its own until the swap succeeds. A pause between the swap and the copy leaves the same window open.",
+        "C": "Preemption has no upper bound, so 50 microseconds is a guess that the next pause will be shorter. It also adds 50 microseconds to every frame, roughly a thousand times the 60 ns pop budget.",
+        "D": "Skipping a slot delivers later frames ahead of an earlier one and never returns to the skipped position, breaking position order. A half-copied frame whose id bytes landed first also passes the non-zero test."
+      },
+      "invariant_rationale": "Claiming a slot and committing its contents are two separate events, and a reader may act only on the second. Each slot needs its own publication mark tied to one position, written after the data with release ordering and read with acquire ordering. Reserved space is then never mistaken for a finished frame, and a pending earlier slot is reported differently from an empty ring."
+    },
+    {
+      "id": "Q06",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Orders rest for hours and their owners must be able to cancel them at any time within the session. A 250 ms age limit rejects almost every legitimate cancel in order to stop one rare stale request.",
+        "B": "Two firms often rest the same round quantity at the same price, so the stranger's order can match on both fields. A partial fill also changes the quantity, so genuine cancels of partly filled orders get rejected.",
+        "C": "Two to the 40th generations at 900 reuses per second last about 1.2 billion seconds, while no handle outlives the 8-hour session and the session number fences off handles issued before a restart. A stale handle therefore cannot equal a live one. Reuse order is unchanged, so the insert path keeps its cache behaviour and its 85 ns latency.",
+        "D": "350 ms is the slowest cancel seen so far, not a bound; a retry after a timeout arrives later and hits the recycled slot. Quarantine also takes the hot slot out of immediate reuse, giving up the cache benefit behind the 85 ns insert."
+      },
+      "invariant_rationale": "A handle must name one incarnation of a slot, not the slot itself. The tag space has to exceed the number of reuses possible during the longest time any handle stays valid, and that maximum lifetime, restarts included, has to be an enforced rule. Then a repeat cannot occur, however late a request arrives over the network."
+    },
+    {
+      "id": "Q07",
+      "correct": "A",
+      "option_explanations": {
+        "A": "After the amends the queue is order 72 with 100 lots, order 73 with 200, then order 71 with 900 carrying sequence 9,020. The 400-lot sell consumes 100, 200 and then 100 from order 71, leaving it 800.",
+        "B": "The rulebook says a size increase forfeits time priority. Otherwise a trader could post 1 lot early and later grow it to 900 at the front of the queue, taking fills from orders 72 and 73 that committed their full size earlier.",
+        "C": "The rulebook says a size reduction at the same price keeps time priority, so order 72 stays ahead of order 73 with its remaining 100 lots. Only order 71, whose size grew, takes a new place; re-queuing both amended orders contradicts the stated rule.",
+        "D": "Sharing by size is pro-rata allocation, a different matching model. Under price-time priority, earlier orders at a price are filled completely before later ones receive anything."
+      },
+      "invariant_rationale": "Under this venue's stated rules, time priority belongs to quantity committed at a given moment. Reducing size commits nothing new, so the place is kept; adding size is new exposure and queues behind everything already waiting. Other venues may rule differently, so the matcher must implement the published amend rule exactly, never an assumed default."
+    },
+    {
+      "id": "Q08",
+      "correct": "D",
+      "option_explanations": {
+        "A": "P42 may genuinely want to cancel its new quote within 500 ms of the earlier cancel, and that request is now refused. A retry that arrives after 501 ms still removes a stranger's order.",
+        "B": "400 million nodes of 64 bytes are 25.6 GB against a 64 MB pool, and at 400,000 messages per second even that many slots could be exhausted in about 17 minutes.",
+        "C": "Several participants commonly rest identical sizes at one price, so matching on price and quantity removes whichever such order is first in the queue, and walking a level is far slower than a slot lookup.",
+        "D": "The retry carries owner P17 and generation 7 while the slot holds owner P42 and generation 8, so it fails both comparisons and becomes a harmless no-op. Two integer compares on a node already loaded fit easily inside 150 ns."
+      },
+      "invariant_rationale": "A cancel must identify one specific order instance and prove the sender owns it. A slot index names a storage location that many orders occupy over time; only location plus generation plus owner names the order, and a request that fails the match must change nothing."
+    },
+    {
+      "id": "Q09",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Copying fills keeps the standby aligned while the primary lives, but the audit replay has no primary to copy, and after failover the standby's own matching still depends on its local stamps.",
+        "B": "Clocks 50 ns apart still stamp the same two orders differently on each replica, and network batching can reverse their local arrival order. A replay months later has no access to either clock.",
+        "C": "The sequence number is part of the input, identical on every machine and in the journal. With it as the only time key, matching is a pure function of the stream, so the standby and an audit replay months later derive the same fills.",
+        "D": "The tie-break is deterministic, but stamps that do not tie still differ between replicas, and letting client-chosen ids decide rank means a participant can pick small ids to jump ahead of earlier orders."
+      },
+      "invariant_rationale": "Matching must be a deterministic function of the sequenced input alone. Anything read from the local machine, such as clocks, addresses or the iteration order of a hash table, differs between replicas and replays, so it must never influence priority or fills."
+    },
+    {
+      "id": "Q10",
+      "correct": "A",
+      "option_explanations": {
+        "A": "A snapshot taken at a message boundary is the exact state after input N, and replaying entries N+1 onward applies each input once. The newest snapshot is at most 2 million entries plus the standby's 500,000 behind the crash, so replay takes at most 0.5 seconds; with the 0.9 second load, restart finishes in about 1.4 seconds.",
+        "B": "The result is exact, but 60 million entries at 5 million per second take 12 seconds near the close, six times the 2 second restart budget.",
+        "C": "Orders that were fully filled or cancelled before the snapshot are absent from it, so their journal entries are replayed and their fills generated again. Membership in the book says nothing about which inputs were already applied.",
+        "D": "One aggressive order can sweep several price levels in a single input. Levels captured at different sequences hold half of such an order's effects, and no per-level replay point can rebuild a state that never existed."
+      },
+      "invariant_rationale": "Recovery is exact only when the starting state corresponds to one precise point in the input sequence and every later input is applied exactly once. A snapshot therefore needs a single sequence label and must be consistent as of that sequence, not as of a clock reading; the restart time is then load time plus a bounded replay."
+    },
+    {
+      "id": "Q11",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Payload identity is not message identity: two genuine orders with identical bytes inside 50 ms would lose one. The check also says nothing about the missing frame 41,874.",
+        "B": "Duplicates are dropped, but applying 41,875 before 41,874 diverges from sequence order. If 41,874 cancels the order that 41,875 trades against, the book now holds a fill that a journal replay would never produce.",
+        "C": "Every frame now waits 5 ms, five thousand times the 1 microsecond budget, and a gap that lasts longer than the window, such as the 30 ms flap, still passes through unfilled.",
+        "D": "Comparing against one expected counter costs a few nanoseconds, drops 41,871 and 41,872 the second time, and stops at 41,875 until 41,874 arrives, so frames are applied exactly once and in sequence order."
+      },
+      "invariant_rationale": "The sequence number is both the identity of a message and its position. Applying exactly the next expected number, discarding anything lower and refusing to pass a gap gives exactly-once, in-order delivery; content hashes and time windows only approximate it."
+    },
+    {
+      "id": "Q12",
+      "correct": "B",
+      "option_explanations": {
+        "A": "The overflow list is unbounded and allocates on the hot path, so a sustained burst grows memory without limit and allocator pauses land exactly when latency matters most.",
+        "B": "A refused push leaves the ring and every accepted frame intact. Because the sequence is assigned only on acceptance there are no gaps, memory stays at 65,536 slots, and the sender either slows down or receives a definite reject.",
+        "C": "The client is never told its frame was discarded. A dropped cancel leaves a quote live that its owner believes is gone, and a counter on a dashboard does nothing to repair that.",
+        "D": "16 million 64-byte slots are about 1 GB, and a full ring would hold frames more than 10 seconds old at a 1.5 million per second drain. The overwrite path still loses accepted frames once that larger bound is hit."
+      },
+      "invariant_rationale": "A bounded queue between a fast producer and a slower consumer must push overload back to the source. Once a frame is accepted it is owed processing, so the only safe point to refuse is before acceptance, explicitly and before the frame takes a sequence number."
+    }
+  ]
+}

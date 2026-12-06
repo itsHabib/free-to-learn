@@ -1,0 +1,568 @@
+{
+  "schema_version": 2,
+  "slug": "raytracer-bvh-lab",
+  "order": 7,
+  "title": "Raytracer, SAH BVH & Glass Path Tracer",
+  "summary": "Shadow-ray surface offsets, NaN-safe slab box tests, Surface Area Heuristic BVH builds, front-to-back closest-hit traversal, and Snell/Fresnel glass with total internal reflection.",
+  "url": "https://freetolearn.world/raytracer-bvh-lab.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-what-does-this-ray-hit-first",
+      "title": "Module 1 — One Question, Billions of Times: What Does This Ray Hit First?",
+      "read_minutes": 5,
+      "stakes_hook": "To draw one frame of an animated film, a studio's computer must work out what the camera sees through each of 8.3 million pixels. It sends hundreds of straight lines of sight, called rays, through every pixel, and each ray asks one question: starting here and heading this way, which surface do I reach first? Surfaces are built from small flat triangles, about 1.8 million in a typical scene. Check every triangle for every ray and one frame takes over a thousand trillion checks, weeks on one fast processor. Pick a surface that is not the first, and a staircase at the back of a hall is drawn over the banner hanging in front.",
+      "diagram_ascii": "eye o-------------------------------> ray = origin + t * direction\n          |           |          |\n       t = 2.0     t = 3.5    t = 7.1\n       banner       stairs      wall\n\nclosest hit = smallest t with tMin < t < tMax  ->  banner, t = 2.0\n   tMin = near cutoff, tMax = far cutoff (only hits between them count)",
+      "mental_model": [
+        {
+          "label": "A ray is a start point plus steps along a direction",
+          "explanation": "Every point on a ray is origin + t * direction. The single number t counts steps of the direction vector, which equals physical distance only when that vector has length 1; either way a smaller t is nearer, so comparing two surfaces means comparing two values of t. With hits at 2.0, 3.5 and 7.1, the banner at 2.0 is what the eye sees."
+        },
+        {
+          "label": "Closest hit means smallest t in a window",
+          "explanation": "Only hits with tMin < t < tMax count, where tMin is the near cutoff and tMax the far cutoff. Each accepted hit lowers tMax to its own t, so anything farther is rejected from then on. Loop order stops mattering: once every triangle is tested, tMax holds the true nearest distance."
+        },
+        {
+          "label": "Brute force is correct but unaffordable",
+          "explanation": "Testing all 1.8 million triangles for each of 2.5 billion rays is the reference answer every faster method must reproduce exactly. Speed comes from proving cheaply that most triangles cannot beat the current tMax, never from guessing."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const hits = [7.1, 2.0, 3.5];   // distances along one ray, in test order\nlet best = null;\nfor (const t of hits) {\n  if (best === null) best = t;  // keep the first hit we find\n}\nconsole.log(best);",
+        "question": "The banner is at distance 2.0, the staircase at 3.5 and the wall at 7.1. What does this loop print, and which surface would the pixel show?",
+        "why_intuition_fails": "It prints 7.1, the wall. Intuition says the loop finds the hit, but triangles are stored in memory order, not in order along the ray, so the first hit found is rarely the nearest. The loop must compare distances and accept a hit only when t is below the best so far. A found hit proves something is there, not that nothing is nearer."
+      },
+      "one_variable_flip": {
+        "change": "Replace the condition best === null with best === null || t < best, so a hit is kept only when it is nearer than the best so far.",
+        "before_after": "Before: prints 7.1 and the pixel shows the wall through the banner. After: best goes to 7.1, then 2.0, stays 2.0 when 3.5 arrives, and the pixel shows the banner.",
+        "mental_model_check": "If the hits arrived in the order 2.0, 3.5, 7.1 instead, would the original loop have printed the right answer, and would that make it correct?",
+        "expected_insight": "It would print 2.0 by luck of ordering. Correctness cannot depend on storage order. Comparing against the running minimum makes the answer independent of the order in which triangles are tested, which is exactly the freedom a faster search structure needs in order to skip and reorder work."
+      },
+      "transfer_check": {
+        "prompt": "A ride-hailing service must find the nearest available driver to a rider among 40,000 drivers. How does the closest-hit rule, including the shrinking upper limit, map onto that search, and what would returning the first driver found within 5 km get wrong?",
+        "answer_key": "Distance along the ray becomes travel distance to the rider. Keep a running best and discard any candidate, or any whole map cell (one square of a grid laid over the city), whose minimum possible distance is not below it. Returning the first driver inside 5 km is the first-hit bug: valid, but usually not nearest. What differs is that drivers move, so the stored table of which driver is in which square is soon out of date and must be refreshed."
+      },
+      "takeaways": [
+        "The closest hit is the smallest t inside an open window, and every accepted hit shrinks that window for all later tests.",
+        "A correct answer must not depend on the order triangles are tested in; brute force over every triangle is the reference all optimisations are checked against.",
+        "Finding a hit and finding the nearest hit are different questions, and confusing them makes far surfaces show through near ones."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-boxes-around-triangles",
+      "title": "Module 2 — Boxes Around Triangles: Skipping Work With a Cheap Test",
+      "read_minutes": 6,
+      "stakes_hook": "Testing a ray against a triangle takes about 30 arithmetic operations. Testing it against a box whose sides line up with the x, y and z axes takes about 12, and one box can stand in for 10,000 triangles. If the ray misses the box it misses everything inside, and 10,000 tests are skipped for the price of one. Nest boxes inside boxes and a 1.8 million triangle scene needs roughly 40 box tests and 9 triangle tests per ray. One sloppy comparison in that box test, though, and a wall grows cracks 1 pixel wide.",
+      "diagram_ascii": "            [ root box: whole scene ]\n             /                     \\\n   [ box L: 900k tris ]      [ box R: 900k tris ]\n     /          \\                /          \\\n [ leaf ]    [ leaf ]        [ leaf ]    [ leaf ]\n  2 tris      3 tris          1 tri       4 tris\n\n ray misses box R  ->  900,000 triangles skipped by one test",
+      "mental_model": [
+        {
+          "label": "A box is three pairs of parallel planes",
+          "explanation": "For each axis the ray lies between the two planes for an interval of t. On x that might be 2 to 6, on y 3 to 9, on z 1 to 5. The ray is inside the box only where all three overlap: from 3 to 5."
+        },
+        {
+          "label": "Miss when the intervals stop overlapping",
+          "explanation": "Keep near as the largest entry and far as the smallest exit. If near ever exceeds far, the ray misses. Boxes are closed: near equal to far still counts, so a ray sliding along a face reaches the triangles lying in it."
+        },
+        {
+          "label": "A tree of boxes: bounding volume hierarchy (BVH)",
+          "explanation": "Each inner node stores a box that encloses both children; each leaf stores a few triangles. One rule keeps answers correct: a node's box must contain every triangle beneath it. Tightness only affects speed."
+        },
+        {
+          "label": "Zero direction needs its own rule",
+          "explanation": "A ray travelling exactly along z has x direction 0. Dividing gives infinities, and if the origin sits exactly on a plane, 0 times infinity is NaN, which fails every ordered comparison (<, >, <=, >=). Decide that axis directly: origin between the planes, or miss."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const dirX = 0, originX = 2;          // ray runs parallel to the x planes\nconst minX = 2, maxX = 5;             // origin sits exactly on the min plane\nconst tA = (minX - originX) * (1 / dirX);\nconst tB = (maxX - originX) * (1 / dirX);\nconsole.log(tA, tB, Math.max(0, Math.min(tA, tB)));",
+        "question": "The origin lies on the box's face and the ray runs along it, so it should count as inside. What three values does the last line print?",
+        "why_intuition_fails": "It prints NaN Infinity NaN. Zero times infinity has no defined value, so tA is NaN, and Math.min and Math.max pass NaN straight through. Every later ordered comparison with NaN (<, >, <=, >=) is false, so depending on how the test is written the box is silently dropped or wrongly kept. Intuition trusts that infinities just work; they do, except exactly on the plane."
+      },
+      "one_variable_flip": {
+        "change": "Add one branch before the divide: when dirX is 0, skip the arithmetic and miss only if originX is below minX or above maxX.",
+        "before_after": "Before: near becomes NaN and the wall inside the box disappears along a line 1 pixel wide. After: originX = 2 lies within 2..5, the axis is skipped, near and far stay finite, and the wall renders.",
+        "mental_model_check": "With the branch in place, what should happen for originX = 1.999 and dirX = 0, and why does that need no further special handling?",
+        "expected_insight": "The ray is outside the slab and can never enter it, so the box is missed. The branch replaces arithmetic that has no meaningful answer with the geometric fact it stood for: a ray parallel to two planes is either between them for its whole length or never."
+      },
+      "transfer_check": {
+        "prompt": "A database stores the minimum and maximum order date for each 1 GB file of a table, and a query asks for orders from one week. How is skipping files by their date range the same idea as skipping triangles by their box, and what is the one property that must never be violated?",
+        "answer_key": "The minimum and maximum dates are a one-dimensional bounding box. If the query range misses it, no row inside can match and the file is skipped. The inviolable property is containment: every row's date must lie inside the recorded range. A stale range that excludes a row silently loses data, exactly like a box that fails to enclose its triangle."
+      },
+      "takeaways": [
+        "A bounding box is a promise that nothing inside can be hit unless the box is hit; break containment and geometry vanishes without any error.",
+        "The box test intersects three t intervals; treat boxes as closed and give zero direction components an explicit inside-or-miss rule.",
+        "Tight boxes buy speed and enclosing boxes buy correctness, and only the second of those is non-negotiable."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-pricing-a-split-by-surface-area",
+      "title": "Module 3 — Where to Cut: Pricing a Split by Surface Area",
+      "read_minutes": 7,
+      "stakes_hook": "Two trees built over the same 1.8 million triangles can differ sevenfold in speed: one averages 61 triangle tests per ray, the other 9. The slow builder halves every group by triangle count. The fast one asks a pricing question at each cut: how likely is a ray to enter each child box, and how much work waits inside? Put four hangar walls and a 10,000 triangle engine in the same group, cut by count, and every ray crossing the empty hangar pays for engine parts it never comes near.",
+      "diagram_ascii": " parent box: area A, N triangles\n +----------------------------------------------+\n | o o        <--- empty gap --->       ooooo   |\n | o                                    ooooo   |\n +----------------------------------------------+\n   left: area AL, NL tris       right: area AR, NR tris\n cost(split) = 1 + (AL / A) * NL + (AR / A) * NR\n cost(leaf)  = N         split only if cost(split) < N",
+      "mental_model": [
+        {
+          "label": "Chance of entering a box follows its area",
+          "explanation": "For rays arriving from random directions, the chance that a ray which hits the parent also hits a child equals the child's surface area divided by the parent's. A child with a tenth of the area is entered by roughly a tenth of the rays."
+        },
+        {
+          "label": "The surface area heuristic (SAH) prices a cut",
+          "explanation": "Expected cost is one box step plus, for each child, its area share times its triangle count. With child areas 2 and 30 inside a parent of 100, holding 2 and 10 triangles, the cost is 1 + 0.02 * 2 + 0.3 * 10 = 4.04, against 12 for a leaf."
+        },
+        {
+          "label": "Make a leaf when splitting does not pay",
+          "explanation": "Two halves of one quad fill the same box, so a split costs 1 + 1 + 1 = 3 against 2 for the leaf, and the builder keeps the leaf. The same comparison stops recursion on 200,000 decals stacked at one spot."
+        },
+        {
+          "label": "Every accepted cut must make progress",
+          "explanation": "Both sides must receive at least one triangle. A cut that leaves one side empty hands the same set to the next level, and the build never ends. Fall back to a leaf or an even split by count."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const A = 100, n = 12;                       // parent area, triangle count\nconst gapCut    = 1 + (2 / A) * 2 + (30 / A) * 10;\nconst medianCut = 1 + (70 / A) * 6 + (60 / A) * 6;\nconsole.log(gapCut.toFixed(2), medianCut.toFixed(2), n);",
+        "question": "Twelve triangles sit in a parent of area 100: two on the left, a gap, then ten on the right. Which of the three printed costs is lowest, and how badly does the even 6 and 6 cut lose?",
+        "why_intuition_fails": "It prints 4.04 8.80 12. The gap cut costs 4.04, the median cut 8.80 and the leaf 12. An even split feels fair, but its left child must stretch across the empty gap to reach four of the right-hand triangles, so its box has area 70 and most rays enter it. Balance by count ignores where rays go; area predicts that."
+      },
+      "one_variable_flip": {
+        "change": "Replace the area ratios with triangle-count ratios, so each child's weight is its share of the triangles instead of its share of the surface area.",
+        "before_after": "Before: gap cut 4.04, median 8.80, so the builder cuts at the gap. After: the gap cut scores 1 + (2/12) * 2 + (10/12) * 10 = 9.67 and the median scores 1 + 3 + 3 = 7, so the builder cuts at the median.",
+        "mental_model_check": "After the flip, which child box does a ray crossing the empty gap enter, and how many triangles might it test for nothing?",
+        "expected_insight": "It enters the stretched left child, which now holds six triangles spread across the gap, and may test all six. Count ratios say nothing about how often rays reach a box. Restoring area ratios makes the cost track actual ray traffic, which pulls cuts into empty space."
+      },
+      "transfer_check": {
+        "prompt": "A warehouse must decide which products to shelve near the packing desk. Walking to an aisle costs time in proportion to how often orders send a picker there and how many items must be searched once inside. How does the split-pricing formula map onto aisle design, and where does the analogy break?",
+        "answer_key": "Aisle visit probability plays the role of area share and items searched per visit plays triangle count; expected cost is the sum of probability times work, plus a fixed walking step. Group rarely ordered bulk away from fast movers. It breaks where the probability model does: order frequency is measured, whereas the area rule assumes uniformly random rays and misjudges parallel ones."
+      },
+      "takeaways": [
+        "Price a split as one step plus each child's area share times its triangle count, and split only when that beats testing every triangle in a leaf.",
+        "The area rule assumes rays from all directions; for parallel rays the projected area along that direction is what predicts hits.",
+        "A builder is only guaranteed to finish if every accepted cut puts at least one triangle on each side, with a leaf or even-count fallback otherwise."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-nearest-first-then-tighten",
+      "title": "Module 4 — Nearest First, Then Tighten: Traversal and Shadow Queries",
+      "read_minutes": 7,
+      "stakes_hook": "A good tree still gives wrong pictures if you walk it carelessly. One studio shipped a traversal change that cut box tests by 22 percent and passed review; overnight, 3.1 percent of pixels in an atrium shot showed the staircase through a banner. The walk stopped at the first hit in the first box it entered. Shadow rays have the opposite problem: they only need a yes or no, yet many renderers make them find the nearest blocker, and a third of the frame time goes to answers nobody uses.",
+      "diagram_ascii": " ray o---[ box A ............ x (t=6) ]\n            [ box B   x (t=4) ......... ]    A entered at t=1, B at t=2\n visit A first: hit at 6    ->  tMax = 6\n B enters at 2 < 6          ->  must still search B  ->  hit 4, tMax = 4\n box C enters at 9 >= 4     ->  skipped whole\n shadow ray: any hit with t in (eps, 1 - eps)  ->  stop, answer: blocked",
+      "mental_model": [
+        {
+          "label": "Entry order is not hit order",
+          "explanation": "Box A may be entered at t = 1 and box B at t = 2, yet A's triangle is hit at 6 and B's at 4, because sibling boxes overlap. A hit in the first box does not excuse you from the second."
+        },
+        {
+          "label": "The far limit is the pruning tool",
+          "explanation": "After a hit at 6, set tMax to 6. Any box entered at or beyond tMax cannot contain a closer hit and is skipped whole. Visiting the nearer child first finds a small tMax early, so more boxes get skipped."
+        },
+        {
+          "label": "Shadow queries stop at the first blocker",
+          "explanation": "Aim the ray from the surface point to the light so t = 1 is the light. Any hit strictly between a small epsilon and 1 means shadow; return immediately. Hits beyond 1, like a ceiling above a lamp, do not count."
+        },
+        {
+          "label": "Start shadow rays off the surface",
+          "explanation": "Rounding leaves the hit point a hair above or below the true surface. Starting there re-hits the same surface and speckles it black. Nudge the origin along the surface normal, toward the side the light is on."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "let tMax = Infinity, best = null;\nconst boxes = [{ enter: 1, hit: 6 }, { enter: 2, hit: 4 }, { enter: 9, hit: 10 }];\nfor (const b of boxes) {\n  if (best !== null) break;            // nearer box already gave a hit\n  if (b.hit < tMax) { best = b.hit; tMax = b.hit; }\n}",
+        "question": "The boxes are visited in order of entry distance and the true nearest hit is at 4. What value does best hold when this loop ends, and which line is responsible?",
+        "why_intuition_fails": "It ends with 6. Sorting by entry distance feels like sorting by hit distance, so breaking after the first hit seems safe. But the second box is entered at 2, well before the hit at 6, and holds a triangle at 4. The break discards it. The loop should compare each box's entry with tMax instead: 2 is below 6, so search it; 9 is not below 4, so skip it."
+      },
+      "one_variable_flip": {
+        "change": "Replace the break on best !== null with a continue on b.enter >= tMax, so a box is skipped only when it begins at or beyond the best hit so far.",
+        "before_after": "Before: best is 6 after testing one box. After: box two is searched because 2 < 6, best becomes 4, box three is skipped because 9 >= 4, and best is 4 after testing two boxes.",
+        "mental_model_check": "Would the flipped loop still end with 4 if the boxes were visited in the opposite order, and what would change about the amount of work?",
+        "expected_insight": "Yes. Pruning on entry against tMax never discards a box that could hold a closer hit, so any visit order is correct. Order only affects cost: far-first finds 10, then 4, and searches all three boxes. Correctness comes from the bound; nearest-first is the optimisation."
+      },
+      "transfer_check": {
+        "prompt": "A flight-search site queries 30 airline systems for the cheapest fare, and each airline publishes a guaranteed minimum price for a route. How do the far limit and the shadow-style early exit map onto two different questions a traveller might ask, and when is stopping at the first answer legitimate?",
+        "answer_key": "Cheapest fare is closest hit: keep the best price so far and skip any airline whose published minimum is not below it; an early answer never excuses checking an airline whose minimum is lower. Asking whether any fare exists under 300 is the shadow query: the first qualifying fare ends the search. Stopping at the first answer is legitimate only for existence questions. A minimum query may also stop early, by branch-and-bound, but only once every remaining published minimum is at or above the best price found."
+      },
+      "takeaways": [
+        "Prune a subtree only when its box entry distance is at or beyond the current far limit, never because an earlier box already produced a hit.",
+        "Visiting the nearer child first is a speed choice that tightens the limit sooner; the answer must be the same in any order.",
+        "Occlusion is an existence question on a bounded segment: stop at the first blocker, ignore anything beyond the light, and start off the surface along its normal."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-glass-without-lost-light",
+      "title": "Module 5 — Glass Without Lost Light: Bending, Reflecting and Ending Paths",
+      "read_minutes": 8,
+      "stakes_hook": "Overnight, 41 of 960 frames of a glass chess set failed quality control. Each carried up to 9,000 pixels whose value was not a number at all, and one such sample ruins a 512-sample average for good. Every bad sample came from light inside the glass striking a flat face at a steep angle, where the bending formula asks for the square root of a negative number. Physically nothing strange happens there: the face acts as a perfect mirror. The code simply had no branch for it.",
+      "diagram_ascii": "        air   (index 1.0)           sin(out) = 1.5 * sin(in)\n ------------------------------------------------ face\n        glass (index 1.5)\n   in = 30.0 deg -> sin(out) = 0.75 -> bends out, a little reflects\n   in = 41.8 deg -> sin(out) = 1.00 -> skims the face (critical angle)\n   in = 60.0 deg -> sin(out) = 1.30 -> impossible: all light reflects\n   reflected share R + transmitted share T = 1 at every hit",
+      "mental_model": [
+        {
+          "label": "Snell's law fixes the outgoing sine",
+          "explanation": "Crossing from index n1 to n2, n1 * sin(in) = n2 * sin(out). Leaving glass of index 1.5 at 30 degrees gives sin(out) = 0.75, about 48.6 degrees, so the ray bends away from the normal."
+        },
+        {
+          "label": "Total internal reflection: the no-solution case",
+          "explanation": "At 60 degrees inside glass the law demands sin(out) = 1.30, and no angle has that sine. No transmitted ray exists, reflectance is exactly 1, and the path must reflect. The same holds for any hit beyond 41.8 degrees."
+        },
+        {
+          "label": "Fresnel splits energy and the shares sum to 1",
+          "explanation": "At each face a fraction R reflects and 1 - R transmits; R is about 4 percent head-on and climbs to 100 percent at grazing angles. Choosing reflection with probability R keeps the path weight at 1."
+        },
+        {
+          "label": "End paths by chance, not by a cap",
+          "explanation": "Stopping at 8 bounces returns black for trapped light and darkens glass. Instead continue with probability p and divide the survivor's weight by p; the average is unchanged and only the noise grows."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const eta = 1.5, sinIn = Math.sin(Math.PI / 3);   // inside glass, 60 degrees\nconst sinOutSq = (eta * sinIn) ** 2;\nconst cosOut = Math.sqrt(1 - sinOutSq);\nconsole.log(sinOutSq.toFixed(4), cosOut);",
+        "question": "Light inside glass of index 1.5 meets a face at 60 degrees from the normal. What two values are printed, and what direction does the transmitted ray get?",
+        "why_intuition_fails": "It prints 1.6875 and NaN. The square root of 1 - 1.6875 is not a number, and every direction built from it is NaN too. Intuition expects a very bent ray skimming the surface; in fact there is no transmitted ray at all. The NaN then spreads through every later bounce and into the pixel average, which is why one sample ruins 512."
+      },
+      "one_variable_flip": {
+        "change": "Insert a single check before the square root: if sinOutSq is greater than 1, return no transmitted ray and let the caller reflect with reflectance 1.",
+        "before_after": "Before: cosOut is NaN and the pixel's 512-sample average becomes NaN. After: the function reports no refraction, the path mirrors off the face with weight 1, and inside a slab with parallel faces and no absorption a 60 degree ray stays trapped for 1,000 bounces at full energy.",
+        "mental_model_check": "Why is clamping the negative value to zero, which also removes the NaN, the wrong single change to make here?",
+        "expected_insight": "Clamping invents a ray skimming along the face and lets energy escape through a surface that should trap it, so facets lose their bright internal reflections. Returning no transmitted ray matches the physics: all arriving energy goes to the mirror direction, and R + T = 1 still holds."
+      },
+      "transfer_check": {
+        "prompt": "A monitoring system can store only 1 percent of request records. One design keeps the first 10,000 records each minute and drops the rest; another keeps each record with probability 0.01 and counts every kept record as 100. Which design matches a hard bounce cap, which matches probabilistic path termination, and what does each do to reported totals?",
+        "answer_key": "Keeping the first 10,000 is the hard cap: everything after the cutoff contributes zero, so totals are biased low, worst in busy minutes, like dark glass. Keeping with probability 0.01 and weighting by 100 is the reweighted survivor: totals are right on average with added noise. What differs: light paths choose the probability from their weight, records usually use a fixed rate."
+      },
+      "takeaways": [
+        "When Snell's law has no solution there is no transmitted ray: reflect everything with reflectance exactly 1, and never clamp the square root.",
+        "At every interface reflected plus transmitted energy equals what arrived; sampling one branch with its own probability keeps the path weight unbiased.",
+        "A hard bounce cap throws energy away and darkens the image; probabilistic termination with survivors divided by their survival chance preserves the average at the cost of noise."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Ray-Primitive Tests & Numerical Robustness"
+      },
+      {
+        "id": "D2",
+        "title": "Building the Tree: Area-Weighted Split Costs"
+      },
+      {
+        "id": "D3",
+        "title": "Traversal, Closest-Hit & Occlusion Queries"
+      },
+      {
+        "id": "D4",
+        "title": "Glass, Energy Conservation & Path Termination"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "Dark Speckle on Distant Hillsides",
+        "scenario": "A 6 km terrain renders with float32 hit points. Directly lit hillsides 5 km from the origin show dark speckle on 12% of pixels, while terrain near the origin is clean. Shadow rays currently start at the hit point plus 1e-5 m along the direction toward the light. A 3 mm glass pane near the origin must keep casting its shadow. Which change removes the speckle without losing the pane's shadow?",
+        "options": {
+          "A": "Raise the fixed offset to 1e-2 units along the direction toward the light, so the shadow ray origin clears float32 rounding everywhere in the 6 km scene.",
+          "B": "Keep the origin on the surface but ignore any shadow hit whose triangle index equals the one the camera ray struck, leaving all the other triangles in the scene eligible as blockers.",
+          "C": "Offset the origin along the surface normal, on the light's side, by an amount scaled to the hit point's rounding error, so it grows far out and stays tiny near the origin.",
+          "D": "Start shadow rays at the light instead and travel toward the surface, ending the search a fixed 1e-5 units short of the hit point's distance from the light."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "One-Pixel Cracks Through an Axis-Aligned Wall",
+        "scenario": "A wall whose faces sit exactly on integer world coordinates shows 1-pixel cracks in 0.4% of frames. The cracks vanish when the tree is bypassed. Logging shows the failing rays have direction x exactly 0 and origin x exactly equal to a box's min.x, so the box test computes (min.x - origin.x) * (1 / 0). Shadow rays in this renderer use a near limit of 1e-4. What is the right repair?",
+        "options": {
+          "A": "Handle a zero direction component explicitly: the ray is inside that pair of planes if its origin lies between them, ends included, and misses the box otherwise, with no division.",
+          "B": "Add 1e-9 to every direction component before taking reciprocals, so that no division by zero can ever occur in the box test and the existing minimum and maximum comparisons keep working unchanged.",
+          "C": "Grow every box by 1e-4 on all six sides at build time, so that a ray origin can no longer sit exactly on a box plane while the tree is being traversed.",
+          "D": "Replace any NaN produced by the multiply with zero, on the grounds that zero times infinity should behave as zero distance to the plane for both the entry value and the exit value on that axis."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "A Scanned Statue Turns Transparent",
+        "scenario": "A scanned statue has 4 million triangles with edges near 1e-4 units. After import, over 90% of its pixels show the background through the surface. The triangle test rejects a ray as parallel when |det| < 1e-8, where det is the triple product of the ray direction and the two edge vectors. Test models with 0.5 unit edges render perfectly in the same scene. The scan also contains valid sliver triangles whose two edges meet at 1e-9 radians, and a ray striking one head-on must still hit. What should change?",
+        "options": {
+          "A": "Compare |det| with 1e-8 times the lengths of both edges and of the direction, on the grounds that dividing out those three lengths leaves a pure angle at every triangle size.",
+          "B": "Lower the fixed threshold to 1e-20 so that triangles with 1e-4 edges pass, accepting that triangles with 100 unit edges are now judged by the same absolute cutoff.",
+          "C": "Remove the parallel test entirely and rely on the barycentric range checks, since a truly parallel ray will produce coordinates outside the range zero to one anyway.",
+          "D": "Compare |det| with 1e-8 times the length of the edges' cross product times the direction length, and reject zero-area triangles in a separate check."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "Empty-Hangar Rays Pay for the Engine",
+        "scenario": "A hangar scene has 4 wall triangles spanning 200 m and a 10,000-triangle engine inside a 2 m cube in one corner. The builder splits every node at the median triangle count on its longest axis, and rays crossing the empty hangar average 26 triangle tests. The frame budget allows about 6. The studio requires one general-purpose builder for every scene, with no per-scene thresholds and no hand-built trees. Which builder change addresses the cause?",
+        "options": {
+          "A": "Keep the median cut but lower the maximum leaf size from 8 triangles to 1, so that every ray which reaches a leaf performs at most one triangle test there.",
+          "B": "Build two separate trees, one for triangles larger than 10 m and one for everything else, and trace every ray through both trees in turn, keeping whichever of the two reported hits is nearer.",
+          "C": "Cut every node at the spatial midpoint of its longest axis instead of the median count, relying on that to keep the two child boxes from overlapping along that axis.",
+          "D": "Score each candidate cut by child box surface area times child triangle count, so the engine's small box is split from the walls early and rarely entered."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "The Build Job That Never Finishes",
+        "scenario": "An artist stacks 200,000 decal quads at exactly the same position. The build job, which normally finishes in 40 s, hits its 16 GB memory limit and is killed. The builder sorts centroids into 16 buckets per axis and recurses on both sides of the cheapest boundary. Logs show a node of 400,000 triangles producing children of 400,000 and 0 triangles, over and over. What must the builder guarantee?",
+        "options": {
+          "A": "Raise the bucket count from 16 to 256 per axis, so that centroids which share a bucket today are separated into different buckets and every cut makes progress.",
+          "B": "Accept a cut only when both sides receive at least one triangle and its cost beats leaving the node whole; otherwise make a leaf or split evenly by count, under a depth cap.",
+          "C": "Add a random jitter of 1e-6 to every centroid before bucketing, so that identical centroids land in different buckets and the recursion always divides the set.",
+          "D": "Detect the empty child and retry the same node on the next axis, cycling through the three axes until one of them yields two children that are both non-empty."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "Refit or Rebuild for Deforming Cloth",
+        "scenario": "A cloth simulation of 120,000 triangles deforms every frame. Rebuilding the tree with full area-cost sweeps takes 180 ms and can be split into slices across frames; a fresh tree traces in 32 ms. Refitting boxes bottom-up takes 6 ms. Tracing costs 45 ms once the tree's area-weighted cost reaches 1.4 times its post-rebuild value; after 300 refit-only frames, box tests per ray have grown from 38 to 210 and tracing has tripled to 95 ms. A median-cut rebuild takes 15 ms, but its trees trace in 130 ms. The budget is 120 ms per frame for build plus trace. Which policy stays inside the budget indefinitely?",
+        "options": {
+          "A": "Refit every frame and never rebuild, because refitting keeps every box tight around its own triangles and therefore preserves the quality of the original cuts indefinitely.",
+          "B": "Rebuild from scratch every frame using the full sweeps, because only a fresh build can guarantee that box tests per ray return to the original figure of 38 and tracing to 32 ms.",
+          "C": "Rebuild every frame using median cuts on the longest axis, which completes in roughly 15 ms and avoids the expense of evaluating any surface areas at all.",
+          "D": "Refit every frame, track the tree's area-weighted cost against its value at the last rebuild, and past a ratio of 1.4 rebuild in 60 ms slices over three frames."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "A Staircase Shows Through a Banner",
+        "scenario": "A traversal change cut box tests per ray by 22% and was approved. Now 3.1% of pixels in a 1.8M-triangle atrium differ from the brute-force frame, always showing a real surface that is farther than the true one. The code visits the child whose box the ray enters first and skips the second child whenever the first returned a hit. Which rule restores correctness while keeping most of the saving?",
+        "options": {
+          "A": "After a hit, shrink the ray's far limit to that hit distance and still consider the second child, skipping it only when its box entry distance is not below the current far limit.",
+          "B": "Visit both children unconditionally in a fixed left-then-right order and keep whichever hit has the smaller distance, dropping the entry-distance comparison from the traversal altogether.",
+          "C": "Order the two children by the distance to the centres of their boxes instead of by entry distance, and keep skipping the second child after any hit in the first.",
+          "D": "Keep the early exit, but apply it only when the hit triangle's own bounding box does not overlap the second child's box on any of the three axes."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "Shadow Rays Cost as Much as Camera Rays",
+        "scenario": "A frame traces 2 million camera rays and 6 million shadow rays toward 3 lights. Profiling shows shadow rays cost 1.9 microseconds each, the same as camera rays, because they call the closest-hit routine and then compare the hit distance with the light distance. 70% of shadow rays are blocked, and a blocked ray spends on average 1.0 of its 1.9 microseconds after first touching a blocker in front of the light. Images are correct. The team needs 25% off total trace time without changing a single pixel. What do you change?",
+        "options": {
+          "A": "Trace shadow rays toward only one randomly chosen light per pixel and multiply the result by 3, which cuts the shadow ray count from 6 million to 2 million and total rays from 8 million to 4 million.",
+          "B": "Keep the closest-hit routine but cap its traversal at 64 node visits per shadow ray, treating any ray that reaches the cap as reaching the light unblocked.",
+          "C": "Give shadow rays their own query that limits the search to the segment between surface and light and returns as soon as any triangle inside it is hit, with no nearest-hit bookkeeping.",
+          "D": "Reuse the camera ray's closest-hit record for the shadow test, reporting the point as lit whenever the camera hit is nearer to the eye than the light is."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "A Tabletop Renders Black Indoors",
+        "scenario": "An interior scene lit by a point lamp 2.5 m above a table renders the whole tabletop black, although nothing sits between table and lamp. The room's ceiling is 2.9 m above the table. Outdoor scenes lit by a sun placed 10,000 m away look right. For one table pixel the debug log shows the shadow routine starting 2e-4 m above the surface along the normal and returning a blocker at distance 2.9 m. Which diagnosis fits every observation?",
+        "options": {
+          "A": "The normal offset is too small for an indoor scene, so every shadow ray hits the tabletop it started from; the offset should be raised until the table lights up.",
+          "B": "The query accepts hits beyond the lamp, so the ceiling counts as a blocker; only hits strictly between the offset origin and the lamp's own distance may count.",
+          "C": "The query's near limit is too large for a 2.5 m distance and skips the lamp itself; lowering it to 1e-9 lets the query find the light and report it visible.",
+          "D": "The lamp sits inside the room's bounding box, so the box test rejects the ray at its origin; lights inside the scene bounds need the box test disabled for shadow rays."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "Poisoned Pixels in the Glass Chess Set",
+        "scenario": "41 of 960 frames of a glass chess set fail the denoiser gate with 300 to 9,000 NaN pixels each, all inside flat-sided pieces; glass spheres are clean. Every bad sample belongs to a path inside glass of index 1.5 that meets a face at more than 42 degrees from the normal. The refraction routine takes the square root of 1 minus the squared sine on the far side. What is the correct repair?",
+        "options": {
+          "A": "When the far-side squared sine exceeds 1, report that no transmitted ray exists, set reflectance to exactly 1, and send the whole path along the mirror direction.",
+          "B": "Clamp the value under the square root at zero, so that the transmitted ray leaves along the surface and the path continues outside the glass with its weight unchanged.",
+          "C": "After each bounce, test the path's radiance for NaN and replace it with zero, so that a bad sample contributes black instead of poisoning the pixel's 512-sample average.",
+          "D": "Terminate any path that strikes a glass face beyond 42 degrees and return the environment colour, since such paths carry little energy at steep angles of incidence."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "A Diamond That Renders Too Dark",
+        "scenario": "A diamond of index 2.42 with 57 facets renders 9% darker than the reference photograph, and 6% of its pixels end at the 8-bounce cap. Raising the cap to 64 fixes the brightness but triples render time for the whole frame, including the 80% of pixels that never touch the diamond. The estimator must be unbiased, and any remaining parameter will be tuned to keep render time near the original budget. Which termination scheme do you choose?",
+        "options": {
+          "A": "Keep the 8-bounce cap and multiply every diamond pixel by 1.09 in compositing, matching the measured brightness difference against the reference photograph exactly.",
+          "B": "Raise the cap to 64 only for paths whose first hit is the diamond and keep 8 elsewhere, still returning black for any path that reaches its cap.",
+          "C": "After a few bounces, continue each path with a probability tied to its current weight and divide the weight of survivors by that probability, leaving the expected value unchanged.",
+          "D": "At the cap, return the average radiance of the paths that already finished in the same pixel, as an estimate of what the truncated path would have gathered."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "Glass That Is Too Transparent at Grazing Angles",
+        "scenario": "Unpolarized light striking a single air-to-glass interface of index 1.5 at 87 degrees from the normal reflects 74.24% and transmits 25.76%. The renderer may spawn at most 1 secondary ray per bounce. It picks reflection or refraction with a fixed 50% probability and leaves the path weight at 1 either way. A white-furnace test, where every path should return exactly 1.0, passes; yet the glass looks too transparent at grazing angles. What should the sampling do?",
+        "options": {
+          "A": "Always follow both the reflected and the refracted ray at every glass hit, each carrying its own Fresnel share, with no limit on how many rays one path may spawn.",
+          "B": "Choose reflection with probability equal to the Fresnel reflectance and leave the weight at 1, or keep the 50% choice and weight by reflectance over 0.5 or transmittance over 0.5.",
+          "C": "Keep the 50% choice with weight 1, but multiply reflected paths by the Fresnel reflectance while leaving refracted paths at full weight, so reflections are scaled correctly.",
+          "D": "Keep the 50% choice and raise samples per pixel from 512 to 4,096, because a passing furnace test shows the estimator is unbiased and merely noisy."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "tier": "Core Mechanism Lab",
+      "title": "A Farther Triangle Wins the Closest-Hit Query",
+      "pager_alert": "SEV-2 RENDER REGRESSION: after last night's traversal speed-up, 3.1% of pixels in the 1.8M-triangle atrium shot differ from the brute-force golden frame. The banner hanging in front of the staircase shows the staircase through it in ragged patches, and the patches move when the camera crosses the hall. Box tests per ray fell 22%, which is how the change got approved. Depth-error histogram: every bad pixel reports a real hit that is FARTHER than the true surface, never nearer, and never a miss. A scene of widely spaced panels renders bit-identical. Bisect lands on that one commit to solution.mjs.",
+      "observable_symptom": "Well-separated geometry renders correctly, but where sibling bounding boxes overlap along the ray the query returns a genuine hit that lies farther away than the true closest surface.",
+      "socratic_rules": [
+        "Before editing solution.mjs, pick the failing two-triangle test and write down both box entry distances and both triangle hit distances along the ray.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Make the smallest change that restores correctness, run ftl verify, and explain why the ray stopped by the first of 64 walls still tests only a handful of triangles."
+      ],
+      "socratic_nudges": [
+        "What does the distance at which a ray enters a box promise about where the triangles inside that box are hit?",
+        "Sketch two sibling boxes that overlap along the ray. Can the box the ray enters second hold the closer triangle?",
+        "Once you hold a hit, which single number lets you discard a subtree safely without assuming anything about visit order?"
+      ],
+      "invariants": [
+        "[INV-1] Separated walls: the nearest wall along the ray wins in both directions",
+        "[INV-2] Overlapping sibling boxes: a nearer triangle inside the later-entered box still wins",
+        "[INV-3] Closest hit equals an independent brute-force answer for 400 rays through a 240-triangle soup",
+        "[INV-4] A near hit tightens far: subtrees beyond the hit are never tested, and the tests that ran are counted",
+        "[INV-5] Segment queries honour the open (near, far) interval used by shadow rays",
+        "[INV-6] Triangle size does not change the answer: legs from 1e-7 to 1e4 are hit at the hand-computed distance"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "7cc7dd0ef6130edbe6e57869b16e1d3b114bdad2f47c0a9535c47f3975724df3"
+    },
+    {
+      "id": "case-2",
+      "tier": "Fault Diagnosis Lab",
+      "title": "Poisoned Pixels Inside Flat-Sided Glass",
+      "pager_alert": "SEV-2 RENDER FARM ALERT: 41 of 960 frames in the glass chess-set turntable failed the denoiser gate overnight. Each failed frame carries between 300 and 9,000 pixels whose accumulated radiance is NaN, clustered along the inside edges of the glass rook and king. One bad sample poisons a whole 512-sample pixel average, so the speckles never converge away. The glass spheres in the same shot are spotless. Camera rays entering glass look fine; every bad sample belongs to a path already inside a flat-sided piece that strikes a neighbouring face obliquely, far from that face's normal. The white-furnace regression (600 seeded paths through a glass cube, 64 bounces allowed, each expected to return 1.0) now fails against solution.mjs.",
+      "observable_symptom": "Rays entering glass, and rays leaving it close to the face normal, behave correctly; a ray inside the glass that meets a face far from the normal continues with a non-finite direction and a reflectance that is not a probability.",
+      "socratic_rules": [
+        "Before editing solution.mjs, work out by hand the steepest angle at which light can leave glass of index 1.5, then predict which test angles fail.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Repair the place where the first bad number is produced instead of filtering bad values later in the bounce loop, then run ftl verify."
+      ],
+      "socratic_nudges": [
+        "For light inside glass heading toward air, what does Snell's law demand of the sine on the air side as the inside angle grows?",
+        "Which function is the first to produce a non-finite number, and which input made it do so?",
+        "When no outgoing direction exists, where must all of the arriving energy go, and how do the callers already expect to be told?"
+      ],
+      "invariants": [
+        "[INV-1] Entering glass obeys Snell's law for indices 1.33, 1.5 and 2.4",
+        "[INV-2] Oblique reflectance follows the Fresnel curve for each index, from either side",
+        "[INV-3] Leaving glass below the critical angle retraces the entering path with equal reflectance",
+        "[INV-4] Past the critical angle there is no transmitted ray and reflectance is exactly 1",
+        "[INV-5] A light guide keeps a 60 degree ray trapped for 1,000 bounces at unit length",
+        "[INV-6] White furnace: 600 seeded paths through a glass cube, 64 bounces allowed, each return radiance 1",
+        "[INV-7] A 2 mm pane 40 km from the origin is entered, crossed and left through its far face"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "7f98d2130c6d59875452bfb8c6253c6d44ea5c48c28c48e9435188e076b7fde5"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "The Tile Renderer: Slow Trees, Wrong Depths and Rooms That Stay Dark",
+      "pager_alert": "SEV-2 RENDER SERVICE: the new tile renderer went live for interior previews this morning and three complaints followed. First, shots with one small dense object in a mostly empty room are slow although the image is right: in a twelve-triangle check with two triangles far from a cluster of ten, the tree cuts six and six instead of at the empty gap. Second, in a 160-triangle test soup, 129 of 300 rays (43%) report a surface farther away than the brute-force answer, and a ray that should stop at the first of 40 walls, 10 units away, reports the last wall at 205 after testing all 80 triangles. Third, a floor lit by a lamp at height 3 renders with ambient light only once a plate hangs above the lamp at height 5, while a floor under open sky looks correct. solution.mjs holds four cooperating functions: a tree builder, a closest-hit query, a shadow query and the tile loop. The single-floor smoke test passes.",
+      "observable_symptom": "A lone lit floor renders correctly, but separated clusters are cut at the median instead of the gap, overlapping geometry returns a farther hit than brute force while testing every triangle, and any surface with geometry beyond its light is reported as shadowed.",
+      "socratic_rules": [
+        "Before editing solution.mjs, take the twelve-triangle gap scene from the failing split test and price the gap cut, the median cut and the leaf by hand.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Repair one function at a time, run ftl verify after each change, and say which invariants you expect to turn green before you look.",
+        "Do not special-case test scenes: each repair should be a rule you can state in one sentence about boxes, distances or segments."
+      ],
+      "socratic_nudges": [
+        "The builder weighs each child by some share of its parent. Which property of a box predicts how often a random ray enters it?",
+        "When the closest-hit loop accepts a triangle, what should every later triangle and box now have to beat, and where is that number stored?",
+        "A shadow ray is aimed from the surface point to the light. At what value of t does it reach the light, and what do hits beyond that value mean?",
+        "Which of the failing invariants should change once only the builder is repaired, and which should stay red until traversal is fixed?"
+      ],
+      "invariants": [
+        "[INV-1] Baseline: a lit floor renders the hand-computed brightness and misses stay 0",
+        "[INV-2] Tree validity: each triangle sits in exactly one leaf and every box encloses its contents",
+        "[INV-3] Area-weighted split: the root cut falls in the empty gap, not at the median count",
+        "[INV-4] Closest hit equals brute force for 300 seeded rays and 100 clipped segments",
+        "[INV-5] A found hit tightens the search: the first of 40 walls ends the query after a handful of tests",
+        "[INV-6] Shadow segments: only blockers strictly between surface and light count, and one is enough",
+        "[INV-7] End to end: the rendered tile matches a brute-force image, shadows and back faces included",
+        "[INV-8] Thin triangles: a slender triangle stops a perpendicular ray, while zero-area triangles and parallel rays never do",
+        "[INV-9] Shading position: brightness comes from the true hit point, and a tilted plate far from the origin stays evenly lit",
+        "[INV-10] Fresh seed: closest hits, shadow segments and shaded pixels match brute force on a scene drawn at run time"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "f81e13b476d4176e116e156e0e5df5ea9483b67db0ae544e0c2e56929a549cab"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "Design the acceleration structure for an interactive architectural viewer. The scene has 1.8 million static triangles, a 120,000-triangle cloth that deforms every frame, and 200,000 decal quads an artist stacked at one position. The target is 8 rays per pixel at 1920 by 1080 inside a 120 ms frame, of which at most 20 ms may go to building or updating trees. Explain how your builder chooses where to cut and when to stop, how the moving geometry is handled, and what the traversal must guarantee so that the image matches brute force.",
+        "required_insights": [
+          "Split cost is one traversal step plus (A_left / A_parent) * N_left plus (A_right / A_parent) * N_right, justified by the fact that for uniformly random rays the chance of entering a convex child equals its surface area share; the node stays a leaf when that cost is not below N.",
+          "Every accepted cut must leave at least one triangle on each side, with a leaf or even-count fallback and a depth cap, so the 200,000 coincident decals end in a bounded structure instead of endless recursion.",
+          "The cloth is refitted each frame (containment preserved in a few milliseconds) inside its own subtree or a two-level structure, with a rebuild triggered by a measured rise in area-weighted cost and amortised to fit the 20 ms build allowance.",
+          "Traversal visits the nearer child first, lowers the far limit at every hit, and skips a subtree only when its entry distance is not below that limit; entry order alone never justifies skipping."
+        ],
+        "common_handwaves_to_probe": [
+          "Says the tree should be balanced by triangle count: an even split of the hangar-style mix leaves huge overlapping boxes, and rays through empty space pay for dense clusters they never approach.",
+          "Claims bucketed splitting always finds a usable cut: with identical centroids every triangle lands in one bucket, one child is empty, and a builder that recurses anyway never terminates.",
+          "Says refitting keeps the tree good forever because boxes stay tight: tight is not the same as well separated, and box tests per ray climb as the cloth folds over itself.",
+          "Treats the area ratio as exact for any rays: it holds for uniformly distributed lines, while parallel rays from an orthographic camera or a distant light follow projected area along that direction."
+        ],
+        "socratic_follow_up": "The client switches the main view to an orthographic elevation, so all 16 million primary rays are parallel. Does the surface-area share still predict how often a child box is entered? Take a thin slab facing the camera and one edge-on to it with equal surface area, and tell me which the cost model misjudges and what you would weigh instead.",
+        "cross_domain_mapping": "A database R-tree or a columnar store's zone maps face the same decision: where to split pages so that an expected query touches the fewest. Page visit probability times rows scanned replaces area share times triangle count, containment of every row inside its recorded bounds is the correctness rule, and a workload that differs from the assumed query distribution misprices splits exactly as parallel rays do.",
+        "passing_bar": "States the full split-versus-leaf cost comparison with its uniform-ray assumption, the non-empty-children termination rule applied to the coincident decals, a measured refit-then-rebuild policy that fits 20 ms, and the far-limit pruning rule. Handles the orthographic twist with projected area, and maps cost model and containment onto a second domain without confusing the two."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "Last night's renders show three separate artefacts. Fine dark speckle covers every directly lit surface more than 2 km from the origin. One-pixel cracks run through a wall whose faces line up with the world axes; they disappear when the tree is bypassed, while the speckle does not. And a lamp-lit room 0.4 m below its ceiling renders with no direct light at all, though sunlit exteriors are fine. Hit points are float32. Diagnose each artefact independently: name the arithmetic or comparison that goes wrong, exactly which rays trigger it, the smallest repair, and one test that would have caught it.",
+        "required_insights": [
+          "Speckle: the shadow ray starts on or below its own surface because the hit point's rounding error exceeds a fixed offset far from the origin; the origin must move along the surface normal toward the side the ray leaves from, by an amount sized from the hit point's error along that normal.",
+          "Cracks: a zero direction component with the origin exactly on a box plane gives 0 * Infinity = NaN in the box test, and ordered comparisons with NaN silently drop the box; that axis needs an explicit inside-or-miss decision, with boxes treated as closed.",
+          "Dark room: the shadow query has no far limit, so the ceiling beyond the lamp counts as a blocker; only hits strictly inside the open segment from the offset origin to the light may count, and the sun's distance hid the bug outdoors.",
+          "Each fault lives in a different component and needs its own regression: far-from-origin lit plane, axis-parallel ray on a box face, and a blocker placed just beyond a light."
+        ],
+        "common_handwaves_to_probe": [
+          "Offsets along the ray direction or by one fixed epsilon: at grazing angles the origin barely leaves the surface, and at coordinates of several thousand a 1e-5 step is below float32 resolution.",
+          "Claims infinities make the reciprocal box test safe for every axis-parallel ray: true off the plane, but an origin exactly on the plane yields NaN and the box is lost.",
+          "Blames the dark room on the offset as well and raises it: the surface was never self-hit, the query simply kept going past the light, and a larger offset starts to step through thin geometry.",
+          "Scales the offset by the largest coordinate of the hit point: far along x, a step sized from x but applied along a z normal can be hundreds of millimetres and jumps a thin pane."
+        ],
+        "socratic_follow_up": "The scene grows to 40 km wide, still with float32 hit points, and a glass pane 2 mm thick stands 40 km from the origin, where neighbouring float32 values are about 3.9 mm apart. Can any offset rule stop self-shadowing on that distant terrain and still keep the pane? Say what has to change before any offset can work, then give the rule.",
+        "cross_domain_mapping": "Large-world physics engines and survey software hit the same wall: a contact tolerance or snapping distance fixed in absolute units is too large near the origin and smaller than the representable spacing far away. The cure carries over unchanged, which is to compute in a local frame near the point of interest and scale tolerances to the magnitude of the numbers involved, and so does the bounded-segment rule for line-of-sight checks.",
+        "passing_bar": "Separates the three faults and gives for each the trigger, the exact arithmetic, a minimal repair and a regression test. For the far pane, recognises that float32 at 40 km cannot represent 2 mm, moves to camera-relative or local coordinates or to double precision, and only then sizes the offset. Transfers scaled tolerances to another domain correctly."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A product renderer ends every light path after 8 bounces, and a 57-facet diamond of index 2.42 comes out 9% too dark, with 6% of its pixels ending at the cap. Separately, your company's request-tracing pipeline keeps at most 8 spans per request and drops the rest, and its dashboards under-report time spent in deep call chains by a similar margin. Explain why both systems are wrong in the same direction, design one termination or sampling scheme that repairs both within a fixed budget, state what stays exact and what gets noisier, and describe a test with a known answer for each system.",
+        "required_insights": [
+          "A hard cutoff replaces the unknown remainder with zero, so both estimates are biased low, and the error concentrates where chains are longest: light trapped by total internal reflection in facets, and the deepest call paths.",
+          "Continuing with probability p and dividing the survivor's contribution by p leaves the expected value unchanged, because p * (x / p) + (1 - p) * 0 = x; for traces this is keep-with-probability and weight each kept span by 1 / p.",
+          "Variance rises as p falls, so p should follow importance (path weight, or span duration) with a floor, and the budget is controlled on average, not per item.",
+          "At a glass face no-solution refraction means reflectance exactly 1, and choosing reflection with probability equal to reflectance keeps the weight at 1; energy conservation is necessary but does not prove each share is right.",
+          "The known-answer tests are a white furnace (every path must average 1.0 within a statistical tolerance) and a synthetic trace workload with a known total; a finite sample bounds the error, it does not prove unbiasedness."
+        ],
+        "common_handwaves_to_probe": [
+          "Says to raise the cap from 8 to 64: any fixed cap still zeroes a tail, and every short path or shallow request now pays for depth it never needed.",
+          "Applies a global correction factor of 1.09: the missing energy and the missing time are concentrated in a few pixels and a few endpoints, so a uniform gain mis-corrects everything else.",
+          "Claims probabilistic termination is free: with very small survival probabilities a few survivors carry enormous weights, producing bright speckles or wildly jumping dashboard totals.",
+          "Treats a passing furnace test as proof of correctness: a 50/50 reflect-or-refract choice with weight 1 conserves energy and still renders the wrong reflectance."
+        ],
+        "socratic_follow_up": "Your scheme continues paths with probability equal to their weight, and after ten diamond bounces a path's weight is 0.001. One such survivor in a pixel is divided by 0.001. What does the image look like at 64 samples per pixel, what would the equivalent look like on the tracing dashboard, and what do you change without reintroducing bias?",
+        "cross_domain_mapping": "Survey statisticians call this inverse-probability weighting: any unit kept with known probability p and counted as 1 / p gives unbiased totals, while quota cutoffs do not. The same rule governs load-shedding telemetry, sampled packet capture and sampled database query statistics. What does not carry over is the physical conservation law, since spans have no equivalent of reflectance plus transmittance equalling one.",
+        "passing_bar": "Identifies truncation bias in both systems, derives unbiasedness from the expectation p * (x / p), names the variance cost and a clamped importance-based probability, and specifies both known-answer tests as statistical checks with tolerances. Defends the heavy-weight survivor twist without reverting to a hard cap, and says where the physical analogy stops."
+      }
+    ]
+  }
+}

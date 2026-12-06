@@ -1,0 +1,137 @@
+{
+  "slug": "http2-quic-lab",
+  "questions": [
+    {
+      "id": "Q01",
+      "correct": "C",
+      "option_explanations": {
+        "A": "The 60 streams are already admitted concurrently; the stall happens below HTTP/2, where the kernel withholds bytes behind a missing segment. A higher stream limit changes nothing about ordered delivery.",
+        "B": "Pushed responses travel on the same ordered byte stream, so a lost segment freezes them exactly like requested ones. Saving a request round trip does not touch the loss stall behind the 900 ms figure.",
+        "C": "Per-stream ordering in the transport confines a loss to the streams whose bytes were in the lost packet. The other responses, whose packets arrived, are deliverable immediately, which matches the measured cause: intact bytes held in the kernel.",
+        "D": "Buffer space is not the constraint; the captured bytes are already buffered. A larger buffer lets more data wait behind the hole but releases none of it before the retransmission arrives."
+      },
+      "invariant_rationale": "An ordering guarantee blocks everything inside its scope when one piece is missing. Over one ordered byte stream the scope is the whole connection, so a single lost segment delays all responses; scoping transport delivery order to each stream limits the delay to the streams that actually lost data. Dependencies the application itself creates between responses are a separate matter."
+    },
+    {
+      "id": "Q02",
+      "correct": "A",
+      "option_explanations": {
+        "A": "With 16,384-byte frames and rotation between ready streams, the health response waits for at most one frame, about 11 ms at 12 Mbit/s, while the export gives up only a 9-byte header per frame and one turn.",
+        "B": "The stem fixes one existing connection per client, so there is no second connection to move the export onto. The 16,000,000-byte frame that occupies the link for about 11 s is also left exactly as it was.",
+        "C": "Priority is consulted only when the writer chooses the next frame. A 16,000,000-byte frame already being written occupies a 12 Mbit/s link for about 11 s before any choice happens.",
+        "D": "The link is the bottleneck, not flow-control pauses. A larger window lets the gateway commit even more export bytes ahead of the health response and does not shorten a 16,000,000-byte frame."
+      },
+      "invariant_rationale": "A frame cannot be interrupted once started, so the worst-case wait of an urgent response equals the largest frame ahead of it divided by link rate. Bounding frame size and taking turns between streams bounds that wait; priorities and windows act only between frames."
+    },
+    {
+      "id": "Q03",
+      "correct": "D",
+      "option_explanations": {
+        "A": "QUIC has no connection-wide ordering mode to fall back to, and handing bytes to a stream regardless of gaps would break in-order delivery inside that stream, corrupting the upload.",
+        "B": "A congestion reduction slows all streams but does not stop them, and it would not coincide with the charged total reaching exactly the 512,000-byte limit with zero credit remaining.",
+        "C": "Acknowledgements are per packet, not per stream, and the 40 streams' packets were delivered and acknowledged. Their senders are blocked by credit, not by missing acknowledgements.",
+        "D": "The stream that lost a packet waits for its own retransmission, which is inherent. The sibling stall is credit exhaustion: 500,000 bytes charged to stream 12 cannot be read past the gap, the high-water sum equals the 512,000-byte limit, and the client has no credit to send on any stream. More connection headroom relative to one stream removes it."
+      },
+      "invariant_rationale": "Per-stream ordering removes cross-stream blocking from the delivery path only. Streams still share connection-level credit in each direction, and offsets charged for data that cannot be read because of a gap keep that credit occupied; a shared budget must leave room for one member to stall without starving the rest."
+    },
+    {
+      "id": "Q04",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Sixteen streams of 64 KiB do total 1 MiB, but the limit rejects the well-behaved clients that run 200 concurrent small requests, and it bounds memory only through a coincidence of two unrelated settings.",
+        "B": "Two thousand streams at 8 KiB still allow about 16 MiB of payload per connection, sixteen times the promise, and the tiny window slows every legitimate upload with extra credit round trips.",
+        "C": "Charging each frame's high-water growth to a connection total, and closing the connection beyond the advertised 1 MiB, bounds accepted payload regardless of stream count, while a single stream can still carry 900 KiB as reads return credit. Heap overhead for stream objects stays a separate budget.",
+        "D": "A 30-second timer lets 1,900 streams fill 111 MiB long before it fires, and resetting streams discards data from slow but honest clients without ever enforcing the advertised limit."
+      },
+      "invariant_rationale": "The peer chooses how many streams exist, up to the advertised 2,000, so the per-stream limit alone permits about 125 MiB of payload. The receiver must enforce the advertised connection total itself, on every frame, by summing each stream's highest received end offset, and treat any excess as a connection error."
+    },
+    {
+      "id": "Q05",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Packets carry no trustworthy retransmission mark, and the 5-byte frame ending at 400 commits the receiver to bytes 300 to 394 as well; charging 5 leaves 95 promised bytes unaccounted.",
+        "B": "Charging only contiguous bytes lets a sender place frames at arbitrary high offsets for free, forcing the receiver to reserve sparse ranges while the counter stays low.",
+        "C": "Zero for the repeated range is right, but 5 for the second frame is not: the stream's highest end offset moves from 300 to 400, so the connection total rises by 100 to 1,090.",
+        "D": "High-water growth charges a repeated range nothing, so retransmissions pass even at zero credit, and charges a gap in full: 990 plus 100 exceeds 1,000, so the second frame is a flow-control violation by the sender and the receiver closes the connection with that error."
+      },
+      "invariant_rationale": "Flow control counts the highest exclusive end offset the sender has claimed on each stream, not the bytes physically buffered. That makes retransmissions free, makes gaps cost their full extent, and lets both endpoints compute the same total without knowing which packets were lost."
+    },
+    {
+      "id": "Q06",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Each of the four stalled streams is charged an end offset of 262,144, which sums to the entire 1,048,576-byte connection limit although slightly fewer bytes are buffered. The receiver is correctly keeping its promise; the defect is the client's late retransmission, and extra connection headroom limits how far one stall spreads.",
+        "B": "Raising the limit when bytes are merely buffered returns credit for data still held in memory, so buffered payload is no longer bounded by anything the receiver advertised.",
+        "C": "Bytes past a gap are not the next bytes of the file. Delivering them shifts every later byte in the application's view and corrupts the upload; they must stay buffered until the gap fills.",
+        "D": "A limit enforced only under memory pressure is not a promise the sender can rely on, and one hostile connection could take 32 GiB before enforcement resumes."
+      },
+      "invariant_rationale": "Credit is returned when data is consumed, and data behind a gap cannot be consumed. The charge is the claimed end offset, which can exceed the bytes actually buffered. Shared connection credit therefore couples streams: the connection limit should exceed the sum of a few stalled streams, and the real fault is whatever delays filling the gap."
+    },
+    {
+      "id": "Q07",
+      "correct": "B",
+      "option_explanations": {
+        "A": "The minimum itself becomes 10 ms after the first false sample, so the clamp stops nothing, and loss detection still cannot tell the two transmissions apart.",
+        "B": "A new number and send time per transmission lets each acknowledgement identify exactly one send, so samples are exact on lossy paths and the resent copy has its own place in loss detection. The 42 ms timeout then returns to roughly 96 ms plus variation plus the 25 ms max_ack_delay.",
+        "C": "With the first timestamp kept, an acknowledgement of the resent copy measures the retry delay plus the round trip and inflates the estimate; the ambiguity is unchanged, only its sign.",
+        "D": "A slower average only delays the collapse: every spurious retransmission adds another false sample, so the estimate still converges on the wrong value, and it now adapts slowly to real changes too."
+      },
+      "invariant_rationale": "A delay sample is the acknowledgement time minus the send time of one specific transmission. If an identifier can refer to two transmissions, no choice of timestamp is correct for both; identifiers that are never reused make every sample attributable."
+    },
+    {
+      "id": "Q08",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Packets 25 and 26 are only 2 and 1 numbers behind 27 and were sent 105 ms ago, inside both thresholds. With reordering of up to 2 positions they are probably still in flight, so resending them is spurious.",
+        "B": "With 27 acknowledged, numbers at or below 24 meet the packet threshold, which marks 20 to 23; they also exceed the 112.5 ms time threshold. Packets 25 and 26 meet neither test and stay outstanding.",
+        "C": "Packets 20 to 23 are 4 to 7 numbers behind the largest acknowledged, far beyond 2 positions of reordering. Waiting about 300 ms for the probe timeout adds delay with no reduction in spurious resends.",
+        "D": "Loss is decided per packet against the thresholds, not rationed per acknowledgement. Packets 21 to 23 meet the same criteria as 20 and would each wait for another acknowledgement."
+      },
+      "invariant_rationale": "A packet is declared lost when a sufficiently later packet has been acknowledged, by number distance or elapsed time. The thresholds exist to tolerate reordering: anything inside them may still arrive, anything beyond them is very likely gone, and both tests rely on numbers that follow send order."
+    },
+    {
+      "id": "Q09",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Stream data is identified by stream and offset, not by the packet that carried it. Offsets 700 to 1,199 from packet 51 fill the gap, the overlap is redundant, and packet 59 adds nothing but still needs acknowledging so the sender stops tracking it.",
+        "B": "Packet numbers order transmissions, not stream bytes. Dropping valid data because its packet is older stalls the stream whenever packet 59 is lost, which is the stall already seen in production.",
+        "C": "Rejecting packet 59 treats a legal retransmission as an error and kills healthy connections. Overlapping ranges carry identical bytes, so there is nothing fresher to prefer.",
+        "D": "Resending the same offsets in different packets, split differently, is how retransmission works here. Closing the connection turns every delayed-but-not-lost packet into an outage."
+      },
+      "invariant_rationale": "Retransmission resends byte ranges in new packets, and ranges may be split differently and arrive in any order. A receiver must therefore accept any frame within its limits, keep bytes it lacks, ignore bytes it has, and never infer data validity from packet number order."
+    },
+    {
+      "id": "Q10",
+      "correct": "D",
+      "option_explanations": {
+        "A": "With migration permitted, the transport specification has the server send subsequent packets to the address of the highest-numbered non-probing packet, so staying on the old path is not the specified behaviour and not harmless caution. That address may be dead after a rebinding, pausing the video, while the byte cap already bounds what a forged address can receive.",
+        "B": "Decryption shows who sealed the packet, not where it was sent from. A forwarded copy with a forged source would aim the remaining gigabytes at a third party.",
+        "C": "Full rate toward an unproven address for a probe timeout is still an amplification attack, just a shorter one, and doubling the send rate ignores the congestion state of both paths.",
+        "D": "Moving at once is what the transport requires for the newest non-probing packet and keeps a rebound client flowing; the challenge tests that the address really receives, and the running cap of three times received bytes means a forged address gets at most 3,600 bytes from this packet, challenge included."
+      },
+      "invariant_rationale": "A source address is a claim, not proof of reachability. The server may follow the claim immediately so genuine clients are not stalled, but until an echo of unpredictable data returns, the total sent to that address must stay within a small multiple of what it sent."
+    },
+    {
+      "id": "Q11",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Three flushes of 3,600 bytes are still 9x the received bytes, and a shorter timer abandons genuine clients on slow paths before their response can arrive.",
+        "B": "Carrying every byte already sent, the challenge included, turns per-flush approvals into one shared budget: 3,600 in total for 1,200 received. A genuine client's acknowledgements add received bytes and so earn three more each, keeping it moving.",
+        "C": "The total now depends on the loop period and timer length; change either and the bound changes. A real client that keeps sending is also throttled to a fifth of what it sends.",
+        "D": "Without the challenge the address can never be validated, and a second forged packet is as easy to produce as the first, so waiting for it proves nothing."
+      },
+      "invariant_rationale": "The anti-amplification limit is on cumulative bytes sent to an address relative to cumulative bytes received from it. Any check that evaluates each send in isolation can be passed indefinitely, so the amount already sent must be part of the state the check reads."
+    },
+    {
+      "id": "Q12",
+      "correct": "C",
+      "option_explanations": {
+        "A": "The T1 echo shows something received the challenge sent to B, not the one sent to C; lifting C's cap lets a forged C receive unlimited data. Packet 66 is older than 71, so it says nothing about where the client is now.",
+        "B": "The echo still proves B and is worth recording, since the client may return there. A lower packet number is ordinary reordering, and closing the connection discards valid stream data.",
+        "C": "A token validates only the path its challenge was sent on, so B becomes validated. The echo datagram arrived from B, so its bytes credit B's received total and C stays capped at 300 bytes. Packet 66 carries valid data but is not the newest non-probing packet, so the send path stays on C.",
+        "D": "Sharing a carrier proves nothing about a specific address, and sending in parallel to A, which is dying, wastes capacity while C is treated as proven without any echo of T2."
+      },
+      "invariant_rationale": "Two bindings keep migration safe: a challenge token is bound to the path it was issued for, and the send path follows only the highest-numbered non-probing packet. Received bytes earn allowance only for the address they arrived from. Late echoes and late packets are normal during mass migration and must not change state they do not prove."
+    }
+  ]
+}

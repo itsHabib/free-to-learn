@@ -1,0 +1,578 @@
+{
+  "schema_version": 2,
+  "slug": "lockfree-orderbook-lab",
+  "order": 6,
+  "title": "Zero-Allocation Lock-Free Ring Buffer & Order-Book Matcher",
+  "summary": "Price-time matching at the maker's price, O(1) arena cancels, a single-producer single-consumer SharedArrayBuffer ring, cache-line-padded cursors, generation-tagged order handles, and deterministic snapshot plus journal replay.",
+  "url": "https://freetolearn.world/lockfree-orderbook-lab.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-who-gets-the-trade",
+      "title": "Module 1 — Two Buyers, One Seller, Three Microseconds: Who Gets the Trade?",
+      "read_minutes": 5,
+      "stakes_hook": "At 9:30:00 a seller offers 100 shares at 50.00 dollars. Two buyers both say yes, 3 microseconds apart. Only one can have them, and the exchange must name the same winner every time anyone checks: tonight, in an audit next year, after a crash and restart. An exchange handling 400,000 messages a second cannot stop to think. If its matching program pauses for 5 milliseconds, 2,000 messages pile up behind it while prices move. If it loses or repeats one message, somebody owns shares they never bought. This course builds the machine that makes that decision.",
+      "diagram_ascii": " buyers and sellers       one matching program            permanent\n +----------+  orders   +-----------------------+ trades  +--------+\n | gateway  | --------> | waiting orders (book) | ------> | trade  |\n | (intake) |  numbered |   buy  49.98 x 300    |         | list   |\n +----------+  1, 2, 3  |   sell 50.00 x 100    |         +--------+\n                        +-----------------------+\n gateway = the front desk that stamps each message with the next number\n same messages in the same numbered order => same trades, every time",
+      "mental_model": [
+        {
+          "label": "The order book is a waiting list",
+          "explanation": "An order that cannot trade right now waits in the book; traders say it rests there. A sell of 100 shares at 50.00 stays until a buyer offers 50.00 or more, or the seller cancels. The book is simply everyone still waiting, grouped by price."
+        },
+        {
+          "label": "Step 1: the gateway numbers each message",
+          "explanation": "The gateway is the exchange's front desk, the one program that receives traders' messages. It stamps each with the next sequence number, written seq: 1, 2, 3. The matching program, the matcher for short, handles messages strictly in that order. If 42 shows up while 41 is still missing, it waits for 41."
+        },
+        {
+          "label": "Step 2: waiting orders trade by price, then time",
+          "explanation": "Handling one message is a separate step with its own rule. On this exchange (traders call any such marketplace a venue) an incoming order trades with the best-priced waiting order first, and among waiting orders at one price the earliest stamp goes first. That rule is called price-time priority. Other venues publish other rules."
+        },
+        {
+          "label": "Same input, same output",
+          "explanation": "Feed the same numbered messages into an empty book twice and you must get identical trades. That single property lets the exchange audit a day, rebuild after a crash, and prove who traded with whom."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "// price is in cents (5000 = $50.00); qty = number of shares; seq = gateway stamp\nconst book = [{ id: \"S1\", side: \"sell\", price: 5000, qty: 100 }];\nconst arrivals = [ // listed in the order the network delivered them\n  { seq: 42, id: \"B2\", side: \"buy\", price: 5000, qty: 100 },\n  { seq: 41, id: \"B1\", side: \"buy\", price: 5000, qty: 100 },\n]; // Who trades with S1?",
+        "question": "Each message travels as a packet, one small bundle of network data. B2's packet reached the matcher before B1's, but the gateway had stamped B1 with seq 41 and B2 with seq 42. Which buyer gets the 100 shares at $50.00, and what happens to the other buyer's order?",
+        "why_intuition_fails": "Intuition says the first packet wins, so B2. But the order in which packets reach the matcher's thread, one running strand of the program, depends on scheduling: the operating system's moment-to-moment choice of what runs next. The stamp is the record everyone agreed on. The matcher handles 41 before 42, so B1 buys the 100 shares at $50.00, and B2, finding no seller left, rests in the book as a buy order. Two separate rules were at work: the stamp ordered the incoming messages, and price-time priority picked S1 as the waiting order to trade with. An engine that follows delivery order names a different winner when the day is replayed."
+      },
+      "one_variable_flip": {
+        "change": "Sort the two arrivals by their stamped sequence number before processing, instead of taking them in the order the array happens to list them.",
+        "before_after": "Before: B2 (seq 42) is processed first and buys 100 from S1, and B1 waits. After: B1 (seq 41) is processed first and buys 100 from S1 at 5000 cents, which is $50.00, and B2 waits in the book at $50.00 for the next seller.",
+        "mental_model_check": "If you replay yesterday's messages on a faster machine where packets arrive in a different physical order, which of the two versions still names the same winner?",
+        "expected_insight": "Only the version ordered by the stamped number. Physical arrival order changes with load, hardware and luck; the number is fixed the moment the gateway assigns it. This works because the stored record keeps the stamps. A record that kept only physical receive order would faithfully replay that order, unfair result included. Making the stamped order the single source of truth turns a race into a decision that can be repeated and checked."
+      },
+      "transfer_check": {
+        "prompt": "A hospital emergency desk hands out numbered tickets, but the nurse calls patients in the order their paper forms land on her desk, and forms sometimes get shuffled. How does this map onto the matcher, and what is the equivalent fix?",
+        "answer_key": "The ticket number is the sequence stamp and the pile of forms is delivery order. Calling by pile order makes the outcome depend on shuffling, so two reviews of the same evening disagree. The fix is the same: one authority assigns the number once and every later step obeys it, waiting for ticket 41's form before calling 42. What does not carry over: a hospital may deliberately reorder by urgency. An exchange instead publishes a second rule for choosing among waiting orders. This venue uses best price, then earliest stamp; some venues share a trade by order size."
+      },
+      "takeaways": [
+        "An order book is the list of orders still waiting, and matching is the rule for who trades with whom when a new order arrives.",
+        "Two rules, two steps: incoming messages are handled in the gateway's stamped sequence, never physical arrival order; waiting orders then trade by this venue's price-time rule, best price first and earliest stamp first at one price.",
+        "A gap in the stamps means wait: the matcher holds message 42 until 41 arrives, so every replay sees one order of events.",
+        "A matcher that pauses, drops or repeats a message does financial damage, so speed and exactness are requirements here, not optimizations."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-price-then-time",
+      "title": "Module 2 — Price First, Then Time: How One Incoming Order Sweeps the Book",
+      "read_minutes": 6,
+      "stakes_hook": "A buyer sends an order for 500 shares and will pay up to 50.02. Three sellers are waiting: 200 shares at 50.00, 200 at 50.01, and 300 at 50.01 that arrived later. Who sells, how many, and at what price? Skip one position and the seller who waited longest is cheated. Charge the buyer one cent too much per share and 5 dollars moves to the wrong person; an exchange doing 2 million trades a day cannot afford that even once. The rule that settles all three questions is called price-time priority, and it fits in a dozen lines.",
+      "diagram_ascii": " incoming: BUY 500, limit 50.02\n sell side          queue at each price, oldest on the left\n   50.00 | S1 200 |               <- best price, trades first\n   50.01 | S2 200 | S3 300 |      <- S2 arrived before S3\n   50.03 | S4 400 |               <- above the limit, untouched\n fills:  S1 200 at 50.00, S2 200 at 50.01, S3 100 at 50.01\n after:  S3 keeps 200 at 50.01 and its place; buyer is fully filled",
+      "mental_model": [
+        {
+          "label": "Best price goes first",
+          "explanation": "For an incoming buy, the lowest-priced seller is the best offer; for an incoming sell, the highest-priced buyer. The 50.00 seller trades before anyone at 50.01, no matter who arrived when."
+        },
+        {
+          "label": "Oldest first at the same price",
+          "explanation": "Orders at one price form a queue. S2 reached 50.01 before S3, so S2 is filled completely before S3 trades a single share. This first-in, first-out rule rewards whoever committed earliest."
+        },
+        {
+          "label": "The trade prints at the waiting order's price",
+          "explanation": "The waiting order is called the maker and the incoming one the taker. A buyer willing to pay 50.02 who meets a seller at 50.00 pays 50.00. The limit is a ceiling, not the price charged."
+        },
+        {
+          "label": "Leftovers keep their place or join the book",
+          "explanation": "A partial fill reduces a waiting order's quantity and keeps its position in the queue. If the incoming order still has shares left when no price qualifies, the remainder waits in the book at its own limit."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const asks = [{ id: \"S1\", price: 5000, qty: 200 }, { id: \"S2\", price: 5001, qty: 200 }];\nconst buy = { id: \"B1\", limit: 5002, qty: 300 };\nlet paid = 0, left = buy.qty;\nfor (const a of asks) { const q = Math.min(left, a.qty); paid += q * buy.limit; left -= q; }\nconsole.log(paid);",
+        "question": "Prices are in cents. The loop charges every share at the buyer's limit of 50.02. What total does it print, what should the buyer actually pay, and who pockets the difference?",
+        "why_intuition_fails": "It prints 1500600. The buyer said up to 50.02, so charging 50.02 feels like giving them what they asked for. But each trade executes at the maker's price: 200 shares at 50.00 and 100 at 50.01, which is 1500100 cents. The loop overcharges by 500 cents, 5 dollars, and hands it to sellers who had offered to take less. The quantities are right, which is why a test that checks only filled shares never notices."
+      },
+      "one_variable_flip": {
+        "change": "Replace buy.limit with a.price in the paid calculation, so each fill is priced by the waiting order rather than by the incoming one.",
+        "before_after": "Before: paid = 300 x 5002 = 1500600 cents. After: paid = 200 x 5000 + 100 x 5001 = 1500100 cents. Filled quantity is 300 in both versions, and S2 would keep 100 shares waiting at 50.01.",
+        "mental_model_check": "If the incoming order were instead a sell with a limit of 49.95 meeting a waiting buy at 50.00, at what price does the trade print, and who benefits?",
+        "expected_insight": "At 50.00, the waiting buyer's price, and the seller gains 5 cents a share. The maker published a firm price and waited; the taker chose to cross it. Pricing at the maker's level means a limit is only ever a worst case, which is the promise that makes people willing to post orders at all."
+      },
+      "transfer_check": {
+        "prompt": "A ride-hailing dispatcher must assign one arriving rider when several drivers are nearby, some closer and some who have waited longer. How would price-time priority translate, and which part of the exchange rule has no clean equivalent there?",
+        "answer_key": "Distance plays the role of price: the closest driver is the best offer. Among drivers at equal distance, the one waiting longest goes first, exactly the time rule. Partial fills have no equivalent, since one rider cannot be split across cars. And distance changes every second while a posted price stays fixed, so the dispatcher must keep re-ranking, which an order book never does for waiting orders."
+      },
+      "takeaways": [
+        "Matching order is best price first, then earliest arrival within that price; nothing else may influence who trades.",
+        "Every fill prints at the waiting order's price, so a limit is a worst-case bound and never the default execution price.",
+        "A partial fill shrinks a waiting order but keeps its place in line; losing that place would punish the order for trading."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-ring-without-a-lock",
+      "title": "Module 3 — Passing Orders Between Two Threads Without a Lock: The Ring",
+      "read_minutes": 7,
+      "stakes_hook": "The gateway thread receives orders from the network; the matcher thread applies them to the book. Between them, 400,000 messages a second must cross. The obvious tool is a lock, but a thread holding a lock can be paused by the operating system for 4 milliseconds, and in that time 1,600 orders stack up. The other obvious tool is a queue that grows, but growing means asking for memory in the middle of a trade, which can stall just as long. The answer is a fixed circle of slots with two counters, where neither thread ever waits for the other.",
+      "diagram_ascii": " capacity 8          ticket n lives in slot n % 8\n slot:   [ 0 ][ 1 ][ 2 ][ 3 ][ 4 ][ 5 ][ 6 ][ 7 ]\n holds:    -    -   t10  t11  t12   -    -    -\n                     ^              ^\n                 tail = 10      head = 13 (next write)\n producer: fill slot head % 8 completely, THEN release-store head + 1\n consumer: acquire-load head, copy slot tail % 8 out, THEN store tail + 1\n empty: head - tail == 0     full: head - tail == 8 (refuse the push)",
+      "mental_model": [
+        {
+          "label": "One writer per counter",
+          "explanation": "Only the producer ever stores head and only the consumer ever stores tail. Each side reads the other's counter but never changes it. One writer per value removes the fight over who updates it, so no lock is needed. It does not yet say when a store becomes visible to the other core; the next rule does."
+        },
+        {
+          "label": "Fill the slot, then publish with release",
+          "explanation": "The producer writes the whole record into slot head % capacity first and advances head last. On real multi-core hardware, source order alone is not enough, because compiler and processor may reorder plain stores. The producer publishes head with a release store; the consumer reads head with an acquire load before touching the slot. Then a visible head guarantees a complete slot."
+        },
+        {
+          "label": "Full means refuse, never overwrite",
+          "explanation": "When head minus tail equals the capacity, every slot holds an unread record. The push returns false and the gateway holds or rejects the order upstream. This is called backpressure. Overwriting would silently delete an order already accepted."
+        },
+        {
+          "label": "No memory requests on the busy path",
+          "explanation": "All slots are created once at startup and reused forever. The steady path never asks the runtime for memory, so it never triggers the pause that reclaiming unused memory causes."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "// Single-threaded ordering trace: one JS thread replays a two-core interleaving.\nconst cap = 4, ring = [0, 0, 0, 111]; let head = 7, tail = 7; // 111: last lap's order\nconst pop = () => (head === tail ? null : ring[tail++ % cap]);\nhead = head + 1;              // producer step 1 for frame 222: announce slot 7 % 4 = 3\nconst seen = pop();           // consumer runs here, between the producer's two steps\nring[(head - 1) % cap] = 222; // producer step 2: the frame arrives too late",
+        "question": "This is one thread replaying the order in which two cores ran. The producer has advanced head to 8 but has not yet written frame 222 into slot 3 when the consumer's pop() runs. Is seen null, 222 or something else, and what does the matcher then do?",
+        "why_intuition_fails": "seen is 111, the order from the previous lap, and the matcher executes it a second time. Intuition says each line is one safe step, so nothing can go wrong. But safety here is about order, not individual steps: advancing head announces that slot 3 is ready, and the announcement went out before the data arrived. Every read was valid; the sequence was wrong. A test that always finishes the push before calling pop() never sees it. The trace also understates real hardware: on two cores, even correctly ordered source lines need a release store on head and an acquire load by the reader."
+      },
+      "one_variable_flip": {
+        "change": "Reorder the producer's two steps: first ring[head % cap] = 222, indexing with the head that has not advanced yet, then head = head + 1. Keep the consumer's pop() between the two steps and call pop() once more after them.",
+        "before_after": "Before: head becomes 8 while slot 3 still holds 111, so the middle pop() returns the stale 111. After: slot 3, which is 7 % 4 using the old head, receives 222 while head is still 7, so the middle pop() returns null; once head becomes 8, the next pop() returns 222.",
+        "mental_model_check": "After the change the producer can still be paused between its two steps. Why is that pause now harmless to the consumer, and why would swapping the original two lines unchanged not have been enough?",
+        "expected_insight": "During the pause head still says 7, so the consumer sees an empty ring and never looks at slot 3. Publishing last makes the head store a single commit point. The slot expression had to change too: the old lines swapped as written store into (7 - 1) % 4 = 2, leave 111 in slot 3, and the later pop() still returns 111. In real shared memory the commit point also needs a release store on head paired with an acquire load in pop(); plain stores may be reordered."
+      },
+      "transfer_check": {
+        "prompt": "A restaurant kitchen passes plates to a waiter through a window with room for 8 plates, and the cook rings a bell for each plate. How do bell-then-plate versus plate-then-bell, and a full window, map onto the ring's rules?",
+        "answer_key": "Ringing the bell is storing head. Bell before plate sends the waiter to an empty spot or, worse, to the previous table's plate still sitting there. Plate then bell means the waiter only ever finds finished food. A full window makes the cook stop and wait, which is backpressure; stacking a new plate on an uncollected one loses a meal. The mapping holds for exactly one cook and one waiter. One thing the kitchen hides: sound cannot overtake the plate, while on two processor cores the counter can become visible before the slot unless the store is a release and the read an acquire."
+      },
+      "takeaways": [
+        "A two-thread ring needs no lock because each counter has exactly one writer and the other side only reads it.",
+        "Write the whole record into slot head % capacity first and advance the counter last; the counter store is the moment of handover.",
+        "On real multi-core shared memory the producer publishes head with a release store and the consumer acquire-loads it before reading the slot; statement order in source code alone guarantees nothing across cores.",
+        "A full ring must refuse the push. Bounded memory with an explicit refusal beats growth that stalls and overwriting that loses orders."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-recycled-slot",
+      "title": "Module 4 — The Recycled Slot: Why 'Still There' Does Not Mean 'Still Yours'",
+      "read_minutes": 7,
+      "stakes_hook": "A trader cancels order A. The message is slow, so the gateway sends it again 250 milliseconds later. In between, A traded away completely and the engine reused its storage, slot 12, for a stranger's order B. The retry arrives, finds slot 12 occupied and healthy, and removes it. The stranger's quote is gone with no cancel and no fill. One venue lost 63 quotes this way in a single morning. Nothing crashed. The engine checked that something was there; it never checked that it was the same something.",
+      "diagram_ascii": " time    event           slot 12 holds        the old client's handle\n t0   place A            [ A    | gen 3 ]     (slot 12, gen 3)\n t1   A fills out        [ free | gen 4 ]     (slot 12, gen 3)  stale\n t2   place B            [ B    | gen 4 ]     B's owner has (12, gen 4)\n t3   retry: cancel (slot 12, gen 3)\n        slot-only check:   slot 12 live?  yes -> removes B    WRONG\n        with generation:   3 == 4 ?       no  -> not found    RIGHT",
+      "mental_model": [
+        {
+          "label": "A handle names a stay, not a location",
+          "explanation": "Slot 12 is an address, and many orders live there over a day. A handle is the pair (slot, generation). It refers to one specific stay in that slot and stops being valid the moment that stay ends."
+        },
+        {
+          "label": "Every exit bumps the generation",
+          "explanation": "Whenever a slot is freed, by a cancel, a complete fill or an expiry, its generation counter goes up by one before the slot can be reused. Miss one exit path and old handles for that path stay alive."
+        },
+        {
+          "label": "Compare-and-swap has the same blind spot",
+          "explanation": "Compare-and-swap (CAS) means: change this value only if it still equals what I read earlier. If the value went from A to B and back to A, the comparison passes although everything changed. Engineers call this the ABA problem."
+        },
+        {
+          "label": "Counters wear out",
+          "explanation": "A 16-bit generation repeats after 65,536 reuses. At 40,000 reuses a second that takes 1.6 seconds. The counter must be wide enough, or the slot retired, so it cannot repeat while an old handle can still arrive."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const slot = { live: true, owner: \"A\", gen: 3 };\nconst handle = { slot, gen: 3 };                 // client keeps this for order A\nslot.live = false;                               // A trades out completely\nslot.live = true; slot.owner = \"B\";              // slot reused for order B\nif (handle.slot.live) handle.slot.live = false;  // late cancel meant for A\nconsole.log(slot.owner, slot.live);",
+        "question": "The late cancel was meant for order A, which no longer exists. What does the last line print, and whose order has just been removed from the book?",
+        "why_intuition_fails": "It prints B false. Checking that the slot is live feels like a safety check, and it would stop a cancel aimed at an empty slot. But the slot is live again with a different tenant, so the check approves the cancel and B's order disappears. Notice gen never changed: the code carries a generation number and neither advances nor compares it. A value that looks the same after a round trip tells you nothing about what happened in between."
+      },
+      "one_variable_flip": {
+        "change": "Add slot.gen += 1 on the line where A trades out, and make the cancel condition handle.slot.live && handle.gen === handle.slot.gen.",
+        "before_after": "Before: the cancel sees live === true, sets it to false, and the program prints B false. After: slot.gen is 4 and handle.gen is 3, the comparison fails, the cancel reports not found, and the program prints B true.",
+        "mental_model_check": "Suppose the generation is bumped on cancel but not when an order is completely filled. Which retry still removes a stranger's order: a late cancel after a cancel, or a late cancel after a fill?",
+        "expected_insight": "The late cancel after a fill. A generation is only as good as its coverage of exit paths: each way a slot can be freed is a separate door, and one unguarded door reopens the whole problem. That is why the real incident showed retries after earlier cancels refused correctly while retries after fills destroyed quotes."
+      },
+      "transfer_check": {
+        "prompt": "A hotel gives room 12 to a new guest the moment the previous guest checks out, and the old guest still carries a key card. How does this map onto slot reuse, what plays the role of the generation counter, and where does the analogy stop holding?",
+        "answer_key": "The room number is the slot and one stay is one tenancy. A key that encodes only the room opens the new guest's door, the same fault. Hotels change the lock code at every checkout, which is the generation bump, so the old card fails the comparison. It stops holding at wraparound: lock codes rarely repeat, while a 16-bit counter at 40,000 reuses a second repeats in 1.6 seconds."
+      },
+      "takeaways": [
+        "Checking that a slot is occupied proves nothing about who occupies it; a reference into reused storage must carry a generation and compare it.",
+        "Advance the generation on every path that frees a slot: cancel, complete fill and expiry are three separate doors.",
+        "A generation counter has a repeat period. Compute it from its width and the reuse rate, and make sure no old handle can outlive it."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-crash-replay-pipeline",
+      "title": "Module 5 — Crash at 14:02:07: Rebuilding the Exact Book Without Filling Anyone Twice",
+      "read_minutes": 7,
+      "stakes_hook": "The matcher process dies at 14:02:07 with 18,000 orders waiting in the book. It must be back in under 2 seconds with exactly the same book and exactly the same record of trades. Not roughly the same. If recovery applies one message twice, a seller of 100 shares has sold 160 they never agreed to. If it skips one, an order somebody was told was accepted has vanished. The tools are a numbered journal of every input and an occasional photograph of the book called a snapshot. The whole difficulty sits at the boundary between them.",
+      "diagram_ascii": " ring -> matcher -> journal (every input numbered, written BEFORE apply)\n   ... 8998  8999  9000 | 9001  9002  9003   <- crash here\n                      ^\n      snapshot: the book after seq 9000 (9000 is already inside it)\n recover: load snapshot -> replay only seq > 9000 -> 9001, 9002, 9003\n guard:   next expected = last applied + 1\n          seq <= last applied  -> duplicate: skip it, no fill\n          seq >  last + 1      -> gap: stop, do not guess",
+      "mental_model": [
+        {
+          "label": "The book is a function of its input",
+          "explanation": "If matching uses nothing but the numbered messages, with no clock, no random numbers and no thread timing, then replaying messages 1 to N into an empty book always rebuilds the same book and the same fills."
+        },
+        {
+          "label": "Journal before apply",
+          "explanation": "Each message is appended to the journal with its sequence number before the matcher acts on it. A crash can then lose work in progress but never an input the outside world was told about."
+        },
+        {
+          "label": "A snapshot carries its sequence number",
+          "explanation": "A snapshot says: this is the book after message 9000. Recovery loads it and replays strictly greater numbers, from 9001 onward. Replaying 9000 again would apply an order whose effect is already inside the snapshot."
+        },
+        {
+          "label": "Duplicates are rejected by number",
+          "explanation": "The engine remembers the last sequence it applied. A message at or below it is ignored without touching the book, and a message that skips ahead halts recovery. That makes replay safe to run twice."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const snapshot = { lastSeq: 9000, restingSell: 40 };  // was 100; seq 9000 took 60\nconst journal = [{ seq: 9000, take: 60 }, { seq: 9001, take: 10 }];\nlet book = { ...snapshot };\nfor (const e of journal) if (e.seq >= snapshot.lastSeq) book.restingSell -= e.take;\nconsole.log(book.restingSell);",
+        "question": "The snapshot already reflects message 9000, which bought 60 shares of a 100-share sell order. Recovery replays the journal with the condition shown. What does it print, and how many shares has the seller now sold?",
+        "why_intuition_fails": "It prints -30. Replaying from the snapshot's own number to be safe feels cautious, as if a little overlap cannot hurt. But message 9000 is already inside the snapshot, so applying it again takes 60 more shares: the seller has sold 130 of a 100-share order. Overlap is harmless only when applying a message twice changes nothing, and a trade is not that kind of operation. The correct result is 30, from applying 9001 alone."
+      },
+      "one_variable_flip": {
+        "change": "Change the comparison e.seq >= snapshot.lastSeq to e.seq > snapshot.lastSeq, so replay starts strictly after the snapshot.",
+        "before_after": "Before: applies 9000 and 9001, so restingSell = 40 - 60 - 10 = -30. After: skips 9000 and applies 9001 only, so restingSell = 40 - 10 = 30, which matches the book just before the crash.",
+        "mental_model_check": "If the snapshot instead recorded the book just before message 9000 was applied, which comparison would be correct, and what does that tell you about what a snapshot must state?",
+        "expected_insight": "Then >= would be right. Neither operator is correct on its own; correctness comes from the snapshot stating exactly which messages it contains and replay beginning at the first one it does not. One character separates an exact book from a double fill, so the boundary must be written down and checked, never assumed."
+      },
+      "transfer_check": {
+        "prompt": "A bank rebuilds an account balance from last night's stored balance plus today's list of numbered transactions, and a network retry delivers transaction 512 twice. How do the snapshot boundary and the duplicate guard map onto this, and what must the bank store alongside the balance?",
+        "answer_key": "The stored balance is the snapshot and must be saved together with the number of the last transaction it includes. Rebuilding applies only higher numbers. The retry of 512 arrives with a number at or below the last one applied, so it is skipped. Without the stored number the bank cannot tell a retry from a new payment, and a 200 dollar withdrawal happens twice."
+      },
+      "takeaways": [
+        "Exact recovery needs deterministic matching plus a gap-free numbered journal written before each message is applied.",
+        "A snapshot is usable only with the sequence number it includes, and replay starts strictly after that number.",
+        "Reject by sequence: at or below the last applied number is a duplicate to skip, and a jump ahead is a gap to stop on.",
+        "Recovery time is arithmetic: snapshot load time plus journal tail divided by replay rate must fit inside the budget."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Single-Producer Single-Consumer Ring Buffers"
+      },
+      {
+        "id": "D2",
+        "title": "Compare-and-Swap, Slot Reuse and Generation Tags"
+      },
+      {
+        "id": "D3",
+        "title": "Price-Time Priority Matching and Cancels"
+      },
+      {
+        "id": "D4",
+        "title": "Sequencing, Recovery and Backpressure"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "Ghost Orders After the ARM Migration",
+        "scenario": "A gateway thread pushes 64-byte order frames into a 4,096-slot ring read by one matcher thread, with no locks. On the old x86 hosts the matcher twice in 9 billion frames read a slot still holding the order from one lap earlier; after moving to ARM servers it happens about once in 40 million, although the gateway log always shows a valid order. The push code advances the shared tail counter first and copies the frame into the slot second, using plain stores. Throughput must stay above 2 million frames per second and the p99 push under 30 ns. Which change removes the root cause?",
+        "options": {
+          "A": "Have the matcher re-read any frame whose order id it has already matched up to three times, pausing 200 ns between reads, before it accepts the frame as a real order.",
+          "B": "Double the ring to 8,192 slots so the matcher trails the gateway by more slots, and zero each slot after it is consumed so stale frames cannot be mistaken for new ones.",
+          "C": "Guard both push and pop with one short spinlock shared by the gateway and matcher threads, accepting the contention because the critical section is a single 64-byte copy.",
+          "D": "Copy the frame into the slot first, then store the new tail with release ordering, and have the matcher load the tail with acquire ordering and read only slots below it."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "A Burst of Exactly 1,024 Frames Makes the Ring Look Empty",
+        "scenario": "An order ring's payload lives in a fixed 64 KB shared-memory segment: 1,024 slots of 64 bytes, indexed with a single AND mask. The segment holds frames only; head and tail live outside it in a separate control block, each on its own 64-byte cache line. Both are stored already masked to 0..1023, and the ring used to declare itself full one slot early. A developer removed that rule to use all 1,024 slots; now, after a burst of exactly 1,024 unread frames, tail equals head, the matcher reports empty and 1,024 orders are never matched. Each thread may write only its own cache line, and the p99 push budget is 25 ns. Which design uses every slot and still tells full from empty?",
+        "options": {
+          "A": "Keep the masked indices and add a shared boolean full flag in the control block that the gateway sets when a push makes tail equal head and the matcher clears on its next successful pop of a frame.",
+          "B": "Keep head and tail as ever-increasing 64-bit counters on their two separate lines, mask them only when indexing a slot, and treat tail minus head equal to 1,024 as full and tail equal to head as empty.",
+          "C": "Keep the masked indices and add a shared atomic element count that the gateway increments and the matcher decrements on every operation, comparing it with 1,024 and with 0.",
+          "D": "Restore the one-slot-empty rule but allocate 1,025 slots so that 1,024 stay usable, computing each index with a modulo by 1,025 in place of the single AND mask on every operation."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "A 22 ns Push Budget Measured at 180 ns",
+        "scenario": "A gateway and a matcher share a ring at 3 million frames per second. The push budget is 22 ns at p99, but measurements show 180 ns. The profiler attributes 71% of the gateway's cache misses to the store that advances tail; that is a share of misses, not of the 180 ns, so it names a cause without proving how much latency a fix returns. Head and tail are two adjacent 8-byte fields in one struct, so both sit in the same 64-byte cache line; the gateway also reads head on every push to check for space. Each frame must become visible to the matcher within 2 microseconds, even when only a few frames arrive per second. Which change removes the identified cause while keeping the visibility rule, and so should be benchmarked first against the 22 ns budget?",
+        "options": {
+          "A": "Pin the gateway and the matcher to the two hardware threads of one physical core, so that the shared cache line never has to travel between cores at all during a push or a pop.",
+          "B": "Leave the layout unchanged but publish tail only once per 64 pushed frames and head once per 64 popped frames, cutting the number of contended cursor stores by a factor of 64.",
+          "C": "Put head and tail on separate padded 64-byte cache lines, and let each side keep a private copy of the other's cursor, refreshed only when the ring looks full or empty.",
+          "D": "Merge both cursors into one 64-bit word, head in the high half and tail in the low half, and have each thread update its own half with a compare-and-swap loop."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "Two Live Orders Share One Pool Node Every Six Hours",
+        "scenario": "Two matcher shard threads share a pool of 65,536 preallocated order nodes through a lock-free last-in-first-out free list whose head is a 32-bit node index updated by compare-and-swap. About 61,000 nodes rest in the book at peak. At 1.2 million pool operations per second, roughly every 6 hours two live orders end up sharing one node. Trace: thread 1 reads head 17 and its next link 42, then is preempted for 9 ms; thread 2 pops 17, pops 42 and pushes 17 back; thread 1 resumes and its swap of head from 17 to 42 succeeds. A watchdog kills any thread stalled longer than 2 seconds, and a restart rebuilds the free list before any thread uses it, so no half-finished pop outlives 2 seconds. The pool must stay lock-free and allocation-free. Which fix closes the hole?",
+        "options": {
+          "A": "Retry the compare-and-swap up to eight times with exponential backoff starting at 50 ns, so that a thread which was preempted in the middle of a pop re-reads the head before it commits.",
+          "B": "Widen the head to 64 bits: the node index plus a 32-bit counter bumped on every successful push or pop, and swap the whole word, so a recycled index no longer matches.",
+          "C": "Clear the next link of every node as it is popped, so a stale link held by a preempted thread is recognised as cleared and that thread restarts its pop from the current head.",
+          "D": "Convert the free list to first-in-first-out with separate head and tail indexes, so that a freed node is handed out again only after every other free node has been used once."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "The Matcher Consumed a Slot That Was Claimed but Not Written",
+        "scenario": "Ingress was widened to three gateway threads feeding one matcher through an 8,192-slot ring. Each gateway claims a slot by compare-and-swap on the shared tail, from n to n+1, and then copies its 64-byte frame into slot n. The matcher reads every slot below tail. Trace: the matcher consumed position 21,504 while gateway 2, which had claimed it, was descheduled for 40 microseconds; the bytes it matched were the order left from position 13,312, one lap earlier, causing a duplicate 300-lot fill. No locks are allowed, frames must be matched strictly in position order, and every pop call must return within 60 ns at p99 whether or not it yields a frame. Which change makes a claimed but unwritten slot impossible to consume?",
+        "options": {
+          "A": "Give each slot a sequence word: a gateway copies the frame, then stores the slot's position with release ordering; the matcher acquire-loads the word, consumes only on a match, and otherwise returns pending, not empty.",
+          "B": "Have each gateway build its frame in a private buffer first and compare-and-swap the tail only when the frame is complete, so that claiming a slot always happens after all of the frame preparation work is done.",
+          "C": "Make the matcher wait 50 microseconds after it observes a new tail before reading the slots below it, which exceeds the longest 40 microsecond gateway pause recorded anywhere in the trace.",
+          "D": "Zero the order id of each slot as the matcher consumes it, and have the matcher skip any claimed slot whose order id is still zero and move straight on to the next position in the ring."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "An 8-Bit Generation Tag Wraps in 290 ms",
+        "scenario": "Clients cancel by handle: a 24-bit slot index plus an 8-bit generation tag packed into 32 bits. Freed slots are reused last-in-first-out, which keeps the hot slot in cache and holds the p99 insert at 85 ns against a 120 ns budget; a hot slot is recycled up to 900 times per second. Cancels from one client cross a long-distance link and can arrive 350 ms after the order was placed, later still when retransmitted. Incident: a cancel with tag 0x3C removed another firm's order, because the slot had been recycled exactly 256 times in 290 ms and its tag was 0x3C again. Orders may rest for hours, but every order and handle expires at the 8-hour session close, and a restart opens a new session whose number the gateway checks on every cancel. Which change is sound?",
+        "options": {
+          "A": "Keep the 8-bit tag and reject any cancel that arrives more than 250 ms after its order was inserted, since a full wrap of the tag needs at least 284 ms at 900 reuses per second.",
+          "B": "Keep the 32-bit handle and also compare the cancel's price and quantity with the order now in the slot, rejecting the cancel whenever either field differs from the client's copy.",
+          "C": "Widen the handle to 64 bits with a 40-bit generation, so at 900 reuses per second a tag cannot repeat for about 38 years against an 8-hour handle lifetime, and keep rejecting any cancel whose tag differs.",
+          "D": "Keep the 8-bit tag but hold every freed slot in a quarantine queue for a full 350 ms before reuse, sized for 900 frees per second, so that no slot is ever recycled while a cancel is still in flight."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "Two Amends and a 400-Lot Sell at 100.25",
+        "scenario": "At bid price 100.25 the queue holds, in arrival order, order 71 for 500 lots (sequence 9,001), order 72 for 300 lots (sequence 9,004) and order 73 for 200 lots (sequence 9,010). At sequence 9,020 the owner of order 71 amends its quantity up from 500 to 900. At sequence 9,021 the owner of order 72 amends down from 300 to 100. At sequence 9,030 a sell order for 400 lots at 100.25 arrives. The venue matches by price-time priority. Its rulebook states that a size reduction at an unchanged price keeps the order's time priority, that a size increase forfeits it and re-queues the whole order behind those already waiting, and that an order holds one queue position. Which fills must the matcher produce?",
+        "options": {
+          "A": "Order 72 fills 100 lots, order 73 fills 200 and order 71 fills the last 100, because the size increase re-queued 71 behind 73 while the size decrease left 72 where it was.",
+          "B": "Order 71 fills all 400 lots, because it arrived first at sequence 9,001 and an amend changes only the quantity of an order, never its position in the queue at an unchanged price.",
+          "C": "Order 73 fills 200 lots and then order 71 fills 200, because both amended orders take new arrival sequences 9,020 and 9,021, leaving 73 as the oldest order and 72 last in the queue.",
+          "D": "The 400 lots are shared in proportion to resting size, 900 to 100 to 200, so order 71 receives 300 lots, order 73 about 67 and order 72 about 33 after rounding to whole lots."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "A Cancel Retry Lands on a Reused Slot",
+        "scenario": "Participant P17 cancels the order held in slot 904, generation 7. The reply is lost, and after a 250 ms timeout P17's gateway retries the same cancel. Meanwhile the first cancel had succeeded, slot 904 was freed and, 3 ms later, reused for participant P42's 1,000-lot quote with generation 8. The retry looks up slot 904, finds a live order and removes it: P42's quote vanishes with no fill and no cancel of its own. The engine handles 400,000 messages per second from a pool of 1,048,576 preallocated 64-byte nodes, and the cancel path has a 150 ns budget. Which cancel rule fixes this?",
+        "options": {
+          "A": "Reject any cancel that arrives within 500 ms of an earlier cancel for the same slot index, on the grounds that it is almost certainly a retry of a request that has already succeeded once.",
+          "B": "Never reuse a slot during the trading day, and enlarge the pool to 400 million nodes so that every order keeps a unique slot index until the end-of-day reset clears the book.",
+          "C": "Find the order by the price and quantity in the original request instead of by slot, and remove the first resting order at that price level whose size matches the cancel.",
+          "D": "Remove the order only if the slot is live and both its owner and its generation equal those in the cancel; otherwise reply unknown order and leave the book untouched."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "Primary and Standby Rank Orders 880 and 881 Differently",
+        "scenario": "A primary and a standby matcher consume the same sequenced input stream. After 31 million messages a book checksum differs: at price 50.10 the primary ranks order 880 ahead of order 881, the standby the reverse. Each replica stamps orders with its own clock on receipt; on the standby both orders arrived in one network batch with identical stamps, and the tie fell back to node memory address. Requirements: after failover the standby must produce the same fills the primary would have, and auditors must reproduce every fill bit for bit by replaying the journal on a third machine months later. Which fix meets both?",
+        "options": {
+          "A": "Stop matching on the standby and have it apply the primary's fill messages verbatim, deriving nothing itself, so that its book always copies the ranking the primary chose.",
+          "B": "Synchronise both replicas' clocks to within 50 ns using precision time protocol, keep the local receive stamp as the priority key and break exact ties by order id.",
+          "C": "Order each price level by the sequence number the sequencer assigned in the stream, and remove local clocks and node addresses from every decision the matcher makes.",
+          "D": "Whenever two receive stamps tie, rank the orders by their client-assigned order id, since ids are unique and both replicas hold exactly the same ids for the same orders."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "Recovery From a Time-Labelled Snapshot Repeats 212 Fills",
+        "scenario": "The matcher journals every sequenced input and writes a book snapshot every 2 million messages. It crashed at sequence 9,480,217. The latest snapshot is labelled only with wall time 09:41:07 and was copied while matching continued, so some price levels reflect sequence 8,000,000 and others 8,000,350. Recovery loaded it, replayed journal entries timestamped after 09:41:07 and produced 212 fills that had already happened. Restart must finish within 2 seconds. Loading a snapshot takes at most 0.9 seconds, replay runs at 5 million entries per second, a standby applying the journal trails the primary by at most 500,000 entries, and by the close the journal holds 60 million entries. Which design gives an exact book inside the budget?",
+        "options": {
+          "A": "Take each snapshot between two messages on a standby fed by the same journal, label it with the last applied sequence N, and on restart replay only entries above N, in order.",
+          "B": "Delete snapshots and replay the entire journal from sequence 1 on every restart, since replaying all inputs in order through deterministic matching always rebuilds the exact book.",
+          "C": "Keep the time-labelled snapshot but make replay skip any journal entry whose order id already appears in the snapshot's book, so that orders it contains are not applied twice.",
+          "D": "Copy each price level under its own short lock while matching continues, record a sequence number per level, and on restart replay each level from its own recorded number."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "Retransmitted Frames and a Missing Sequence 41,874",
+        "scenario": "After a 30 ms link flap the gateway retransmits, and the matcher's ingress receives frames with sequences 41,870, 41,871, 41,872, 41,871, 41,872, 41,873 and then 41,875; frame 41,874 has not arrived. The current code applies every frame it receives, so the repeated 41,871 and 41,872 caused 700 lots of double fills. Two different clients often send byte-identical orders, the added latency budget at ingress is 1 microsecond in the normal case, and the book must equal what a journal replay in sequence order would build. How should ingress treat this stream?",
+        "options": {
+          "A": "Hash each frame's payload into a 1,024-entry set of recent frames and drop any frame whose hash was already seen within the last 50 ms, treating it as a retransmission.",
+          "B": "Apply frames in arrival order, ignore any frame whose sequence is below the highest already seen, and apply 41,875 at once so that the matcher never stalls waiting on a missing frame.",
+          "C": "Buffer every frame for 5 ms, sort the buffer by sequence, drop the repeats and then release the frames, absorbing any reordering or duplication shorter than the window.",
+          "D": "Keep the next expected sequence: apply a frame only when it equals that value, drop lower ones as duplicates, and hold a higher one while requesting retransmission of the gap."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "A 40 ms Burst Overruns the 65,536-Slot Ingress Ring",
+        "scenario": "The ingress ring has 65,536 slots and the matcher drains 1.5 million frames per second. A burst arrives at 4 million per second for 40 ms: 160,000 frames come in while 60,000 are drained, an excess of 100,000. Today the gateway overwrites the oldest unread slot when the ring is full, and 34,464 frames, cancels among them, were lost without any reply. Requirements: no accepted frame may be lost, memory stays bounded with no allocation on the hot path, every client must learn the fate of each message, and sequence numbers must have no gaps. Which full-ring policy fits?",
+        "options": {
+          "A": "When the ring is full, append incoming frames to an overflow linked list allocated on the heap, and drain that list back into the ring in arrival order once the matcher has caught up with the burst.",
+          "B": "When tail minus head equals capacity, refuse the push before a sequence is assigned; the gateway pauses reading that session's socket or returns an explicit busy reject for the frame.",
+          "C": "When the ring is full, discard the newest incoming frame and increment a drop counter for monitoring, since older frames have waited longest and should be matched first.",
+          "D": "Enlarge the ring to 16 million slots so that even a 4 second burst at 4 million frames per second fits, and keep the overwrite path only as a final safety valve."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "tier": "Core Mechanism Lab",
+      "title": "Ghost Orders Crossing the Gateway-to-Matcher Ring",
+      "pager_alert": "SEV-1 MATCHING ALERT: The gateway-to-matcher ring on shard eq-7 handed the matcher 311 orders in 40 minutes that no client ever sent. 290 are field-for-field repeats of orders accepted exactly 4,096 messages earlier, which is the ring capacity; 21 are all-zero records with id 0, every one inside the first second after a restart. Ghosts appear only while the matcher core is idle-spinning and the gateway core is in a burst; with both threads pinned to one core the fault disappears. Risk halted the symbol after 17 duplicate fills worth 2.3M USD notional. The single-threaded soak test still passes 10 million records clean.",
+      "observable_symptom": "Push-then-pop on one thread is always correct, but a consumer that looks at the ring between two producer stores can receive a record that is all zeros or belongs to the previous lap of the ring.",
+      "socratic_rules": [
+        "Before editing solution.mjs, write down every store to shared memory that one tryPush performs, in order, and predict what a consumer would see if it ran between each pair.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Leave the probe hook firing immediately after every producer store, with its existing step labels: the suite uses it to stand in for the consumer core and inspects shared memory at each call. Run ftl verify after a minimal change and explain which interleavings can no longer hurt."
+      ],
+      "socratic_nudges": [
+        "Which single shared value does the consumer consult to decide that a slot is ready to read?",
+        "List every instant during one tryPush at which the consumer core could run. At each one, what does the slot hold, and what does the consumer believe about it?",
+        "Why are the repeated orders exactly one ring capacity old, and why do the all-zero records show up only in the first lap after startup?",
+        "One of the producer's stores is a promise to the consumer. What must already be true in memory at the instant that promise becomes visible?"
+      ],
+      "invariants": [
+        "[INV-1] Sequential FIFO: 64 records with repeated ids and unrelated fields cross a capacity-8 ring intact over 8 full laps",
+        "[INV-2] At every producer store the shared memory is in a state the consumer can trust: slot contents, head cursor and consumer view are checked store by store",
+        "[INV-3] An eager consumer popping at every interleaving point receives each record exactly once, in order, with every field intact",
+        "[INV-4] A ring holding capacity unread records refuses the next push and overwrites nothing",
+        "[INV-5] Tickets keep FIFO order and full/empty detection across the 32-bit cursor wrap",
+        "[INV-6] Head and tail cursors sit 64 bytes apart and capacity must be a power of two"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "98730ab1232c6d2e5345cb0eaddee607624ef1d3f18e3aee5f14d046c92caafa"
+    },
+    {
+      "id": "case-2",
+      "tier": "Fault Diagnosis Lab",
+      "title": "Cancel Retry Removes a Stranger's Resting Quote",
+      "pager_alert": "SEV-1 CLIENT IMPACT: Market maker MM-41 reports 63 resting quotes gone from the book since 08:10 with no cancel sent and no fill reported; their drop-copy shows each quote acknowledged and then simply absent. Every disappearance lands within 2 ms of a cancel retry from a different participant, re-sent by the gateway after its 250 ms timeout, addressed to an order that had already traded out in full. Arena occupancy is 97% of 16,384 slots, so freed slots are reused almost immediately. Retries aimed at orders that were cancelled earlier are refused correctly. MM-41 wants a written explanation before the 09:30 open.",
+      "observable_symptom": "Matching, queue order and ordinary cancels are correct, yet a duplicate cancel carrying an old handle sometimes returns true and removes a newer order that occupies the same arena slot.",
+      "socratic_rules": [
+        "Before editing solution.mjs, list every code path on which an order stops resting and its slot goes back on the free stack.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Fix it without allocating per order and without keeping a table of dead handles; then run ftl verify and explain why the old handle can no longer resolve."
+      ],
+      "socratic_nudges": [
+        "What two facts does a handle encode, and which of them is supposed to change over the lifetime of a slot?",
+        "An order can stop resting in more than one way. Does each way leave the slot in the same state for its next tenant?",
+        "Walk one slot through this history: order A rests, A trades out completely, order B rests in the same slot, a retry of cancel(A) arrives. What does resolve() compare, and what does it find?"
+      ],
+      "invariants": [
+        "[INV-1] Price-time priority: best price first, oldest first within a price, every fill at the maker's price",
+        "[INV-2] Cancel unlinks one order in place, a second cancel is refused, and a cancelled handle stays dead after slot reuse",
+        "[INV-3] A late cancel for an order that traded out in full cannot remove the order now resting in its slot",
+        "[INV-4] Across 3,000 seeded commands with replayed stale cancels, no retired handle ever resolves and depth matches a plain-array model",
+        "[INV-5] The arena is bounded: a full pool expires the remainder, and freed slots are reused without growth",
+        "[INV-6] Price and quantity are exact from 1 to 2,147,483,647; a value outside that range is refused with RangeError before any matching and changes nothing",
+        "[INV-7] A slot is parked once its generation counter reaches the limit: it is never handed out again and every handle it issued stays dead",
+        "[INV-8] Churned to exhaustion under a small generation limit, cancels and full fills together never reissue a handle or let a dead one resolve"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "6c8543d4252d8a8f77685849d0bfa553d60a1ff921b9f173d6ba140b2a044e79"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Failover Replays the Journal and Clearing Receives the Same Fills Twice",
+      "pager_alert": "SEV-1 MATCHING ALERT: After the 14:02 failover of the matcher, the standby rebuilt its book from the 14:00 snapshot plus 212,440 journal records and reported 'recovery complete' in 1.3 s. Clearing then rejected the session: its ledger shows 37 executions delivered twice under one execution id (for example 8841207:Q-5512 for 5 lots, once from the primary at 14:01 and again from the standby's replay), so those accounts are booked double. A resting bid the primary showed at 250 lots sits in the snapshot file at 0, and the gateway audit lists 1,912 sequence numbers issued during the 13:58 burst, when the 4,096-slot ingress ring was full, that never reached the journal. Latency and throughput dashboards stayed green throughout, and the smoke test that crosses one buy against one resting sell still passes.",
+      "observable_symptom": "A single buy-against-sell cross fills correctly, but under bursts the journal shows sequence gaps, a snapshot's quantities change after it is taken, recovery applies the snapshot's last frame a second time, and clearing is handed executions it already received before the crash.",
+      "socratic_rules": [
+        "Before editing solution.mjs, trace one frame from ingestFrame to the journal and write down which stage is allowed to change nextSeq, the ring, the book and lastAppliedSeq.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Repair one stage at a time, run ftl verify after each change, and note which invariant each repair restores before moving to the next stage."
+      ],
+      "socratic_nudges": [
+        "When the ring is full and a frame is refused, which pieces of pipeline state should be identical before and after that call?",
+        "A resting order is partly filled one frame after a snapshot is taken. Which objects in memory do the snapshot and the live book both point at?",
+        "The snapshot says lastAppliedSeq is 40. Is the effect of frame 40 already inside the snapshot's book, and what does the book look like if frame 40 is applied to it again?",
+        "Recovery rebuilds a fill that the primary handed to clearing one second before it died. Which field is identical in both copies, and which stage is the last one that can use it to stop the second delivery?"
+      ],
+      "invariants": [
+        "[INV-1] A crossing order travels ring to matcher and fills at the resting order's price",
+        "[INV-2] Fills and resting depth follow price-time priority and conserve quantity on seeded order flow",
+        "[INV-3] A full ring refuses the frame without spending a sequence number or losing a queued frame",
+        "[INV-4] A snapshot is a frozen copy that later matching never changes",
+        "[INV-5] Recovery applies each journaled frame after the snapshot exactly once and rebuilds the primary's fills with the same execIds",
+        "[INV-6] Replay stops at the first missing sequence and the gateway resumes from exactly there",
+        "[INV-7] Clearing receives each execution once across a crash: delivered fills are not sent again and journaled undelivered fills are sent once",
+        "[INV-8] A runtime-seeded order flow agrees with the scan oracle through matching, crash recovery and clearing delivery"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "e35b09be1f1df93095361de6e4e9ee537ea86daaf60c7cb17684204c71928b7e"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "Design the path from network gateway to matching engine for one shard of a trading venue. Steady load is 400,000 messages per second, with bursts to 2 million per second lasting up to 60 seconds. The matcher must never pause longer than 50 microseconds, the process may not request memory after startup, and after a crash the venue must reopen in under 2 seconds with exactly the pre-crash book and trade record. You have one gateway thread, one matcher thread, shared memory, a sequenced journal device and room for periodic snapshots. Describe the data structures, who owns what, what happens when a burst exceeds capacity, and how you would prove the 2-second claim.",
+        "required_insights": [
+          "Single-writer ownership of the ring: only the gateway stores head and only the matcher stores tail; every payload field is written before the head store and the matcher copies the record out before storing tail, so every slot in [tail, head) is complete when read.",
+          "Occupancy is (head - tail) in unsigned 32-bit arithmetic with a power-of-two capacity: empty at 0, full at capacity. A full ring refuses the push (backpressure) and the gateway rejects or holds the order upstream; it never overwrites and never grows.",
+          "Determinism: every command gets a gap-free sequence number and is journaled before it is applied, and matching depends only on journaled input (no wall clock, no map iteration order, no thread timing), so the book is a pure function of the ordered input.",
+          "Recovery restores a snapshot that records the last sequence S it includes and replays only seq > S under the check next expected = last applied + 1; a repeat is skipped without touching the book and a gap halts recovery.",
+          "The 2-second claim is arithmetic: restore time + (snapshot interval x 400,000 msg/s) / measured replay rate < 2 s. Example: 0.5 s restore and 4,000,000 events/s replay allow a 6,000,000-event tail, so a snapshot at least every 15 s.",
+          "Zero allocation and cache behavior: orders live in a preallocated arena of reusable slots, and the head and tail counters sit on separate 64-byte cache lines so the two threads do not invalidate each other's cache on every store."
+        ],
+        "common_handwaves_to_probe": [
+          "'The cursors use atomic operations, so it is thread-safe': atomicity of each load and store says nothing about ordering the payload writes before the head store, so a ring with perfectly atomic cursors can still publish a half-written or stale slot.",
+          "'When the ring is full, grow it or overwrite the oldest entry': growth requests memory on the hot path and breaks the 50-microsecond bound, and overwrite deletes an accepted, sequenced order, leaving a hole the journal cannot explain.",
+          "'Snapshot more often so the journal matters less': snapshot frequency changes recovery time, not correctness; without an exact boundary sequence and strict tail replay, the events around the snapshot are lost or applied twice.",
+          "'Add a second gateway thread running the same push code for more throughput': two producers load the same head, write the same slot and both store head + 1, so one order is lost; the safety comes from single ownership of each cursor, not from the instruction used."
+        ],
+        "socratic_follow_up": "Capacity 4, head and tail both 7. Your producer stores head = 8 and is descheduled before writing any field; the consumer loads head 8 and tail 7 and reads slot 3. Every access was atomic. Which order did the matcher just execute, and which single reordering in your design makes that interleaving impossible? Then: the cursors are 32 bits wide and the ring runs 20 days at 2,600 orders per second. Does your full test survive the wrap past 4,294,967,296?",
+        "cross_domain_mapping": "Database replication has the same shape: a primary assigns every change a log position, a replica restores a base backup taken at a known position and applies only later changes, and a bounded send buffer slows writers instead of discarding changes. In both systems the state is a deterministic function of an ordered input, the boundary position must be stored with the copy, and a full buffer must push back on the source rather than lose or reorder input.",
+        "passing_bar": "Passes only if the answer states single-writer cursor ownership with payload-before-head and copy-before-tail, refuses rather than overwrites when full, journals before apply with gap-free sequencing, replays strictly after the snapshot sequence, and shows the 2-second budget with numbers. The follow-up interleaving and the 32-bit wrap must be resolved by ordering and unsigned arithmetic, not by appeal to locks or atomics, and the transfer must name what plays the sequence boundary."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "At 08:10 a market maker reports 63 resting quotes missing from the book: each was acknowledged, none was cancelled by them, none was filled. Every disappearance lands within 2 milliseconds of a cancel retry from a different participant, re-sent by the gateway after its 250 millisecond timeout and addressed to an order that had already traded out completely. The book stores orders in a fixed pool of 16,384 reusable slots that is 97% occupied. Retries aimed at orders that were cancelled earlier are refused correctly. Give your hypothesis, the evidence that would confirm or kill it, the immediate mitigation, and the rule the engine must enforce so this class of fault cannot recur.",
+        "required_insights": [
+          "Root cause is a stale reference into reused storage (the ABA pattern): the retry names a slot, the slot is live again under a new owner, and a liveness-only check approves the cancel.",
+          "A handle must name one tenancy, not a location: handle = (slot, generation), and it resolves only if the slot is live and its generation equals the handle's.",
+          "Every path that frees a slot (cancel, complete fill, expiry) must advance the generation before the slot can be reused. Cancels after an earlier cancel being refused while cancels after a complete fill succeed localizes the missing bump to the fill path.",
+          "Cancel is idempotent: a duplicate or late cancel for a retired order reports not-found and changes nothing in the book.",
+          "Confirming evidence: for each vanished quote the journal shows the stale cancel's slot index equal to the quote's slot, with a complete fill of the previous tenant between the first cancel send and the retry; 97% occupancy explains why the slot was reused within milliseconds.",
+          "A generation has a repeat period of 2^bits / reuse rate, which must exceed the maximum enforced message age, or the slot must be parked when its counter is spent. A 16-bit counter at 40,000 reuses per second repeats in 65,536 / 40,000 = 1.6384 s."
+        ],
+        "common_handwaves_to_probe": [
+          "'Check that the slot is live before cancelling': the slot is live again with a different owner, so the check passes; liveness answers whether anything is there, not whether it is the order the sender meant.",
+          "'Deduplicate retries at the gateway': the gateway cannot know the order filled between the send and the retry, and one honest late cancel from a slow client is not a duplicate at all, so the engine must reject stale references itself.",
+          "'Stop reusing slots, or allocate a fresh object per order': that abandons the fixed pool, puts memory requests and reclamation pauses on the matching path, and only hides the missing identity check.",
+          "'The retry timeout is 250 ms, so exposure is bounded at 250 ms': a timeout says when the sender tries again, not how old a message can be when it is delivered; the wrap argument needs a maximum age that something actually enforces."
+        ],
+        "socratic_follow_up": "Slot 12 holds order A at generation 3. A trades out completely, B is placed in slot 12, then the retry of cancel(A) arrives and slot 12 is live. Which exact comparison in your design returns false, and which line of code made it false? Now one hot slot is recycled 40,000 times a second with a 16-bit generation, and the session layer delivers nothing older than 5 seconds. Is your fix still sound?",
+        "cross_domain_mapping": "Operating systems meet the same fault with process identifiers: a supervisor stores a numeric id, the process exits, the number is reissued to an unrelated process, and a late kill signal terminates a stranger. The cure has the same shape: a handle that names one lifetime, such as the id plus its start time, rather than a reusable number. In both cases finding something at the address is not checking identity, and the identity tag must not repeat while old references can still arrive.",
+        "passing_bar": "Passes only if the answer names stale-reference reuse as the cause, uses the cancel-after-cancel versus cancel-after-fill evidence to locate the missing generation bump, states the slot-plus-generation check on every free path, and computes 65,536 / 40,000 = 1.6384 s against the 5 s delivery bound, concluding the counter must widen or the slot must be parked. Treating the 250 ms retry timeout as the bound fails."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A cloud control plane relies on the same three ideas as the matching engine. An intake thread hands 20,000 lifecycle requests per second to a scheduler thread through a fixed buffer of 4,096 entries. Private network addresses are reassigned to new virtual machines within about 300 milliseconds of release, and a queued request to terminate the machine at a given address may be up to 8 seconds old when it runs. After a scheduler crash the service must resume within 3 seconds without launching any machine twice. State which invariant governs each of the three parts, what the precise failure looks like when it is violated, and one place where the trading analogy does not carry over.",
+        "required_insights": [
+          "Buffer handoff: one writer per cursor, the record fully written before the write cursor advances, and a full buffer (write - read == 4,096) refuses the push so intake slows or rejects. At 20,000 requests per second a stalled scheduler fills 4,096 entries in about 205 ms, so refusal is a designed path, not an exception.",
+          "Address identity: a request must carry (address, generation) or an immutable machine id and be refused if the generation has advanced. With reassignment in 300 ms and requests valid for 8 s, an address-only request can land on any of roughly 26 later tenants of that address.",
+          "Crash recovery: every request gets a gap-free sequence number journaled before execution; the scheduler restores a checkpoint that states the last sequence it includes, replays strictly later requests, and skips any at or below the last applied number so no launch repeats.",
+          "Recovery budget shown with numbers: checkpoint load time + (checkpoint interval x 20,000 requests/s) / replay rate < 3 s, which fixes the maximum checkpoint interval.",
+          "Where the analogy breaks: a fill is a state change that replay recomputes exactly, but launching a machine is an action in the outside world that may already have happened. Completion must be recorded as a journaled input or the launch must carry an idempotency key, instead of being re-executed."
+        ],
+        "common_handwaves_to_probe": [
+          "'Put a lock around the buffer; this is not a trading system': the lock holder can be descheduled for milliseconds while 20,000 requests a second keep arriving, and a lock still does not say what happens when the buffer is full.",
+          "'Check that the address is in use before terminating': it is in use, by a different machine; presence is not identity, which is exactly the reused-slot fault.",
+          "'After a crash, re-run the last few seconds of requests to be safe': without a sequence boundary and duplicate rejection, the overlap launches a machine twice; overlap is safe only for operations that change nothing when repeated.",
+          "'Make the buffer large enough that it never fills': any finite buffer fills when the consumer stalls; size changes when the refusal happens, not whether a refusal policy is needed."
+        ],
+        "socratic_follow_up": "Address 10.0.0.7 belonged to machine P at generation 5. P is released, machine Q receives 10.0.0.7, and a 6-second-old request to terminate the machine at 10.0.0.7 reaches the scheduler. What does it compare, against what, and which code path incremented it? Then: the scheduler crashed after the provider launched a machine but before the completion was journaled. What does replay do on restart, and what prevents a second launch?",
+        "cross_domain_mapping": "Each matcher part maps directly: the gateway-to-matcher ring is the intake-to-scheduler buffer (one writer per cursor, refuse when full); the order handle with a generation is the address reference with a generation; the journal and snapshot are the request log and checkpoint with a strict replay boundary. The transfer breaks at side effects: fills exist only as state and can be recomputed, while a machine launch happens in the world and must be acknowledged and recorded as input rather than replayed.",
+        "passing_bar": "Passes only if all three invariants are stated with the control plane's own numbers (about 205 ms to fill the buffer, about 26 reassignments inside the 8 s request age, recovery under 3 s), each paired with its concrete failure, and the answer shows that external actions are not replayable state changes and need journaled acknowledgements or idempotency keys. Restating trading rules without remapping the numbers does not pass."
+      }
+    ]
+  }
+}

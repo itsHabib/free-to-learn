@@ -1,0 +1,555 @@
+{
+  "schema_version": 2,
+  "slug": "tcp-bbr-lab",
+  "order": 8,
+  "title": "TCP Congestion Control & BBR Pacing Lab",
+  "summary": "Bottleneck queue clocks, app-limited delivery-rate sampling, windowed max-bandwidth filters, ProbeBW gain cycling with a drain phase, smooth pacing, and ProbeRTT min-RTT refresh so flows coexist.",
+  "url": "https://freetolearn.world/tcp-bbr-lab.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-the-waiting-line",
+      "title": "Module 1 — Why Sending Faster Makes a Network Slower",
+      "read_minutes": 5,
+      "stakes_hook": "A 50 MB photo backup starts on a home connection that can carry 2 megabytes a second. The laptop hands over data as fast as it can: 10 megabytes in the first second. The extra 8 megabytes do not travel faster. They wait in line inside the router, the box that forwards data onward, and a video call sharing it waits behind them: 8 megabytes at 2 megabytes a second take 4 seconds to drain, so voices arrive 4 seconds late. Nothing is broken. The laptop's software never asked two questions: how fast does the slowest link on the way pass data along, and how long does data take to arrive and be confirmed when no line has formed?",
+      "diagram_ascii": "sender ==10/ms==> [ queue ######## ] ==2/ms==> narrow link --> receiver\n                    grows 8 per ms              drains 2 per ms\n\nrates are in packets per millisecond (a packet is about 1,500 bytes of data)\ndelay = trip time with an empty queue + packets waiting / drain rate\nround trip = time for a packet to arrive and its confirmation to return\npipe  = drain rate x empty-queue round trip  (packets that fit in transit)",
+      "mental_model": [
+        {
+          "label": "The narrowest link sets the delivery rate",
+          "explanation": "Data crosses a network in packets, small pieces of roughly 1,500 bytes each. If the slowest link on the path forwards 2 packets per millisecond, the receiver gets 2 per millisecond whether the sender offers 2, 10 or 1,000. Offering more changes nothing about delivery."
+        },
+        {
+          "label": "Every packet above that rate becomes delay",
+          "explanation": "Send 10 per millisecond into a link that drains 2 and the queue grows by 8 each millisecond. After 100 ms, 800 packets wait and a new arrival is delayed 800 / 2 = 400 ms."
+        },
+        {
+          "label": "Two numbers describe the whole path",
+          "explanation": "The drain rate of the narrowest link, and the round trip: the time for a packet to arrive plus its confirmation to return, measured with an empty queue. Their product is the pipe: at 2 packets/ms and 40 ms, 80 packets fit in transit without anyone waiting."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const linkRate = 2, sendRate = 10   // packets per ms\nlet queue = 0\nfor (let ms = 0; ms < 100; ms++) queue += sendRate - linkRate\nconst delivered = linkRate * 100\nconst extraDelayMs = queue / linkRate",
+        "question": "After these 100 ms, how many packets has the receiver been given, how many are waiting in the queue, and how long will the next packet wait before the link even starts to forward it?",
+        "why_intuition_fails": "Intuition says five times the sending rate should deliver about five times the data. The receiver still gets exactly 200 packets, because delivered depends only on linkRate. The other 800 are parked in the queue, and the next arrival waits 800 / 2 = 400 ms. Sending faster bought zero extra throughput (data delivered per unit of time) and 400 ms of delay for everyone sharing that queue."
+      },
+      "one_variable_flip": {
+        "change": "Set sendRate to 2 so the sender offers exactly what the narrow link can forward each millisecond.",
+        "before_after": "Before: delivered 200, queue 800, extraDelayMs 400. After: delivered 200, queue 0, extraDelayMs 0. Throughput is identical and the delay is gone.",
+        "mental_model_check": "If delivered did not change at all, what exactly was the sender buying with the extra 8 packets per millisecond?",
+        "expected_insight": "Only a standing queue. Matching the send rate to the drain rate keeps arrivals equal to departures, so the queue stays empty while the link stays fully used. The whole course is about discovering that rate and holding it."
+      },
+      "transfer_check": {
+        "prompt": "A web service has 8 workers that each finish one request every 20 ms, so it completes 400 requests per second. A client fleet sends 500 per second for one minute. What plays the role of the narrow link and the queue, and what do callers experience at the end of that minute?",
+        "answer_key": "The worker pool is the narrow link at 400 per second, and the queue of requests waiting for a worker plays the router queue. If nothing is turned away it grows by 100 requests each second, reaching 6,000 after a minute, so a new request waits 6,000 / 400 = 15 seconds. Completions never exceeded 400 per second; the extra load became pure latency, exactly like the router queue."
+      },
+      "takeaways": [
+        "Delivery rate is set by the narrowest link; anything sent above it is stored as queue and felt as delay by every flow sharing that link.",
+        "A path is summarized by its drain rate and its empty-queue round trip; their product is the number of packets that fit in transit."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-two-measurements",
+      "title": "Module 2 — Measuring the Path From ACKs: Delivery Rate and Round-Trip Time",
+      "read_minutes": 6,
+      "stakes_hook": "A sender on a link that carries 5 packets per millisecond logs twelve delivery-rate samples between 0.04 and 5.0, and twelve round-trip times (RTT) between 40 and 95 ms. Average them and you get about 2.6 packets/ms and 63 ms: a path that does not exist. Pace at that rate and half the link sits idle; size the window from that delay and you pay for a queue you created yourself. Each acknowledgment (ACK) is a measurement, and most of what distorts it pushes in one known direction, which decides how to combine them.",
+      "diagram_ascii": "packet P leaves:  remember delivered=100 and the clock\nACK for P:        delivered=140   ->  40 packets in the interval\nrate sample = 40 / max(send interval, ACK interval)\n\nrate samples:  0.04  1.2  5.0  3.1   -> keep the MAX of 10 rounds = 5.0\nRTT samples:    95   61   40   55    -> keep the MIN of 10 s     = 40",
+      "mental_model": [
+        {
+          "label": "A rate sample counts deliveries between send and ACK",
+          "explanation": "When packet P is sent, record how many packets had been delivered. When P is acknowledged, the difference is what the path delivered in that interval: 40 packets over 10 ms is 4 packets/ms."
+        },
+        {
+          "label": "Divide by the longer of two intervals",
+          "explanation": "Radio hops release ACKs in clumps. Forty ACKs in 2 ms looks like 20 packets/ms, but those packets took 10 ms to send. Dividing by the longer interval caps the sample at the rate the sender really departed at: a measurement of this exchange, not proof of what the link can carry."
+        },
+        {
+          "label": "Errors are mostly one-sided, so use max and min",
+          "explanation": "Queues, cross traffic and an idle application push a rate sample down and an RTT sample up, and the longer-interval divisor keeps ACK clumps from pushing a rate above what was sent. So bandwidth is the maximum over about 10 rounds and base delay is the minimum over about 10 seconds."
+        },
+        {
+          "label": "An idle application proves nothing",
+          "explanation": "A round where the application had only 4 packets to send samples 0.04 packets/ms. That measures the application. Such app-limited samples may raise the estimate but must never lower it or age the proven peak out."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const sample = (delivered, sendMs, ackMs) => delivered / Math.max(sendMs, ackMs)\nconst honest = sample(40, 10, 10)\nconst clumped = sample(40, 10, 2)\nconst naive = 40 / 2",
+        "question": "A Wi-Fi hop holds 40 ACKs and releases them in a 2 ms clump for packets that took 10 ms to send. What are honest, clumped and naive in packets per millisecond, and which one would a pacer be wrong to trust?",
+        "why_intuition_fails": "It feels natural to measure speed by how fast ACKs arrive, which gives naive = 20 packets/ms on a link that carries 4. But ACK spacing describes the return path, not the bottleneck. The sender only transmitted 40 packets in 10 ms, so this sample cannot claim more than the 4 packets/ms that actually departed. Math.max makes clumped equal honest: both are 4."
+      },
+      "one_variable_flip": {
+        "change": "Replace Math.max with Math.min in sample, so the shorter of the send and ACK intervals becomes the divisor.",
+        "before_after": "Before: clumped = 40 / 10 = 4 packets/ms. After: clumped = 40 / 2 = 20 packets/ms, five times the link, and because the filter keeps the maximum it holds that value for 10 rounds.",
+        "mental_model_check": "Why is one inflated sample far more damaging to this estimator than one sample that is too low?",
+        "expected_insight": "The bandwidth filter is a maximum, so it ignores low samples and believes high ones. That makes inflated samples the dangerous kind. The longer-interval divisor stops ACK clumping from inflating a sample above the sender's own departure rate; it does not certify link capacity, since a sender can transmit faster than the bottleneck. Without it, one clump drives pacing at five times the real rate for ten rounds."
+      },
+      "transfer_check": {
+        "prompt": "An autoscaler estimates each server's capacity from requests completed per second. Overnight a server completes 12 per second because only 12 arrive. At noon it completes 300 per second under full load. How does the app-limited rule tell you which observations may update the capacity estimate, and which filter should be used?",
+        "answer_key": "The overnight figure is demand-limited: it measures the callers, not the server, so it must not lower the estimate. Capacity is the maximum throughput seen while requests were actually queued for the server, over a bounded window so real degradation still shows up. Baseline latency is the mirror image: the minimum seen when nothing was queued."
+      },
+      "takeaways": [
+        "A delivery-rate sample is packets delivered between a packet's send and its ACK, divided by the longer of the send and ACK intervals.",
+        "Bandwidth is a windowed maximum and base round trip a windowed minimum because the common disturbances push those samples in one known direction; both remain estimates, not guarantees.",
+        "Samples taken while the application had nothing to send can confirm a higher rate but never lower the estimate."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-startup-drain-cycle",
+      "title": "Module 3 — Finding and Holding the Rate: STARTUP, DRAIN and the Gain Cycle",
+      "read_minutes": 7,
+      "stakes_hook": "A new connection knows nothing about its path: the narrow link might carry 1 megabit per second or 10 gigabits. Guess low and a 1 GB download crawls for minutes. Guess high and the first second dumps thousands of packets into someone's queue. BBR, the congestion controller this course builds, searches by multiplying its pacing rate by a gain: 2.77 times its estimate each round trip while the estimate keeps growing, then a deliberate pause to empty the queue that search created, then a repeating eight-step cycle that tests for more capacity one round in every eight.",
+      "diagram_ascii": "STARTUP  gain 2.77   estimate doubles per round: 0.5 1.1 2.3 4.6 8.1 8.3 8.3\n   |  3 rounds with no 25% gain over the stored best: pipe full, queue built\nDRAIN    gain 1/2.77 until in-flight <= rate x base round trip\n   |\nPROBE_BW gains [1.25, 0.75, 1, 1, 1, 1, 1, 1]   one base round trip each\n          probe  drain  ------- cruise -------   average gain = 1.0",
+      "mental_model": [
+        {
+          "label": "STARTUP: search by doubling",
+          "explanation": "Pacing at 2.77 times the estimate lets delivery double each round. The controller stores a baseline; a round at least 25% above it becomes the new baseline and resets a counter. Three rounds in a row that fail that test, such as 8.3, 8.3, 8.4 against a baseline of 8.1, end the search."
+        },
+        {
+          "label": "DRAIN: pay back the overshoot",
+          "explanation": "The last startup rounds sent well above the link rate, so up to a pipe's worth of packets is queued. Pacing at 1/2.77 of the estimate until in-flight falls to rate times base round trip empties it."
+        },
+        {
+          "label": "PROBE_BW: probe, repay, cruise",
+          "explanation": "One round at 1.25 asks whether more capacity appeared. If not, it left a quarter pipe in the queue, so the next round at 0.75 removes exactly that. Six rounds at 1.0 follow."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const gains = [1.25, 0.75, 1, 1, 1, 1, 1, 1], pipe = 32\nlet queue = 0\nfor (const g of gains) queue = Math.max(0, queue + (g - 1) * pipe)\nconst average = gains.reduce((a, g) => a + g, 0) / gains.length",
+        "question": "The link rate has not changed and each phase lasts one round trip. How many packets are queued after the 1.25 phase, after the 0.75 phase, and at the end of the cycle, and what is the average gain?",
+        "why_intuition_fails": "The 0.75 phase looks like wasted throughput, so people expect the cycle to cost capacity. It does not: the queue is 8 packets after the probe, 0 after the 0.75 phase and 0 at the end, and the average gain is exactly 1.0. The slow round only returns what the fast round borrowed from the queue."
+      },
+      "one_variable_flip": {
+        "change": "Replace the 0.75 entry with 1 so the cycle reads [1.25, 1, 1, 1, 1, 1, 1, 1].",
+        "before_after": "Before: queue ends each cycle at 0 and average gain is 1.0. After: queue ends each cycle 8 packets higher, 80 packets after ten cycles, and the average gain is 1.03125.",
+        "mental_model_check": "During the six rounds at gain 1.0, why does the queue left by the probe not shrink by itself?",
+        "expected_insight": "At gain 1.0 arrivals equal departures, so whatever is queued stays queued. Only a gain below 1 removes packets. An average gain above 1.0 means the sender permanently offers more than the link carries, and the difference accumulates as delay."
+      },
+      "transfer_check": {
+        "prompt": "A batch scheduler tests whether a database can take more load by submitting 25% more jobs than the database completes for one minute in every eight. If completions do not rise, the extra jobs are backlog. What must the scheduler do in the following minute, and what happens over a day if it simply returns to the normal rate?",
+        "answer_key": "It must submit 25% fewer jobs for the next minute so the backlog created by the probe is worked off; that is the 0.75 phase. Returning to the normal rate keeps arrivals equal to completions, so each probe's quarter-minute of surplus jobs persists and they stack: 180 probes a day leave 45 minutes of backlog."
+      },
+      "takeaways": [
+        "STARTUP ends after three rounds in a row without 25% growth over the stored baseline (three 10% rounds compound to 33% and reset it instead), and DRAIN must then remove the queue STARTUP built.",
+        "Every probe above the link rate must be followed by an equal period below it, so the gain cycle averages exactly 1.0.",
+        "Cruising at the link rate preserves a standing queue; only sending below the link rate removes one."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-pacing-and-cap",
+      "title": "Module 4 — Two Brakes, Two Jobs: Pacing and the In-Flight Cap",
+      "read_minutes": 6,
+      "stakes_hook": "A chat connection sits idle for 2 seconds, then the user attaches a photo: 60 packets are ready at once. The path carries 2 packets per millisecond and the access point can queue 20. If the sender releases all 60 within one millisecond, the link forwards 2 in that time, 20 fit in the queue and the other 38 are dropped and retransmitted. If it releases one every 0.5 ms, at most one or two wait at any moment and nothing is lost. The model from the last modules says how fast the path is. Pacing and the in-flight cap are the two mechanisms that make the sender actually obey it.",
+      "diagram_ascii": "pacing rate   = gain x bandwidth estimate      -> one packet every 1/rate ms\nin-flight cap = 2 x bandwidth x base round trip -> stop when unACKed >= cap\n\nbanked:  |||||||||||||||| ...60 at t=2000     -> 20-packet buffer drops 38\npaced:   | | | | | | | | | ... 0.5 ms apart      -> queue never above 2\nACKs stop arriving: pacing keeps sending, the cap is what stops it",
+      "mental_model": [
+        {
+          "label": "Pacing spreads packets at the model's rate",
+          "explanation": "At 2 packets/ms the sender releases one packet every 0.5 ms. The next send time is the later of now and the previously scheduled send time, plus one interval, so idle time never becomes saved-up permission to burst."
+        },
+        {
+          "label": "The cap bounds what is unacknowledged",
+          "explanation": "With 0.5 packets/ms and a 42 ms base round trip the pipe holds 21 packets, so the cap is 42. If ACKs stop, a pacer alone would keep sending forever; the cap halts it."
+        },
+        {
+          "label": "The cap uses the minimum round trip",
+          "explanation": "Sizing the cap from the latest RTT lets a queue enlarge the cap, which enlarges the queue. Using the windowed minimum ties the cap to the path, not to the congestion on it."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "let nextSendAt = 0\nconst interval = 0.5   // ms per packet at 2 packets/ms\nconst banked = now => (nextSendAt += interval)\nconst paced = now => (nextSendAt = Math.max(now, nextSendAt) + interval)\n// idle until now = 2000 ms, then 60 packets are ready; send when now >= nextSendAt",
+        "question": "The connection has been idle until now = 2000 ms and 60 packets are ready. Using banked, how many may leave at exactly 2000 ms, and using paced, when does the 60th packet leave?",
+        "why_intuition_fails": "Both functions add the same 0.5 ms per packet, so they look equivalent, and during a continuous transfer they are. After idling, banked counts from a stale clock: sixty sends only move nextSendAt to 30 ms, still far behind 2000, so all 60 leave at once. paced restarts from now, so the 60th leaves at 2029.5 ms."
+      },
+      "one_variable_flip": {
+        "change": "Add Math.max(now, nextSendAt) as the base of the next send time instead of the previous nextSendAt alone.",
+        "before_after": "Before: 60 packets leave within 1 ms of 2000 ms; the link forwards 2, the 20-packet buffer fills and 38 are dropped. After: packets leave at 2000, 2000.5, 2001 ... 2029.5 ms and the queue holds at most one or two.",
+        "mental_model_check": "What did the idle two seconds give the sender under the old rule, and why is that not something the network ever promised?",
+        "expected_insight": "The old rule treated unused send opportunities as credit worth 4,000 packets. But a pacing rate describes what the bottleneck can forward per millisecond right now; capacity that went unused two seconds ago no longer exists. Restarting the clock from now spends only present capacity."
+      },
+      "transfer_check": {
+        "prompt": "An API rate limiter grants a client 100 requests per second by adding tokens to a bucket with no maximum size. A client is silent for an hour and then sends 300,000 requests in one second, all admitted. Which pacing rule was broken, and what is the equivalent of the in-flight cap for the service behind the limiter?",
+        "answer_key": "Unbounded token accumulation is banked pacing credit: the limiter describes present capacity, and an idle hour does not create 360,000 requests of spare capacity. Bounding bucket depth limits the banked credit, but a full bucket still admits one burst as large as its depth, so the depth must fit what the service can absorb at once; only spacing requests, like Math.max(now, next), removes the burst. The in-flight cap maps to a concurrency limit on outstanding requests, which still protects the service when responses stop coming back."
+      },
+      "takeaways": [
+        "Pacing computes the next send time from the later of now and the previously scheduled send time, so idle or blocked time never turns into a burst.",
+        "The in-flight cap, about twice bandwidth times minimum round trip, is the safety net that stops a sender when ACKs stop arriving.",
+        "Count a packet as delivered exactly once; repeated ACKs must change neither the delivered total nor the in-flight count."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-probe-rtt-honest-model",
+      "title": "Module 5 — Keeping the Model Honest: PROBE_RTT, Reroutes and Sharing a Link",
+      "read_minutes": 7,
+      "stakes_hook": "At 03:12 a backbone failover moves 1,840 upload flows from a 40 ms path to a 120 ms path. Nothing is dropped and the new link is 60% idle, yet twenty-five minutes later those flows deliver 2% of what they did before. Each still believes the round trip is 40 ms, sizes its in-flight cap for a path that no longer exists, measures the lower delivery that results, and shrinks again. A minimum that can only fall is a memory, not a measurement. PROBE_RTT is how the controller makes the path re-prove its base delay every 10 seconds.",
+      "diagram_ascii": "base round trip older than 10 s\n   -> PROBE_RTT: in-flight cap = 4 packets, pacing gain = 1\n   -> wait until in-flight <= 4        (the queue this flow built is gone)\n   -> hold 200 ms and one full round trip; keep the lowest RTT seen\n   -> that sample REPLACES the old minimum, even if it is higher\n   -> back to PROBE_BW; cap = 2 x bandwidth x new minimum",
+      "mental_model": [
+        {
+          "label": "A minimum is only true if the queue was empty",
+          "explanation": "A flow that joins behind a 12 ms standing queue on a 20 ms path records 32 ms and keeps that figure until total arrivals at the bottleneck stay below its service rate long enough for the queue to empty while this flow is sampling."
+        },
+        {
+          "label": "PROBE_RTT removes this flow's share of the queue",
+          "explanation": "Every 10 seconds without a fresh minimum, the flow cuts in-flight to 4 packets and holds for at least 200 ms and one round trip once it has drained. That removes only its own packets from a shared queue; the floor shows only if the other flows' arrivals also stay below the link rate for a moment, which overlapping probes make likely but do not guarantee."
+        },
+        {
+          "label": "Expiry means replace, not compare",
+          "explanation": "After a reroute from 40 ms to 120 ms the drained sample is 120 ms. It must overwrite 40 ms. The cap is then 2 x the current bandwidth estimate x 120: if the estimate has decayed to 3.33, that is 800 packets, and the 1.25 probe rounds of PROBE_BW climb back toward 5."
+        },
+        {
+          "label": "The cost is small and bounded",
+          "explanation": "A 200 ms hold every 10 seconds is nominally 2% of sending time, more on long paths where draining takes a full round trip. Low-rate samples taken during the hold are treated as app-limited."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "let minRtt = 40, bw = 5              // ms, packets per ms\nconst cap = () => 2 * bw * minRtt      // packets allowed in flight\nconst newPathRtt = 120\nconst pipe = bw * newPathRtt\nconst bestDelivery = Math.min(bw, cap() / newPathRtt)",
+        "question": "The path is rerouted to 120 ms and minRtt is never allowed to rise. What are cap(), pipe and bestDelivery, and what does the bandwidth filter do with that delivery rate ten rounds later?",
+        "why_intuition_fails": "A cap of twice the pipe sounds like a generous margin, so a longer path should only mean more delay. But cap() is 400 packets while the new pipe needs 600, so at most 400 / 120 = 3.33 packets/ms get delivered. After ten rounds the filter forgets 5 and adopts 3.33, the cap shrinks to 267, and the spiral continues."
+      },
+      "one_variable_flip": {
+        "change": "Let the lowest sample from a drained PROBE_RTT hold replace minRtt when the 10-second window expires, so minRtt becomes 120.",
+        "before_after": "Before: minRtt 40, cap 400 packets, 0.67 of the new pipe, delivery 3.33 and falling. After: minRtt 120. If bw still reads 5, cap is 1,200 packets and delivery stays 5. If bw has already decayed to 3.33, cap is 2 x 3.33 x 120 = 800 packets, the cap stops binding, and 1.25x probe rounds raise delivery back toward 5.",
+        "mental_model_check": "Why is it safe to accept a higher minimum here, when a single queued RTT sample must never raise it?",
+        "expected_insight": "Because the sample was taken with in-flight held at 4 packets after the old value had expired: the flow's own queue is gone, so what remains is the path plus any queue other flows still hold. It is the freshest evidence available, and any later lower sample still lowers it. An ordinary sample includes this flow's own queue and can only be trusted to lower the estimate."
+      },
+      "transfer_check": {
+        "prompt": "A monitoring system learns each service's baseline latency as the lowest value ever observed and alerts at three times that baseline. A dependency is moved to another region and its honest latency rises from 40 ms to 120 ms. How does the stale-minimum failure appear here, and what is the equivalent of PROBE_RTT?",
+        "answer_key": "The baseline stays at 40 ms forever, so normal traffic at 120 ms sits exactly on the alert threshold and pages constantly: a minimum that can only fall encodes a path that no longer exists. The fix is to expire the baseline on a schedule and re-measure it under deliberately light load, accepting the new value even when it is higher."
+      },
+      "takeaways": [
+        "A minimum round trip is trustworthy only if it was sampled with an empty queue and is recent; otherwise it describes congestion or a path that is gone.",
+        "PROBE_RTT cuts in-flight to 4 packets, holds at least 200 ms and one full round after draining, and lets the drained sample replace the expired estimate even when it is higher.",
+        "One flow's probe removes only its own packets; the shared floor appears only when total arrivals stay below the link rate for a moment, which overlapping probes make likely, not certain."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Path Model: Delivery-Rate and Round-Trip Sampling"
+      },
+      {
+        "id": "D2",
+        "title": "State Machine: STARTUP, DRAIN and PROBE_BW Gain Cycling"
+      },
+      {
+        "id": "D3",
+        "title": "Pacing, In-Flight Caps and Bottleneck Queues"
+      },
+      {
+        "id": "D4",
+        "title": "PROBE_RTT, Reroutes and Sharing a Link"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "ACK Clumps Inflate the Rate Sample",
+        "scenario": "A video-upload sender uses a 20 Mbit/s uplink, about 1.7 packets/ms, behind a Wi-Fi hop that releases ACKs in 2 ms clumps of 40. Its estimator divides delivered packets by the ACK interval alone and reports 20 packets/ms. The pacer then floods the access point and RTT climbs from 30 ms to 240 ms. Which change to the rate sample fixes the estimate without making it slow to notice real capacity?",
+        "options": {
+          "A": "Average the last eight ACK-interval samples with an exponentially weighted filter, so a single 2 ms clump is diluted by the slower samples around it before the pacer reads the estimate, and no per-packet send state has to be kept.",
+          "B": "Divide the packets delivered between a packet's send and its ACK by the longer of the send interval and the ACK interval, so a clump of ACKs cannot claim more than was actually transmitted in that time.",
+          "C": "Keep the ACK-interval divisor but cap every sample at twice the previous estimate, so the estimate can still climb during startup while one compressed clump can only double it before the next round's samples arrive.",
+          "D": "Discard every sample whose ACK interval is under 5 ms and reuse the previous estimate for that round, since short intervals are the ones that inflate the computed rate."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "Medians Proposed for the Path Model",
+        "scenario": "Twelve rounds on a loss-free 40 ms path produce delivery-rate samples from 0.9 to 5.0 packets/ms, lowered by a cross-traffic burst and two idle rounds, and RTT samples from 40 to 95 ms. Rate samples already divide by the longer of the send and ACK intervals. A reviewer proposes replacing the current filters with medians for robustness, which yields 3.1 packets/ms and 62 ms. The link truly carries 5.0 packets/ms. Which pair of filters should the sender operate from?",
+        "options": {
+          "A": "Adopt both medians, because they discard outliers on either side, and raise the in-flight multiplier from 2 to 3 so the lower rate estimate is offset by a larger window and throughput is recovered.",
+          "B": "Use the median for the rate, since rate samples look noisy in both directions, but keep the minimum for RTT; pacing at 3.1 packets/ms leaves headroom for cross traffic.",
+          "C": "Use the maximum for both series over the same 10-round horizon, so the sender sizes its window for the worst delay it has seen and never underestimates the path it is on.",
+          "D": "Keep the highest rate of the last 10 rounds and the lowest RTT of the last 10 seconds, since these disturbances push rate samples down and RTT samples up."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "Estimate Collapses on the First Response ACK",
+        "scenario": "An API gateway keeps one connection per backend. A connection proved 4 packets/ms, then spent 15 round trips sending 3-packet health checks, each fully delivered before the next, and must now send a 6 MB response. Health-check samples are flagged application-limited, but the flag is cleared the moment the response is queued. On the first ACK of the response the estimate drops to 0.07 packets/ms, and the first 500 ms are paced below 2% of link rate. Which fix is correct?",
+        "options": {
+          "A": "Decide application-limited status at send time and keep the mark until a packet sent after the lull has itself been delivered, so the first response packets, sent into an empty pipe, cannot overwrite the proven 4 packets/ms.",
+          "B": "Widen the bandwidth window from 10 rounds to 60 rounds so the 4 packets/ms peak outlives any lull the gateway is likely to see, and leave the sampling code untouched.",
+          "C": "Reset the connection to its startup phase whenever it has been application-limited for more than 10 rounds, so the 2.77x gain rediscovers the bandwidth within a few round trips.",
+          "D": "Ignore every sample taken in the first round trip after any send that follows 200 ms of silence, using a timer in the sender instead of per-packet state."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "When to Leave STARTUP and What Follows",
+        "scenario": "A flow starts on a 100 Mbit/s, 30 ms path whose bottleneck buffer holds one pipe of packets. Per-round bandwidth estimates in packets/ms are 0.5, 1.1, 2.3, 4.6, 8.1, 8.3, 8.3, 8.4 while pacing at 2.77x. The stored growth baseline is 8.1 after round five. One engineer wants to exit at the first round that fails to double; another wants to stay until the first loss. Which exit rule and follow-up keep both throughput and delay intact?",
+        "options": {
+          "A": "Leave once three rounds in a row fail to beat the stored baseline of 8.1 by 25%, then pace at 1/2.77 of the estimate until in-flight falls to one pipe before any steady-state probing begins.",
+          "B": "Stay in startup until the first packet loss and then halve the window, because loss is the only signal proving that both the pipe and the bottleneck buffer are full, and it needs no growth threshold.",
+          "C": "Leave at the first round that fails to double and go straight to steady-state cruising at 1.0x, since the estimate is already within a few percent of the link rate.",
+          "D": "Leave after three flat rounds and begin cruising at exactly 1.0x immediately; the queue built at 2.77x will empty by itself once arrivals stop exceeding the link rate."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "The 0.75 Phase Was Optimized Away",
+        "scenario": "On a 10 Mbit/s, 40 ms path with a 33-packet pipe, a team replaces the gain cycle with [1.25, 1, 1, 1, 1, 1, 1, 1] so throughput never dips. The buffer is deep and loss stays at zero, but within two seconds median RTT climbs from 40 ms to 80 ms and stays there, pinned by the 66-packet in-flight cap. The bandwidth estimate is correct throughout. How much does each cycle add, and what restores the 40 ms floor?",
+        "options": {
+          "A": "Each probe adds about 8 packets, but cruising at 1.0x drains them within six rounds; the growth must come from a stale estimate, so shorten the bandwidth window to 4 rounds and leave the new cycle as it is.",
+          "B": "Each probe adds a full pipe of 33 packets; lower the probe gain to 1.05 so the queue grows more slowly and the deep buffer can absorb it between measurements.",
+          "C": "Each 1.25x round leaves about 8 packets, a quarter of the pipe, in the queue; restore the 0.75x phase right after the probe so every cycle removes what it added and the gains average 1.0.",
+          "D": "The queue comes from the in-flight cap being two pipes; reduce the cap to one pipe so the sender must wait for ACKs and the probe phases cannot add anything to the bottleneck queue during any round of the cycle."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "Capacity Doubles and Flows Take Half a Minute to Notice",
+        "scenario": "After a refactor of steady-state pacing on a 0.5 packets/ms, 42 ms path, the bandwidth and RTT estimates stay correct and the average pacing gain is still 1.0. A packet trace shows the 1.25 gain applied to roughly 1 packet in every 8, and no delivery-rate sample ever exceeds 0.5. When capacity doubles to 1.0 packets/ms, flows need tens of seconds to notice instead of about 1 s. Which fix restores capacity discovery?",
+        "options": {
+          "A": "Shorten the bandwidth window from 10 rounds to 2 so the filter reacts faster; the gain cycle is fine and the estimator is simply holding the old maximum too long.",
+          "B": "Raise the probe gain from 1.25 to 2.0 so that even a brief probe injects enough extra packets to reveal the new capacity within a single pass through the gain cycle.",
+          "C": "Time each gain phase from the moment it begins and hold it for one base round trip, so a 1.25x probe lasts until its extra deliveries are acknowledged.",
+          "D": "Advance the gain phase once per 8 ACKs received, which spreads the cycle over 64 ACKs and gives each gain several packets whatever the path's round trip happens to be."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "Sixty Packets Leave in the Same Instant",
+        "scenario": "A chat service's connections idle for 2 s between messages and then send 60-packet attachments. The pacing rate is 2 packets/ms, the in-flight cap is 84 packets and the bottleneck buffers 20. Traces show all 60 packets of each attachment leaving within 1 ms: the link forwards 2, the buffer keeps 20 and 38 are dropped. The pacer sets its next send time to the previous next-send time plus one interval. Which change stops the drops without bursts and without lowering the 2 packets/ms rate?",
+        "options": {
+          "A": "Lower the in-flight cap to the 20-packet buffer size whenever the connection has been idle, so no more than the buffer can hold is ever outstanding after a pause, and restore 84 once ACKs return.",
+          "B": "Keep the accumulated credit but spend at most 10 packets of it per millisecond, which turns one burst into six smaller bursts that the 20-packet buffer can absorb.",
+          "C": "Halve the pacing rate for the first round trip after any idle period longer than one second, and restore it once the first ACK of the attachment returns.",
+          "D": "Compute the next send time from the later of now and the previously scheduled send time, so idle seconds earn no credit and the 60 packets leave 0.5 ms apart with at most one or two queued."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "A Cap That Grows With the Queue",
+        "scenario": "A sender sizes its in-flight cap as 2 x bandwidth x latest RTT sample. Its bandwidth estimate is 1 packet/ms and the base round trip is 50 ms, sampled 3 seconds ago with no queue. A competing flow then adds 100 ms of queueing delay at the shared bottleneck, so RTT samples read 150 ms. What happens to this sender's cap, and which formula keeps its contribution to the queue bounded?",
+        "options": {
+          "A": "Keep the latest RTT sample but multiply by 1 instead of 2, giving 150 packets under the 150 ms delay, which keeps roughly one path's worth of data in flight.",
+          "B": "Size the cap from a smoothed RTT average with gain 1/8, which reaches 300 packets only after about 16 samples and so reacts more gently to the competing flow while still tracking real changes in the path.",
+          "C": "Size the cap from the lowest RTT of the last 10 seconds, 2 x 1 x 50 = 100 packets; the latest-sample version grows to 300 as delay grows, feeding the very queue it is measuring.",
+          "D": "Remove the cap and rely on pacing at 1 packet/ms alone, since a correctly paced sender can never have more in flight than its rate times the current round trip, which is 150 packets here."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "A Middlebox Repeats Every Third ACK",
+        "scenario": "A carrier middlebox re-emits every third ACK. On a 0.5 packets/ms link with a 42 ms base round trip, a sender increments its delivered counter for each ACK before matching it to an outstanding packet. Its estimate reads 0.67 packets/ms, its in-flight cap is 56 packets instead of 42, which permits a standing queue of up to 35 packets, 70 ms of delay. Which change corrects the model at its source?",
+        "options": {
+          "A": "Match each ACK to an outstanding packet first and count a delivery once per packet, so a repeated ACK changes neither the delivered total nor in-flight and the estimate returns to 0.5.",
+          "B": "Keep counting every ACK but divide each rate sample by 4/3, the duplication ratio measured on this path, so the estimate is corrected back to 0.5 packets/ms.",
+          "C": "Drop any ACK arriving within 1 ms of the previous one, since a middlebox duplicate always follows its original immediately and genuine ACKs are 2 ms apart on this link.",
+          "D": "Switch the bandwidth filter from a 10-round maximum to a 10-round average, so inflated samples caused by duplicates are diluted by the honest ones around them."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "Switching PROBE_RTT Off to Save Two Percent",
+        "scenario": "Eight long-lived flows share a 100 Mbit/s, 20 ms path and together hold a standing queue worth 12 ms. A ninth flow starts and records a minimum RTT of 32 ms. An operator proposes disabling PROBE_RTT, which cuts in-flight to 4 packets for 200 ms every 10 s, to regain about 2% of throughput. Which policy gives the nine flows the best chance of sharing the link with a short queue?",
+        "options": {
+          "A": "Disable it and seed new flows with the minimum RTT of an existing flow to the same destination from a shared cache, which removes both the 2% cost and the newcomer's error for every later flow on the path.",
+          "B": "Keep it on every flow: when overlapping probes pull total arrivals below the link rate, the queue can empty and the ninth flow gets a chance to sample 20 ms.",
+          "C": "Disable it and trust the all-time lowest RTT each flow has ever seen, since propagation delay is a physical property of the path and cannot increase, so one good sample is valid for the whole life of the flow.",
+          "D": "Keep it but run it only on the newest flow, since the eight established flows already know the true delay and their 2% of lost sending time buys nothing the newcomer cannot measure alone."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "Flows Pinned to the Old Path's Delay",
+        "scenario": "At 03:12 a failover moves flows from a 40 ms path to a 120 ms path. Their code only ever lowers the minimum RTT, so it stays at 40 ms. With bandwidth 5 packets/ms the cap is 400 packets while the new pipe needs 600; delivery falls to 3.3 packets/ms, the estimate follows within 10 rounds, the cap shrinks to 267 packets and the spiral continues. Which fix stops the spiral and lets the flows climb back to 5 packets/ms?",
+        "options": {
+          "A": "Raise the in-flight multiplier from 2 to 6 fleet-wide, so a path three times longer than the recorded minimum still gets two full pipes of data in flight.",
+          "B": "Keep the all-time minimum but stop the bandwidth filter from decreasing while RTT samples exceed twice the minimum, so the estimate cannot follow delivery down and pacing holds at 5 packets/ms through the failover.",
+          "C": "Reset every flow to its startup phase whenever five consecutive RTT samples exceed twice the recorded minimum, which rebuilds the whole model from nothing.",
+          "D": "When the 10-second window expires, replace the minimum with the lowest sample taken while in-flight was held at 4 packets, even though 120 ms exceeds 40 ms, then size the cap from it and current bandwidth."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "A PROBE_RTT Hold That Ends Before the Queue Does",
+        "scenario": "On a satellite path with a 600 ms base round trip and 5 packets/ms, the pipe is 3,000 packets. An implementation starts its 200 ms PROBE_RTT timer the moment it enters the state, with 6,000 packets in flight, and exits 200 ms later. The lowest RTT seen in the hold is 1,150 ms and is adopted as the new minimum. Which timing rule keeps this flow's own queue out of the sample at bounded cost?",
+        "options": {
+          "A": "Lengthen the hold from 200 ms to 2 s for every flow on every path, so that even satellite paths have time to drain before the sample is taken.",
+          "B": "Start the 200 ms timer only once in-flight has fallen to 4 packets, and also require a full packet-timed round begun in that state to complete, since packets sent before the cut take 600 ms or more to be acknowledged.",
+          "C": "Keep the timer but subtract the estimated queue delay from the lowest sample, computed as in-flight above one pipe divided by the bandwidth estimate, giving 1,150 minus 600, or 550 ms, as the new minimum.",
+          "D": "Skip PROBE_RTT on paths whose base delay exceeds 200 ms and rely on the lowest sample seen during the 0.75x phases of the gain cycle instead."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "tier": "Core Mechanism Lab",
+      "title": "Keystroke Lull Erases the Bottleneck Bandwidth Estimate",
+      "pager_alert": "SEV-2 PERFORMANCE: 3,100 interactive-then-bulk sessions per hour on the edge relays (a shell prompt, then a large copy) crawl after the user stops typing for about a second. During the copy the sender logs a bottleneck estimate of 5.0 packets/ms; right after the lull the same flow logs 0.04 packets/ms and paces the first 800 ms of the resumed transfer at under 1% of link rate. p95 time-to-full-rate went from 120 ms to 6.4 s. Lulls shorter than ten round trips are unaffected. Loss is 0.00%, RTT is flat at 40 ms, and link capacity never changed.",
+      "observable_symptom": "Steady transfers estimate bandwidth correctly, but after a long application-idle stretch the estimate equals the idle trickle rate instead of the last rate the link actually proved.",
+      "socratic_rules": [
+        "Before editing solution.mjs, write down the value you expect observe() to return at round 12 of a lull that began at round 3, and say why.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Make the smallest change that restores the invariants, run ftl verify, then explain in one sentence what an idle sender can and cannot prove about the link."
+      ],
+      "socratic_nudges": [
+        "A sender that only had 4 packets to send in a round measured 0.04 packets/ms. What does that number say about the bottleneck, and what does it say about the application?",
+        "List every statement in observe() that can add or remove an entry in the peaks map. Which of them run when the sample is app-limited?",
+        "Walk a 3-round lull and a 12-round lull through the filter by hand. At which exact round do the two diverge, and what did the filter's state look like just before it compared the sample with the best rate?"
+      ],
+      "invariants": [
+        "[INV-1] Network-limited samples report the highest rate of the last windowRounds rounds (10 by default, 4 or 1 when configured) and older peaks age out",
+        "[INV-2] A delivery-rate sample divides by the longer of the send and ACK intervals and rejects impossible input",
+        "[INV-3] A 3-round app-limited lull leaves the estimate alone and a faster app-limited sample still raises it",
+        "[INV-4] An app-limited lull longer than the window keeps the proven 5 packets/ms estimate and pacing rate",
+        "[INV-5] Across 200 seeded traces and window sizes 4 and 10 the estimate after every sample equals an independently computed windowed maximum",
+        "[INV-6] After a long lull the first network-limited sample retires the stale peak and becomes the estimate"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "d3f8d5eae5e7998f40b8ca27aeec14067b3d1e2fc93b56057a2e2246483f749d"
+    },
+    {
+      "id": "case-2",
+      "tier": "Fault Diagnosis Lab",
+      "title": "Failover Flows Pinned to the Old Path's Round-Trip Floor",
+      "pager_alert": "SEV-2 CAPACITY: at 03:12 UTC a backbone failover moved 1,840 long-lived ingest flows off a 40 ms path onto a 120 ms path. Twenty-five minutes later their median goodput has decayed to 2% of pre-failover while the new bottleneck sits 60% idle and reports zero drops. Per-flow logs show the controller entering ProbeRTT every 10 s on schedule, draining to 4 packets and holding 200 ms, with RTT samples of 120 to 131 ms inside every hold. Yet each flow's congestion window kept shrinking and now sits at its 10-packet floor. Flows opened after 03:12 run at full rate on the same path.",
+      "observable_symptom": "ProbeRTT fires on schedule and drains the queue, but the propagation-delay estimate and the congestion window never grow to fit a longer path.",
+      "socratic_rules": [
+        "Before editing solution.mjs, write down the baseMs you expect after a completed ProbeRTT whose smallest in-hold sample was 120 ms on a flow that started on a 40 ms path.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Make the smallest change that restores the invariants, run ftl verify, then explain why your version still cannot be inflated by one queued RTT sample."
+      ],
+      "socratic_nudges": [
+        "Which fields does the model write while its state is ProbeRTT, and which of those values are still in use after the state changes back?",
+        "The path physically got longer. Through which statement in the model could baseMs ever become larger than it was?",
+        "The controller pays for a 200 ms hold at 4 packets every 10 s. What question is that hold asking the network, and what must its answer be allowed to do to the old estimate?"
+      ],
+      "invariants": [
+        "[INV-1] Startup exits through Drain into an 8-phase ProbeBW cycle where every 1.25x probe is followed by a 0.75x drain",
+        "[INV-2] A min RTT that is 10 s old triggers ProbeRTT: cwnd drops to 4 and the 200 ms hold starts only once in-flight has drained",
+        "[INV-3] After a reroute to a longer path a completed ProbeRTT leaves baseMs equal to the smallest RTT sampled during the hold, wherever in the hold it fell",
+        "[INV-4] The refreshed delay resizes cwnd to 2 x bandwidth x baseMs and restarts the 10 s expiry clock",
+        "[INV-5] A shorter path lowers baseMs on the very next round and postpones ProbeRTT to 10 s after that sample",
+        "[INV-6] A flow that only ever sampled 55 ms behind a standing queue leaves its drained hold with the hold's 40 ms floor"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "ee3a8af136aa44ee67d2104bb741a32eb1b6d63a8446f9a4b7754217fef23dc6"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Restart Bursts, Two-Millisecond Gain Phases and ACKs Counted Twice",
+      "pager_alert": "SEV-2 TRANSPORT ROLLOUT: build 7.3 of the sender core is live on 12% of edge relays and three dashboards moved at once. (1) Uploads resuming after a keepalive-only stretch send their first packets 0 ms apart instead of paced. (2) Flows behind one mobile carrier's ACK-repeating middlebox report 0.75 packets/ms on links that carry 0.5, and their in-flight cap grows to match. (3) Per-ACK logs show the pacing gain changing every 2 ms instead of once per base round trip. Two field figures are illustrative and not reproduced by the tests, whose simulated link has no finite buffer or loss counter: 30 to 40 of the first 60 restart packets lost at 20-packet access buffers, and tens of seconds instead of about 1 s to notice new capacity. Startup, drain and the initial 10-packet window look normal. One controller object flows through nextSendSchedule, onPacketSent and onAckReceived in solution.mjs.",
+      "observable_symptom": "A fresh connection ramps up and settles correctly, but the gain cycle races through its phases on consecutive ACKs, repeated ACKs inflate the bandwidth estimate and the in-flight cap, and a transfer that restarts after idle time leaves as one burst instead of being paced.",
+      "socratic_rules": [
+        "Before editing solution.mjs, pick one failing test and trace a single packet through onPacketSent and onAckReceived by hand, writing down every controller field each call changes.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "There is more than one fault and they live in different functions. Repair one, run ftl verify, and explain which invariant it restored before touching the next."
+      ],
+      "socratic_nudges": [
+        "A connection was idle from 0 ms to 2,000 ms. What value does the next-send clock hold at 2,000 ms, and what does that value permit?",
+        "For one data packet, how many times may the delivered counter advance, and which line decides that an ACK belongs to a packet at all?",
+        "The gain phase is supposed to last one base round trip. From which moment is that round trip measured, and where is that moment recorded when the phase changes?",
+        "After you fix one fault, which other test changes its failure message, and what does that tell you about how the three functions share state?"
+      ],
+      "invariants": [
+        "[INV-1] A fresh controller starts in STARTUP, releases its 10-packet window and reports each RTT",
+        "[INV-2] STARTUP at 2.77x exits through DRAIN into PROBE_BW holding the link's rate and base round trip",
+        "[INV-3] PROBE_BW paces at gain x estimate through 1.25, 0.75, then six phases at 1, one base round trip each",
+        "[INV-4] Duplicate and unknown ACKs move nothing: the estimate and the 2 x pipe in-flight cap hold",
+        "[INV-5] A 12-round application lull keeps the proven estimate and the restart is paced, not a saved-up burst",
+        "[INV-6] A base round trip older than the window forces PROBE_RTT: cap 4, a 200 ms hold, then the new path's floor",
+        "[INV-7] On a 610 ms path PROBE_RTT outlasts its 200 ms hold until a packet sent at the 4-packet floor is ACKed",
+        "[INV-8] Three links drawn at run time settle on the drawn rate and base round trip with paced restarts"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "a867f50718261a4f6d496a601e61278bcbe0bb8099810d91e14b0c3c5d4a6f2b"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "Design the congestion controller for a file-sync client whose connections alternate between 3-packet keepalives and 200 MB uploads. Paths range from 20 ms fibre to 600 ms satellite, most show zero loss, and many cross Wi-Fi hops that release ACKs in clumps. Specify what the sender records on each send and each ACK, how it reduces those measurements to a model of the path, how the model sets the pacing rate and the in-flight limit, and what happens to the model across a 30-second keepalive-only stretch. Give concrete horizons and multipliers and defend each one.",
+        "required_insights": [
+          "A delivery-rate sample is packets delivered between a packet's send and its ACK divided by the longer of the send interval and the ACK interval, so clumped ACKs cannot overstate the link; each packet is counted as delivered exactly once.",
+          "Disturbances only lower rate samples and only raise RTT samples, so bandwidth is a maximum over about 10 round trips and base delay a minimum over about 10 seconds; averages or medians converge on the congestion instead of the path.",
+          "Pacing rate is gain x bandwidth and the in-flight cap is about 2 x bandwidth x minimum RTT; the pacer is the primary control and the cap is the safety net when ACKs stop or the estimate is stale.",
+          "Application-limited status is recorded per packet at send time and persists until everything in flight when the application ran dry has been delivered; such samples may raise the estimate but never lower it or age out the proven peak.",
+          "Pacing restarts from the later of now and the previously scheduled send time, so 30 idle seconds create no burst credit."
+        ],
+        "common_handwaves_to_probe": [
+          "'Bandwidth is the ACK arrival rate': ACK spacing describes the return path; 40 ACKs in 2 ms reads 20 packets/ms on a link that carries 4, and a maximum filter then holds that for 10 rounds.",
+          "'Smooth both series with an average': an averaged rate is dragged down by idle and queued rounds and an averaged RTT includes the standing queue, so the model describes the congestion the sender caused.",
+          "'Flag keepalive rounds as idle and that is enough': the first upload packets leave into an empty pipe and produce a tiny sample that is not flagged unless the mark is carried across the bubble, so the estimate collapses on the first upload ACK.",
+          "'The window is the control, as in loss-based schemes': with zero loss there is no halving signal; the operating point comes from the measured model and pacing."
+        ],
+        "socratic_follow_up": "The client proved 5 packets/ms on a 40 ms path, then sent 6-packet keepalives 300 ms apart twenty times, each application-limited. It now starts a 4 MB upload during a 1.0 gain phase. Walk the bandwidth filter through those twenty rounds, give the spacing of the first ten upload packets, and say what the first upload ACK is and is not allowed to do to the estimate.",
+        "cross_domain_mapping": "Capacity planning for a service fleet has the same shape: a server that completed 12 requests per second because only 12 arrived has not shown its capacity is 12. Capacity is the maximum throughput observed while work was queued for it, over a bounded window, and baseline latency is the minimum observed with nothing queued. Demand-limited intervals must not lower the estimate.",
+        "passing_bar": "States the longer-interval rate sample, justifies maximum and minimum by error direction, derives pacing rate and the roughly two-pipe cap, carries the application-limited mark across the lull so the estimate stays at 5 packets/ms with 0.2 ms packet spacing at gain 1.0, rules out burst credit, and gives a valid capacity-estimation transfer."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "Two tickets arrive from one fleet. First: a steady-state flow on a 40 ms, 10 Mbit/s path shows median RTT climbing about 10 ms every eight round trips until it sits 40 ms above the path's floor and stays there, with zero loss and a correct bandwidth estimate. Second: attachments sent after 2 s of idle lose 38 of their first 60 packets at a 20-packet buffer. Diagnose each independently: where the extra packets physically sit, which sender mechanism should have prevented it, and exactly what you would look for in a per-round or per-packet trace to prove each diagnosis before changing code.",
+        "required_insights": [
+          "Sending at 1.25x the bottleneck rate for one round trip leaves 0.25 of a pipe, about 8 packets or 10 ms on this path, in the bottleneck FIFO; it stays until the sender sends below the bottleneck rate.",
+          "The 0.75x phase directly after the probe removes that same quarter pipe, so the eight-phase cycle averages a gain of exactly 1.0; cruising at 1.0x keeps arrivals equal to departures and preserves any standing queue.",
+          "The restart burst is banked pacing credit: the next send time was advanced from a stale clock instead of from the later of now and the previously scheduled send time, so all 60 packets were already eligible.",
+          "Trace evidence: queue wait growing in quarter-pipe steps aligned with probe phases and no phase with gain below 1 for the first ticket; inter-send gaps of 0 ms instead of 1 / pacing rate for the second."
+        ],
+        "common_handwaves_to_probe": [
+          "'Cruising at 1.0x lets the queue drain by itself': at exactly the bottleneck rate a standing queue persists indefinitely; only a gain below 1 shrinks it.",
+          "'RTT rose, so the route changed or the minimum is stale': a route change is one step, not 10 ms steps every eight rounds aligned with the probe phase.",
+          "'No loss means no queue': a deep buffer absorbs every probe without dropping; delay is the signal.",
+          "'Lower the in-flight cap after idle to stop the burst': a burst the size of the buffer still fills it instantly, and the real defect, credit earned while idle, remains."
+        ],
+        "socratic_follow_up": "The link serves 1 packet/ms. You send 50 packets in 40 ms and then exactly 1 packet/ms forever. Ten seconds later, how many packets are queued and how long does the next arrival wait? Now two such flows probe at 1.25x in the same round: does one 0.75x round each still clear the queue, and why do production stacks randomize the starting phase?",
+        "cross_domain_mapping": "A token-bucket API limiter with no maximum bucket size banks credit during silence and admits an hour of saved requests in one second, the restart burst exactly. A job queue whose arrival rate equals its service rate keeps whatever backlog it has, like the 1.0x cruise; only a period of below-capacity arrivals clears a backlog.",
+        "passing_bar": "Places the delay in the bottleneck FIFO and quantifies a quarter pipe or 10 ms per probe, names the sub-unity phase as the only remedy, identifies banked pacing credit as the burst's cause with the max(now, previous) rule, cites the trace evidence for both, answers the 10-packet standing-queue follow-up, and maps both faults to another domain."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "You run 40,000 long-lived flows behind one 10 Gbit/s uplink with shallow buffers; flows join and leave all day and routes change underneath you. First defend a policy for how long a minimum round-trip measurement is trusted and what a flow does when that trust runs out, including its goodput cost. Then transfer it: 3,000 service instances each cache a best-case latency baseline for a shared dependency and derive timeouts and concurrency limits from it. Say what corresponds to the standing queue, the late joiner, the reroute and the coordinated drain, and where the analogy stops holding.",
+        "required_insights": [
+          "A minimum RTT equals propagation delay only if the bottleneck queue was empty when it was sampled; because the queue is shared, flows must cut in-flight to about 4 packets in the same window, for at least 200 ms and one round trip after draining, to expose the floor to everyone.",
+          "When the 10-second window expires the drained sample replaces the old estimate even if it is higher; a minimum that can only fall leaves the cap at 2 x bandwidth x stale minimum, under one pipe of a longer path, and delivery and the bandwidth filter spiral down.",
+          "The nominal cost is 200 ms in every 10 s, 2%, plus drain time and at least one round trip on long paths; the window must be refilled through the pacer, not released as a burst, and low-rate samples taken during the hold must not lower the bandwidth estimate.",
+          "Transfer: a baseline measured under load includes queueing at the dependency (late joiner); it must expire and be re-measured under deliberately light concurrency, and be allowed to rise after the dependency moves (reroute); the analogy weakens because instances share no single FIFO and cannot cheaply synchronize a drain."
+        ],
+        "common_handwaves_to_probe": [
+          "'Propagation delay is a physical constant, keep the all-time minimum': paths change, and a minimum that cannot rise sizes the window for a path that no longer exists.",
+          "'The probe costs 2% or more, switch it off': without the coordinated drain a late joiner's minimum includes the incumbents' queue, its pipe is overestimated, and both the queue and the unfairness become permanent.",
+          "'Pacing makes bursts impossible': only if the post-probe window is refilled through the pacer; releasing cap minus in-flight at once overflows a shallow buffer.",
+          "'Just re-measure the baseline under normal traffic': a measurement taken while the queue exists returns the queue; the drain is what makes the sample mean something."
+        ],
+        "socratic_follow_up": "A middlebox answers one packet early, so a single RTT sample reads 5 ms on a 40 ms path with bandwidth 5 packets/ms. What is the in-flight cap for the next 10 seconds, what fraction of the link can the flow use, what bounds the damage in your design, and would you accept a longer trust window knowing this?",
+        "cross_domain_mapping": "Any cached extreme behaves this way: a monitoring baseline kept as the lowest latency ever seen, a cost model built from the best benchmark run, a clock offset taken from the fastest probe. Each is valid only under the conditions of its sampling, must expire, and must be replaced by a fresh measurement taken under controlled light load, even when the new value is worse.",
+        "passing_bar": "Explains why the minimum needs an empty queue and an expiry, gives the 10-second window with the 4-packet, 200 ms drained hold and its real cost, covers late-joiner inflation and reroute starvation, bounds the bogus 5 ms sample at 50 packets in flight (a quarter pipe) for at most one window, and maps queue, joiner, reroute and drain onto the baseline problem while naming one place the analogy breaks."
+      }
+    ]
+  }
+}

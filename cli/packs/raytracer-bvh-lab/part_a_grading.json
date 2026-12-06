@@ -1,0 +1,137 @@
+{
+  "slug": "raytracer-bvh-lab",
+  "questions": [
+    {
+      "id": "Q01",
+      "correct": "C",
+      "option_explanations": {
+        "A": "A 1 cm step is larger than the 3 mm pane, so rays starting just behind it jump clean through and its shadow disappears; along a grazing light direction the origin still barely leaves the surface.",
+        "B": "Rounding puts the hit point slightly below the surface, where neighbouring triangles of the same hillside block the ray. Excluding one index leaves every adjacent triangle free to cause the same speckle.",
+        "C": "Moving along the normal clears the surface at any light angle, and sizing the step from the hit point's own rounding error makes it about half a millimetre at 5 km yet far below 3 mm near the origin.",
+        "D": "Reversing the ray keeps the same flaw at the other end: 1e-5 is below float32 spacing at 5 km, so the search still reaches the starting surface and reports it as a blocker."
+      },
+      "invariant_rationale": "A secondary ray must begin on the correct side of its own surface by a margin larger than the position's rounding error and smaller than the thinnest real feature. Rounding error grows with coordinate magnitude, so no single constant works, and only the normal direction guarantees clearance at grazing angles."
+    },
+    {
+      "id": "Q02",
+      "correct": "A",
+      "option_explanations": {
+        "A": "A ray parallel to two planes is between them for its entire length or never, so deciding the axis by comparing the origin with both planes gives the exact geometric answer and never produces NaN.",
+        "B": "A tilted direction turns the infinite interval into an enormous finite one that still depends on rounding, changes where every ray goes, and fails again when a component equals exactly -1e-9.",
+        "C": "Padding moves the plane but not the problem: an origin can lie exactly on the padded plane, and every box in the scene now overlaps its neighbours more, raising box tests per ray.",
+        "D": "With the origin on the max plane the exit value becomes 0, so the allowed interval ends at 0 and any query with a positive near limit, such as the 1e-4 shadow rays, still rejects the box."
+      },
+      "invariant_rationale": "A box test may never let NaN decide. Zero times infinity is undefined, and ordered comparisons against NaN are always false, so the outcome depends on how the code happens to be written. The parallel case has an exact answer from the origin alone, and closed boxes keep faces reachable."
+    },
+    {
+      "id": "Q03",
+      "correct": "D",
+      "option_explanations": {
+        "A": "det divided by both edge lengths and the direction length is the ray-to-plane term multiplied by the sine of the angle between the edges. A valid 1e-9 radian sliver struck head-on therefore scores 1e-9, falls under 1e-8, and is wrongly rejected as parallel.",
+        "B": "The cutoff is still an absolute number, so it remains wrong at some size: smaller scans fail again, while on 100 unit triangles nearly parallel rays pass and divide by a tiny det, giving wild distances.",
+        "C": "With det exactly zero the divisions produce NaN or infinity, and NaN fails both range comparisons, so a parallel ray slips through every check and reports a hit with a meaningless distance.",
+        "D": "det is the direction dotted with the triangle normal, the cross product of the edges. Dividing by the normal's length and the direction's length leaves only the cosine of the angle between ray and normal, so triangle size and edge shape cancel. A zero-length normal marks a degenerate triangle, which is rejected on its own."
+      },
+      "invariant_rationale": "A tolerance must be compared with a quantity of the same scale. The determinant is the ray direction dotted with the triangle normal, so it shrinks with the square of triangle size and with the sine of the angle between the edges. Normalising by the normal's length and the direction's length isolates the ray-to-plane angle, which is what parallel means; zero area is a separate question."
+    },
+    {
+      "id": "Q04",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Smaller leaves do not shrink the boxes above them: wall triangles still share subtrees with engine parts, those boxes span the hangar, and rays now pay extra box tests on the way down.",
+        "B": "The requirement is one general-purpose builder with no per-scene thresholds. A 10 m size cutoff is tuned to this hangar: it doubles traversal for every ray and fails on the next scene, where the troublesome triangles are 9 m or the clutter is larger.",
+        "C": "Midpoint cuts sort by centroid, but a wall's box spans the whole room, so children still overlap, and nothing compares the cut against a leaf or against better cut positions.",
+        "D": "A 2 m box inside a 200 m room has a tiny share of the parent's surface area, so the cost model strongly prefers isolating it; rays crossing empty space then test the walls and skip the engine."
+      },
+      "invariant_rationale": "What a ray pays is the chance of entering each box times the work inside it. For rays from random directions that chance follows surface area, so a good cut minimises area share times triangle count, which isolates dense clusters from large sparse geometry."
+    },
+    {
+      "id": "Q05",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Identical centroids fall into the same bucket however many buckets exist, so the node still yields one full child and one empty child and the recursion repeats without end.",
+        "B": "Requiring two non-empty sides makes every level strictly smaller, and the cost comparison correctly reports that 400,000 identical boxes gain nothing from splitting, so the node ends as a leaf.",
+        "C": "Jitter guarantees nothing. If buckets have a fixed width, a 1e-6 nudge separates no centroids. If buckets span the node's own centroid bounds, the points do spread, and the result is a deep tree of fully overlapping boxes that every ray through that spot descends completely.",
+        "D": "The centroids coincide on all three axes, so every axis gives the same empty child and the retry loop simply spins in place instead of recursing."
+      },
+      "invariant_rationale": "Recursion terminates only if each step strictly reduces the problem. A split with an empty side passes the same set down unchanged, so the builder must enforce non-empty children and compare split cost with leaf cost, which also recognises geometry that no split can improve."
+    },
+    {
+      "id": "Q06",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Refitting keeps boxes enclosing but not well separated: as the cloth folds, grouped triangles drift apart and sibling boxes overlap. At 95 ms plus 6 ms the frame still fits today, but the growth continues and only 19 ms per frame is left for any repair.",
+        "B": "A 180 ms rebuild alone exceeds the 120 ms frame budget before a single ray is traced, so this policy misses every frame regardless of how good the tree is.",
+        "C": "A 15 ms build plus 130 ms of tracing is 145 ms, over the 120 ms budget in every frame, and nothing in the policy measures tree quality.",
+        "D": "Refit keeps the tree correct for 6 ms. At the 1.4 trigger tracing costs 45 ms, leaving 120 - 6 - 45 = 69 ms, enough for a 60 ms slice; three slices finish the 180 ms rebuild and tracing returns to 32 ms. Waiting until tracing reaches 95 ms would leave only 19 ms per frame."
+      },
+      "invariant_rationale": "Refitting preserves containment, which is all correctness needs, but tree quality depends on the grouping matching current geometry. Quality must be measured with the same area-weighted cost used to build, and the rebuild triggered while measured trace time still leaves room for its slices, so that refit plus trace plus build stays inside the frame budget."
+    },
+    {
+      "id": "Q07",
+      "correct": "A",
+      "option_explanations": {
+        "A": "A box entered at or beyond the current hit distance cannot hold anything nearer, so skipping it is provably safe, while an overlapping sibling entered earlier is still searched.",
+        "B": "The answers become correct, but every subtree the ray touches is searched in full, so a ray stopped by the first of 64 walls tests all of them and the saving is lost.",
+        "C": "A box centre bounds nothing about where its triangles are hit; overlapping siblings can still hide a nearer triangle in the child visited second, so the same pixels stay wrong.",
+        "D": "Disjoint boxes say nothing about order along the ray: the second child can be entered before the hit distance and hold a nearer triangle even though it does not touch the hit triangle's box."
+      },
+      "invariant_rationale": "Box entry order is not hit order when sibling boxes overlap. The only safe reason to skip a subtree is that its entry distance is not below the best hit so far; tightening the far limit after every hit provides that bound and delivers the pruning."
+    },
+    {
+      "id": "Q08",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Sampling one light is unbiased but noisy, so pixel values change from frame to frame; the requirement was identical images, and this trades the time for visible noise.",
+        "B": "Rays that exhaust the cap in dense geometry are exactly the ones most likely to be blocked, so declaring them unblocked leaks light into shadows and changes the image.",
+        "C": "Visibility only needs to know whether a blocker exists, so the first hit inside the segment settles it and every pixel is unchanged. Stopping there saves about 6 million times 0.7 times 1.0 microseconds, which is 4.2 of 15.2 seconds or 27.6%, and bounding the far end at the light rejects further boxes.",
+        "D": "The camera ray and the shadow ray travel in unrelated directions, so the camera's hit distance carries no information about what lies between the surface point and the light."
+      },
+      "invariant_rationale": "An occlusion query asks whether any blocker exists on a bounded segment, not which one is nearest. Any hit strictly inside the segment is a complete answer, so the search may stop immediately, and the result is identical to the closest-hit comparison."
+    },
+    {
+      "id": "Q09",
+      "correct": "B",
+      "option_explanations": {
+        "A": "A self-hit would log a blocker at almost zero distance, not 2.9 m, and would also blacken the outdoor scenes, which render properly; raising the offset only risks stepping through thin geometry.",
+        "B": "The ray continues past the lamp at 2.5 m and strikes the ceiling at 2.9 m, exactly the logged blocker distance. With the sun 10,000 m away nothing lies beyond it, which is why outdoor scenes hid the missing far bound.",
+        "C": "A point light is a position, not a triangle, so no near limit makes the query find it; the near limit only guards against re-hitting the starting surface, and the logged blocker is 2.9 m away.",
+        "D": "A ray starting inside a box enters it at distance zero and passes the test; outdoor surfaces are also inside the scene's root box and are lit correctly."
+      },
+      "invariant_rationale": "Only geometry between the shaded point and the light can cast a shadow on that point. A shadow query is a segment test with both ends bounded: the near end clears the starting surface, the far end stops at the light."
+    },
+    {
+      "id": "Q10",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Past the critical angle of 41.8 degrees Snell's law has no solution, the face reflects all arriving energy, and treating it as a perfect mirror keeps direction finite and energy conserved.",
+        "B": "Clamping invents a ray skimming along the face and lets it escape, so energy leaks out of faces that should trap light and the pieces lose their bright internal reflections.",
+        "C": "Filtering after the fact turns every trapped-light sample into black, which darkens exactly the facets that should sparkle and leaves the routine that produced the NaN unrepaired.",
+        "D": "These paths carry all of their energy, not a little: reflectance is 1 there. Ending them discards the light that flat-sided glass is supposed to guide and release elsewhere."
+      },
+      "invariant_rationale": "At a clean interface reflected plus transmitted energy equals the energy that arrived. When no transmitted direction exists the transmitted share is zero, so reflectance must be exactly 1. Repair the first place a bad number appears instead of masking it downstream."
+    },
+    {
+      "id": "Q11",
+      "correct": "C",
+      "option_explanations": {
+        "A": "The lost energy is not a uniform 9%: it is concentrated in facets that trap light longest, so a single gain brightens the wrong pixels and still leaves the image biased.",
+        "B": "Any fixed cap still returns zero for the remaining tail, and the diamond's reflections and refractions seen through other objects keep the old 8-bounce truncation and its dark bias.",
+        "C": "Weak paths end early and cheaply, strong ones continue, and dividing by the survival probability makes each survivor stand in for those that stopped, so the average equals the uncapped answer whenever that probability is above zero. How aggressively paths end is still tuned against the time budget, trading noise for speed.",
+        "D": "Finished paths are the short ones, which sample different light than long trapped paths; substituting their average introduces a correlated bias that more samples cannot remove."
+      },
+      "invariant_rationale": "Truncating at a fixed depth replaces unknown remaining energy with zero, which biases the result dark. Ending a path with probability 1 - p is only unbiased when survivors are weighted by 1 / p, so that the expectation over stopping and continuing equals the full path's value."
+    },
+    {
+      "id": "Q12",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Tracing both weighted branches is physically correct, but it spawns 2 secondary rays at the hit, and the renderer allows at most 1 secondary ray per bounce, so this choice is not available here.",
+        "B": "A branch picked with probability P and given weight w contributes P times w on average, and that must equal its Fresnel share: P(pick) * weight = R, so weight = R / P(pick). With P(pick) = R the weight is 1; with 0.5 the weights are R / 0.5 and T / 0.5. Both average 74.24% reflection instead of 50%.",
+        "C": "Reflected paths now average 0.5 times 0.7424 and refracted paths 0.5 times 1, a total of about 0.87, so energy is lost, the furnace test fails, and transmission is still overweighted.",
+        "D": "The furnace test only checks that weights sum to 1, which a 50/50 split with weight 1 satisfies; the estimator converges, with any sample count, to an image with the wrong split."
+      },
+      "invariant_rationale": "When one branch of a split is followed at random, its probability times its weight must equal the true share, so the weight is the share divided by the probability of picking it. Energy conservation alone does not check that: a furnace test confirms the shares sum to 1, not that each share is right."
+    }
+  ]
+}

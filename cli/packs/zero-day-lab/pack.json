@@ -1,0 +1,517 @@
+{
+  "schema_version": 2,
+  "slug": "zero-day-lab",
+  "order": 17,
+  "title": "Zero-Day Lab: Length-Prefixed Headers and Bounded Binary Guards",
+  "summary": "Read exactly the bytes a producer lends you, keep evidence of receiver decisions, and unpack a picture bundle into a private catalog with checked names and a firm output budget.",
+  "url": "https://freetolearn.world/zero-day-lab.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-count-what-arrived",
+      "title": "Module 1 — Count what actually arrived",
+      "read_minutes": 4,
+      "stakes_hook": "A gallery receives a strip of numbered squares for a picture. Each strip is a separate delivery. You must hang it or return it as it arrived. The first square says how many colors follow. Today it says 3, but only 2 color squares arrive. What should you do before the next picture comes in?",
+      "diagram_ascii": "shared shelf     [3] [7] [9] [4] [2]\ndelivered strip  [3] [7] [9]  |\n                  ^   colors   | next strip",
+      "mental_model": [
+        {
+          "label": "A shelf and a delivery",
+          "explanation": "The shelf holds several pictures. The first delivery contains just three squares. In the example below, delivery[0] reads its first square because positions are numbered from zero. len(delivery) counts all the squares in that delivery."
+        },
+        {
+          "label": "A count costs space",
+          "explanation": "In a file each square here is a byte, a storage unit with 256 possible values. The first slot (one place in the strip) holds the count. Subtract that one place to find how many colors arrived. The == sign checks whether two numbers are equal."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "delivery = [3, 7, 9]\nclaimed = delivery[0]\narrived = len(delivery) - 1\nhang = (claimed == arrived)",
+        "question": "Which value will hang have, and how many colors can the gallery account for?",
+        "why_intuition_fails": "The gallery has two color values, 7 and 9. Three squares arrived altogether, but the count used one of them. The equality is false even when another picture is sitting beside this one."
+      },
+      "one_variable_flip": {
+        "change": "Change only the first square of the delivery from 3 to 2.",
+        "before_after": "Before the gallery refuses the strip. After the change it hangs the two colors in their original order.",
+        "mental_model_check": "If the first square says zero, what complete delivery would you expect?",
+        "expected_insight": "A complete empty picture still has the one count square. Its claim equals the zero color squares that actually followed."
+      },
+      "transfer_check": {
+        "prompt": "A recorder lends a player one clip from a longer tape. What should play when the clip label promises a third beat beyond the end of its loan?",
+        "answer_key": "Refuse playback and report that the clip is short. Read only within the loaned clip. The next recording belongs to a separate loan, even if its first beat is right beside this one."
+      },
+      "takeaways": [
+        "Measure what arrived starting at the first square of this particular delivery.",
+        "Subtract space used by the count before deciding how much picture data arrived."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-fit-the-directory",
+      "title": "Module 2 — Find room for every label",
+      "read_minutes": 5,
+      "stakes_hook": "A school sends its gallery several pictures in one bundle. The first 8 bytes introduce a list with a fixed 12-byte label for each picture. A 44-byte delivery claims four labels. Decide how many you can read before promising space for any pictures.",
+      "diagram_ascii": "0        8           20          32          44\n| intro  |  label 0  |  label 1  |  label 2  |\n                                             ^ end",
+      "mental_model": [
+        {
+          "label": "Read the count once",
+          "explanation": "Four bytes in the introduction store one nonnegative whole number. The least significant byte comes first. A count of 256 therefore begins with zero followed by one."
+        },
+        {
+          "label": "Divide before reserving",
+          "explanation": "There are 36 bytes left at offset 8. Dividing by 12 gives room for three whole labels. Compare the count with that capacity and the gallery policy limit before multiplying or creating an entry list."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "bytes = 44\ncount = 4\nslots = (bytes - 8) // 12\nadmit = count <= slots",
+        "question": "How many whole labels fit, and should the reader start a list for four pictures?",
+        "why_intuition_fails": "The three available slots depend only on measured bytes and label width. Four is a modest claim, yet it still needs twelve more bytes. An admission check can reach this decision without allocating the list."
+      },
+      "one_variable_flip": {
+        "change": "Keep the count at four and change the published length to 56.",
+        "before_after": "The available label slots rise from three to four and the directory fits exactly.",
+        "mental_model_check": "With all 56 bytes used by the directory, what still needs checking?",
+        "expected_insight": "Room for four labels says nothing about the data those labels describe. Each named picture still needs a measured interval of its own."
+      },
+      "transfer_check": {
+        "prompt": "A theater reserves whole rows of twelve seats after eight seats are held for helpers. How would you check a group request using a measured room capacity?",
+        "answer_key": "Subtract the held seats, divide the remainder by twelve, and round down. A group count inside that limit fits the seats even when multiplication in the ticket system uses narrow counters."
+      },
+      "takeaways": [
+        "A fixed-width directory has a measurable capacity before you read any of its entries.",
+        "Apply the format limit and the service limit before reserving memory for a list."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-borrowed-slices",
+      "title": "Module 3 — Keep the right picture attached to its name",
+      "read_minutes": 6,
+      "stakes_hook": "Two labels name pictures in reverse shelf order. The gallery wants to list them in that order without copying every color. Its delivery cart can replace the shelf in 5 seconds. Decide which bytes each name can borrow and when the gallery needs its own copy.",
+      "diagram_ascii": "label order      B -> [36,40)    A -> [32,36)\nphysical order   32--- A ---36--- B ---40\ncatalog order    B first, A second",
+      "mental_model": [
+        {
+          "label": "Two orders",
+          "explanation": "Describe a slice by its first included position and its first excluded position. Sort a separate list of those intervals by start to check coverage. Keep the label order for the catalog."
+        },
+        {
+          "label": "A borrowed view",
+          "explanation": "A view records a position and length in existing storage. It costs little to make, but the owner can later change the underlying colors. Record when the loan ends before sending any receipt."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "shelf = [7, 8, 9, 4]\nview = borrow(shelf, start=1, length=2)\nshelf[2] = 5\nshow(view)",
+        "question": "Which two numbers appear when the gallery shows this borrowed view after the edit?",
+        "why_intuition_fails": "Borrowing records where to look. The first visible value is still 8, while the second has changed from 9 to 5 in the same storage. A saved position alone cannot preserve yesterday’s picture."
+      },
+      "one_variable_flip": {
+        "change": "Replace the borrowing operation with a copy of exactly those two squares.",
+        "before_after": "The borrowed result shows 8 and 5. The owned result still shows 8 and 9 after the edit.",
+        "mental_model_check": "Which party can now replace the shelf while keeping the earlier receipt accurate?",
+        "expected_insight": "The cart owner can reuse the shelf once the gallery has copied the accepted interval into storage it controls through delivery."
+      },
+      "transfer_check": {
+        "prompt": "A sound editor schedules a clip from a reusable recording buffer for a concert tomorrow. What ownership agreement would let tomorrow’s playback match today’s selection?",
+        "answer_key": "Either retain an immutable loan on those samples through playback or copy them within the current loan. Saving their positions alone lets tomorrow’s recording replace them."
+      },
+      "takeaways": [
+        "Check physical intervals in address order and present names in the promised directory order.",
+        "A borrowed slice stays meaningful only as long as its owner preserves those bytes."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-catalog-names",
+      "title": "Module 4 — Give every picture one place in the catalog",
+      "read_minutes": 5,
+      "stakes_hook": "A class submits 12 pictures for the spring show. One is called sky and another is called sky/dawn. The gallery gives each name a place in a tree of folders. It must publish the whole show together. Decide whether both pictures can keep their submitted names.",
+      "diagram_ascii": "catalog root\n+-- sky        picture?\n    +-- dawn   needs sky to be a folder",
+      "mental_model": [
+        {
+          "label": "A private root",
+          "explanation": "A slash separates folder names in this catalog. Begin inside the gallery and accept only lowercase ASCII letters, digits, dots, underscores and dashes in each component. Each component starts with a letter or digit and cannot end with a dot."
+        },
+        {
+          "label": "One role per name",
+          "explanation": "Collect every picture name before checking its parent folders. A full name must be unique. No prefix ending just before a slash may already name a picture anywhere in this bundle."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "files = {\"sky\", \"sky/dawn\"}\nparent = \"sky/dawn\".split(\"/\")[0]\nconflict = parent in files",
+        "question": "What conflict will the gallery record, and would reversing the submission order resolve it?",
+        "why_intuition_fails": "The parent of dawn is sky, already claimed by a picture. Reversing arrival order leaves the same two claims. Staging all names lets either arrival order produce the same refusal."
+      },
+      "one_variable_flip": {
+        "change": "Change only the first picture name from sky to skyward.",
+        "before_after": "The gallery moves from two incompatible claims to two valid names with different roles.",
+        "mental_model_check": "Would skyward still conflict simply because its first three letters spell sky?",
+        "expected_insight": "Folder relationships use whole components separated by a slash. A shared spelling prefix inside a component cannot make one picture the parent of another."
+      },
+      "transfer_check": {
+        "prompt": "A settings editor accepts both nested sections and individual settings. Which input should it reject before it publishes a replacement for the current settings tree?",
+        "answer_key": "Reject a key claimed as both a leaf value and the parent of another key. Compare component sequences and publish a complete validated tree so input order cannot change the interpretation."
+      },
+      "takeaways": [
+        "Give each accepted path component an unambiguous meaning inside the private catalog.",
+        "Check parent conflicts across the complete submission so reversing two labels preserves the verdict."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-reserve-the-show",
+      "title": "Module 5 — Budget the whole show before opening it",
+      "read_minutes": 6,
+      "stakes_hook": "A gallery picture stores 2 bytes meaning “paint 30 squares blue.” Other pictures arrive as literal colors. The gallery has space for 80 output squares tonight. Decide whether a third picture can join two accepted plans before any new pictures appear on the wall.",
+      "diagram_ascii": "stored pairs -> count actual output -> check single picture\n                                      | accepted plan\n                                      v\nremaining show budget <------------ subtract each plan\nall plans fit -> materialize colors -> publish together",
+      "mental_model": [
+        {
+          "label": "Count repeated colors",
+          "explanation": "A run stores a positive repeat count followed by a color byte. Add the counts to measure decoded size. Enforce both a per-picture size limit and a limit on decoded bytes per stored byte."
+        },
+        {
+          "label": "Reserve and publish",
+          "explanation": "Keep a remaining budget for the whole show. Count literal colors too. Check every record, name and size before allocating expanded pictures and exposing a catalog to the viewer."
+        },
+        {
+          "label": "Keep a witness for each decision",
+          "explanation": "Give each check a number and record the checks visited in order. The walk 7, 8, 8, 9 includes a retry from 8 to itself. If you shorten your test archive, keep a real record for every adjacent pair from the same build."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "space = 80\nplans = [30, 30, 21]\nremaining = space - sum(plans[:2])\nfits = plans[2] <= remaining",
+        "question": "What space remains for the third picture and what does the viewer see if the bundle is refused?",
+        "why_intuition_fails": "The first two plans reserve sixty squares, leaving twenty. The last picture needs twenty-one. Each picture looks small on its own, yet publishing even the first two would violate the gallery’s whole-show promise."
+      },
+      "one_variable_flip": {
+        "change": "Change only the third plan from twenty-one squares to twenty.",
+        "before_after": "A total of 81 is refused. A total of 80 fits exactly and all three pictures may appear.",
+        "mental_model_check": "Why must a two-byte run that draws thirty squares charge thirty against space?",
+        "expected_insight": "The limit protects space used after expansion. A compact representation can save transit bytes while leaving the number of displayed squares unchanged."
+      },
+      "transfer_check": {
+        "prompt": "A job scheduler accepts a batch of short descriptions that each repeat an operation many times. How should it charge the batch to a shared work allowance?",
+        "answer_key": "Count the actual repetitions and reserve their combined cost before dispatch. A short description may stand for many operations, and accepting only the first few jobs would break an all-or-nothing batch contract."
+      },
+      "takeaways": [
+        "Charge both copied and expanded output to the same bundle budget.",
+        "Expose results only after every reservation and every name in the bundle has passed.",
+        "A retained test record can prove a particular transition only if its recorded walk contains that directed step."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Published bytes and unsigned counts"
+      },
+      {
+        "id": "D2",
+        "title": "Ownership, order and lifetime"
+      },
+      {
+        "id": "D3",
+        "title": "Names and catalog structure"
+      },
+      {
+        "id": "D4",
+        "title": "Output budgets and auditable evidence"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "A page with two owners",
+        "scenario": "A collector publishes four bytes from the middle of a 512-byte page. A two-byte unsigned count says two color bytes follow, and both arrived. The receiver accepts exactly one complete picture per publication and up to 64 color bytes. A separate client gets the same four bytes in their own buffer. Which admission rule gives both clients the promised result?",
+        "options": {
+          "A": "Decode at the published start, then accept any count within the color limit whenever the backing page has enough remaining capacity.",
+          "B": "Read the two-byte count at the first published byte. Accept only if it equals the remaining published length and fits the 64-color limit.",
+          "C": "Copy the complete page into private memory and require the count to equal the copied length after removing the header bytes.",
+          "D": "Decode at the page start, then compare the reported count with the publication size before borrowing the requested number of bytes."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "The high byte changes the verdict",
+        "scenario": "A gallery reader accepts at most 300 colors in a single complete frame. A new camera sends an unsigned two-byte count with the least significant byte first. A sample starts with decimal bytes 0 and 1, followed by 256 colors. Empty photos are also legal. Which change preserves both readings?",
+        "options": {
+          "A": "Combine the first byte with 256 times the second, then compare the result with the cap and the arrived colors.",
+          "B": "Read 256 times the first byte plus the second. Accept whenever at least that many colors arrived and the count fits the cap.",
+          "C": "Read the first byte as the count whenever it fits the cap and use the second byte only for large first-byte values.",
+          "D": "Treat a leading zero as the empty-picture marker, consuming the second byte before deciding whether unused colors start another frame."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "Room for a directory",
+        "scenario": "A bundle starts with an 8-byte introduction and uses 12 bytes for each label. Count is an unsigned 32-bit field. The service accepts at most 256 labels and cannot reserve a list until the whole label table has arrived. One delivery is 44 bytes long. Which rule generalizes to every delivery length?",
+        "options": {
+          "A": "Bound the count using the service maximum and divide the full delivery length by twelve before interpreting the introduction and labels.",
+          "B": "Round the remaining byte count up to a whole number of labels and let the last record account for any missing fields.",
+          "C": "Read the complete introduction, then bound the count by 256 and by the remaining byte count divided by twelve, rounded down.",
+          "D": "Require a complete introduction, reserve one slot per declared label, and discard the list if the table extends beyond this publication."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "A receipt outlives its loan",
+        "scenario": "A scanner lends a page to a receiver until the receive call returns. The scanner immediately reuses that page. A display can pause for 5 seconds. A receipt promises the accepted colors will still be available then. The scanner cannot extend the loan and each accepted payload contains at most 64 bytes. Which handoff keeps that promise?",
+        "options": {
+          "A": "Reserve bounded queue space and copy the accepted color slice into receipt-owned memory before returning control to the scanner.",
+          "B": "Queue a view with its original offset and retain the scanner page object until the display has finished reading every receipt.",
+          "C": "Record the page coordinates immediately and copy the colors when the display first announces that its output queue has stalled.",
+          "D": "Queue the receipt number and a content digest, then read the original color slice again just before the display needs it."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "Labels and pictures change places",
+        "scenario": "A bundle body fills positions 32 through 39. Its first directory label names B at positions 36 through 39. Its second names A at positions 32 through 35. Reordering labels is legal and callers expect the first directory item first. Every body byte must belong to exactly one record. Which plan satisfies both promises?",
+        "options": {
+          "A": "Sort the directory itself by physical address, check complete coverage, then publish that sorted directory to avoid another list allocation.",
+          "B": "Check each start against the running end while walking the directory, then return borrowed pictures in that same traversal order.",
+          "C": "Add up the two record lengths, compare the result with eight, and use matching totals to approve directory order for publication.",
+          "D": "Sort a separate interval list by start, check for gaps and overlaps across the entire body, then publish the pictures in directory order."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "A queue of empty readings",
+        "scenario": "A gallery has a 16,384-byte memory allowance for queued and in-flight receipts. Each one uses 32 bytes of bookkeeping plus its owned color bytes. During a display pause, 600 legal empty readings arrive. Previously accepted receipts must remain deliverable and the producer can receive a refusal. Which admission policy meets the contract?",
+        "options": {
+          "A": "Allow all zero-length readings to enter the queue and reserve memory only when a later receipt carries visible picture colors.",
+          "B": "Reserve bookkeeping and payload together before acceptance, count in-flight receipts until release, and refuse arrivals that exceed the remaining allowance.",
+          "C": "Keep admitting complete readings while the display is stalled, removing the oldest accepted one whenever bookkeeping reaches its configured ceiling.",
+          "D": "Charge each accepted receipt its full size while it waits, then release its reservation as soon as a display worker claims it."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "Two entries want one name",
+        "scenario": "A traveling gallery imports a bundle containing 17 files, including two pictures named posters/dawn. The catalog contract gives every submitted file its exact name or refuses the entire bundle. The old gallery remains public during the import. Both pictures have different colors. Which behavior respects that contract?",
+        "options": {
+          "A": "Give the second picture a consecutive numeric suffix, include the original spelling in its receipt, and publish both versions together.",
+          "B": "Keep the first picture at its submitted name, record a duplicate warning, and publish all other files under their original names.",
+          "C": "Publish the first picture while continuing to read, then replace its colors at the end if another matching name is found.",
+          "D": "Stage the submitted names, detect the duplicate as a conflict, and keep the old catalog visible when the bundle is refused."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "A folder appears after its child",
+        "scenario": "A virtual gallery supports both nested folders and picture files, with one role per path. It receives 2 labels in order, first north/hall/blue and then north. Both labels meet its character rules. The same editor may send the two labels in reverse order tomorrow. The catalog must also admit unrelated names such as north and northeast/blue. Which rule catches exactly the conflicting roles in either order?",
+        "options": {
+          "A": "Promote an earlier picture to a folder when a child arrives, saving that picture as the new folder’s default display image.",
+          "B": "Reject any pair of names whose first letters agree through the end of the shorter name, even across a partial component.",
+          "C": "Collect the file names first. Reject the bundle if a path needs a folder whose full name belongs to a file in that bundle.",
+          "D": "Reject a child when its parent already appears as a file, then accept each later file whose exact name is still unused."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "Naming rules for the public map",
+        "scenario": "A gallery imports 20 labels into a private case-sensitive map. It accepts slash-separated components of lowercase letters, digits, dots, dashes and underscores. Components must begin with a letter or digit and cannot end with a dot. The original spelling must appear in the result. Which review should run before names enter the map?",
+        "options": {
+          "A": "Check that the first and last characters of the complete label are allowed, then store the raw bytes so nested paths remain inexpensive.",
+          "B": "Split on the defined separator and check every original component against the full grammar, rejecting the bundle when any component fails.",
+          "C": "Validate the final picture component strictly and keep the parent portion as a separate opaque string that callers can display beside it.",
+          "D": "Clean each name using the local system’s path rules, then check the cleaned components and keep the normalized spelling as its catalog key."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "Sixteen colors per stored byte",
+        "scenario": "A picture uses a two-byte pair consisting of a repeat count and one color. Its two stored bytes encode 32 blue squares. A rule permits at most 16 output bytes per stored picture byte, with equality allowed. The 12-byte directory label and the picture name are outside that denominator. Which accounting rule implements the agreement?",
+        "options": {
+          "A": "Charge the directory and name bytes to the picture’s stored size before comparing the observed color count with the per-picture ratio.",
+          "B": "Compare every repeat count against sixteen on its own, then accept the picture if each run individually passes the test.",
+          "C": "Measure actual output and require it to stay strictly below sixteen times the stored pair length, allowing one byte for a terminator.",
+          "D": "Measure the actual output of the pairs and compare it with sixteen times their stored length, accepting an exact match."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "The last image changes the show",
+        "scenario": "A gallery grants 8,192 output bytes to a complete show and 4,096 bytes to any picture. Two pictures each decode to 4,000 bytes. The last picture decodes to 193. All names, individual size checks and ratios pass. No picture may appear unless the whole show fits. Which publication plan meets the agreement?",
+        "options": {
+          "A": "Sum measured output against the remaining show budget during preflight, then materialize and publish only a completely admitted plan.",
+          "B": "Sum stored payload sizes before decoding and publish the pictures together when those shorter streams fit inside the show’s total allowance.",
+          "C": "Publish the first two pictures as they finish and withdraw them immediately if the final picture exceeds the remaining show allowance.",
+          "D": "Give each picture its own 4,096-byte reservation and publish every completed reservation once all directory labels have been read successfully."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "A retry disappears from the evidence",
+        "scenario": "A receiver release keeps only a few recorded walks through one build. One original walk visits blocks 7, 8, 8, 9. The retained walks include 7, 8, 9 and have the same final block. A reviewer asks whether every original transition is still evidenced. Which audit settles that question for the complete archive?",
+        "options": {
+          "A": "Compare the number of distinct transitions reported by the reducer with the original count and accept the reducer’s retained IDs without opening them.",
+          "B": "Compare the sorted sets of visited blocks in both archives, keeping the longest retained walk as an example of the release behavior.",
+          "C": "Rebuild directed adjacent pairs from the original walks and require at least one retained record witnessing each pair in the same build.",
+          "D": "Compare the maximum trace length and the final block in both archives, then review a few randomly selected records with the same endpoint."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "title": "A Four-Byte Frame Refused at Ingest",
+      "pager_alert": "2 payload bytes, 2 header bytes, and an “over capacity” receipt from a receiver that accepts up to 64 payload bytes per frame. A collector using a reusable page just lost a reading. The same four bytes in their own allocation pass. Decide which receipt to trust before the next batch.",
+      "observable_symptom": "The receiver’s 64-byte payload limit and the published frame contents are identical across both runs. Only the batched collector records a refusal.",
+      "socratic_rules": [
+        "Write down the storage size, the published byte count and the declared payload count for both arrivals.",
+        "Trace the first receipt that differs using the original verify.test.mjs and the two valid frames.",
+        "Change solution.mjs, run ftl verify, and explain how each refusal affects the batch totals."
+      ],
+      "socratic_nudges": [
+        "For a four-byte publication starting at slot 63, which indices can the receiver read under the producer’s contract?",
+        "Which measured lengths change when the collector moves those same four bytes to their own allocation?",
+        "After the producer reuses its slot, who still owns the bytes counted on the earlier receipt?"
+      ],
+      "invariants": [
+        "[INV-1] Standalone frames decode in arrival order with exact payload totals",
+        "[INV-2] Identical published bytes get the same verdict at every slab offset",
+        "[INV-3] Receipts keep their payload after the publisher reuses a slot",
+        "[INV-4] Empty and full frames consume exactly the admitted payload bytes",
+        "[INV-5] Each refusal has a reason and contributes zero bytes to the batch"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "4a3a254a89bdb9ed861bbf7080f131040c46b5eb04f5559c43f5b101a718c8c1",
+      "tier": "Core Mechanism Lab"
+    },
+    {
+      "id": "case-2",
+      "title": "The Missing Retry in a Reduced Trace Archive",
+      "pager_alert": "3 recorded walks through the receiver code finish at block 5. A smaller test archive still shows that exit, but a reviewer cannot find evidence of the transition where block 2 repeats. Decide whether the release team can still document every transition in its original archive.",
+      "observable_symptom": "The release report lists the expected final block. Use the source walks and the retained record IDs to determine which record, if any, still witnesses the retry.",
+      "socratic_rules": [
+        "List each ordered pair of adjacent block IDs for the direct walk and the retry walk.",
+        "Use retained record IDs to audit a coverage claim independently of the reducer’s returned transition list.",
+        "Keep verify.test.mjs intact, run ftl verify, and justify the first choice when two records contribute equally."
+      ],
+      "socratic_nudges": [
+        "Which question can a list of final blocks answer about these three records?",
+        "What evidence would you look for in the retained records to establish that the retry actually occurred?",
+        "After one record has been selected, what does a candidate with four recorded steps still contribute?"
+      ],
+      "invariants": [
+        "[INV-1] Duplicate walks keep their first witness and independent exits survive",
+        "[INV-2] Every source transition has a retained witness even at a shared exit",
+        "[INV-3] Direction and self-transitions survive at the highest block ID",
+        "[INV-4] Selection recomputes uncovered gain and breaks ties by input order",
+        "[INV-5] Single-block records add no evidence and invalid archives are refused"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "96cd99991f22e33d1bdb8736bff6081ca72ce7c5fd8a910c1ec5f2d9a9baff6f",
+      "tier": "Fault Diagnosis Lab"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Opening Night for the Picture Catalog",
+      "pager_alert": "A gallery volunteer can open one picture at a time. The new bundle reader refuses a named picture with zero color bytes, a second edition that lists pictures in a different order, and a striped image that sits exactly on the allowed expansion limit. Restore legal deliveries while keeping each refusal atomic.",
+      "observable_symptom": "Individual literal pictures arrive intact. The same gallery changes its verdict when an editor rearranges the directory without moving any picture data.",
+      "socratic_rules": [
+        "Draw the header, label table and the published interval for each picture before changing a check.",
+        "For each failure, name the minimum admissible value and the maximum permitted value.",
+        "Compare catalog order, borrowed byte positions and decoded output against the producer's original records."
+      ],
+      "socratic_nudges": [
+        "Which numbers change when an editor reorders labels without moving a single byte of picture data?",
+        "How much body space does an empty picture still claim for its name?",
+        "What reservation does a pair of bytes make when its first byte says to repeat a color 32 times?"
+      ],
+      "invariants": [
+        "[INV-1] Independent producer records survive mixed literal and run decoding",
+        "[INV-2] Empty files, an empty catalog and exact directory capacity are legal",
+        "[INV-3] Directory order controls listing independently of slice addresses",
+        "[INV-4] Only the published directory and disjoint covered body are admitted",
+        "[INV-5] Catalog names stay relative, unique and separate from folders",
+        "[INV-6] Actual expanded length observes an inclusive ratio and two size limits",
+        "[INV-7] Generated pictures round-trip in directory order and incomplete headers are refused"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "8ceedb198387b339d3368b6e34bcca0c5ca33ab4e4e079cacafe3a33e73fcb4c"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "A museum receives up to 300 pictures each second from a camera that lends its memory only until each call returns. A display may pause for 4 seconds. Each receipt costs 32 bytes plus up to 64 color bytes. You have 96,000 bytes for outstanding receipts. What delivery contract can the museum actually keep, and what happens during the pause?",
+        "required_insights": [
+          "The pool holds 1,000 maximum-size receipts at 96 bytes each. At the maximum arrival rate with full payloads and no drain, 1,200 arrive during the pause. Starting empty, at least 200 require another outcome.",
+          "Reserve actual payload plus overhead for all queued and in-flight receipts, copy accepted colors before returning the loan, and release the reservation only after delivery.",
+          "Specify a visible pre-acceptance refusal or flow control at capacity. Check delivered bytes against their original receipt while the camera reuses the slot."
+        ],
+        "common_handwaves_to_probe": [
+          "Counting only 64 color bytes leaves bookkeeping outside the bound and overstates how many receipts fit.",
+          "Keeping a pointer to the camera page does not grant a longer loan when the camera is actively reusing storage.",
+          "A promise to catch up after the pause says nothing about which of the last 200 readings have already been accepted."
+        ],
+        "socratic_follow_up": "A new pause begins with 500 maximum-size receipts already in flight. Every new reading is empty. How many empty receipts could the pool hold alongside them, and how many can actually arrive in four seconds?",
+        "cross_domain_mapping": "A print service that queues jobs from reusable input pages must likewise preserve content and keep each pending job’s bookkeeping charged until the printer finishes.",
+        "passing_bar": "Require a capacity calculation, ownership through delivery and a visible admission policy. Distinguish room for 1,500 empty receipts from at most 1,200 arrivals during the pause, and identify who holds the bytes in the print analogy."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "A picture bundle worked yesterday. Today the editor moved its directory labels without moving the pictures. The gallery now reports a layout error. Its old and new reports both show two records and eight body bytes. What evidence would distinguish a real layout defect from a reader regression, and how would you test the repair?",
+        "required_insights": [
+          "Record a bounded interval for each original label. For example, two half-open spans [32,36) and [36,40) cover eight bytes once, whichever label comes first.",
+          "Compare physical coverage after ordering intervals by start and separately compare returned names with directory order. Preserve a failing input and its known-good picture contents.",
+          "Equal totals allow a gap paired with an overlap. Include a refusal covering that case and retain a trace witnessing each changed decision in this build."
+        ],
+        "common_handwaves_to_probe": [
+          "Matching byte totals allow the reader to count the same body byte twice while skipping another.",
+          "Sorting returned names can conceal a change in public listing order even when byte ownership is now correct.",
+          "A report with the same final status cannot show which guard refused the bundle or whether both boundary decisions ran."
+        ],
+        "socratic_follow_up": "The next edit places the two labels in physical order, but the recorded intervals are [32,36) and [35,39). Which specific bytes undermine the eight-byte coverage claim?",
+        "cross_domain_mapping": "A time-sheet auditor can sort worked intervals to find double billing or unbilled time while keeping the employee’s submitted line order on the receipt.",
+        "passing_bar": "Require a witnessed interval diagnosis, a paired order check and regression evidence. The follow-up must locate both the duplicated unit and the gap and transfer both orderings correctly."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A music player can load a whole playlist in one action. A short instruction may repeat a note many times. The player has room for 1,000 beats. The live playlist must survive a refused update. Show how you would adapt the gallery’s admission and publication decisions, including one place where pictures and notes need different accounting.",
+        "required_insights": [
+          "Charge actual decoded beats, including literal notes. Three planned parts of 400, 400 and 201 beats exceed the allowance even if their stored descriptions are tiny.",
+          "Check the whole plan, reserve capacity and keep results private until the replacement can become visible in one step. Define how old and new data coexist within any shared memory budget.",
+          "Identify a real unit difference. A sustained note may occupy one event but many beats of timeline, so the repeat policy and any separate event-memory budget need explicit units."
+        ],
+        "common_handwaves_to_probe": [
+          "Limiting the number of instruction bytes cannot by itself bound scheduled playback duration.",
+          "Publishing the first two parts while inspecting the third exposes a partial playlist on a rejected update.",
+          "Calling everything a byte overlooks the difference between event storage and the scheduled time promised to listeners."
+        ],
+        "socratic_follow_up": "The playlist contains one note lasting 900 beats and 100 one-beat notes. It fits the timeline exactly. What else must be measured if there are only 80 event slots?",
+        "cross_domain_mapping": "A bounded archive importer checks stored length, expanded size and atomic visibility. The playlist version maps those to instruction storage, scheduled duration and a complete playable sequence.",
+        "passing_bar": "Require a worked aggregate limit, atomic replacement and a meaningful unit distinction. The follow-up must account for 101 events and map the separate resource limits back to the gallery."
+      }
+    ]
+  }
+}

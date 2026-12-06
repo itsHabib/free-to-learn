@@ -1,0 +1,561 @@
+{
+  "schema_version": 2,
+  "slug": "btree-wal-lab",
+  "order": 4,
+  "title": "B+Tree Storage Engine & Write-Ahead Log Crash Lab",
+  "summary": "Checksummed 4 KB slotted pages, B+Tree leaf and internal node splits, steal/no-force write-ahead logging, ARIES redo and undo with compensation records, and fuzzy checkpoints that survive a power cut at any point.",
+  "url": "https://freetolearn.world/btree-wal-lab.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-write-the-intention-first",
+      "title": "Module 1 — A Power Cut Halfway Through a Write",
+      "read_minutes": 5,
+      "stakes_hook": "A bank moves 500 dollars from savings to checking. On disk that is two separate writes, a few milliseconds apart. Power fails after the first one. When the machine restarts, savings shows 500 less, checking shows nothing more, and no error was ever printed. A server handling 2,000 transfers a second is in the middle of some write at almost every instant, so any power cut will catch one. The fix is older than computers: before touching the real books, write one line in a notebook stating the whole transfer, and wait for the ink to dry. This course builds that notebook into a storage engine, the part of a database that reads and writes the disk.",
+      "diagram_ascii": " transfer 500 from savings to checking = two separate disk writes\n\n no notebook:   savings -500 [on disk]  --X power cut   checking +500 lost\n with notebook: note '#7 committed: sav 900->400, chk 100->600' [on disk first]\n                savings -500 [on disk]  --X power cut\n restart:       note #7 is complete -> checking still 100 -> set it to 600",
+      "mental_model": [
+        {
+          "label": "Two writes are never one event",
+          "explanation": "A disk stores data in small fixed-size chunks called blocks and writes one block at a time. A transfer that changes savings and checking is two block writes, and power can fail in the gap. After restart the disk holds the first change without the second, a state no correct program ever produced."
+        },
+        {
+          "label": "One stored line is the decision",
+          "explanation": "Before changing either balance, add one line to a separate append-only file called the log, or journal: 'transfer 7: savings 900 to 400, checking 100 to 600'. In this toy scheme the line holds the whole transfer, so once the disk confirms it is stored the transfer is committed, meaning decided for good. Only then touch the balances."
+        },
+        {
+          "label": "Restart reads the notebook",
+          "explanation": "After a crash the program reads the log from the start. A complete stored line is a committed transfer, so restart finishes it by writing both new balances from the line. A missing or half-written line means the transfer never happened and no balance was touched. Later modules log each change as its own line plus a final 'committed' line; there, changes with no 'committed' line are reversed."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "disk.savings = 900; disk.checking = 100;\ndisk.savings -= 500;          // write 1 reaches the disk\ncrash();                      // power fails here\ndisk.checking += 500;         // write 2 never runs\nconsole.log(disk.savings + disk.checking);   // runs after restart",
+        "question": "After the machine restarts and the last line runs against what is on disk, what total does it print, and does anything on disk say that a transfer was in progress?",
+        "why_intuition_fails": "It prints 500, not 1000. Most people expect either the old state (900 and 100) or the new one (400 and 600), because in the source code the transfer reads as one step. The disk saw two independent writes and kept the first. Worse, nothing on disk records that a transfer was underway, so the restarted program cannot tell a half-done transfer from a customer who simply has 400 dollars."
+      },
+      "one_variable_flip": {
+        "change": "Add a single step before the first balance write: append one line holding the complete transfer to a log file and wait for the disk to confirm it. That confirmation is the commit.",
+        "before_after": "Before: after the crash the disk holds savings 400 and checking 100, total 500, with no trace of why. After: the disk also holds the log line 'transfer 7: savings 900 to 400, checking 100 to 600', so restart sets checking to 600 and the total is 1000.",
+        "mental_model_check": "If the power fails after the log line is stored but before either balance is written, what does restart find, and what should it do?",
+        "expected_insight": "Restart finds the log line and two untouched balances, and applies both changes, because the stored line is this toy scheme's commit decision. The order is what matters: once the complete line is stored, every later crash point can be repaired by rereading it. If the line never reached the disk, neither balance was touched, so the old state is intact and the transfer simply did not happen."
+      },
+      "transfer_check": {
+        "prompt": "A phone installs a 2 GB system update (about two billion bytes) by overwriting system files in place, and the battery dies at 60 percent. How does the store-the-decision-first idea map onto making an update survive that, and where does the mapping stop working?",
+        "answer_key": "A/B updaters keep two copies of the system in separate regions of storage called partitions, or slots: A is running, B is spare. They write the whole new system into slot B, then publish it last by flipping one small 'boot from B' marker. That flip plays the stored log line, the commit: before it the old system is intact, after it the new one is complete. The order differs: the bank logs first and writes data second; the phone writes data first and publishes last. It stops working if the marker can be half-written, so it must fit in one block stored all-or-nothing."
+      },
+      "takeaways": [
+        "A change that needs two disk writes can always be interrupted between them, and the leftover state looks like valid data unless something recorded the intention.",
+        "Store the complete decision on disk before changing the data it describes; in this one-line scheme a stored line means committed, so every later crash point is repaired by rereading it.",
+        "Recovery needs one small publish step that is stored all-or-nothing: an appended log line here, a boot-slot marker on a phone. A file modified in place can be caught half-modified."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-pages-splits-separators",
+      "title": "Module 2 — How a B+Tree Keeps Millions of Keys Four Page Reads Away",
+      "read_minutes": 7,
+      "stakes_hook": "A table of 12 million orders sits on disk in 4 KB blocks called pages. Finding one order by scanning means up to 12 million comparisons; an index shaped as a B+Tree finds it by reading 4 pages. That speed depends on one bookkeeping rule being right every time a full page splits in two. Get it wrong and lookups keep working for months, until a maintenance job that walks the whole tree visits one page twice, frees it twice, and two tables start writing over each other.",
+      "diagram_ascii": "                  [ 40 | 70 ]              internal page: signposts only\n                /      |      \\\n  [10 20 30] -> [40 50 60] -> [70 80 90]   leaf pages: keys + rows, chained\n   keys < 40    40 <= k < 70    k >= 70\n\n leaf [40 50 60 65] is over-full and splits:\n   left [40 50]   right [60 65]   parent gains signpost 60 (a copy)",
+      "mental_model": [
+        {
+          "label": "Leaves hold rows, internal pages hold signposts",
+          "explanation": "Every row lives in a leaf page, and leaves are chained left to right for range scans. Internal pages hold only separator keys and child pointers: separator 40 means keys below 40 go left, 40 and above go right."
+        },
+        {
+          "label": "One more child than keys",
+          "explanation": "An internal page with 2 separators has exactly 3 children, and each child has exactly one parent. Both facts must hold for both halves right after a split, or some page becomes reachable twice or not at all."
+        },
+        {
+          "label": "Leaf split copies up, internal split moves up",
+          "explanation": "When a leaf splits, the first key of the right half is copied into the parent and stays in the leaf, because the leaf still owns that row. When an internal page splits, the middle separator moves up and is removed from both halves."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "// internal page, maxKeys = 4, now over-full; kids are child page ids\nconst keys = [20, 40, 60, 80, 100], kids = ['a','b','c','d','e','f'];\nconst mid = 2;                    // keys[mid] = 60 goes up to the parent\nconst left  = { keys: keys.slice(0, mid), kids: kids.slice(0, mid + 1) };\nconst right = { keys: keys.slice(mid),    kids: kids.slice(mid) };\nconsole.log(left.kids, right.keys, right.kids);",
+        "question": "This split sends 60 up to the parent. Which child pointers end up in each half, where does the key 60 live afterwards, and would a lookup for key 50 still succeed?",
+        "why_intuition_fails": "It prints ['a','b','c'], then [60,80,100], then ['c','d','e','f']. Child c is owned by both halves, and 60 sits in the right half as well as in the parent. The count rule even holds: 3 keys, 4 children. A lookup for 50 goes left at the parent and reaches c normally, so nothing looks broken. Only a walk of the whole tree visits c twice. The correct right half is keys [80,100] with kids ['d','e','f']."
+      },
+      "one_variable_flip": {
+        "change": "Change the two right-half slices from starting at mid to starting at mid + 1, so the promoted separator and the child to its left stay out of the right half.",
+        "before_after": "Before: right = keys [60,80,100], kids [c,d,e,f]; page c has two parents and 60 appears on two levels. After: right = keys [80,100], kids [d,e,f]; left keeps kids [a,b,c]; 60 exists only in the parent and every child has one parent.",
+        "mental_model_check": "Why must a leaf keep the key it hands to its parent, while an internal page must give that key up?",
+        "expected_insight": "A leaf key is data: the row for 60 has to live somewhere, so the leaf keeps it and the parent receives a copy as a signpost. An internal key is only a signpost. Once it moves up, a second copy below adds a redundant boundary and, with it, a duplicated child pointer."
+      },
+      "transfer_check": {
+        "prompt": "A telephone network routes calls by area code, then exchange prefix, then line number. When one exchange grows too large and is divided in two, what corresponds to the separator key and to the one-parent rule, and what goes wrong if a block of lines is listed under both new exchanges?",
+        "answer_key": "The boundary number between the two new exchanges is the separator, held one level up in the routing table. Each line must belong to exactly one exchange, as each page has one parent. If a block is listed under both, ordinary calls still connect, but any job that walks the whole directory, such as billing or decommissioning, processes those lines twice. What does not carry over: a routing table has no sibling chain to cross-check against."
+      },
+      "takeaways": [
+        "A B+Tree is fast because of fan-out: with a few hundred separators per page, four page reads reach any one of hundreds of millions of keys.",
+        "Point lookups and range scans can stay correct while the structure is wrong; only checks that walk the whole tree and count parents expose a bad split.",
+        "Leaf splits copy the boundary key up and internal splits move it up, so that every page ends with exactly one parent."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-write-ahead-rule",
+      "title": "Module 3 — The Write-Ahead Rule: Log on Disk First, Page Second",
+      "read_minutes": 7,
+      "stakes_hook": "A database keeps 8 pages in memory and all 8 have been changed. A ninth page is needed, so one changed page must be written to disk to make room, even though the transaction that changed it has not finished. If power fails one millisecond later, the disk holds a change nobody committed. That is harmless if, and only if, the log on disk already contains the record needed to reverse it. One comparison of two numbers before every page write decides whether that crash is repairable.",
+      "diagram_ascii": " memory                                 disk\n log buffer: [7][8][9]                  log file: [..][7]    flushedLSN = 7\n page A: pageLSN = 9 (changed)          page A: pageLSN = 4  (old image)\n\n may A be written?  pageLSN 9 <= flushedLSN 7 ?  NO  -> flush log to 9\n after log flush:   pageLSN 9 <= flushedLSN 9 ?  YES -> write page A",
+      "mental_model": [
+        {
+          "label": "Every change gets a numbered log record",
+          "explanation": "Each change appends a record to the write-ahead log (WAL) and receives the next log sequence number (LSN): 7, 8, 9. The record stores the page, the old value and the new value. The changed page remembers the LSN of its latest change as its pageLSN."
+        },
+        {
+          "label": "flushedLSN marks what the disk really has",
+          "explanation": "Log records wait in a memory buffer until a flush call (fsync) pushes them to disk. flushedLSN is the highest LSN known to be on disk. Records above it vanish in a power cut."
+        },
+        {
+          "label": "The rule: pageLSN <= flushedLSN at every page write",
+          "explanation": "A page may be written only when the log on disk already covers its latest change. If pageLSN is 9 and flushedLSN is 7, flush the log to 9 first. Then every change on a disk page has a stored record that can undo or redo it."
+        },
+        {
+          "label": "Steal and no-force",
+          "explanation": "Steal means a page with uncommitted changes may be written out to free memory. No-force means a commit flushes only the log, never the pages. The rule above makes both safe, and together they turn each commit into one sequential log write."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "let flushedLSN = 7;                          // log file ends at record 7\nconst pageA = { balance: 400, pageLSN: 9 };  // T1 open; record 9 in RAM\ndisk.write('A', pageA);                      // evicted to make room\ncrash();                                     // log buffer is lost\nconsole.log(disk.read('A').balance, disk.log.maxLSN());",
+        "question": "After restart, what balance does page A hold on disk, what is the highest LSN in the log file, and which log record can recovery use to reverse the change made by unfinished transaction T1?",
+        "why_intuition_fails": "It prints 400 and 7. The disk page carries pageLSN 9, but the log file ends at 7. Record 9, the only place the old value 900 was written down, sat in the memory buffer and is gone. Recovery can detect that something is wrong, because pageLSN 9 is greater than the log end 7, but it lacks the before-image (the stored old value) needed to undo the change. People assume that appending the record before changing the page is enough; appended in memory is not the same as stored on disk."
+      },
+      "one_variable_flip": {
+        "change": "Insert one guard before the page write: if pageLSN is greater than flushedLSN, flush the log up to pageLSN and only then write the page.",
+        "before_after": "Before: disk has page A at pageLSN 9 and a log ending at 7, so the uncommitted 400 is permanent. After: the log is flushed to 9 first; disk has page A at pageLSN 9 and records through 9; recovery finds no commit for T1 and restores 900.",
+        "mental_model_check": "If the log device stalls for 800 ms, should an eviction skip the guard to keep memory available or wait, and what breaks if it skips?",
+        "expected_insight": "It must wait. The guard is the only thing ensuring that every byte on a data page can be explained by a stored log record. Skipping it once creates a page the log can neither undo nor redo. Waiting costs latency; skipping costs correctness, and no later step can buy that back."
+      },
+      "transfer_check": {
+        "prompt": "A stockroom scanner app saves each stock movement to a queue on the device and later syncs shelf counts to a central server. Which write plays the role of the log flush, which plays the page write, and what is the equivalent of comparing pageLSN with flushedLSN before syncing?",
+        "answer_key": "The stored queue entry is the log record and the server's shelf count is the data page. Before pushing a count that reflects movement 9, the app must confirm movements up to 9 are safely in the queue, so a failed sync can be replayed or reversed. What differs: the network may deliver twice, so the server also needs the movement number to reject repeats, which is the redo comparison in the next module."
+      },
+      "takeaways": [
+        "Write-ahead means on-disk-ahead: a log record protects a page only once it is flushed, so compare pageLSN with flushedLSN at the moment of every page write.",
+        "Steal lets uncommitted changes reach disk and no-force lets committed changes stay in memory; the log is what makes both repairable.",
+        "When the log is slow, page writes wait for it. Throughput may drop, but the engine never produces a page the log cannot explain."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-redo-undo-idempotent",
+      "title": "Module 4 — Recovery: Repeat History, Then Undo the Losers",
+      "read_minutes": 8,
+      "stakes_hook": "A database loses power while recovering from an earlier power cut. On the second restart, an account that should hold 900 shows 1,400: the first recovery had already put back the 500 an unfinished transfer removed, and the second recovery put it back again. Recovery code runs rarely, on the worst day, and may itself be interrupted any number of times. It must reach the same final state whether it runs once or five times, and the technique that guarantees this is to log the repairs themselves.",
+      "diagram_ascii": " log: [1 T1 A 900->400] [2 T2 B 100->300] [3 T2 commit]   <crash>\n 1 analysis: T2 has a commit (winner); T1 has none (loser)\n 2 redo:     each record in order: if pageLSN < record LSN, apply new value\n 3 undo:     T1 backwards: A = 900; log [4 T1 undo-of-1, undoNext = none]\n <crash again>\n redo replays 1, 2, then 4 -> A = 900; undo sees undoNext = none and stops",
+      "mental_model": [
+        {
+          "label": "Analysis: sort winners from losers",
+          "explanation": "Scan the log forward. A transaction with a commit record is a winner and its changes must survive. One without is a loser and its changes must disappear. In the diagram T2 wins and T1 loses."
+        },
+        {
+          "label": "Redo repeats history, guarded by pageLSN",
+          "explanation": "Replay every record, winner or loser, in log order, but apply it only if the page's pageLSN is lower than the record's LSN. A page that already holds the change is skipped, so replaying twice changes nothing."
+        },
+        {
+          "label": "Undo logs each reversal",
+          "explanation": "Walk each loser backwards. This engine reverses a change by restoring its stored old value, a physical before-image; a logical reversal such as 'add 500 back' is the other mechanism. Either way, append a compensation log record (CLR) for every reversal, naming what was reversed and which earlier record to undo next. A CLR is redone like any record but never itself undone."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "// T1 (never committed) subtracted 500: A went 900 -> 400. Recovery undoes:\npage.A += 500;      // undo run 1: A = 900, and the page reaches disk\ncrash();            // power fails before recovery finishes\npage.A += 500;      // undo run 2: same log, same loser, same repair\nconsole.log(page.A);",
+        "question": "Undo here means 'add back the 500 the loser removed' and leaves no record of having run. What does account A hold after the second recovery, and what was the correct value?",
+        "why_intuition_fails": "It prints 1400; the correct value is 900. Each recovery run reads the same log, sees T1's subtraction with no commit, and reverses it by arithmetic. Nothing tells the second run that the first already did the work. Intuition says undo is naturally safe to repeat because it restores something, but a relative repair applied twice over-corrects. Recovery has to record its own progress in the log. Restoring stored old values (physical before-images) is one undo mechanism; logical reversal is the other, and it is safe only when every reversal is logged as a compensation record."
+      },
+      "one_variable_flip": {
+        "change": "Make undo append a compensation record with an undo-next pointer for every reversal, and make a restarted recovery resume each loser from that pointer instead of from the loser's last update.",
+        "before_after": "Before: recovery run 1 sets A to 900 and run 2 sets A to 1,400. After: run 1 sets A to 900 and logs record 4 with undo-next = none; run 2 redoes records 1 and 4, reaches A = 900, finds nothing left to undo and stops.",
+        "mental_model_check": "If recovery crashes after the compensation record reaches the log but before the repaired page reaches disk, how does the next run get A back to 900?",
+        "expected_insight": "Redo handles it. The compensation record is an ordinary redo-able record: the page's pageLSN is below 4, so redo applies A = 900. Undo then follows the undo-next pointer, finds nothing remaining and does no new work. Each loser change is compensated at most once, however many times recovery restarts."
+      },
+      "transfer_check": {
+        "prompt": "A payment service retries a refund request after a network timeout, not knowing whether the first attempt reached the card processor. How do the pageLSN comparison and the compensation record map onto making that refund safe to retry, and which part of database recovery has no counterpart here?",
+        "answer_key": "Attach a unique request id to the refund; the processor stores applied ids and skips a repeat, just as redo skips a record whose LSN the page already carries. The stored entry 'refund 81 applied' plays the compensation record: proof the reversal happened. What has no counterpart: the processor cannot replay one complete ordered history, so it depends on per-request ids instead of a single position in a single log."
+      },
+      "takeaways": [
+        "Redo is safe to repeat because it compares each record's LSN with the pageLSN and skips anything the page already contains.",
+        "Undo is safe to repeat only because each reversal is itself logged with a pointer to what remains, so a restarted recovery continues instead of starting over.",
+        "Recovery first repeats all history, including losers' changes, and only then undoes the losers, so pages and log positions agree before any reversal starts."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-checkpoints-truncation-engine",
+      "title": "Module 5 — Checkpoints, Log Truncation and the Whole Engine",
+      "read_minutes": 9,
+      "stakes_hook": "A storage engine writes 80,000 log records a second. After one week the log holds 48 billion records, and a restart that replays from record 1 would take most of a day. Checkpoints let recovery start near the end, and truncation lets the engine delete old log files. Both are decisions about what recovery will never need again. Be one record too generous and a customer's committed row silently vanishes after the next crash, or a three-hour transaction can no longer be rolled back.",
+      "diagram_ascii": " LSN:    80         90           120          130\n         |          |             |            |\n      T9 begins   page A       checkpoint    crash\n      (still open) dirtied     logs {A: recLSN 90} and {T9: last LSN 115}\n\n redo needs nothing below smallest recLSN = 90   (not the checkpoint, 120)\n log may be cut below min(90, T9 first 80) = 80  (undo of T9 needs 80 onward)",
+      "mental_model": [
+        {
+          "label": "A fuzzy checkpoint writes a summary, not pages",
+          "explanation": "It logs two tables and flushes no data. The dirty page table maps each unflushed page to its recLSN, the LSN that first dirtied it. The active transaction table lists each open transaction with its last LSN, where undo starts. The engine also remembers each open transaction's first LSN, which truncation must keep."
+        },
+        {
+          "label": "Redo needs the log from the smallest recLSN",
+          "explanation": "Page A was dirtied at LSN 90 and never written. A checkpoint at 120 does not put A on disk, so redo must begin at 90 or earlier; starting at 120 loses a committed change. The capstone engine takes the simple route: it scans every retained record and lets the pageLSN comparison skip what pages already hold."
+        },
+        {
+          "label": "Truncate below two floors",
+          "explanation": "The log may be deleted only below both the smallest recLSN, which redo needs, and the first record of the oldest active transaction, which undo needs. In the diagram that is min(90, 80) = 80."
+        },
+        {
+          "label": "The engine is four cooperating paths",
+          "explanation": "Put appends a record and stamps pageLSN. Flush checks pageLSN against flushedLSN and clears the page's recLSN. Checkpoint records both tables. Recovery runs analysis, redo over the retained log, which truncation guarantees still starts at or before the smallest recLSN, then undo. Each path trusts numbers the others maintain."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const dirtyPages = { A: 90 };            // page -> recLSN; A never flushed\nconst active = { T9: { firstLSN: 80 } }; // T9 still open\nconst checkpointLSN = 120;\nlog.truncateBelow(checkpointLSN);        // 'everything older is on disk'\ncrash(); recover();",
+        "question": "Record 90 holds a committed change to page A, and T9 is still open at the crash. After truncating at 120 and recovering, what happens to the committed change on A and to T9's uncommitted changes logged between 80 and 119?",
+        "why_intuition_fails": "The committed change at 90 is lost: A was never flushed, its only copy was log record 90, and that record was deleted. T9's earlier changes may already be on disk through evicted pages, but the records holding their old values are gone, so undo cannot reverse them. The intuition that a checkpoint means everything before it is on disk holds only for a checkpoint that flushes every page. A fuzzy checkpoint promises nothing about page contents."
+      },
+      "one_variable_flip": {
+        "change": "Replace the truncation point checkpointLSN with the minimum of the smallest recLSN in the dirty page table and the first LSN of every active transaction.",
+        "before_after": "Before: truncateBelow(120) deletes records 80 to 119; the committed change on A is lost and T9 cannot be undone. After: truncateBelow(min(90, 80)) = truncateBelow(80) keeps everything from 80; redo replays 90 onto A and undo walks T9 back to 80.",
+        "mental_model_check": "If the page cleaner flushes A and T9 commits, what is the truncation floor at the next checkpoint, and why did it move?",
+        "expected_insight": "Both floors rise. Flushing A removes it from the dirty page table, so redo no longer needs record 90; committing T9 means undo no longer needs 80. With no dirty pages and no open transactions the floor is the checkpoint itself. The log shrinks only as fast as pages are flushed and transactions finish."
+      },
+      "transfer_check": {
+        "prompt": "A video platform keeps a stream of raw viewing events and periodically saves a snapshot of each channel's computed statistics so it can delete old events. A 3-hour live broadcast is still being processed when a snapshot is taken. What corresponds to recLSN and to the oldest active transaction, and which events are safe to delete?",
+        "answer_key": "The snapshot is the checkpoint. A statistic updated in memory but not yet saved plays the dirty page, and its earliest unsaved event is its recLSN. The in-progress broadcast is the active transaction: its first event must be kept in case processing is abandoned and reversed. Deletion is safe below the older of those two positions, not below the snapshot time. What differs: many pipelines never undo, so only the first floor applies."
+      },
+      "takeaways": [
+        "A fuzzy checkpoint shortens recovery by recording where redo must start; it does not put any page on disk.",
+        "Redo needs nothing older than the smallest recLSN, so it may start there or scan the whole retained log; truncation stops below that and below the first record of the oldest active transaction.",
+        "Recovery time is redo distance plus undo of every loser, so cleaner rate, checkpoint interval and maximum transaction size are the levers that bound it.",
+        "Put, flush, checkpoint and recover are each simple; correctness lives in the handful of LSN comparisons where they meet."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "B+Tree Structure, Splits and Page Layout"
+      },
+      {
+        "id": "D2",
+        "title": "Write-Ahead Logging, Buffer Pool and Commit Durability"
+      },
+      {
+        "id": "D3",
+        "title": "Crash Recovery: Redo, Undo and Torn Pages"
+      },
+      {
+        "id": "D4",
+        "title": "Checkpoints, Log Truncation and Restart Budgets"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "Six Page Reads Against a Four-Read Lookup Budget",
+        "scenario": "A B+Tree index holds 1.5 billion rows in 8 KB pages. Leaves average 50 entries, so there are 30 million leaves. Internal entries carry a full 120-byte composite key plus an 8-byte child pointer, giving a fan-out of about 64 and five internal levels: a cold point lookup costs 6 page reads. The service level allows at most 4 page reads per lookup, ordered range scans over key prefixes must keep working, and neighbouring keys usually differ within their first 12 bytes. Which change meets the budget?",
+        "options": {
+          "A": "Rebuild the index with a 100% leaf fill factor instead of 70%, shrinking the leaf level to about 21 million pages so that the tree above it loses a level and lookups drop to four reads.",
+          "B": "Store in internal pages only the shortest separator prefix that still divides two neighbouring children, about 12 bytes plus the pointer, lifting fan-out to roughly 400 so three internal levels cover 30 million leaves.",
+          "C": "Hash-partition the index into 16 independent trees of about 1.9 million leaves each and route every lookup by a hash of its key, so that each smaller tree needs fewer internal levels above its leaves than the single large tree does.",
+          "D": "Attach a Bloom filter of 10 bits per key to every leaf page and keep all the filters cached in memory, so a lookup can skip reading leaf pages that cannot contain the requested key."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "Append-Only Keys Leave Every Leaf Half Empty",
+        "scenario": "A time-series index receives 4,000 inserts per second with strictly increasing timestamp keys, around the clock with no maintenance window, and ingest already uses 85% of the volume's write throughput. Every leaf split divides the full rightmost page 50/50, and the left half never receives another key. Rows older than 90 days are dropped, so leaves turn over. The index holds 90 days in 4 TB against a 2.3 TB disk budget, and leaf pages average 51% full. A one-night trial of merging adjacent leaves rewrote each leaf once and added 50% to that night's write volume. Readers run range scans over recent hours and need the sibling chain intact. Which change brings the index inside the budget without pausing ingest?",
+        "options": {
+          "A": "Lower the leaf fill factor used at bulk load from 90% to 50% so that existing pages have room for late arrivals and the rightmost page splits noticeably less often during the daily peak ingest hours.",
+          "B": "Schedule an online job that merges each pair of adjacent half-full leaves every night, rewriting the sibling pointers and the parent separators while ingest continues on the rightmost page of the tree.",
+          "C": "Quadruple the page size from 8 KB to 32 KB so each leaf holds four times as many timestamps and the tree needs a quarter of the leaf pages for the same 90 days.",
+          "D": "When the key being inserted is greater than every key in the rightmost leaf, leave that leaf full and start a new right sibling holding only the new key, then add one separator to the parent."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "Rollback Unlinks a Leaf Another Transaction Filled",
+        "scenario": "Transaction T1 needs room for key 880, so it splits leaf page 500 into pages 500 and 912 and adds a separator to parent page 40 (log records at LSN 2,100 to 2,130), then inserts the key at LSN 2,140. Transaction T2 then inserts three keys into page 912 and commits at LSN 2,190. T1 aborts at LSN 2,240. The current rollback restores the before-images of pages 500 and 40, after which T2's three committed keys are unreachable from the root. The index takes 12,000 inserts per second, a measured 300 of them into pages that a still-open transaction has split, and transactions can stay open for 30 seconds. How should splits be logged and undone?",
+        "options": {
+          "A": "Log the split as its own nested action that completes independently of T1, with a compensation record whose undo-next pointer skips LSN 2,100 to 2,130, and undo T1's insert logically by deleting key 880 from whichever leaf holds it now.",
+          "B": "Keep exclusive locks on pages 500, 912 and 40 until T1 commits or aborts, so that no other transaction can place keys in a page created by a split that might still be rolled back, and release all three together at the end of T1.",
+          "C": "On abort, restore the before-images of pages 500 and 40 as today, then scan the log forward from LSN 2,100 and re-apply the records of every committed transaction that touched page 912.",
+          "D": "Postpone the split until T1 commits by holding key 880 in a per-transaction overflow buffer attached to page 500, and apply the buffered key and the split together during commit processing."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "Evicting a Dirty Page Ahead of the Log Flush",
+        "scenario": "An 8-frame buffer pool is completely dirty with changes from T14, a 50,000-row batch that has not committed. A reader needs a ninth page within 2 ms. The eviction candidate, page 77, has pageLSN 9,480. The log buffer holds records up to LSN 9,600, but flushedLSN on disk is 9,100. A log flush takes 0.4 ms and a page write 0.3 ms. What should the evictor do so that a power cut at any instant leaves a state recovery can repair?",
+        "options": {
+          "A": "Flush the log until flushedLSN is at least 9,480, then write page 77 and hand the frame to the reader; the page may go to disk even though T14 has not committed.",
+          "B": "Refuse to evict any page holding uncommitted changes, make the reader wait for T14 to commit, and only then write pages whose every change belongs to a committed transaction.",
+          "C": "Write page 77 immediately, because the record with LSN 9,480 was appended to the log buffer before the page was modified, and let the next group commit carry that record to disk within a few milliseconds.",
+          "D": "Submit the write of page 77 and the log flush through LSN 9,600 as a single asynchronous batch, page first, so that both complete inside the 2 ms deadline without an extra wait."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "Commit Latency Dominated by Forced Page Writes",
+        "scenario": "A ledger service must acknowledge 9,000 commits per second with p99 commit latency under 2 ms, and an acknowledged commit must survive power loss. Today each commit synchronously writes its 6 dirty data pages, giving a p99 of 14 ms and 54,000 random page writes per second on a volume rated for 20,000; one random page write has a p99 of 3 ms on any volume on offer. Commits keep hitting the same hot pages: written once per second in the background, the dirty set coalesces to 6,000 page writes per second. The dedicated log device completes one sequential flush of up to 64 commit records in 0.4 ms at p99 and serves one flush at a time. Which commit path meets all three requirements?",
+        "options": {
+          "A": "Keep writing the 6 data pages at commit but issue them in parallel on a faster volume rated for 60,000 writes per second, so that each commit waits only for the slowest of its own six page writes.",
+          "B": "Acknowledge each commit as soon as its commit record is copied into the log buffer, and have a timer flush the buffer to the log device every 10 ms to keep the device lightly loaded.",
+          "C": "Flush only the log through each commit record, let commits arriving during the current flush share the next one, acknowledge when it returns, and leave pages to a once-per-second background writer.",
+          "D": "Flush only the log, but give every commit its own dedicated flush so no transaction waits for another, and acknowledge each commit when its private flush call has returned."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "Enabling Steal for a Batch Larger Than the Buffer Pool",
+        "scenario": "A nightly all-or-nothing reprice batch updates 3 million rows across 400,000 pages. The buffer pool holds 250,000 pages of 32 KB within an 8 GB memory cap, and the engine never writes pages with uncommitted changes, so the batch dies with 'buffer pool exhausted' at page 250,001. The team will allow eviction of uncommitted pages. Log records currently carry only after-images. What must be in place before that switch is safe against a crash in the middle of the batch?",
+        "options": {
+          "A": "Allow eviction and keep logging only after-images; after a crash, recovery replays the committed transactions from the log and simply ignores the records of the batch that never committed.",
+          "B": "Raise the buffer pool to 400,000 pages so the whole batch fits in memory, and keep the rule that pages with uncommitted changes are never written to disk before their transaction commits.",
+          "C": "Allow eviction but break the batch into 300 separately committed chunks of 10,000 rows, so that no single chunk ever dirties more pages than the pool can hold at one time.",
+          "D": "Log a before-image with every update and flush the log through a page's pageLSN before writing it, so recovery can find the batch's changes on disk and roll each one back."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "Speeding Up Restart by Skipping Uncommitted Work",
+        "scenario": "Restart must finish inside 60 s. The log since the oldest dirty page is 2.1 GB and replays at 50 MB/s. Trace: T7, which never committed, inserted into slot 4 of page 12 at LSN 300; T8, which committed, inserted into slot 5 of the same page at LSN 310, a record that assumes slot 4 is occupied. Page 12 on disk has pageLSN 290. Other pages changed by T7 reached disk before the crash. An engineer proposes replaying only committed transactions to save time. Which redo and undo policy is correct?",
+        "options": {
+          "A": "Replay only records of committed transactions such as LSN 310, skip T7's records entirely, and treat T7 as never having happened, since none of its work may survive the restart anyway.",
+          "B": "Replay every record from the start of the retained log regardless of pageLSN, so that no page can miss an update, and afterwards remove T7's changes by restoring the before-images it logged for each page.",
+          "C": "Replay every record whose LSN exceeds its page's pageLSN, for T7 and T8 alike, to rebuild the exact pre-crash state, then roll T7 back from its last record, logging each undo step.",
+          "D": "First restore T7's before-images on every page it touched to cancel the uncommitted work, then replay the records of committed transactions such as LSN 310 on top of the cleaned pages."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "Power Fails Again Halfway Through Rollback",
+        "scenario": "T9 never committed. It added 500 to an account at LSN 100, 200 at LSN 140 and 50 at LSN 180. During the first restart the undo pass reversed LSN 180 and LSN 140, writing compensation records at LSN 300 and LSN 310, and then power failed again. The account page on disk carries pageLSN 310. Undo here is logical: it subtracts the logged amount. What must the second restart do so that the account returns exactly to its value before T9, however many more times power fails?",
+        "options": {
+          "A": "Treat the compensation records as ordinary updates of T9: undo LSN 310 and LSN 300 first, restoring the two amounts, and then undo LSN 180, 140 and 100 in one clean pass from the end of the chain.",
+          "B": "Mark T9 as rolled back because compensation records already exist for it, write its end record, and skip the undo pass for this transaction in order to keep the second restart short.",
+          "C": "Redo the compensation records if the page lacks them, then resume undo at the record named by LSN 310's undo-next pointer, LSN 100, reverse only that update and log its compensation record.",
+          "D": "Ignore the compensation records and walk T9's chain again from LSN 180, subtracting 50, 200 and 500 in turn, because repeating an undo is harmless once the transaction is known to be unfinished."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "A Page Half Written When the Power Died",
+        "scenario": "The engine uses 16 KB pages on drives that write 4 KB sectors atomically. After a power cut, page 3,301 fails its checksum: the first 8 KB carry the new image with pageLSN 88,400 and the rest carry the image from LSN 86,950. Log records are compact slot-level deltas such as 'insert 60 bytes at slot 7'. The log is truncated at checkpoints and keeps only the last 6 GB. Checkpoints run every 5 minutes, and log volume peaks at 8 MB per second with any full-page images included, so one interval writes at most 2.4 GB. Which protection lets recovery repair such pages?",
+        "options": {
+          "A": "Keep the checksum, and when it fails apply every delta for that page from the last checkpoint onward to the damaged page, letting pageLSN comparisons skip the records that already took effect.",
+          "B": "Write a complete image of each page to the log the first time it changes after a checkpoint, or to a doublewrite area before the in-place write, and start that page's redo from the intact image.",
+          "C": "Call fsync after every single page write instead of once per batch, so that a page is either fully on disk or not written at all before the next page write is started.",
+          "D": "On a checksum failure, zero the page and reconstruct it by replaying every delta ever logged for it from the beginning of the log, since deltas applied in their original order can rebuild any page from nothing."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "How Far Can the Log Be Cut After This Checkpoint",
+        "scenario": "The log volume is 92% full. A fuzzy checkpoint began at LSN 50,000 and completed. Its dirty page table lists page 7 with recLSN 41,200 and page 9 with recLSN 48,900. Its transaction table lists T3, a report writer open for 40 minutes whose first record is LSN 38,750, and T5, whose first record is LSN 49,100. An operator wants to free as much log as possible right now without risking a crash or a rollback that cannot be completed. Which truncation is safe?",
+        "options": {
+          "A": "Discard only records below LSN 38,750, the smallest of the checkpoint start, the oldest recLSN and the oldest active transaction's first record; to advance truncation past 41,200, both flush page 7 and get T3 finished.",
+          "B": "Discard everything below LSN 50,000, because the completed checkpoint already captured the dirty page table and the transaction table, and recovery always begins its work at the most recent checkpoint.",
+          "C": "Discard everything below LSN 41,200, the oldest recLSN in the dirty page table, because every change older than that is already contained in a page image on disk.",
+          "D": "Write page 7 to disk first so the oldest recLSN becomes 48,900, then discard everything below LSN 48,900, since no dirty page needs any earlier record to be redone after a crash."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "Meeting a 30 s Restart Target Without Write Stalls",
+        "scenario": "The workload writes 12 MB of log per second and restart replays log at 40 MB/s. Checkpoints run every 10 minutes and flush every dirty page while blocking writers, causing 4 s stalls against a 50 ms p99 write target. The last crash replayed 7.2 GB and took 180 s; the restart target is 30 s. Profiling shows a few hot pages stay dirty for the whole interval, so their recLSN is always the oldest. Analysis measures under 1 s, a cap on transaction size bounds undo of all open transactions to 3 s, and the data volume can flush pages as fast as the log grows. Which design meets both the restart target and the latency target?",
+        "options": {
+          "A": "Keep the blocking checkpoint but run it every 30 seconds, so that no more than 360 MB of log can accumulate between two checkpoints and replay stays far inside the restart target.",
+          "B": "Take non-blocking fuzzy checkpoints every minute and pace a background writer so the oldest recLSN stays within 1 GB of the log tail, flushing hot pages even while they keep being updated.",
+          "C": "Switch to non-blocking fuzzy checkpoints every minute and leave all page writing to normal buffer eviction, since recovery then never has to read more than the last minute of log, about 720 MB at this write rate.",
+          "D": "Keep the 10-minute schedule and truncate the log at each checkpoint's begin LSN, which caps the log that restart can possibly replay at one interval's worth and frees disk space."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "Crash Between Checkpoint Begin and Checkpoint End",
+        "scenario": "A fuzzy checkpoint writes a begin record, then the dirty page and transaction tables, then an end record. The last complete checkpoint began at LSN 62,000. A new one began at LSN 70,000, and the engine updated the master pointer to 70,000; power failed before the tables and the end record reached disk. Restart read the master pointer, found no tables, started redo at 70,000 and silently lost updates on pages dirtied at LSN 64,300. The retained log is 180 GB and replays at 40 MB/s. The checkpoint at 62,000 lists an oldest recLSN of 61,200, and the log from there to the tail is 3.6 GB; a transaction size cap bounds analysis plus undo to 20 s. The restart target is 2 minutes. What is the fix?",
+        "options": {
+          "A": "Keep updating the master pointer at checkpoint begin, and when the end record is missing treat both tables as empty and start redo at the begin LSN, since the previous checkpoint already covered older pages.",
+          "B": "Block all transactions for the duration of each checkpoint so that the begin record, the tables and the end record are written back to back with no other log records between them.",
+          "C": "Stop trusting checkpoints at restart and always scan from the oldest retained log record, rebuilding the dirty page table and the transaction table from scratch on every recovery, whatever the master pointer says.",
+          "D": "Move the master pointer only after the end record is durably flushed, so that restart always begins analysis at the last complete checkpoint, here LSN 62,000, and redoes from its oldest recLSN."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "tier": "Core Mechanism Lab",
+      "title": "DROP INDEX Aborts: The Root-to-Leaf Walk Returns the Same Page Twice",
+      "pager_alert": "SEV-2 STORAGE ALERT: Nightly DROP INDEX on orders_by_ts (12M keys) aborted with 'page 88213 already on free list' after the root-to-leaf walk returned 2,917 page ids twice. The consistency checker counts 1.6% more leaf visits walking down from the root than following sibling pointers, yet all 12M point lookups and every range scan in the canary return correct rows. Before the abort, another page freed on its first visit had been reallocated to a heap file, freed again on its second visit and handed to a new index: two tables are now writing the same 4 KB page.",
+      "observable_symptom": "Point lookups and range scans stay correct, but a root-to-leaf walk reaches some pages twice and the same separator key appears on two internal levels.",
+      "socratic_rules": [
+        "Before editing solution.mjs, draw one over-full internal node with maxKeys 4 and write down which keys and child pointers the left half, the right half and the parent should each own after the split.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Make the smallest change that restores the failing invariants, run ftl verify, then explain why 12M correct lookups never exposed the fault."
+      ],
+      "socratic_nudges": [
+        "Which rule ties the number of child pointers in an internal node to its number of keys, and does it hold for both halves immediately after a split?",
+        "A leaf has to keep the key it hands to its parent. Does an internal node have the same obligation, and what is a key in an internal node actually for?",
+        "After an internal split, count how many nodes hold a pointer to the child sitting just left of the promoted key."
+      ],
+      "invariants": [
+        "[INV-1] Every inserted key is found with its value and the leaf chain scans in ascending order",
+        "[INV-2] Upserts overwrite in place and range scans return exactly the keys in [lo, hi)",
+        "[INV-3] No page, leaf or internal, ever holds more than maxKeys keys, so 400 keys stack several internal levels",
+        "[INV-4] Every page is reachable from the root through exactly one parent pointer",
+        "[INV-5] Every internal page has one more child than keys and a separator lives in at most one internal page",
+        "[INV-6] Separators bound their subtrees: every key under child i lies in [keys[i-1], keys[i])",
+        "[INV-7] Walking down the tree left to right visits the same leaves as the sibling chain, all at one depth"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "871647af4fded737770e6dc68984951bd61177b46864729ce3ba4977e0d8bd0f"
+    },
+    {
+      "id": "case-2",
+      "tier": "Fault Diagnosis Lab",
+      "title": "Balances Over-Corrected After a Second Power Cut During Recovery",
+      "pager_alert": "SEV-1 DATA INTEGRITY ALERT: After a rack power event at 03:12 the ledger node restarted, lost power again 9 seconds into crash recovery, and came back a third time. That recovery reported success, but the sum-of-balances audit is off by exactly -4,180.00 and page 0x2F1A holds a balance further from its pre-transaction value than any single in-flight transfer could explain. Nodes that lost power only once pass the audit. The write-ahead log on the bad node holds 37 compensation records for 21 uncommitted updates.",
+      "observable_symptom": "A single crash recovers cleanly; a power cut in the middle of the undo pass leaves rolled-back pages over-corrected and the log holds more compensation records than there were loser updates.",
+      "socratic_rules": [
+        "Before editing solution.mjs, hand-trace the log of one loser transaction with three updates through a recovery that is cut after its first compensation record, then through the restart.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Fix the recovery path, not the workload: run ftl verify and explain why a restart can now land anywhere in the undo pass without changing the final page values."
+      ],
+      "socratic_nudges": [
+        "After the restart, what is the newest log record of the loser transaction, and what does analysis hand to the undo pass as its starting point?",
+        "Each compensation record carries two backward pointers. What question does each one answer, and which one is the undo pass reading?",
+        "When the backward walk leaves a compensation record, which record must it land on so that nothing already reversed is reversed again?"
+      ],
+      "invariants": [
+        "[INV-1] One crash: committed changes are on disk and every running transaction is rolled back",
+        "[INV-2] Recovery that already finished is a no-op: no new log records, no page changes",
+        "[INV-3] A power cut after k compensation records, for every k, still recovers to the uninterrupted result",
+        "[INV-4] A crash loop compensates each loser update exactly once and the log stops growing",
+        "[INV-5] Redo repeats history: compensation records are replayed onto page images that missed them",
+        "[INV-6] Generated interleavings: one recovery leaves exactly the committed balances, one compensation record per loser update",
+        "[INV-7] Generated interleavings: a power cut after any number of compensation records, then a second cut, ends at the same balances"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "e6e5830d5b924b13c21c238e96689415831031a3f70d2c7e77d0e3458c43ad36"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Refunds Reappear After Failover: Stolen Pages Outrun the Log and a Checkpoint Cuts It Short",
+      "pager_alert": "SEV-1 LEDGER ALERT: After a power cut at 02:14 the payments node recovered in 180 ms and reported success, yet reconciliation found 312 rows that no committed transaction ever wrote. The buffer pool was squeezed to 64 frames for a batch import that held one transaction open for 41 minutes, and dirty-page evictions briefly burst to 900/s just before the crash. Trace 1: page 5120 is on disk at pageLSN 88,417 while the last log record that survived is 88,402. Trace 2: the 02:10 fuzzy checkpoint truncated the log up to LSN 86,950, but the import transaction wrote its first record at LSN 61,233 and recovery listed it as unfinished with nothing left to roll back. All 9.4M committed rows are intact; the damage is rows that should have vanished. Recovery itself has been reviewed and replays correctly when the log it is handed is complete; key locks (one open writer per key) and the hadPriorKey flag on every before-image are already in place.",
+      "observable_symptom": "Committed rows always survive a crash, but rows written by transactions that never committed survive too: some disk pages carry a pageLSN newer than the last durable log record, and after a checkpoint the log no longer starts early enough to roll back a long-running transaction.",
+      "socratic_rules": [
+        "Before editing solution.mjs, write a five-row timeline with columns lsn, pageLSN of the page touched, flushedLSN and recLSN for one page that is changed three times by an open transaction and then evicted. Mark the moment the image reaches disk.",
+        "Keep verify.test.mjs untouched (ftl verify enforces SHA-256 tamper protection on the test suite).",
+        "Fix one failing invariant at a time, run ftl verify after each change, and say out loud which later reader (redo or undo) needed the log record you just protected.",
+        "Do not make the symptoms disappear by flushing every page at commit or by never truncating the log: the tests pin both the no-force commit and the exact truncation point."
+      ],
+      "socratic_nudges": [
+        "A page carries two different LSNs in this engine: the one in the dirty page table and the one stamped on the page itself. Which changes does each one describe, and which of the two tells you how much log an image of that page depends on?",
+        "Suppose the power fails one instant after a page write. For recovery to be able to remove an uncommitted row from that image, what exactly must already be on the log device, and who is responsible for putting it there?",
+        "List every future reader of an old log record: redo needs it for some pages, undo needs it for some transactions. For each reader, what is the oldest LSN it could still ask for at the moment of a checkpoint?",
+        "A transaction wrote one row 40 minutes ago, that page was flushed long since, and the transaction is still open. Is any page dirty because of it? Does anyone still need its first log record?",
+        "Key 1 holds a committed null and an open transaction overwrites it with 2. Which two facts about key 1 must the put record carry so that undo can tell 'restore null' apart from 'delete the row', and why can only one transaction at a time be allowed to hold that before-image?"
+      ],
+      "invariants": [
+        "[INV-1] Smoke: committed rows survive a crash, and flush and checkpoint report what they did",
+        "[INV-2] Write-ahead rule: a page image never reaches disk ahead of the durable log (pageLSN <= flushedLSN), on explicit flush and on eviction",
+        "[INV-3] No-force and steal: commit writes no data page, a stolen uncommitted row is rolled back, and recovering one crash image twice gives one answer",
+        "[INV-4] Truncation keeps the undo history of a transaction that is still open across a fuzzy checkpoint, and advances once it commits",
+        "[INV-5] Seeded workloads: at every step the log covers every disk page and still holds each open transaction's first record",
+        "[INV-6] Seeded workloads, three fixed seeds plus one seed drawn at run time: a crash after any step recovers exactly the committed rows and names exactly the durable losers",
+        "[INV-7] Single-writer keys: an open transaction owns each key it wrote until it commits, and a conflicting write is refused with code KEY_LOCKED and leaves no trace",
+        "[INV-8] A committed null is a row: undoing an uncommitted overwrite restores key -> null (hadPriorKey true), and only a key that did not exist before is deleted"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "781fe3ed63f2090489f367de5b4637cbb3cc3ecafd99f94811b4dcb2c037bb74"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "You own a 6 TB B+Tree storage engine with 4 KB pages and a 64 GB buffer pool, on drives that write 512-byte sectors and can tear a page during power loss. The targets are crash recovery in under 60 seconds and p99 commit latency under 5 ms at 80,000 writes per second. Design the logging, commit, page-write and checkpoint paths. State what each choice costs, how you would show the recovery target holds, and which failure you are deliberately making more expensive.",
+        "required_insights": [
+          "Write-ahead rule at every page write: pageLSN <= flushedLSN, so an evicted page carrying uncommitted changes always has a durable undo record; commit durability comes from the log alone, with no data page forced at commit.",
+          "Group commit arithmetic: 80,000 individual fsyncs per second is beyond the device, so commits share one fsync every 1 to 2 ms (80 to 160 commits per fsync); the cost is that each commit waits up to one batch interval, which still fits inside the 5 ms p99.",
+          "Recovery time = analysis + redo over the log from the minimum recLSN to the tail + undo of every update by every transaction active at the crash. With a measured redo rate R records per second, cleaner rate and checkpoint cadence must hold redo distance under about R x (60 s minus the undo allowance), and transaction size must be capped to bound undo.",
+          "Torn pages: a checksum detects a tear but cannot repair it. Repair needs a consistent base image, from a full-page image logged on the first change after each checkpoint or from a double-write area, and full-page images mean each extra checkpoint multiplies log volume."
+        ],
+        "common_handwaves_to_probe": [
+          "'Checkpoint every few seconds and recovery is fast': with full-page images, each checkpoint makes the next change to every page log a whole 4 KB image, so log volume and fsync pressure rise and commit latency suffers.",
+          "'The page checksum protects us from torn writes': it only reports the tear. Applying a slot-level redo record to a half-old page without a clean base image produces garbage.",
+          "'Fsync every commit for the lowest latency': at 80,000 commits per second the device cannot keep up, queues build, and p99 goes far past 5 ms. Batching is what makes the target reachable at all.",
+          "'Recovery is bounded by the checkpoint interval': redo starts at the minimum recLSN, which one never-flushed hot page can pin far behind the last checkpoint, and undo depends on how much the open transactions had changed."
+        ],
+        "socratic_follow_up": "The log device stalls for 800 ms while group commit is batching 160 commits per fsync and the page cleaner is writing 30,000 pages per second. What happens to evictions, to commit latency and to the write-ahead rule during the stall, and which threads are allowed to block?",
+        "cross_domain_mapping": "A replicated message broker has the same shape: a producer is acknowledged only after its record is durable on a quorum (the commit flush), consumer-side materialized views may run behind or ahead of what is confirmed (no-force and steal), and retention may delete segments only below the slowest unsaved consumer position and the first record of the oldest open transaction, the two truncation floors.",
+        "passing_bar": "Passes when the design states pageLSN <= flushedLSN at every page write, quantifies group commit against the 5 ms target, budgets recovery as redo distance from the minimum recLSN plus undo across all losers, pairs checksums with a repair source, answers the log-stall twist by making evictions wait, and gives a valid mapping to another domain."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "A node crashes 40 seconds after a fuzzy checkpoint completes. Recovery finishes in 300 ms and reports success. A row committed two minutes before the checkpoint is missing, while rows committed after the checkpoint are present. Every page checksum verifies. The week before, a log-retention cleanup on the same fleet reclaimed 30 percent more space than forecast. Diagnose what recovery did wrong, say whether the cleanup is related, and name the exact evidence in the log and the checkpoint record you would pull to prove it.",
+        "required_insights": [
+          "A fuzzy checkpoint writes no data pages. It logs the dirty page table (page id to recLSN) and the active transaction table, so a page dirtied before the checkpoint can still exist only in memory.",
+          "Redo must start at the minimum recLSN in the dirty page table, not at the begin-checkpoint LSN. Starting at the checkpoint skips the record for a page dirtied earlier and never flushed, which produces exactly this pattern: an older commit missing, newer commits present.",
+          "Redo applies a record only when pageLSN < record LSN, so starting earlier than necessary is safe and starting later is data loss. A 300 ms recovery is itself a clue that the redo range was too short.",
+          "Log truncation is bounded by both the minimum recLSN and the first record of the oldest active transaction. A cleanup that cuts at the checkpoint LSN reclaims extra space by destroying records that redo or undo still need.",
+          "Evidence to pull: the checkpoint's dirty page table entry for the page (recLSN older than the checkpoint), the on-disk pageLSN of that page (below the missing change's LSN), the redo start LSN in the recovery trace, and the oldest LSN still present in the log."
+        ],
+        "common_handwaves_to_probe": [
+          "'Everything before the checkpoint is already on disk': true only for a sharp checkpoint that flushes every page. A fuzzy checkpoint promises nothing about page contents.",
+          "'Checksums passed, so the pages are current': a checksum detects a torn write, not staleness. An old, intact page image verifies perfectly.",
+          "'Replay the whole log from the first record to be safe': correct, but recovery time then grows with total log size, the cost checkpoints exist to remove, and it is impossible once the early records have been truncated.",
+          "'The commit fsync must have been lost': rows committed later survived on the same log device and the missing commit predates the checkpoint, which points at the redo range, not at commit durability."
+        ],
+        "socratic_follow_up": "T1 updates page A at LSN 90 and commits at LSN 91. A stays dirty in the pool. A checkpoint begins at LSN 120 and records dirty pages {A: 90}. Power fails at LSN 130. If redo begins at 120, which record is never replayed, what value does A hold on disk, and what changes if truncation had also cut at 120?",
+        "cross_domain_mapping": "An event-sourced service that rebuilds a read model from a snapshot plus later events has the same fault. If the snapshot was taken while some projections still held unsaved updates, replay must start at the oldest unsaved event, not at the snapshot time, and event retention must respect both that position and any long-running multi-step workflow that may still need to compensate.",
+        "passing_bar": "Passes when the answer names the minimum recLSN as the redo start, explains that a fuzzy checkpoint flushes nothing, separates tear detection from staleness, ties the over-eager cleanup to the two truncation floors, lists the concrete evidence to pull, traces the LSN 90 counterexample correctly, and maps the fault to another domain."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A ride-hailing company runs a trip-billing pipeline: 25,000 trip events per second flow into an append-only event stream, a fleet of workers folds them into per-rider balances held in memory, and balances are saved to a key-value store every few minutes. Workers crash several times a day, and a 'monthly pass' adjustment can stay open for 3 hours before it is confirmed or cancelled. Using what you know about write-ahead logging, redo, undo and checkpoints, design how workers save state, restart, and decide which old events can be deleted. Be specific about the numbers each component must track.",
+        "required_insights": [
+          "Each saved balance carries the stream position of the last event folded into it (the pageLSN analogue), and a balance is saved only after the events it reflects are durable in the stream. Replay applies an event only if its position is greater than the saved one, which makes replay idempotent.",
+          "A periodic save is a fuzzy checkpoint: restart must replay from the oldest position among balances changed but not yet saved (the minimum recLSN analogue), not from the time of the last save.",
+          "Event deletion has two floors: the oldest unsaved-change position and the first event of the oldest unconfirmed adjustment. A 3-hour adjustment at 25,000 events per second pins about 270 million events (25,000 x 10,800 s).",
+          "Cancelling an adjustment writes compensating events that record how far the reversal has progressed, so a worker that crashes mid-cancel resumes instead of reversing the same charges twice."
+        ],
+        "common_handwaves_to_probe": [
+          "'Replay is safe because folding events is deterministic': determinism does not prevent double application. Without a stored position per balance, an event already reflected in a saved balance is added again.",
+          "'Delete events older than the last save': a balance changed before the save but written after it, or an adjustment still open, needs events older than the save.",
+          "'Use exactly-once delivery from the stream': the guarantee stops at the worker boundary. The save to the key-value store and the consumed position are two writes a crash can split unless the position travels inside the saved balance.",
+          "'Cancel by subtracting what was added': a relative reversal re-run after a crash over-corrects. The reversal needs its own durable progress record."
+        ],
+        "socratic_follow_up": "A worker folds events 1,000 to 1,400 into rider R's balance, saves the balance, and crashes before recording that it consumed up to 1,400. On restart it resumes from event 1,000. What does R's balance show under your design, and which stored number prevents the double charge?",
+        "cross_domain_mapping": "The stream is the log, saved balances are pages, the per-balance position is pageLSN, the save cycle is a fuzzy checkpoint, and the open adjustment is the oldest active transaction. What does not transfer is page tearing: a key-value store normally replaces a value atomically, so full-page images are unnecessary, while atomicity across several keys is weaker than a single log gives a database.",
+        "passing_bar": "Passes when the design stores a stream position with every saved balance, replays from the oldest unsaved change, computes both deletion floors including the roughly 270 million events pinned by a 3-hour adjustment, makes cancellation resumable through logged compensations, resolves the restart twist without a double charge, and states what does not transfer."
+      }
+    ]
+  }
+}

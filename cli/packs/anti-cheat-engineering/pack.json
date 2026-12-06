@@ -1,0 +1,511 @@
+{
+  "schema_version": 2,
+  "slug": "anti-cheat-engineering",
+  "order": 18,
+  "title": "Anti-Cheat Engineering: Authoritative Server Referee",
+  "summary": "Settle disputed points using a shared board, judge late taps against saved turns, send each player a limited view, and measure mistaken reviews per player.",
+  "url": "https://freetolearn.world/anti-cheat-engineering.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-one-scoreboard",
+      "title": "Module 1 — Who gets the point?",
+      "read_minutes": 4,
+      "stakes_hook": "Mira and Jo play tag on a straight row of numbered squares. Mira is on square 6 when she taps to tag Jo on turn 12. The match referee server, the computer that keeps the official score, has recorded Jo at square 10. That update is still traveling across the network, so Mira's screen shows Jo's previous square, 8. A tag earns a point if the players are within 3 squares on the board the match referee server recorded for that turn. You keep score for both players. Does Mira earn this point?",
+      "diagram_ascii": "Mira's screen            Mira . Jo\nThe match referee server Mira . . . Jo\nButton press -----> count steps on official board -----> score",
+      "mental_model": [
+        {
+          "label": "Each screen makes a guess",
+          "explanation": "Mira's screen can flash as soon as she presses the button. The flash tells her the game received her press. She'll see the score when the ruling arrives."
+        },
+        {
+          "label": "One shared board",
+          "explanation": "The match referee server records each player's square for turn 12. It counts the steps from Mira's square to Jo's square on that board and awards a point for a distance of at most three steps."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "official squares     Mira = 6, Jo = 10\nscreen squares       Mira = 6, Jo = 8\ntap rule             at most 3 steps\nscore before tap     5",
+        "question": "What score should both players see once the match referee server has ruled on Mira's tap?",
+        "why_intuition_fails": "The score stays at five. The match referee server recorded a distance of four steps on turn 12. Mira sees her press immediately, while the news that Jo moved can reach her screen later."
+      },
+      "one_variable_flip": {
+        "change": "Move only Jo's official position one square closer, from ten to nine.",
+        "before_after": "At square ten the score stays five. At square nine the single tap raises it to six.",
+        "mental_model_check": "Which two recorded numbers would let Jo check the new ruling?",
+        "expected_insight": "Count the steps between official squares six and nine. Three is the distance limit itself, so a point at this boundary is legal."
+      },
+      "transfer_check": {
+        "prompt": "A ticket kiosk shows two seats left when a buyer presses reserve. Which event should put a seat on the buyer's receipt, and why?",
+        "answer_key": "The kiosk can show that a request was sent. The shared reservation record must first assign an available seat to that buyer. A screen update on its own cannot establish that assignment."
+      },
+      "takeaways": [
+        "Let each player see their button press immediately while the match referee server decides the shared score.",
+        "State the distance rule at its boundary so both players can reproduce a close call."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-one-turn",
+      "title": "Module 2 — Which board did the players see?",
+      "read_minutes": 6,
+      "stakes_hook": "The board keeper saves one picture every 50 milliseconds. Jo was near Mira on turn 40 and had moved away by turn 43, when Mira's tap arrived. The match allows a look back of four turns. You need a ruling that a second keeper can reproduce after the game.",
+      "diagram_ascii": "turn        39   40   41   42   43\nsaved        |    |    |    |    |\ntap names        40 ------------> arrives at 43",
+      "mental_model": [
+        {
+          "label": "The closed window",
+          "explanation": "A turn is one server update, often called a tick. At turn 43, a four-turn look back includes turn 39 and the four pictures after it. Five pictures cover four gaps."
+        },
+        {
+          "label": "Judge one whole turn",
+          "explanation": "Limit the requested turn to the permitted interval. Use both positions and every gate from that same saved board. For this game, an absent picture inside the interval earns an unknown result."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "now = 43, look_back = 4, requested = 36\nsaved distances at turns 39..43 = [3, 4, 4, 5, 6]\ngates throughout = open\ntag reach = 3",
+        "question": "Which saved turn will the referee use and what happens to the point?",
+        "why_intuition_fails": "The earliest allowed turn is 39. The older request resolves to that turn, where three steps are within reach. Evaluating distance at arrival would use six steps and change the outcome."
+      },
+      "one_variable_flip": {
+        "change": "Reduce the permitted look back from four turns to three turns.",
+        "before_after": "The earliest eligible turn moves from 39 to 40. The judged distance increases from three to four and the tag misses.",
+        "mental_model_check": "Why does one turn of history change the result even though the requested turn stays fixed?",
+        "expected_insight": "The disputed request predates both limits. Moving the lower limit chooses a different saved board, so today's distance still plays no part in this ruling."
+      },
+      "transfer_check": {
+        "prompt": "An editor offers four revisions of undo before the current version. How many complete document states can matter, and what should happen if a promised revision is unreadable?",
+        "answer_key": "Five versions span four undo steps. The editor can report the missing version or reconstruct it from checked history. Quietly opening today's text would make its revision label false."
+      },
+      "takeaways": [
+        "Count both endpoints when translating a look-back allowance into a number of saved boards.",
+        "Keep every fact used for a historical ruling tied to the same recorded turn."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-closed-gate",
+      "title": "Module 3 — A gate has two sides",
+      "read_minutes": 5,
+      "stakes_hook": "Mira stands on square 2. Jo stands on square 5. A closed gate sits between squares 5 and 6. A third player waits at square 7. Decide whom Mira can see before her tablet receives the next board. Leaving a player off the drawing is too late once the tablet has received their square.",
+      "diagram_ascii": "tile         2   3   4   5 | 6   7\noccupant   Mira         Jo |    Lee\nMira's view -------------> |",
+      "mental_model": [
+        {
+          "label": "Walk only the intervening steps",
+          "explanation": "Name each gate by the smaller square touching it. From square two to square five you cross edges two, three and four. Gate five blocks the next step, past Jo."
+        },
+        {
+          "label": "Build the public list",
+          "explanation": "The keeper sends Mira her own square and the names and squares she can see within six steps. It sorts the public list by square. A hidden player's position and private notes are absent."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "viewer = 2, sight = 6\nplayers = {Mira:2, Jo:5, Lee:7}\nclosed_edges = {5}\npublic list = visible players in square order",
+        "question": "Which names should appear in the message that leaves the server for Mira?",
+        "why_intuition_fails": "Mira and Jo appear in that order. Lee is within six steps but reaching square seven crosses edge five. The gate lies beyond Jo, so treating the entire line as blocked would also erase a visible player."
+      },
+      "one_variable_flip": {
+        "change": "Change only the closed edge from five to four on the same turn.",
+        "before_after": "Originally the public list contains Mira and Jo. With edge four closed it contains only Mira.",
+        "mental_model_check": "Which exact step disappears from the path to Jo when the gate moves?",
+        "expected_insight": "The crossing from four to five was the final step to Jo. Moving the gate onto that crossing puts Jo and Lee on its far side."
+      },
+      "transfer_check": {
+        "prompt": "A shared reading list has private notes between public entries. How could you test that editing a private note leaves a guest's complete list unchanged?",
+        "answer_key": "Compare the encoded guest replies before and after changing only the private note. Check counts, order and fields along with titles. List access depends on permission rather than distance, but the observable comparison still holds."
+      },
+      "takeaways": [
+        "Walk the finite stretch between two occupied squares when deciding whether a gate blocks sight.",
+        "Compare the entire outgoing message after changing one hidden fact and holding visible facts fixed."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-one-clock",
+      "title": "Module 4 — When does Mira get another tap?",
+      "read_minutes": 5,
+      "stakes_hook": "At turn 60 Mira sends a tap that misses. The game makes her rest for three server turns after every eligible tap. Her connection pauses and delivers two presses together. You must resolve both without granting extra turns or charging a player twice for one press.",
+      "diagram_ascii": "turn       60       61       62       63\ntap        miss     rest     rest     ready\npress id   8                          9, 9",
+      "mental_model": [
+        {
+          "label": "Two times answer different questions",
+          "explanation": "The requested board turn decides where the players were. The server turn when it handles the press starts the rest period. A miss spends a press just as a successful tag does."
+        },
+        {
+          "label": "Mark each fresh press",
+          "explanation": "Each player's buttons carry increasing sequence numbers. Remember the highest valid number processed, including a press during rest. A repeated number gets one stale receipt and cannot spend a second press."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "last eligible press arrived at 60\nrest length = 3 turns\narrivals = [(62, sequence 9), (63, sequence 9), (63, sequence 10)]\neach asks for the board at turn 60",
+        "question": "Which of the three arrivals can produce a fresh game result, and on what board?",
+        "why_intuition_fails": "Sequence nine first arrives during rest and is consumed. Its retry is stale. Sequence ten arrives three turns after the previous eligible tap, so the keeper can judge it against turn sixty if that board is available."
+      },
+      "one_variable_flip": {
+        "change": "Change the first arrival turn from sixty-two to sixty-three, keeping message order fixed.",
+        "before_after": "Sequence nine now gets the eligible press. Its retry stays stale and sequence ten receives a rest receipt at sixty-three.",
+        "mental_model_check": "Why can two different sequence numbers on turn sixty-three produce only one eligible tap?",
+        "expected_insight": "Sequence numbers distinguish button presses. Only elapsed server turns replenish the right to tap, and zero turns pass between those two fresh arrivals."
+      },
+      "transfer_check": {
+        "prompt": "A shared label printer accepts one job every three seconds. How should a retry identifier and a station clock work together after a network pause?",
+        "answer_key": "The identifier prevents a repeated submission from printing twice. The station clock supplies the elapsed interval between accepted jobs. A burst of differently numbered requests does not create additional printer time."
+      },
+      "takeaways": [
+        "Track a player's message order separately from the elapsed server time that replenishes a tap.",
+        "Specify what a miss or a press during rest consumes before interpreting a replay log."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-evidence-unit",
+      "title": "Module 5 — Can zero reviews clear the release?",
+      "read_minutes": 7,
+      "stakes_hook": "A league tests its review rule on 300 different players whose matches have already been checked as ordinary play. Each provides one independent match with 100 button presses. Nobody goes to review. The league promises at most one mistaken review per 10,000 ordinary players. Decide what evidence it can publish.",
+      "diagram_ascii": "100 presses -> one match decision -> one player outcome\n300 players ----------------------> 300 outcomes\nzero reviews ---------------------> upper estimate of risk",
+      "mental_model": [
+        {
+          "label": "Count who pays the cost",
+          "explanation": "Freeze the rule before testing it. Record whether each ordinary player received a review in their match. A hundred related observations can inform one ruling while still representing one exposed player."
+        },
+        {
+          "label": "Allow for an unseen review",
+          "explanation": "If each of n independent players has review probability p, the chance of seeing zero reviews is (1-p) raised to n. Setting that chance to 0.05 gives a one-sided 95% upper confidence bound."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "ordinary players = 300, reviews = 0\none-sided upper bound = 1 - 0.05 ** (1 / 300)\nupper bound is about 0.00994\nrelease budget = 0.0001",
+        "question": "How many mistaken reviews per ten thousand does the upper bound allow, and does the cohort clear the budget?",
+        "why_intuition_fails": "The bound allows about 99 per ten thousand, above the budget of one. Zero observed reviews gives a sample rate of zero. With only three hundred players, a small positive risk could easily leave no trace."
+      },
+      "one_variable_flip": {
+        "change": "Replace the cohort of three hundred with forty thousand independent representative players, still observing zero reviews.",
+        "before_after": "The upper bound falls from about 99 to about 0.75 reviews per ten thousand, below the stated release budget.",
+        "mental_model_check": "Why would recording forty thousand more presses from the same three hundred people fail to produce that change?",
+        "expected_insight": "The uncertainty concerns a rule's effect on independent ordinary players. More presses in completed matches add no new player decisions to the observed cohort."
+      },
+      "transfer_check": {
+        "prompt": "A backup service promises a recovery failure rate per household. One household retries a restore fifty times. What evidence should count toward a population claim?",
+        "answer_key": "Define one restore outcome per independently sampled household under a fixed service policy. Repeated attempts may explain that outcome. Extending the estimate to households on a different storage plan requires representative evidence for that plan."
+      },
+      "takeaways": [
+        "Measure mistakes in the same units as the people or decisions covered by the promise.",
+        "Report the population, the frozen decision rule and the uncertainty alongside an observed count of zero."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Shared state and admitted actions"
+      },
+      {
+        "id": "D2",
+        "title": "Historical board evidence"
+      },
+      {
+        "id": "D3",
+        "title": "Per-viewer public messages"
+      },
+      {
+        "id": "D4",
+        "title": "Review evidence and release budgets"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "Two moves on the same turn",
+        "scenario": "A courier travels ten metres per second and earns one millisecond of travel for each millisecond on the server clock. It starts this turn with 100 milliseconds of unspent travel credit. Two fresh requests, numbered 8 and 9, each ask for 75 milliseconds east. The referee rules on them in number order with no time between rulings, granting each as much as the remaining credit permits. Idle credit is capped at 200 milliseconds. Which pair of rulings should the replay contain?",
+        "options": {
+          "A": "Award 0.5 metres for each move by dividing the earned interval evenly between the two requests before recording their positions.",
+          "B": "Award 0.75 metres for each move and record their separate request numbers so later deliveries can be checked for repeats.",
+          "C": "Award 0.75 metres for the first move and 0.25 metres for the second, leaving the courier with zero credit for its next move.",
+          "D": "Award 0.75 metres for the first move and leave the second entirely unserved, retaining its remaining credit for another turn."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "A retry after the rest period",
+        "scenario": "After a tag at server turn 20 the next legal tag can occur at turn 23. Fresh press 41 arrives at turn 22 and receives a rest receipt. Under the published rules, every well-formed fresh press consumes its sequence number. Turn 23 brings a retry of press 41 followed by fresh press 42. How should the referee handle those arrivals?",
+        "options": {
+          "A": "Restart the three-turn timer when press 41 receives its rest receipt and defer both arrivals until the resulting timer expires.",
+          "B": "Combine both arrivals into a single successful press under sequence 41 and record sequence 42 as its delivery acknowledgment.",
+          "C": "Let the returning press 41 use the newly available turn and put fresh press 42 into rest until turn 26.",
+          "D": "Mark the retry of press 41 stale, then let press 42 use the first eligible turn after the tag."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "A score flash on a slow link",
+        "scenario": "At turn 120 a tablet flashes a successful tag between two stationary players whose local positions are two squares apart. The server board places them four squares apart. The game's inclusive reach is three squares, and both views use the same turn number. The designer wants immediate feedback and a single reproducible score. Which change meets both requirements?",
+        "options": {
+          "A": "Wait for both tablets to report their distances before playing any animation, then defer the scoring decision to the server.",
+          "B": "Flash the press on the tablet as it happens, then update both score displays when the server rules on its recorded board.",
+          "C": "Average the server distance and tablet distance for this turn and apply the three-square reach to that common estimate.",
+          "D": "Award a point on the first matching turn number and reconcile disputed coordinates in a separate report after the match."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "Five pictures for four gaps",
+        "scenario": "A referee now at turn 80 accepts requested turns within a four-turn look back, including both limits. Requests older than the window resolve to its earliest turn. Fresh turn 81 will arrive next. Each saved board takes 16 kilobytes, and the match can spare exactly 80 kilobytes for board bytes. Which history policy fits the budget and the rulings?",
+        "options": {
+          "A": "Keep five evenly spaced boards covering turns 72 through 80 and fill intervening turns by choosing the nearest saved picture.",
+          "B": "Keep turns 77 through 80 and reserve the fifth slot for messages whose requested turn falls outside the current interval.",
+          "C": "Keep turns 76 through 80, then replace turn 76 with turn 81 as the server publishes the next board.",
+          "D": "Keep turns 75 through 79 and use turn 79's positions and gates for requests naming turn 80 until the next board arrives."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "The square between two lives",
+        "scenario": "A checkpoint sits halfway between squares zero and ten. The referee observes a runner at zero at 900 milliseconds and at ten at 1000 milliseconds. Exact observed endpoints are valid, and between samples the game uses straight movement within one life. A respawn occurred between these samples. What should the referee record for a claim at 950 milliseconds?",
+        "options": {
+          "A": "Record the midpoint claim as unknown, preserving each observed endpoint for claims made precisely at its own recorded instant.",
+          "B": "Record the runner at square zero through the entire interval and mark the checkpoint claim as a confirmed miss.",
+          "C": "Remove both samples from the checkpoint log because a life change makes all claims touching either of their positions ambiguous.",
+          "D": "Credit the midpoint crossing because the claimed time divides the two samples evenly and both endpoint positions are known exactly."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "The gate moves after the press",
+        "scenario": "A lane stores a board at each turn. At turn 31 the tagging player is on square 2, the other is on square 4 and all gates are open. A gate closes between them at turn 32. A first eligible press aimed from square 2 toward square 4 arrives at turn 34 naming turn 31, within the four-turn window. Which pair of outputs follows the match rules?",
+        "options": {
+          "A": "Award the historical point and send a fresh view of turn 31 so the player's current list includes its tagged opponent.",
+          "B": "Use turn 31 positions and turn 34 gates for the tag, then publish the visible list from the latest complete board.",
+          "C": "Judge both outputs on turn 34 so that the missing point and the player's next visible list agree about the gate.",
+          "D": "Award the tag using the board from turn 31 and build the player's new visible list from the board at turn 34."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "A gate one step beyond Jo",
+        "scenario": "Mira stands on square 10, Jo on square 7 and Lee on square 5. Mira can see 6 steps in either direction. A closed gate numbered 6 separates square 6 from square 7. All other edges are clear. The spectator message must include Mira and each visible rival in increasing square order. What should the server send?",
+        "options": {
+          "A": "Send Jo followed by Mira, since the short walk to Jo reaches square seven before it would cross the closed edge.",
+          "B": "Send Lee, Jo and Mira after applying a distance filter to the lane, reserving gates for resolving tag commands.",
+          "C": "Send Mira followed by Jo, emitting the viewer first and then listing nearby players by their distance from the viewer.",
+          "D": "Send Mira alone after checking for any closed gate left of her position within the six-square viewing range."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "Matching pictures, different replies",
+        "scenario": "Two replays on turn 50 have the same visible players, gates and public fields. Only a hidden rival's private note and position differ, and that rival remains hidden in both. The viewer's drawing looks identical. The protocol requires identical outgoing board messages in this situation. Which test would give direct evidence about this requirement?",
+        "options": {
+          "A": "Compare the message lengths and check the viewer's own square in each reply before passing it to the normal renderer.",
+          "B": "Encode the viewer's actual outgoing board for each replay, then compare the complete bytes while keeping the public inputs fixed.",
+          "C": "Collect the coordinates the renderer reads and compare sorted coordinate lists, including checks for missing values in each replay.",
+          "D": "Render both messages on the same tablet and compare the images pixel by pixel after any animations have finished."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "The forgotten row on a tablet",
+        "scenario": "A tablet keeps a local roster. On turn 60 it displays Mira and four rivals, including Jo. A gate closes on turn 61, leaving only Jo outside Mira's view. To save bandwidth the server sends only changes, and absence from a change list means keep the previous value. Which update removes Jo from the display without publishing Jo's new square?",
+        "options": {
+          "A": "Send only the new number of visible players and let the tablet drop the most distant row until its count matches.",
+          "B": "Omit Jo entirely from the outgoing change list and leave all remaining entries in their previous order on the tablet.",
+          "C": "Send Jo's updated square with a hidden marker and instruct the renderer to clear that square after applying the change.",
+          "D": "Emit a removal for Jo's previously visible identifier, then build later changes relative to the roster Mira actually received."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "Thirty thousand windows",
+        "scenario": "A league's rule sent zero of 300 known ordinary players for review. Each played one independently sampled match with 100 recorded button windows. The release budget is one mistaken review per 10,000 ordinary players. For zero events in n independent trials use the one-sided upper bound 1 minus 0.05 raised to the power 1/n. Which release statement is justified?",
+        "options": {
+          "A": "Report zero observed player reviews and an upper bound near 99 per 10,000, leaving the proposed budget unconfirmed.",
+          "B": "Divide the upper bound computed from 300 trials by the mean of 100 windows to convert it to a player-level estimate.",
+          "C": "Report a zero upper bound for the frozen rule because every ordinary match completed without producing a mistaken review.",
+          "D": "Use 30,000 button windows as the trial count and report an upper bound near one per 10,000 for the player budget."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "A new controller before release",
+        "scenario": "A frozen review rule produced zero mistaken reviews in one independent match from each of 40,000 ordinary players. Every player used controller model A. Model B samples each press twice as often, and the league wants the same one-per-10,000 budget for each controller separately. Which decision follows from the available evidence?",
+        "options": {
+          "A": "Pool the model A cohort with a small model B sample and publish the combined upper bound for each controller separately.",
+          "B": "Report the bound for model A under its sampling assumptions and collect independent representative matches on model B before extending the claim.",
+          "C": "Apply the same bound to model B because the frozen review code and player-level budget are identical across both controller populations.",
+          "D": "Resample the original button traces at twice their frequency and count the resulting copies as new model B players in the audit."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "A quieter rule after tuning",
+        "scenario": "Six review thresholds were tried on the same 800 ordinary-player matches. The analyst chooses the only threshold that sent nobody for review and wants to publish a confidence bound on that same set. New matches are available, but only 200 different players can be sampled this week. Which plan produces an interpretable immediate report?",
+        "options": {
+          "A": "Adjust the threshold after each of the 200 new matches until zero reviews remain, then publish a bound based on those matches.",
+          "B": "Split the original 800 matches into four reports now and present the quietest report as the independent release estimate.",
+          "C": "Freeze the chosen threshold, audit the 200 fresh independent players once, and report the resulting count and uncertainty for that cohort.",
+          "D": "Report a bound from all 1,000 matches after combining the development set and the new matches under the selected threshold."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "title": "The checkpoint between two lives",
+      "pager_alert": "At 1,000 ms the match referee awards a checkpoint for a claimed crossing at 950 ms, changing the race winner. The server recorded the runner at (0, 0) mm at 900 ms and (2000, 0) mm at 1,000 ms. The checkpoint is centred at (1000, 0) mm. Decide what that history can establish about the disputed point.",
+      "observable_symptom": "The log credits the midpoint crossing at 950 ms. The server recorded positions 100 ms apart and has no sample at the claimed instant.",
+      "socratic_rules": [
+        "Predict the ruling for both recorded instants and for one instant between them.",
+        "List the two samples the referee consulted and the time it actually judged.",
+        "Edit solution.mjs, keep verify.test.mjs intact, and use ftl verify to defend the disputed ruling."
+      ],
+      "socratic_nudges": [
+        "Which server time does the rewind window allow the referee to judge?",
+        "What changed between those two samples besides the map coordinates?",
+        "Which ruling would survive if you knew only that the two endpoint records were accurate?"
+      ],
+      "invariants": [
+        "[INV-1] Within one life, the interpolated position decides contact, including the ring edge",
+        "[INV-2] Identical coordinates and times can support different rulings across a respawn",
+        "[INV-3] Both observed endpoints survive a respawn and the rewind window is closed",
+        "[INV-4] Missing brackets give an unknown ruling and corrupt chronology raises an error"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "3546462d5b3a33c57e3c99367c5b6c86f9716ce166f4a198d043bad8e93e8a2f",
+      "tier": "Core Mechanism Lab"
+    },
+    {
+      "id": "case-2",
+      "title": "The quiet tournament that cleared a review budget",
+      "pager_alert": "Zero of 300 known ordinary players drew an aim review. After 30,000 shot windows from those matches were loaded, the audit approved a target of at most one false review per 10,000 players. Decide whether the league can publish that result.",
+      "observable_symptom": "Two exports cover the same ordinary players. Neither sends anyone for review, yet only the export with more shot windows clears the release threshold.",
+      "socratic_rules": [
+        "Write down what the budget counts and what each row represents before inspecting the calculation.",
+        "Keep the player roster fixed, extend each match, and predict which report fields can change after a final decision.",
+        "Repair solution.mjs and run ftl verify with verify.test.mjs intact. Explain what a passing audit would support."
+      ],
+      "socratic_nudges": [
+        "Who actually receives a review when several shot windows belong to the same match?",
+        "What happens to the number of reviewed players when more windows arrive after a case has closed?",
+        "What probability would you raise to a power to model seeing zero reviews in a fresh cohort?"
+      ],
+      "invariants": [
+        "[INV-1] A clean one-window match per player yields the zero-review upper bound",
+        "[INV-2] Additional windows in the same clean matches cannot certify the player budget",
+        "[INV-3] Mixed outcomes count each player's first terminal decision once",
+        "[INV-4] Duplicate players and missing or invalid observations invalidate the audit"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "b2afdb75d87f5f8ad0529cc10077b7e6828941153ff50b055c711c57d01a1e54",
+      "tier": "Fault Diagnosis Lab"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Settle a delayed tile tag and send the next board",
+      "pager_alert": "Mira's receipt names a turn before a gate closed, but she misses a rival who stood just two steps away. Her next tap also receives a rest receipt on the turn it should become legal. Rebuild the sequence from the saved boards, then check the message the server sends to her tablet.",
+      "observable_symptom": "A fresh point can disappear when a later gate closes. A legal tap on the first eligible turn waits one extra turn, and a visible player at the edge of the view is absent.",
+      "socratic_rules": [
+        "Keep the room and each player's seat on the server. A command supplies its direction, sequence number and requested turn.",
+        "A player firing at tick 20 rests at ticks 21 and 22 and is ready again at tick 23. Look back up to four ticks. A tag reaches three steps and sight reaches six, including each outermost square.",
+        "Count gate g as a barrier between g and g + 1. Trace a path one tile at a time before comparing the point receipt and current view.",
+        "room.history is a Map keyed by tick in oldest-to-newest order. Keep the latest board and up to four earlier boards. Each board has tick, tiles (a Map from player ID to tile number) and gates (a Set of closed gate numbers for that tick)."
+      ],
+      "socratic_nudges": [
+        "Which five complete boards fit in a history with a four-turn look back?",
+        "How could a gate affect the point and the outgoing view differently after a delayed tap?",
+        "Which fields can change on a hidden rival without changing the bytes intended for this viewer?"
+      ],
+      "invariants": [
+        "[INV-1] A legal tap tags the nearest runner and the view lists public tiles",
+        "[INV-2] Bounded history owns both positions and gates on the judged turn",
+        "[INV-3] A missing board stays unknown and future time resolves to the present",
+        "[INV-4] Rest uses server turns for hits and misses and each sequence is single use",
+        "[INV-5] The present message includes every visible tile and ignores hidden differences",
+        "[INV-6] Seeded boards agree with a tile-by-tile walk in each direction",
+        "[INV-7] Invalid input cannot partially advance the room or spend a valid command"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "a120dc07c2b800ae6b54fe04e14b84858f09c26e562716d544c6b01b1e32b807"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "Two players dispute a point in a game with 50-millisecond turns. A tap naming turn 37 arrives on turn 42. The league permits four turns of rewind, each complete board costs 12 kilobytes, and storage for boards is capped at 60 kilobytes. Design the keeper and explain what each player can see after the ruling.",
+        "required_insights": [
+          "Store five complete boards comprising turns 38 through 42, totalling 60 kilobytes. Clamp the old tap to turn 38 under the stated policy.",
+          "Bind the actor to the server seat, deduplicate the press and apply rest using arrival turns. Derive range, direction and gate crossings from the turn 38 board.",
+          "Build each outgoing view from the turn 42 board using only visible public rows. Keep the tick supporting the point separate from the view tick."
+        ],
+        "common_handwaves_to_probe": [
+          "Four turns means four pictures loses one endpoint of the inclusive interval.",
+          "Saving player positions alone leaves a dispute about an intervening gate impossible to resolve if the gate moved.",
+          "Showing the old board until both players agree can disclose a rival whose current square should be hidden."
+        ],
+        "socratic_follow_up": "Turn 38 shows an open path to a rival three steps away. The gate closes at turn 39. The same press arrives twice on turn 42. What point and view can each receipt justify?",
+        "cross_domain_mapping": "A versioned document service may review a comment on an earlier revision while showing a reader the current revision. Each result needs its own version and permission context.",
+        "passing_bar": "Account for every stored board, trace the repeated press across both times, state what appears in each public view and defend the revision analogy."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "A league replay shows an eligible tap missing on turn 61 even though its recorded turn 59 shows the two players two steps apart with an open gate. The public view on turn 61 correctly omits the rival. You have the input log, saved boards, ruling receipts and outgoing messages. How would you establish what happened and test a repair?",
+        "required_insights": [
+          "Confirm sequence, actor, direction, cooldown and clamped judged turn before blaming the spatial check. Verify that the target is the first reachable rival in that direction.",
+          "Trace each board read used for the ruling. Change only the turn 61 gate in a replay with turn 59 fixed and compare receipts. A dependence on the later gate identifies a mixed-time decision.",
+          "Independently inspect the outgoing view at turn 61. In a paired replay the point stays fixed, while changing current public visibility can legitimately change the view."
+        ],
+        "common_handwaves_to_probe": [
+          "The screen omitted Jo only establishes present visibility and cannot settle the historical tap.",
+          "Turning off gates would cure this miss while awarding tags through gates that really were closed at the judged turn.",
+          "A rerun that changes both gate times cannot establish which turn the scoring rule consulted."
+        ],
+        "socratic_follow_up": "The input log contains two identical sequence numbers. The first produced a rest receipt and the second came after rest ended. How does that evidence change the cause you would report?",
+        "cross_domain_mapping": "A historical timetable query can accidentally consult today's stop closures. Replay the same requested date while varying today's closures to isolate the read, then separately check the live departure board.",
+        "passing_bar": "Trace the time and source for each read, isolate the cause with a paired replay, explain the duplicate counterexample and map the same fault to a timetable."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A league moving from per-press alerts to one review per player wants to reuse its audit for a cloud backup service. The service makes up to 50 restore attempts per household. Its promised error rate is one mistaken escalation per 10,000 ordinary households. Design a transferable evaluation and say exactly what zero escalations among 400 households would support.",
+        "required_insights": [
+          "Freeze the escalation rule before evaluation. Count one defined terminal outcome from each independently sampled, verified ordinary household. Repeated attempts inform that outcome.",
+          "At n = 400 and zero events, the one-sided 95% upper bound is about 0.00746, or 75 per ten thousand. The budget remains unconfirmed.",
+          "Map player, press and review to household, attempt and escalation. Establish new evidence for households or storage plans with different conditions before extending a claim."
+        ],
+        "common_handwaves_to_probe": [
+          "Counting 20,000 attempts treats repeated observations from the same households as independent household decisions.",
+          "Choosing a quieter escalation threshold after reviewing the 400 households uses the audit set to develop the rule.",
+          "Calling all households ordinary without verifying their labels leaves the denominator for a false-escalation rate unknown."
+        ],
+        "socratic_follow_up": "A later sample has 40,000 independent households and zero mistaken escalations, all on one storage plan. What can the service say about that plan and a newly introduced plan?",
+        "cross_domain_mapping": "Match decisions map to household escalations and press windows map to retry attempts. Sampling must follow the unit that bears the cost, even when the underlying signals differ.",
+        "passing_bar": "Define the independent unit, calculate and interpret both bounds, state whose behavior each covers and defend where the game-to-backup correspondence ends."
+      }
+    ]
+  }
+}

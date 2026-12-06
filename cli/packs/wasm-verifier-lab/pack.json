@@ -1,0 +1,536 @@
+{
+  "schema_version": 2,
+  "slug": "wasm-verifier-lab",
+  "order": 12,
+  "title": "WebAssembly Stack-Machine Verifier & Linear-Memory Sandbox",
+  "summary": "Check a photo brush before it touches a picture. Trace the values through a block and a table-selected function, then build a small interpreter that reads and writes whole pixels within each visitor’s memory.",
+  "url": "https://freetolearn.world/wasm-verifier-lab.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-two-numbers",
+      "title": "Module 1 — Can the First Picture Be Processed?",
+      "read_minutes": 4,
+      "stakes_hook": "A museum sends a photo editor a tiny program that brightens 40 faded pictures. You can try its instructions on paper before changing a picture. Start with an empty pile of numbers. The first instruction puts 7 on the pile. The next takes two numbers from the top and adds them. Can the editor finish that step and safely begin work on the pictures?",
+      "diagram_ascii": "instruction       | values waiting\nstart             | []\nput 7 on the pile | [7]\nadd two numbers   | needs two; found one",
+      "mental_model": [
+        {
+          "label": "Read from the top",
+          "explanation": "The pile is a stack. An instruction takes its inputs from the top, then places its result there. Addition takes two whole numbers and returns one."
+        },
+        {
+          "label": "Check the labels",
+          "explanation": "WebAssembly is an instruction format the editor can run. It labels whole numbers by how much space they occupy. A bit is one digit, 0 or 1. A 32-bit whole number (i32) uses 32 such digits, and a 64-bit whole number (i64) uses 64. The checker traces those labels before the program runs."
+        },
+        {
+          "label": "Trace one real instruction",
+          "explanation": "In the examples, i32.const 7 puts the whole number 7 on top. The instruction i32.add takes two such numbers and puts their sum on top."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "i32.const 7\ni32.add",
+        "question": "If the editor checks this list before opening a picture, which instruction gives it enough evidence to stop?",
+        "why_intuition_fails": "The checker can take the label for 7, but the addition still needs a second i32. An implicit zero would be a 0 supplied automatically when the pile is empty. Addition requires someone to put that second number on the pile. The editor rejects the instructions before opening a picture."
+      },
+      "one_variable_flip": {
+        "change": "Insert one instruction that puts the whole number 2 immediately before the addition.",
+        "before_after": "Originally the checker stops at addition. With 2 added to the pile, the checker leaves one i32 and running the program produces 9.",
+        "mental_model_check": "Could changing the brightness value from 7 to 200 repair the original list on its own?",
+        "expected_insight": "The checker counts the inputs and compares their types, the labels that tell it what kind of value each instruction expects. Replacing 7 with 200 still leaves one i32 where addition requires two."
+      },
+      "transfer_check": {
+        "prompt": "A sound mixer combines two input tracks into one. Before recording starts, what wiring check plays the role of checking the pile, and what still needs a sound test?",
+        "answer_key": "Check that both input sockets have compatible sources connected. This establishes the mixer can consume two tracks. The sounds and their combined loudness still depend on the audio supplied."
+      },
+      "takeaways": [
+        "Trace the number and kind of inputs each instruction consumes before recording the result it leaves.",
+        "A type check follows the labels to see whether each instruction gets the kinds of inputs it needs. Running the program tells you the value it produces."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-inside-a-block",
+      "title": "Module 2 — What Survives a Skipped Step?",
+      "read_minutes": 7,
+      "stakes_hook": "The photo editor saves a brightness value of 8 while a group of instructions measures an adjustment. It leaves this group early with 5. The next instruction inside the group asks for two numbers. Should the editor discard a brush that never runs that addition?",
+      "diagram_ascii": "outer pile       [8]\nblock starts     [8 | ]\nleave with 5     [8 | 5] ----> block exit\nskipped tail     [8 | ?]       checker still reads it\nafter the block  [8, 5]",
+      "mental_model": [
+        {
+          "label": "Mark the floor",
+          "explanation": "A block groups instructions and declares the types it returns. A block with no inputs starts with a floor at the current stack height. Values below that floor belong to its caller."
+        },
+        {
+          "label": "Follow a branch",
+          "explanation": "The instruction br 0 carries the current block’s declared results to its exit. It also makes the rest of that block unreachable along this path. The checker still reads those instructions."
+        },
+        {
+          "label": "Handle missing operands",
+          "explanation": "In an unreachable tail the checker may supply a missing operand type at the frame floor. Any value explicitly pushed above the floor keeps its specific type. This local rule is called stack polymorphism."
+        },
+        {
+          "label": "Check an ordinary exit",
+          "explanation": "Suppose a block promises one i32 and reaches its end normally. With [5] above its floor, it returns 5. With [3, 5] above that floor, the checker rejects the extra 3. Every value above the floor has to belong to the declared result."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "i32.const 8\nblock (result i32)\n  i32.const 5\n  br 0\n  i32.add\nend",
+        "question": "What two numbers reach the next live instruction, and where does the checker get the types needed to inspect the skipped addition?",
+        "why_intuition_fails": "Running the block carries 5 directly to the exit and preserves the outer 8. The checker marks the tail unreachable and checks the addition using missing operands at its floor. At the exit it restores the promised i32 above the saved outer value."
+      },
+      "one_variable_flip": {
+        "change": "Insert a fractional number instruction immediately before the skipped whole-number addition.",
+        "before_after": "Before the insertion the dead tail type-checks. After f32.const 0.5, the checker sees one actual floating-point label above its floor and rejects the addition.",
+        "mental_model_check": "Why would running only the brush’s live instructions miss this change in the program?",
+        "expected_insight": "The branch prevents either tail from executing. The checker nevertheless inspects the instructions, and a known fractional operand cannot satisfy an instruction that requires a whole number."
+      },
+      "transfer_check": {
+        "prompt": "A form builder checks a section hidden by an earlier choice. What resembles a missing input versus an explicitly incompatible field, and where does the comparison stop?",
+        "answer_key": "A hidden section might waive a required entry yet still reject a date in a field declared numeric. The analogy explains selective relaxation. Form sections do not usually restore a typed result stack."
+      },
+      "takeaways": [
+        "A branch carries a block’s declared results and preserves the values below the block’s entry height.",
+        "In skipped instructions, relax a missing operand only at that frame’s floor and check every explicitly supplied operand."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-callback-table",
+      "title": "Module 3 — Which Brush Does Slot Two Select?",
+      "read_minutes": 5,
+      "stakes_hook": "A menu offers 3 ways to adjust a picture. The same instruction can run any of them depending on the number selected by the visitor. The editor can check the inputs on the pile today, but it will only learn the visitor’s number tomorrow.",
+      "diagram_ascii": "stack: [pixel address, slot 2]\n                         |\n                         v\ntable: [brush 4, empty, brush 7]\n                         |\n                         v\nbrush 7: whole number in -> whole number out",
+      "mental_model": [
+        {
+          "label": "Declare the call",
+          "explanation": "A signature lists the input types and output types in order. A call_indirect instruction names an expected signature. Its stack holds the arguments followed by the whole-number slot on top."
+        },
+        {
+          "label": "Look up the target",
+          "explanation": "At execution the editor checks the slot against the table length, checks that it contains a function, then compares that function’s signature to the expected one before entering its body. When a check stops the call, record its stopping point. The chosen function has produced no callback result."
+        },
+        {
+          "label": "Recognize equal declarations",
+          "explanation": "Here every signature uses plain numeric types. Two entries with the same ordered inputs and outputs describe the same contract, even if the module assigns the declarations different numbers."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "type 1 = (i32) -> i32\ntype 4 = (i32) -> i32\nslot 2 holds brighten, declared type 4\nbrighten(x) returns x + 1\ncall_indirect type 1 with argument 8, slot 2",
+        "question": "Does the editor enter brighten, and what value reaches the caller if the table has three slots?",
+        "why_intuition_fails": "The slot exists and refers to brighten. Both declarations take one whole number and return one whole number. Their different entry numbers do not affect the comparison. The call runs with 8 and returns 9."
+      },
+      "one_variable_flip": {
+        "change": "Change only the selected function’s declared result from a whole number to a fractional number, keeping its body consistent.",
+        "before_after": "The original callback returns 9 to the caller. With the revised result contract, dispatch stops before the callback runs its first instruction.",
+        "mental_model_check": "Would checking only the number of arguments distinguish the two versions of this callback?",
+        "expected_insight": "Both callbacks have one input. The expected output also matters because the caller’s following instruction was checked assuming a whole number would be waiting."
+      },
+      "transfer_check": {
+        "prompt": "A scheduler picks a message handler by channel number. Which checks correspond to slot lookup and signature comparison, and what property of a handler still needs separate evidence?",
+        "answer_key": "Check that the channel exists, has a handler, and agrees on the input and reply formats. Compatible formats establish that the parties can exchange values. They say little about whether the handler produces the intended business result."
+      },
+      "takeaways": [
+        "A checked call site still has to identify and check the target selected by the runtime slot.",
+        "For the plain numeric contracts in this lab, compare every input and output in order across both declarations."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-memory-span",
+      "title": "Module 4 — Does the Last Pixel Fit?",
+      "read_minutes": 5,
+      "stakes_hook": "The editor keeps each picture in a numbered row of bytes called linear memory. A packed pixel takes 4 neighboring bytes. An image has 65,536 bytes, numbered from 0. A curator asks why a pixel at 65,532 works and moving it just one byte makes the brush stop.",
+      "diagram_ascii": "memory length 65536; last byte 65535\nstart 65532 -> [65532, 65533, 65534, 65535] -> end 65536: fits\nstart 65533 -> [65533, 65534, 65535, 65536] -> end 65537: stops",
+      "mental_model": [
+        {
+          "label": "Build an interval",
+          "explanation": "Take the starting address as an unsigned 32-bit value. Add the instruction’s nonnegative offset to reach the first byte, then add the access width to reach the exclusive end, one position past the last byte touched."
+        },
+        {
+          "label": "Check before touching",
+          "explanation": "An interval fits when its exclusive end is at most the memory length. Compute the additions using enough bits to preserve their full mathematical sum. Check the whole interval before reading or writing the first byte."
+        },
+        {
+          "label": "Read the byte order",
+          "explanation": "The prefix 0x marks hexadecimal notation. Each pair of digits gives one byte. For a four-byte integer written 0x00003A12, the low pair is 12. Starting at its lowest address, WebAssembly stores byte values 0x12, 0x3A, 0x00 and 0x00. Reading a single byte at the first address returns 0x12."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "memory length = 65536\nbase = 65530\noffset = 2\nstore four bytes at base + offset",
+        "question": "Which four byte numbers would change, and how does their exclusive end compare with the memory length?",
+        "why_intuition_fails": "The effective start is 65,532, so bytes 65,532 through 65,535 change. The end is 65,536 and equality is permitted. Treating the exclusive end as the last byte accessed would wrongly reject this final complete pixel."
+      },
+      "one_variable_flip": {
+        "change": "Increase only the instruction’s offset from two bytes to three bytes.",
+        "before_after": "The start moves from 65,532 to 65,533. The end moves to 65,537, so the operation stops and zero bytes change.",
+        "mental_model_check": "If the first three bytes still fit, why must the operation leave all of them untouched?",
+        "expected_insight": "A four-byte store is one instruction. Its bounds check covers the full width before the write takes effect, including any bytes still inside the page."
+      },
+      "transfer_check": {
+        "prompt": "A file reader requests four bytes near the end of a captured image. How could it apply the same interval test, and what behavior might differ after a short read?",
+        "answer_key": "Compute the first excluded file position without wraparound and compare it with the file length. Some file APIs return a short read, while the modeled memory instruction traps on an incomplete span."
+      },
+      "takeaways": [
+        "Use the exclusive end of the entire span to decide whether every requested byte is available.",
+        "Keep the unsigned address conversion separate from the widened arithmetic that adds the offset and width."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-publish-and-run",
+      "title": "Module 5 — When Does a Checked Brush Get Its Own Picture?",
+      "read_minutes": 7,
+      "stakes_hook": "Two visitors open the same brush and color the same pixel differently. One gets a bright blue result and the other gets a faint red. A new loader wants to share more work between their sessions. Decide what can be checked once and what has to belong to each visitor.",
+      "diagram_ascii": "decoded brush -> check all bodies -> checked instructions\n                                       |             |\n                                    picture A     picture B\n                                       |             |\n                                  run with 12    run with 39",
+      "mental_model": [
+        {
+          "label": "Admit the whole module",
+          "explanation": "A module bundles function bodies, type declarations, table entries and public entry names called exports. Before handing out an instance, the loader checks every body and resolves every function index in the initial table and exports."
+        },
+        {
+          "label": "Give each visitor state",
+          "explanation": "An instance pairs checked instructions with its own initial memory and table. In the capstone, the loader takes a private copy of the decoded module, then allocates zeroed memory in pages of 65,536 bytes."
+        },
+        {
+          "label": "Run with the actual inputs",
+          "explanation": "Calling an export supplies real values. Table dispatch and memory bounds depend on those values. A trap stops the current execution. Earlier completed stores in the same invocation remain visible."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "red and blue use separate new instances\nred writes 12 at byte 0\nred then calls an empty slot\nblue reads byte 0\nred reads byte 0",
+        "question": "After the failed call, what does each visitor read from byte zero in their own picture?",
+        "why_intuition_fails": "Blue reads zero from its fresh memory. Red reads 12 because its store finished before the empty slot stopped execution. A trap ends the instruction stream without undoing earlier stores. The loader’s admission check promises neither a particular slot choice nor transaction rollback."
+      },
+      "one_variable_flip": {
+        "change": "Change only the destination of the final read to the blue instance.",
+        "before_after": "Before the change the final read returns 12 from red. Afterwards it returns zero from the same numbered byte in blue.",
+        "mental_model_check": "How could the editor share already checked code and still give both visitors the results you predicted?",
+        "expected_insight": "The checked instruction sequence can be immutable and shared. Each session must resolve the instruction’s addresses and table references against the state owned by its own instance."
+      },
+      "transfer_check": {
+        "prompt": "A document editor opens two copies of a template containing formulas. What corresponds to reusable checked code, and when could a failed edit still leave a visible change?",
+        "answer_key": "The parsed formulas can be shared while each document owns its cells. An edit that writes a cell before a later formula fails can persist unless the editor explicitly groups the changes into a transaction."
+      },
+      "takeaways": [
+        "Validate the complete module before publishing a handle, and keep that validation tied to the code that will run.",
+        "Predict a trap’s effects by tracing which operations finished and which instance owned the affected memory."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Operand stacks and control frames"
+      },
+      {
+        "id": "D2",
+        "title": "Table lookup and numeric call contracts"
+      },
+      {
+        "id": "D3",
+        "title": "Byte spans and data representation"
+      },
+      {
+        "id": "D4",
+        "title": "Instance ownership and observable effects"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "A saved pixel count",
+        "scenario": "A report brush keeps a whole-number row count of 18 on its pile, then opens a block with no inputs. The block pushes one brightness value of 7 and immediately requests integer addition. The whole program must be checked before the first picture opens. Which decision preserves the meaning of the saved count?",
+        "options": {
+          "A": "Count the two whole numbers currently on the complete pile and admit the addition, preserving the block’s declared output for the caller.",
+          "B": "Treat the enclosing count as an optional input and select the two-input form whenever both visible values carry the whole-number label.",
+          "C": "Record the row count’s type when the block opens, then permit the addition to consume it and restore its type at the exit.",
+          "D": "Reject the addition because taking its second operand would cross the block’s entry height and consume the enclosing row count."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "The skipped color adjustment",
+        "scenario": "A plug-in finishes a block early by branching with its promised whole-number result. Its remaining instructions push a floating-point value of 0.5, then request addition of two whole numbers. The preview of 24 pictures never enters that tail. Which review note gives both the decision and the exact reason for it?",
+        "options": {
+          "A": "Reject the skipped addition because it consumes an explicitly supplied fractional value where it requires a whole number.",
+          "B": "Reject the branch whenever its destination has a declared result, and require the preview to reach that destination by ordinary fallthrough.",
+          "C": "Reject the addition because every skipped instruction must receive all its operands from explicit pushes above the original block entry height.",
+          "D": "Approve the plug-in after validating the carried block result, then keep the skipped instructions as debug information for the preview."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "Two results on the pile",
+        "scenario": "A live block promises two results in order, a whole number followed by a fractional value. Its entry height is 1. At its closing instruction the pile above that height contains an extra whole number, then the two promised values in their declared order. Which policy gives the next instruction the exact contract it was checked against?",
+        "options": {
+          "A": "Check that the two declared types appear above the floor, then discard earlier values that the next instruction does not immediately consume.",
+          "B": "Compare the two top labels with the promised results, then forward every value still above the saved height to preserve available information.",
+          "C": "Compare the complete pile with the result list from its bottom and accept if the first two type labels match the declaration.",
+          "D": "Pop and check the promised values from the top in reverse declaration order, then reject the surplus value above the saved height."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "An occupied slot after relinking",
+        "scenario": "A linker places a numeric callback declaration at entries 3 and 12. Both declare one whole-number input and one fractional result. Slot 2 contains the function using entry 12, while a call expecting entry 3 selects slot 2. Both bodies passed admission. Which runtime action preserves the callback contract across relinking?",
+        "options": {
+          "A": "Compare the slot number with the expected type number and admit the call when both point inside their respective index spaces.",
+          "B": "Require entry numbers to match throughout this module and rebuild only the caller’s declaration whenever dispatch produces a mismatch.",
+          "C": "Look up the function in slot 2, compare its ordered parameter and result types against declaration 3, and dispatch if the two declarations agree.",
+          "D": "Invoke the occupied function first, then compare the returned value against the caller’s fractional result type before updating its stack."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "Two arguments change places",
+        "scenario": "A brush call supplies an i32 pixel address and an f32 brightness, in that order, then slot 1. The table entry holds a function that expects f32 followed by i32. Each returns one i32. Both accept exactly 2 arguments, and the caller’s operand check succeeds. Which action is justified at invocation?",
+        "options": {
+          "A": "Call the selected function after sorting its parameter labels and comparing the resulting list with the caller’s sorted parameter labels.",
+          "B": "Stop before entering the callback because its declared parameter positions disagree with both arguments at this checked call site.",
+          "C": "Convert the two operands to the target’s declared types and dispatch because both conversions produce representable values for this picture.",
+          "D": "Use the return type and input count as the dispatch key, then let the target read the two arguments in its own order."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "Three dispatch counters",
+        "scenario": "A photo kiosk has a table with 3 slots. Slot 0 contains the expected reader, slot 1 is empty, and slot 2 contains a reader with a different result type. Reports show attempted calls selecting 1, 2, and 3 with zero target entries. Which instrumentation would distinguish all three failures without running a callback?",
+        "options": {
+          "A": "Count attempted calls by numeric slot and label every attempt whose callback counter stays zero as a result-type mismatch in the daily totals.",
+          "B": "Record each rejected call’s declared inputs and outputs, then compare their lengths with the number of initialized slots at that instant.",
+          "C": "Check the index against table length, record an empty entry separately, then compare signatures for a present target before entering it.",
+          "D": "Count all rejected indices at or above the number of initialized slots as bounds failures, then compare contracts for the remaining attempts."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "The final four bytes",
+        "scenario": "A thumbnail uses one page of 65,536 bytes. A four-byte write starts at a supplied base of 65,529 plus an offset of 3. The curator requires the very last complete pixel to be writable and every incomplete pixel to leave all bytes untouched. Which rule meets both requirements?",
+        "options": {
+          "A": "Compute start and exclusive end in wide arithmetic and allow one complete store when that end is at most the page length.",
+          "B": "Require the exclusive end to be strictly less than page length, performing the single store only after both the base and end pass.",
+          "C": "Compare the effective start with the final byte index and write bytes in order until a later address reaches the memory boundary.",
+          "D": "Require the supplied base to be a multiple of four and permit a complete word whenever that aligned base lies inside the page."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "Arithmetic for a larger offset",
+        "scenario": "A diagnostic checker uses a single 65,536-byte page and supports unsigned 32-bit bases and instruction offsets. A new platform represents signed and unsigned whole numbers differently, but can calculate exact sums up to 2 to the power of 53. Which rule keeps the same accept or reject decision for every valid base and offset?",
+        "options": {
+          "A": "Add base and offset as unsigned 32-bit quantities, then widen the effective address for the final comparison of width against page length.",
+          "B": "Treat the base register as signed throughout, widen both additions, and require the resulting end to lie between zero and page length.",
+          "C": "Interpret the base bits as unsigned, retain the full offset, and compute both additions exactly before comparing the end with memory length.",
+          "D": "Check base and offset individually against the page length and accept when both components fit and the operation uses a supported width."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "A stripe has its colors reversed",
+        "scenario": "A brush stores the four-byte value 0x12345678 starting at byte 17. A second function reads the byte at 17 for the first color channel, then repeats at 18. The format stores the least significant byte at the lowest address. Which expected observations would detect a byte-order mistake without relying on a four-byte round trip?",
+        "options": {
+          "A": "Verify that a four-byte read from address seventeen returns the original number, then inspect the page length before and after the store.",
+          "B": "Compare the sum of the four stored bytes with the sum of the original components, then verify the surrounding bytes stayed zero.",
+          "C": "Check that addresses seventeen and eighteen return decimal eighteen and fifty-two respectively, then verify the other two bytes remain inside the same page.",
+          "D": "Check that addresses seventeen and eighteen return hexadecimal 78 and 56 respectively, then compare adjacent untouched bytes with their original values."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "Separate pictures for two visitors",
+        "scenario": "A kiosk opens 2 sessions from the same checked brush description. Each visit starts with one zero-filled page. In the first session a store writes 41 at byte 9, and the second visitor reads from byte 9 before making any changes. Which arrangement ensures reproducible results while allowing verified code reuse?",
+        "options": {
+          "A": "Keep one memory and clear it whenever either visitor enters an exported function, preserving the shared checked instruction list across all calls.",
+          "B": "Share immutable checked instructions and give each instance its own memory, preserving the completed writes across calls within each visit.",
+          "C": "Give each visitor a separate public handle pointing to the same memory page and tag the handles with different session numbers.",
+          "D": "Allocate distinct pages for the two visitors but route every exported read through the most recently used session’s cached memory view."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "A stopped brush left a mark",
+        "scenario": "A brush writes the number 27 at byte 8, then uses a table slot that is empty. The caller catches the resulting trap and reads byte 8 from the same instance. A product requirement says failed brush previews must leave the original picture unchanged. Which design provides that stronger requirement?",
+        "options": {
+          "A": "Give the preview its own copy of the picture, apply the brush to that copy, and publish it only when every instruction in the invocation has finished successfully.",
+          "B": "Catch the trap around the invocation and return an error before repainting, then let the next read use the existing picture memory.",
+          "C": "Add a bounds check around the first store and commit it immediately whenever all four bytes fit within the original picture.",
+          "D": "Validate the brush before every preview and keep all writes in the original memory whenever the preflight instruction scan finishes successfully."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "A brush changed after admission",
+        "scenario": "A loader checks all 6 functions in a decoded brush, allocates its first page, and returns an instance. The editor later changes the source description to prepare a new version. Existing pictures must keep running exactly the instructions and table wiring that passed their original checks. Which ownership policy meets that requirement?",
+        "options": {
+          "A": "Cache the successful result under the brush name and read the latest function bodies and initial table from the source whenever an export runs.",
+          "B": "Keep a private snapshot of the decoded module, validate its functions and table references, and run every export against that same checked snapshot.",
+          "C": "Copy the public export names and memory page into each instance while retaining the caller’s editable arrays for functions and table entries.",
+          "D": "Keep the caller’s decoded structures and revalidate the named export body on invocation before following table entries from the current source description."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "title": "The Report That Fails Before Its First Row",
+      "pager_alert": "The validator rejects one build of a twelve-row report with an operand underflow at an integer addition after a branch. It accepts the other build and reports a single i64 result type. Trace both builds to that addition. What does the validator check there, and which instructions would run if the report were executed?",
+      "observable_symptom": "Both builds declare a 64-bit row count. The validator accepts the build that pushes the count after the subtotal block and rejects the build that keeps the count on the stack across it.",
+      "socratic_rules": [
+        "Before editing solution.mjs, predict each build’s operand types just before the subtotal block opens.",
+        "Leave verify.test.mjs intact. Record the instruction number and the innermost block’s entry height at the first differing outcome.",
+        "Run ftl verify after your change and explain how the enclosing row count survives the block."
+      ],
+      "socratic_nudges": [
+        "Which instructions execute between the unconditional branch and its destination? Which instructions does the loader still inspect?",
+        "How many operands are present when each build enters the block, and how many belong to that block?",
+        "When the block closes, what type information must still be available to type-check the rest of the report?"
+      ],
+      "invariants": [
+        "[INV-1] A block at height zero validates a branched subtotal",
+        "[INV-2] Keeping the row count across the same subtotal preserves its type",
+        "[INV-3] A dead inner block closes with its declared results above two live values",
+        "[INV-4] Explicitly pushed operands in a dead tail still have concrete types",
+        "[INV-5] An unreachable path relaxes operand requirements only in its own frame"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "68de8dba53d5bcdc373a25a46eff3c890832748933c65143e08880e2de6fb722",
+      "tier": "Core Mechanism Lab"
+    },
+    {
+      "id": "case-2",
+      "title": "The Report Callback That Stops Dispatch",
+      "pager_alert": "2 subtotal callbacks pass their individual checks. After the report modules are linked, one report stops with a signature mismatch before its callback records a single row. The failing call uses an occupied table slot. Trace the call from its declared inputs through the slot lookup and explain where dispatch stops.",
+      "observable_symptom": "An indirect call uses a table slot to choose the callback. Calling the same occupied slot through a second declaration can change the outcome even when the report supplies the same arguments.",
+      "socratic_rules": [
+        "Predict the callback index and result for the first call in each passing and failing trace before editing solution.mjs.",
+        "Keep verify.test.mjs intact. Compare the caller’s type entry with the type entry of the function selected by the slot.",
+        "Run ftl verify and account for the callback count in each test, including calls that stop before the first row."
+      ],
+      "socratic_nudges": [
+        "What does each of the three numbers identify: the type entry, the table slot and the function index?",
+        "Which ordered lists would you put side by side when comparing the two report declarations?",
+        "If a linker rearranged its type entries and updated every reference, which observable call results should stay the same?"
+      ],
+      "invariants": [
+        "[INV-1] A same-entry call invokes exactly the function in the selected slot",
+        "[INV-2] Equivalent parameter and result lists work across entries in both directions",
+        "[INV-3] Changing the order or length of either list traps before invocation",
+        "[INV-4] Empty and out-of-range slots keep their distinct lookup errors"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "c1569d1f2e16bba0e38432e227921af755eb50d4491b2ec6c80f8311f06ca10b",
+      "tier": "Fault Diagnosis Lab"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "The Last Pixel in the Museum Brush",
+      "pager_alert": "A museum opens the same brush for two visitors. It writes one packed pixel and picks a reader from a numbered table. The middle of the picture works. Three brushes now stop at different stages, including one that merely paints the final complete pixel. Trace each stop from the decoded instructions to the bytes owned by the visitor.",
+      "observable_symptom": "The starter rejects some valid instruction tails, linked readers and complete edge pixels. Ordinary interior writes and genuinely invalid requests still produce their expected results.",
+      "socratic_rules": [
+        "Predict whether the loader will create the instance before tracing any runtime values.",
+        "Keep the verifier tests intact. Identify the first operation that differs between the working and failing brush.",
+        "After each repair, trace one successful example and one rejected input through the same check."
+      ],
+      "socratic_nudges": [
+        "Which values belong to this block and which remain in the caller’s frame?",
+        "Which comparisons can a loader finish before it knows the slot number?",
+        "Which specific bytes does the final store claim, and when does each become visible?"
+      ],
+      "invariants": [
+        "[INV-1] A checked brush writes and reads each packed pixel",
+        "[INV-2] A skipped tail supplies only missing operands in its own block",
+        "[INV-3] A table target with the same numeric contract can read a channel",
+        "[INV-4] A complete little-endian pixel may end at the memory boundary",
+        "[INV-5] The checked module and memory belong to one instance",
+        "[INV-6] Lookup and signature failures trap before a selected function runs",
+        "[INV-7] Range arithmetic preserves every bit of the unsigned base and offset",
+        "[INV-8] Overlapping brush strokes leave the expected bytes between calls"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "6646d11762b428eac99fb0deec384fcb33de64a49e32299e10a49f6bbef47cd7"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "A museum opens 40 pictures in one editor session. Each picture gets a fresh 65,536-byte work area. Two brush functions accept a 32-bit whole number and return a 32-bit whole number. A third accepts a floating-point value. The selected brush can change between strokes. Design the path from opening a program to applying a brush to a four-byte pixel. Which checks can the editor finish once, and which facts does it learn only on each stroke?",
+        "required_insights": [
+          "Validate function bodies before constructing a runnable instance. Trace the operand types through a brush call and its declared result. A valid body describes what the caller can supply and consume.",
+          "At dispatch, resolve the current slot, check that it exists and holds a function, and compare the ordered parameter and result types with the call declaration before entering the brush.",
+          "Give each picture its own work area. Form the unsigned effective address with enough precision to include the fixed offset, then require the entire four-byte pixel to fit. The final legal start is 65,532."
+        ],
+        "common_handwaves_to_probe": [
+          "Validating every individual brush leaves open which one the current slot selects.",
+          "Counting the arguments accepts a one-float brush at a one-integer call site even though their value types differ.",
+          "Checking that the first byte exists says nothing about whether the remaining three bytes belong to the picture."
+        ],
+        "socratic_follow_up": "Two separately numbered declarations describe the same integer brush, and the last pixel is selected. Trace the information the editor needs to let this ordinary stroke finish on the intended picture. How would those two stages work in a sound editor loading a preset and then choosing an effect?",
+        "cross_domain_mapping": "A sound editor can check an effect graph's port types when it loads a preset. The effect chosen for a live channel and the samples available in this audio block are facts about the current invocation.",
+        "passing_bar": "Separate loading from invocation, give the slot and byte checks, trace the final pixel with equal declarations, and identify the corresponding checks in a sound editor."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "A four-byte color read works for every pixel in a 64-byte thumbnail except the last one. The brush program loads successfully. Its log shows a valid callback selected, the callback entered once, and a memory-range error before the result returned. The caller supplied base 56 and a fixed offset of 4. Reconstruct the failing read and propose the smallest evidence that would distinguish a boundary mistake from a stale view of the picture.",
+        "required_insights": [
+          "The effective start is 60 and the touched bytes are 60 through 63. The exclusive end is 64, which is valid for a 64-byte view. Record the actual view length and the instance identity used by that access.",
+          "If the view length is 64, a strict inequality at the exclusive end would reject this valid read. A shorter view would correctly reject the same request. The existing log alone does not distinguish these cases.",
+          "Exercise a read ending just before the boundary, one ending exactly there, and one ending just beyond it. Read known colors for valid cases and observe a clean range error for the last, with no partial result."
+        ],
+        "common_handwaves_to_probe": [
+          "Blaming the table lookup conflicts with the evidence that the callback already ran.",
+          "Changing the offset to zero reads a different pixel and makes a faulty comparison harder to see.",
+          "Growing every buffer by one pixel hides the edge and leaves the rule and the ownership of the active view unresolved."
+        ],
+        "socratic_follow_up": "A second thumbnail also has 64 bytes but a different last color. Your three boundary checks now pass. What would you observe to prove that each callback used its own picture? How would the same test distinguish two equal-length records in a framed file?",
+        "cross_domain_mapping": "A reader consuming a framed file can finish exactly at the exclusive end of a record. Record identity and a known final value are needed to distinguish a valid frame from another frame of the same length.",
+        "passing_bar": "Compute the touched interval, discriminate the two causes with observations, cover the neighboring reads, and explain the two-picture check using the framed-file counterpart."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A theater prepares a show by connecting sound effects on a patch panel. Each socket names its inputs and outputs in order. A scene can select any of 6 slots while the show runs. Each sound block holds 128 samples. Design a rehearsal check and a live check so a valid scene plays the intended effect on its own samples. Include a cue that skips straight to a later cue and explain what must be ready there. Explain where this model matches a bytecode interpreter and where the comparison ends.",
+        "required_insights": [
+          "During rehearsal, check the values produced and consumed along each possible active connection. For an unconditional jump past a cue, explain how checking later reachable cues resumes with the values their entry declares.",
+          "For a live selection, resolve an occupied slot and compare its actual ordered inputs and outputs with the caller's expected shape. Distinct socket labels can describe the same compatible shape.",
+          "Show a concrete slice such as four samples starting at 124, then specify how the 128-sample boundary and block identity are checked before the effect runs. Explain one limit of the comparison, such as an audio deadline beyond type and range safety."
+        ],
+        "common_handwaves_to_probe": [
+          "Matching only the number of plugs cannot distinguish their order or the kinds of values they carry.",
+          "A successful rehearsal of slot zero gives no evidence about the slot selected by another scene.",
+          "A four-sample request always being small does not establish that four samples remain from the chosen starting point."
+        ],
+        "socratic_follow_up": "A performer picks a different effect with the same socket shape halfway through the show. What can still be guaranteed, and how would you establish that its work fits a two-millisecond audio deadline?",
+        "cross_domain_mapping": "Rehearsal models validation of instruction paths. Live slot selection corresponds to an indirect call, and one sound block corresponds to an instance's bounded memory. Type compatibility alone gives no execution-time bound.",
+        "passing_bar": "Give a check at each stage, trace a slot and a sample slice, and defend both the interpreter mapping and its limit under the timing change."
+      }
+    ]
+  }
+}

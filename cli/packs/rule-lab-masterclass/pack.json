@@ -1,0 +1,524 @@
+{
+  "schema_version": 2,
+  "slug": "rule-lab-masterclass",
+  "order": 19,
+  "title": "Rule Lab: Guarded Ranking and Grouped Holdout",
+  "summary": "Choose a catalog replica, verify what it actually booked, and trace a refusal to the component that caused it. Compare three ranking policies on requests from libraries they have never seen.",
+  "url": "https://freetolearn.world/rule-lab-masterclass.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-reserve-once",
+      "title": "Module 1 — Which Copy Can Serve the Reader?",
+      "read_minutes": 5,
+      "stakes_hook": "A reader asks your library for a book. Two computers hold copies and share 8 spaces for work. The live count is how many spaces are already taken. It starts at 3. The nearest copy needs 6 more, and the other needs 4. Try each booking on paper first. Each try is a trial. Its trial total is how many spaces would be taken if you booked that copy. Which copy can serve the reader?",
+      "diagram_ascii": "3 spaces taken, 8 available in total\n  |-- nearest copy needs 6 --> trial total 9\n  +-- next copy needs 4 ----> trial total 7",
+      "mental_model": [
+        {
+          "label": "Try on paper",
+          "explanation": "Start each trial at three. The nearest copy would bring the count to nine. Checking that sum on paper leaves all five free spaces available for the other copy."
+        },
+        {
+          "label": "Reserve once",
+          "explanation": "A guard is the rule that checks whether the trial total fits. To commit a booking is to reserve its spaces and update the live count. The first copy that fits gets one booking."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "used = 3; limit = 8\nfor need in [6, 4]:\n    if used + need <= limit:\n        used += need\n        break",
+        "question": "Which request gets the book moving, and how many spaces remain free afterward?",
+        "why_intuition_fails": "The first trial would occupy nine spaces, so the count stays at three. The second brings it to seven and leaves one free. Being first on a list earns a trial, without reserving any space."
+      },
+      "one_variable_flip": {
+        "change": "Change only the next computer's request from four spaces to five.",
+        "before_after": "The second trial moves from seven occupied to exactly eight, leaving zero free spaces.",
+        "mental_model_check": "At exactly eight occupied spaces, which comparison lets the last reader through?",
+        "expected_insight": "A capacity describes the largest permitted total. Equality fills the pool exactly, and an unsuccessful earlier trial consumes none of its space."
+      },
+      "transfer_check": {
+        "prompt": "A concert desk tries seats in preference order for a party of four. How should trying a full section affect the desk's count when it checks another section?",
+        "answer_key": "Inspecting a section uses no seats. Commit one reservation only where four seats fit. A live desk also needs to protect against another seller taking seats between checking and booking."
+      },
+      "takeaways": [
+        "Compute each trial total from the live count after the last successful reservation.",
+        "A preference tells you what to try first. Only a checked reservation changes the live count."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-disputed-vetoes",
+      "title": "Module 2 — Count the Good Copies You Turned Away",
+      "read_minutes": 5,
+      "stakes_hook": "The library adds a list of computers believed ready to serve. It speeds up searches by skipping the rest. A reviewer replays 50 previously verified good choices and finds one that the list would have skipped. Decide whether that closes the trial under a rule allowing at most two in a hundred.",
+      "diagram_ascii": "reviewed good choices: 50\n  |-- on ready list: 49\n  +-- skipped:        1   --> 1 / 50",
+      "mental_model": [
+        {
+          "label": "Count verified winners",
+          "explanation": "A false veto occurs when a readiness check blocks a choice already known to work. Count every independently verified good choice, including both copies when two were equally acceptable."
+        },
+        {
+          "label": "Inspect differences",
+          "explanation": "A ranker orders the remaining copies using measurements called features. Compare measurements between copies of the same request. If every copy looks identical within every request, the ranker has no evidence to distinguish them."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "verified = 50\nskipped = 1\npause = 100 * skipped > 2 * verified",
+        "question": "Does this result pause the trial, and which count sets the allowance?",
+        "why_intuition_fails": "One skipped winner in fifty reaches the allowance exactly. The strict comparison stays false. Dividing by the number of all computers inspected would answer a different question about general workload."
+      },
+      "one_variable_flip": {
+        "change": "Keep the same fifty verified winners and change skipped winners from one to two.",
+        "before_after": "One in fifty allows the trial to proceed. Two in fifty pauses it at four percent.",
+        "mental_model_check": "What should the reviewer count if two copies of one book both worked?",
+        "expected_insight": "Each verified copy is evidence about a real opportunity to serve the reader. Removing tied winners from the audit changes which opportunities appear in its denominator."
+      },
+      "transfer_check": {
+        "prompt": "A search index drops some document matches before sorting them. If a human marked three relevant pages for one query, how would you measure what the early filter lost?",
+        "answer_key": "Count skipped relevant pages among all marked relevant pages, with each page counted for its query. This audits filter recall. It cannot measure reading satisfaction after ranking."
+      },
+      "takeaways": [
+        "Measure a filter against choices independently verified to work, including tied choices.",
+        "Compare observations within a single decision before investing effort in a more elaborate ranking method."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-two-trials",
+      "title": "Module 3 — Trace the Difference Between an Offer and a Booking",
+      "read_minutes": 5,
+      "stakes_hook": "The booking log says a computer requested two spaces and received three. Both totals would fit. The next day's scoring program learns from rejected bookings. You must decide whether this discrepancy belongs in its training examples and whether a second computer can safely take the request.",
+      "diagram_ascii": "used 3  -> requested +2 -> expected 5\n        -> staged    +3 -> observed 6\n        -> compare both totals before using the booking",
+      "mental_model": [
+        {
+          "label": "Stage both offers",
+          "explanation": "The top-two verifier takes the two highest listed offers and prepares both reservations against the same starting state. Staging produces a proposed total for inspection without changing the live count."
+        },
+        {
+          "label": "Name the owner",
+          "explanation": "The execution fidelity check compares promised and staged totals. A mismatch belongs to the booking host. A faithfully applied offer that exceeds the limit is evidence about the order in which offers were tried."
+        },
+        {
+          "label": "Build a repair pair",
+          "explanation": "When the first faithful offer fails and the second passes, record the verified choice above the rejected one. If both work or neither works, this trace supplies no such preference."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "used = 3; cap = 8\nfirst = (2, 3)    # requested, staged\nsecond = (4, 4)\n# Both attempts start at used = 3",
+        "question": "Which computer can serve this request, and what preference may tomorrow's ranker learn from the first booking?",
+        "why_intuition_fails": "The first booking would fit, yet six occupied spaces disagrees with the promised five. The second faithfully reaches seven and can commit. The changed booking goes to host investigation and supplies no negative training example."
+      },
+      "one_variable_flip": {
+        "change": "Change only the first offer's staged increment from three spaces to two.",
+        "before_after": "Before, the second offer committed at seven. After, the first faithfully commits at five.",
+        "mental_model_check": "Why would a check that records only a capacity verdict miss the original discrepancy?",
+        "expected_insight": "Two different totals can both satisfy the limit. Comparing actual quantities gives the host a reproducible discrepancy even when the capacity verdict stays the same."
+      },
+      "transfer_check": {
+        "prompt": "A batch calendar assigns a room for forty minutes but its booking service stages fifty. Both fit before closing. How would this trial affect later room recommendations?",
+        "answer_key": "Check the staged duration against the requested duration before committing. Record a booking defect and omit a negative preference against that room. A scheduling collision requires a separate availability check."
+      },
+      "takeaways": [
+        "A reservation can fit and still disagree with what the selected offer promised.",
+        "A useful repair pair connects a faithfully rejected choice to a verified replacement on the same starting state."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-group-holdout",
+      "title": "Module 4 — Keep One Library on One Side of the Trial",
+      "read_minutes": 5,
+      "stakes_hook": "Each library sends ten revisions of the same catalog request. A scoring rule built on early revisions looks excellent on late ones. Tomorrow the service opens to a new library. Decide which records the team may study today if it wants an honest rehearsal for that opening.",
+      "diagram_ascii": "library id --> stable digest --> fold number\n       |-- selected fold ------> grade after fitting\n       +-- other folds --------> fit scores and audit rules",
+      "mental_model": [
+        {
+          "label": "Assign whole histories",
+          "explanation": "A group is the unit that must be new at evaluation time. Turn the library identifier into a stable number with a hash, then take its remainder after division by the number of folds, or partitions."
+        },
+        {
+          "label": "Hide held answers",
+          "explanation": "Reserve one fold before computing counts, thresholds or feature settings. Outcomes in that fold may grade frozen choices. Even a single tuning pass using those outcomes makes this fold part of development."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "library_digest_as_number = 17\nfolds = 3\ntest_fold = 2\nheld = library_digest_as_number % folds == test_fold",
+        "question": "Where do all ten revisions of this library go when their record numbers differ?",
+        "why_intuition_fails": "Seventeen divided by three leaves two, so all ten enter the held fold. The stable number came from the library identifier. Changing a revision number cannot change the library's assignment."
+      },
+      "one_variable_flip": {
+        "change": "Change only the selected test fold from two to one.",
+        "before_after": "All ten revisions move together from evaluation into the fitting side of this trial.",
+        "mental_model_check": "If a new revision arrives tomorrow, which identifier determines where it belongs?",
+        "expected_insight": "Group membership names the repeated source of evidence. Applying the same hash and fold count to that source keeps future revisions together."
+      },
+      "transfer_check": {
+        "prompt": "A speech recognizer is advertised to people whose voices it has never heard. How would you split sixty clips from six speakers to examine that claim?",
+        "answer_key": "Group clips by speaker and hold out entire speakers before fitting. If the claim instead concerns a familiar speaker using a new microphone, the relevant unit of novelty changes."
+      },
+      "takeaways": [
+        "Choose the group identifier from the promise you want the evaluation to test.",
+        "Freeze every learned setting before looking at outcomes from the groups reserved for grading."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-paired-bakeoff",
+      "title": "Module 5 — Make Three Policies Answer for the Same Requests",
+      "read_minutes": 5,
+      "stakes_hook": "The library can try a shortest-route rule, a table of past wins, or a small learned scoring program. One serves ninety of a hundred requests and claims ninety correct. Another serves all hundred and gets ninety-two correct. You need a common score before deciding which extra computation buys readers a better service.",
+      "diagram_ascii": "historical groups -> fit table and small scoring trees\nnew groups        -> same requests -> three guarded replays\neach policy       -> correct / all, committed / all",
+      "mental_model": [
+        {
+          "label": "Three ranking policies",
+          "explanation": "T0 tries fewer network hops first. T1 uses the past win fraction for each exact pair of hop count and queue length. T2 learns short branching rules from training errors so neighboring queue lengths can share evidence."
+        },
+        {
+          "label": "Replay from one state",
+          "explanation": "Start every policy from the same request, available copies and occupancy. Keep guards and tie rules fixed. For each policy record its chosen copy, whether it committed and whether the copy belongs to the verified winner set."
+        },
+        {
+          "label": "Count every request",
+          "explanation": "A decision with no verified booking still uses one place in the denominator. Report both correct choices and completed bookings out of all held requests, so dropping a hard case stays visible."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "held = 100\ntable = {\"correct\": 90, \"committed\": 90}\ntrees = {\"correct\": 92, \"committed\": 100}",
+        "question": "Which policy has more correct bookings per incoming request, and which has fewer incorrect completed bookings?",
+        "why_intuition_fails": "The trees earn ninety-two correct bookings per hundred arrivals and make eight incorrect bookings. The table earns ninety and makes zero incorrect bookings among those it completes. Those two counts reveal the decision about acceptable service errors."
+      },
+      "one_variable_flip": {
+        "change": "Change only the table's completed count from ninety to one hundred.",
+        "before_after": "Correct per hundred stays at ninety, while incorrect completed bookings rise from zero to ten.",
+        "mental_model_check": "Which reported quantity would hide the ten newly incorrect bookings if viewed alone?",
+        "expected_insight": "Total correct can stay fixed while the balance between unresolved and incorrect changes. Publishing completion alongside correctness makes both error costs reconstructible."
+      },
+      "transfer_check": {
+        "prompt": "A document sorter sends uncertain pages to a human reader. How would you compare two versions when each refers a different number of pages for review?",
+        "answer_key": "Give both versions the same held documents, count correct automatic decisions over every arrival, and report referrals separately. Equal automatic accuracy among accepted pages can hide different human workloads."
+      },
+      "takeaways": [
+        "Compare every policy on the same held requests with identical verification and fallback budgets.",
+        "A more expensive policy earns its place through measurable improvement on the deployment population under the service's cost limits."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Capacity and fallback budgets"
+      },
+      {
+        "id": "D2",
+        "title": "Directory and feature audits"
+      },
+      {
+        "id": "D3",
+        "title": "Fidelity and training evidence"
+      },
+      {
+        "id": "D4",
+        "title": "Grouped and paired evaluation"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "The last available slot",
+        "scenario": "A replica scheduler has 7 of 12 slots occupied. The first listed offer asks for 6 more and is staged exactly as requested. The second asks for 5 and is also staged faithfully. Readers lose their place when a booking is refused twice. Which decision preserves both the capacity limit and the service promised to this reader?",
+        "options": {
+          "A": "Check both trials from the same seven occupied slots and book the second offer once at exactly twelve occupied slots.",
+          "B": "Reserve the six slots provisionally in the live balance, then test whether the remaining offer fits before releasing the provisional booking.",
+          "C": "Allow the first offer to start under a one-slot grace allowance and let the next completion restore the usual limit.",
+          "D": "Reject both requests when either would fill the pool completely, keeping one free slot for retries that might arrive during booking."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "A high-scoring closed copy",
+        "scenario": "The library directory marks one copy offline and two others available to serve a book. The offline copy is close enough to earn the best distance score by a wide margin. Trying it consumes one of only 2 permitted trials even if it fails immediately. Which ordering makes best use of those trials while respecting the directory?",
+        "options": {
+          "A": "Rank the entire catalog first, stage the top two by score, and consult the directory while examining their receipts.",
+          "B": "Keep the offline copy first for diagnostics and stage the highest-scoring available copy second to retain one chance of success.",
+          "C": "Remove offline copies before ranking by distance, then offer the two staging trials to the available copies in score order.",
+          "D": "Reduce every offline copy's score by a fixed penalty chosen from last month's distance range and stage the top two."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "The third copy fits",
+        "scenario": "A reader's request starts with 3 occupied slots. The scheduler must try listed offers in rank order. The first would bring occupancy to 11, the second to 10 and the third to 5. The limit is 8. Operations caps staging at two attempts per request and promises to surface work it cannot book. What should the scheduler report on this request?",
+        "options": {
+          "A": "Reserve the third copy as a bookkeeping adjustment because its predicted total is already below the limit on the original request.",
+          "B": "Return an unresolved request with occupancy still three and record the two refused trials without a training preference.",
+          "C": "Record the second copy as the preferred replacement because its projected excess is smaller than the first copy's excess.",
+          "D": "Send the best-scoring offer to the live queue and record the third copy as its fallback for later verification."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "Five failures in the directory",
+        "scenario": "A reviewer examined 500 independently verified good request-copy pairs, including ties. The directory would have blocked 5. Another 4,500 copies in the same archive were never marked good. The launch rule permits at most two percent false vetoes of verified good choices. Which calculation decides this part of the launch review?",
+        "options": {
+          "A": "Divide the five blocked good pairs by the five hundred verified good pairs. Report a one percent false-veto rate.",
+          "B": "Divide five skipped good choices by all five thousand archived choices and report one tenth of a percent to the reviewers.",
+          "C": "Divide the number of requests with a skipped choice by the number of successful bookings after both verifier trials.",
+          "D": "Remove tied winners from the archive before counting skipped copies so that heavily replicated books contribute at most one vote."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "The same measurements on every offer",
+        "scenario": "Across 200 requests, room number and time of day vary widely. Within each request, every listed replica carries the same two values. Each request has exactly one preferred replica and replica order is randomized. The team can add one measurement before fitting. Which investment would provide evidence for distinguishing competing replicas?",
+        "options": {
+          "A": "Expand the room and time values into a larger collection of combinations so each request has a more distinctive global signature.",
+          "B": "Use a larger fitted scoring tree with additional depths so it can learn small global differences between otherwise similar requests.",
+          "C": "Add the verified winner's final booking delay for each replica, since that column correlates strongly with reviewer choices in the archive.",
+          "D": "Record each replica's waiting queue at decision time and check its variation among the listed alternatives within the same request."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "A tie in the reading room",
+        "scenario": "Two replicas both served a catalog page within the reader's 40 millisecond deadline. Independent review marks both equally good. The log shows that the alphabetically first copy completed this particular request. Another request has no reviewed good copies yet. Which treatment preserves what review actually established when fitting from these two records?",
+        "options": {
+          "A": "Mark the first completed copy as the sole winner in both records and let a later training run average the ordering bias away.",
+          "B": "Keep both verified copies as winners of the first request, and withhold labels for the second request until a reviewer checks its copies.",
+          "C": "Keep the two tied copies but label the unchosen copy as a weak negative whenever the alphabetical winner finishes on time.",
+          "D": "Drop both verified winners from the first request and use every unreviewed alternative as a negative until a reader submits feedback."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "Two permitted totals disagree",
+        "scenario": "With 4 slots in use and a limit of 10, a copy requests 2 more slots. Its host stages 4 more. Both totals fit. The second offer requests and stages 3. The operator wants a reproducible booking and clean examples for the next ranker. Which records and action meet those goals?",
+        "options": {
+          "A": "Commit the first booking because it fits and retain the two-slot discrepancy as a signed correction to tomorrow's capacity estimate.",
+          "B": "Reject the first booking, commit the second one, and train the ranker to avoid the first copy whenever the same two offers recur.",
+          "C": "Quarantine the changed first booking with both totals, commit the verified second offer, and omit a negative preference against the first.",
+          "D": "Charge the higher first total to the initial state and try the second offer from that more conservative occupancy estimate."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "One useful repair from six slots",
+        "scenario": "A pool is using 6 of 10 slots. The first listed offer asks for 5 more and the host stages 5. The second asks for 3 and stages 3. The operator wants one training comparison from this incident while leaving the pool in the correct final state. What evidence can the exporter use?",
+        "options": {
+          "A": "Record the second offer as preferred to every unchosen replica in the catalog because only that offer completed this request.",
+          "B": "Keep the first offer's trial occupancy in the live report and attribute the fallback success to a temporary increase in capacity.",
+          "C": "Send the first refusal to host investigation and suppress the comparison because any failed staging operation indicates unreliable execution.",
+          "D": "Commit the second offer at nine slots. Record a preference for it over the first offer, whose five slots were staged faithfully on this request."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "A ledger with only red lights",
+        "scenario": "A log records a red capacity light for 30 first choices and a green light for every fallback. Some first choices asked for too much. Others were changed by the booking host. You can add numeric fields at the trial boundary but cannot reconstruct previous requests. Which approach supports defensible training on future rows?",
+        "options": {
+          "A": "Label every past and future red light as a ranking error and use the observed fraction of green fallbacks as its training weight.",
+          "B": "Log requested and staged totals, limits and attempt identities, then admit verified rescue pairs only for faithfully staged failures.",
+          "C": "Log only the ranker's confidence and the host's elapsed time, assigning very fast red lights to deterministic ranking misses.",
+          "D": "Record the capacity limit and final committed occupancy, then derive the first attempted total by subtracting the fallback's requested increment."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "A new branch library",
+        "scenario": "Ten libraries each submit 30 revisions. A random row split puts examples from all ten into both fitting and grading. Product wants a forecast for a library opening next week. Two tiers must face identical requests, and repeating the trial should give the same assignment. Which replay answers the launch question?",
+        "options": {
+          "A": "Hash each revision identifier into folds and remove the library name from the feature table to prevent direct lookups across the boundary.",
+          "B": "Hold out each library's latest revision for grading and train on that library's earlier revisions to preserve chronological order throughout the replay.",
+          "C": "Choose different held libraries for each tier so each ranking method gets its own independent sample of completely new customers.",
+          "D": "Hash the stable library identifier into folds before fitting, reserve whole libraries, and grade both frozen tiers on the same held requests."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "When a larger scorer earns its cost",
+        "scenario": "A table produces 90 verified correct bookings on 100 held requests and defers 10. A fitted tree policy completes all 100 and takes longer. Reviewers verify that 92 of its bookings were correct and the other 8 were wrong. A wrong booking costs three credits and a deferral costs one. Both policies meet the latency ceiling. Which cost comparison should govern this trial?",
+        "options": {
+          "A": "Keep the table. Its ten credits beat the trees’ twenty-four when both pay the stated costs on all one hundred held requests.",
+          "B": "Choose the trees for their two additional correct completions and use the latency ceiling as the only eligibility condition for promotion.",
+          "C": "Select the table only if its accuracy among completed requests remains perfect after every deferred request receives a retrospective human answer.",
+          "D": "Charge three credits for every request lacking an automatic correct result, then prefer whichever tier has the smallest total penalty."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "A score that improves overnight",
+        "scenario": "A frozen scoring program faces the same 60 held requests twice. A reviewer changes only their acceptable-copy labels overnight. The second report shows different chosen replicas as well as different correctness totals. The directory, queue readings, staging results and tie rule are identical in both runs. What should the trial owner investigate first?",
+        "options": {
+          "A": "Increase the number of held requests before inspecting either report because a sample of sixty allows large swings in measured correctness.",
+          "B": "Randomize the tie rule separately on both reports and average many repetitions until the two choice distributions look reasonably similar.",
+          "C": "Trace held labels into feature fitting, ordering and choice logic, then compare recorded choices before recomputing grading totals.",
+          "D": "Accept the second report as a more accurate replay because the reviewer supplied fresher answers for exactly the same held requests."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "title": "Who owns the rejected reservation?",
+      "pager_alert": "6 of 10 slots are busy. The scheduler ranks a request for 6 more first. The host prepares a provisional reservation for 8, rejects it, and admits a smaller job. The nightly training export says the ranker tried to use 14 slots. Trace what each component contributed before the next training run.",
+      "observable_symptom": "The rejection ledger credits the model with a total it never proposed. The same ledger chooses the examples used to train tomorrow’s ranker.",
+      "socratic_rules": [
+        "Write down the requested total, staged total and pool limit before changing the decision code.",
+        "Trace the fallback from the original pool state. Keep verify.test.mjs intact.",
+        "Run ftl verify and account for every pair sent to training, including any rejection that has no verified replacement."
+      ],
+      "socratic_nudges": [
+        "Which number can you reconstruct from the chosen offer before calling the host?",
+        "Two totals can land on the same side of a capacity limit. What does the ledger still need to distinguish?",
+        "If the next offer passes every check, what evidence connects it to each earlier rejection in the training export?"
+      ],
+      "invariants": [
+        "[INV-1] A faithful over-cap request yields one repair pair after a verified rescue",
+        "[INV-2] Two different totals above capacity preserve the host discrepancy in the ledger",
+        "[INV-3] A changed request that still fits cannot consume slots",
+        "[INV-4] A mixed failure chain pairs the verified winner only with faithful ranking misses",
+        "[INV-5] An exhausted shortlist keeps the starting reservation and emits no preference",
+        "[INV-6] Invalid pool state, eligible offers and staged counts are rejected"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "5c0e3589c2140142eb3aaa1eed53746ba2979f63f26291366ef4434d721ce803",
+      "tier": "Core Mechanism Lab"
+    },
+    {
+      "id": "case-2",
+      "title": "The replay that knew every new customer",
+      "pager_alert": "The release team scores 7 of 24 saved routing decisions and gets all 7 right. Support uses the same archive, sets aside all 12 decisions from two firms, and replays their arrivals as new customers. The router misses all 12. Trace which records supplied each prediction before approving the router.",
+      "observable_symptom": "A router billed as ready for new firms cites those firms’ own prior routes as evidence on its held-out records.",
+      "socratic_rules": [
+        "Predict which firms the router can look up without seeing the held-out answers.",
+        "Trace one firm from raw submissions through the split, vote table and score. Keep verify.test.mjs intact.",
+        "Run ftl verify and explain the denominator change as well as the change in correct predictions."
+      ],
+      "socratic_nudges": [
+        "Six revisions at a firm carry six record ids. What counts as a genuinely new customer in this trial?",
+        "For a prediction marked firm-history, which training row could have supplied that vote?",
+        "Imagine reissuing every record id without changing a single firm or route. Which reported quantities should survive?"
+      ],
+      "invariants": [
+        "[INV-1] A single submission per firm gives a deterministic queue vote on unseen firms",
+        "[INV-2] Every revision of a firm stays on one side of every holdout",
+        "[INV-3] A new-firm score counts all twelve revisions and cannot use that firm's history",
+        "[INV-4] Reissuing record ids and reversing arrival order leave held-out firms and votes stable",
+        "[INV-5] Changing held-out answer labels changes grading and leaves the recorded votes intact",
+        "[INV-6] Unseen firms inherit each queue's majority or have no history in a new queue",
+        "[INV-7] Invalid fold requests, incomplete records and duplicate ids are rejected"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "0f586de7d0ea3be3e3d99fed670fb642dc170abec98a91075100a45a91f606c1",
+      "tier": "Fault Diagnosis Lab"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Can a New Library Trust the Replica Trial?",
+      "pager_alert": "A library wants to choose among catalog replicas. It can stage two provisional bookings per request. An evaluator recommends a learned policy, yet a reviewer finds familiar library histories in the trial and bookings whose staged increments disagree with the offer. The trial goes ahead when only replica names distinguish the offers and stops when the directory blocks exactly 2% of verified winners, a rate the library allows. Repair the replay and defend its denominator before the next library opens.",
+      "observable_symptom": "A third-ranked replica can appear on a receipt, a changed booking can remain eligible, and revision identifiers change which libraries supply the reported score.",
+      "socratic_rules": [
+        "Trace one request from directory admission to both provisional totals and the final booking. Keep both trials on the same starting occupancy.",
+        "Write down what the policy can know when it scores a copy, then list what arrives after staging and after review.",
+        "Compare all tiers on the same held request identifiers. Show the count of verified winners behind each directory audit."
+      ],
+      "socratic_nudges": [
+        "Which ledger entries can establish that a booking host staged exactly the requested change?",
+        "If two equal winners appear on the same reviewed request, how many opportunities can the directory lose?",
+        "What would changing only the held outcome labels be allowed to change in the report?"
+      ],
+      "invariants": [
+        "[INV-1] Listed replicas share one starting budget and the shortest can commit",
+        "[INV-2] Within-request evidence and the inclusive two percent budget are audited independently",
+        "[INV-3] Changed reservations are quarantined on either side of capacity",
+        "[INV-4] Only two provisional reservations compete and exhaustion keeps the initial state",
+        "[INV-5] Whole library histories share digest folds and all tiers retain every held request",
+        "[INV-6] Learned tiers respond to training labels while held labels only grade the frozen replay",
+        "[INV-7] Bad calibration halts scoring and exhausted held requests remain in the denominator",
+        "[INV-8] Fresh library histories preserve the audit, booking receipts and held scores"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "5856fad94f67cf06e65333666a3981fc48b16951c07d7c21b0cb5b6ccfe4d338"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "A library pool serves 400 book requests a minute. Each request can stage at most two reservations. At noon 6 of 10 slots are busy and the ranked offers ask for 5, 4 and 2 slots. Design a decision record and booking protocol that remain auditable when overlapping requests reach the pool together.",
+        "required_insights": [
+          "Before scoring, exclude unavailable replicas. Stage at most two eligible offers from the same identified snapshot and check requested versus observed effects.",
+          "The first trial faithfully reaches eleven and fails capacity. The second can reach exactly ten. Commit at most once if the original live state is still current.",
+          "Handle contention with a conditional commit or serialization and return an explicit unresolved result when the retry budget is exhausted. A stale trial cannot become a preference against the ranker."
+        ],
+        "common_handwaves_to_probe": [
+          "Staging against the first rejected total would charge the second trial for capacity that no offer committed.",
+          "A lock on the trace writer leaves the pool update unprotected when two requests both saw six occupied slots.",
+          "Trying a third offer silently exceeds the per-request budget and makes any measured latency promise unreliable."
+        ],
+        "socratic_follow_up": "Another request books one slot after you stage both trials and before your write. What remains true of your evidence and what can your service now commit?",
+        "cross_domain_mapping": "Two seat sellers may see the same final seat. Their availability snapshots need a conditional booking or a serialized owner, and a stale view explains contention without discrediting either preference.",
+        "passing_bar": "Trace both totals and checks, handle the intervening commit within budget, and carry the same state-ownership argument into a seat booking."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "A reader complains that a cheap copy is disappearing from suggestions. Among 30 recent refusals, one trace at occupancy 4 shows a request for 3 slots, a staged increment of 4, and a verified fallback for 2. The pool limit was 7. Diagnose this trace and design a check on the next training export.",
+        "required_insights": [
+          "The first expected total is seven and its observed total is eight. Preserve both with the attempt identity and limit. The discrepancy belongs to the booking host.",
+          "The verified fallback can commit at six. Quarantine the first attempt from preference fitting even though the fallback worked. Review the other incidents individually.",
+          "Contrast the incident with a faithful request for four slots. That trial reaches eight and a verified replacement could support a contextual repair pair. Missing evidence keeps an attempt unlabelled."
+        ],
+        "common_handwaves_to_probe": [
+          "Blaming every red light on ranking ignores the changed first increment and can train away a valid cheap copy.",
+          "Dropping all 30 rows hides genuine faithful misses that might have verified replacements.",
+          "Keeping the final six-slot receipt alone cannot reconstruct the expected or observed first total or identify its owner."
+        ],
+        "socratic_follow_up": "Tomorrow both totals recorded for a different trial are above seven but they differ by one. How would you classify it and how would an auditor reproduce the classification?",
+        "cross_domain_mapping": "A print broker asks for three copies and the printer stages four. The final queue may fit either job, yet the discrepancy belongs to execution and should be excluded from printer-preference labels.",
+        "passing_bar": "Reconstruct both attempts, distinguish the two failure owners under the twist, specify an export assertion, and apply the reasoning to another broker."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A museum wants to sort scans from new collections. Each collection contributes 20 near-duplicate scans. On 100 held scans the table sorter is correct on 88 and refers 12, while a larger sorter is correct on 91, refers 3 and misroutes 6. A misroute costs four reviews. How would you decide what to release?",
+        "required_insights": [
+          "Group all scans from one collection together before fitting or adjusting thresholds. Freeze both policies and replay identical held scans with their true arrival-time inputs.",
+          "Using one review as the unit, the table costs twelve and the larger sorter costs twenty-seven. Count every held scan and distinguish unresolved cases from completed errors.",
+          "Separate evaluation of familiar collections using a time boundary if that deployment question arises. Track collection-level variation and whether referrals exceed review capacity."
+        ],
+        "common_handwaves_to_probe": [
+          "A split by scan can put nearly identical variants on opposite sides and answer a familiar-collection question.",
+          "Counting only accepted scans hides review demand and changes the denominator by policy.",
+          "Choosing a threshold after seeing the hundred held outcomes uses the evaluation collection as development data."
+        ],
+        "socratic_follow_up": "Half of next month's scans are updates to old collections and review capacity falls to six per hundred. Which earlier conclusions still hold for each population?",
+        "cross_domain_mapping": "The collection plays the role of the library whose history must be unseen. A human referral corresponds to an unresolved booking. Misroutes correspond to wrong completed bookings with a distinct cost.",
+        "passing_bar": "Provide the grouped and paired protocol, both numerical costs, and a defensible response to the changed population and budget using the library mapping."
+      }
+    ]
+  }
+}

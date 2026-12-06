@@ -1,0 +1,137 @@
+{
+  "slug": "btree-wal-lab",
+  "questions": [
+    {
+      "id": "Q01",
+      "correct": "B",
+      "option_explanations": {
+        "A": "With 21 million leaves and fan-out 64 the levels above hold about 328,000, 5,100, 80, 2 and 1 pages: still five internal levels and six reads. Full leaves also split on the first insert, so the saving evaporates under writes.",
+        "B": "A 20-byte entry gives about 400 children per 8 KB page. 30 million leaves need 75,000 pages, then 188, then one root: three internal levels plus the leaf is 4 reads, and separators still order the keys so range scans are unchanged.",
+        "C": "Each partition still has 1.9 million leaves under fan-out 64, which needs four internal levels (about 29,700, 464, 8 and 1 pages), so a lookup costs five reads. Hash routing also destroys key order, so a prefix range scan must visit all 16 trees.",
+        "D": "A Bloom filter only helps lookups for keys that are absent. A key that exists still walks five internal levels and reads its leaf, six reads in total, so the budget is missed for every successful lookup."
+      },
+      "invariant_rationale": "Lookup cost is tree height, and height is the logarithm of the leaf count taken in base fan-out. Internal keys exist only to route, so shrinking them to the shortest separating prefix raises fan-out and removes whole levels without touching leaf contents or key order."
+    },
+    {
+      "id": "Q02",
+      "correct": "D",
+      "option_explanations": {
+        "A": "A lower fill factor leaves more empty space, not less, and late arrivals never come because keys only increase. The index would grow past 4 TB while the rightmost split pattern stays exactly the same.",
+        "B": "The trial measured it: merging rewrites every leaf and adds 50% to a write load already at 85% of the volume's throughput, about 128% of what the volume can take. It also repairs waste the split rule keeps creating instead of not creating it.",
+        "C": "Page size changes how many keys a leaf holds, not how full it is. A 32 KB rightmost page still splits 50/50 and strands its left half at 51%, so the index stays near 4 TB.",
+        "D": "Keys only arrive at the right edge, so a page left full is never revisited. New leaves approach 100% occupancy, so once the half-empty leaves age out after 90 days the same data fits in roughly 2.05 TB, inside the 2.3 TB budget, with no extra write load."
+      },
+      "invariant_rationale": "A split should leave free space where future inserts will land. With strictly increasing keys every future insert lands to the right of the split point, so an even split wastes half of each page forever, while an asymmetric rightmost split keeps pages packed and the tree valid."
+    },
+    {
+      "id": "Q03",
+      "correct": "A",
+      "option_explanations": {
+        "A": "The split changes only the tree's shape, not its contents, so it can stay in place after T1 aborts. Skipping its records during undo keeps page 912 linked, and a logical delete removes key 880 even if later splits have moved it.",
+        "B": "Holding three page locks for up to 30 seconds blocks every insert aimed at those pages. At the measured 300 such inserts per second, up to 9,000 writers queue behind one open transaction, each waiting as long as 30 s.",
+        "C": "Restoring before-images overwrites the parent without its pointer to page 912, and re-applied records for page 912 land on a page nothing references. Replaying committed work during a live rollback is not part of the protocol and races with new writers.",
+        "D": "A buffered key is invisible to T1's own later range scans and to uniqueness checks, a page can receive more deferred keys than fit, and commit would have to perform page splits after the point where it must not fail."
+      },
+      "invariant_rationale": "A structure modification must be atomic and, once finished, permanent, because other transactions immediately depend on the new shape. Transaction rollback may remove only that transaction's logical content, never pages or pointers that others have since used."
+    },
+    {
+      "id": "Q04",
+      "correct": "A",
+      "option_explanations": {
+        "A": "After the flush, flushedLSN is at least pageLSN, so every change on the page image has a durable undo and redo record. The sequence costs about 0.7 ms, inside the 2 ms deadline, and stealing the frame stays legal.",
+        "B": "All 8 frames belong to T14, which still needs more pages to finish, so nothing can ever be evicted and the pool wedges. Refusing to steal also caps every transaction at the size of the buffer pool.",
+        "C": "A record in the log buffer is still only in memory. If power fails after the page write and before the flush, disk holds T14's uncommitted change with no durable record of how to undo it.",
+        "D": "Finishing both inside the deadline does not fix their order. If the page write lands and power fails before the log flush completes, the change on disk has no log record, which is exactly the unrecoverable state."
+      },
+      "invariant_rationale": "A page image may reach disk only when the log is durable through that page's pageLSN: pageLSN must not exceed flushedLSN at the moment of the write. Commit status is irrelevant, because the durable log is what lets recovery undo a stolen page."
+    },
+    {
+      "id": "Q05",
+      "correct": "C",
+      "option_explanations": {
+        "A": "The slowest of six parallel writes is no faster than one write's 3 ms p99, already over the 2 ms limit, and a power cut can land only three of them, leaving a half-applied commit. It also spends 54,000 random writes per second where sequential log writes suffice.",
+        "B": "Up to 10 ms of acknowledged commits, around 90 transactions, sit only in memory. A power cut erases them after clients were told they were durable, violating the survival requirement outright.",
+        "C": "A commit is durable once its commit record is flushed, with no data page written. Each commit waits at most for the flush in progress plus the shared flush that carries it, 0.8 ms, and 2,500 flushes of up to 64 records cover 9,000 commits per second. The background writer's 6,000 coalesced page writes per second fit inside the volume's 20,000.",
+        "D": "The device completes one flush every 0.4 ms, at most 2,500 per second. With 9,000 commits per second each demanding its own flush, the queue grows by 6,500 per second and latency rises without bound."
+      },
+      "invariant_rationale": "Durability of a commit requires only that its commit record be on stable storage; data pages can follow later because redo can rebuild them. Since one flush hardens every record before it, batching commits per flush decouples throughput from flush latency."
+    },
+    {
+      "id": "Q06",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Ignoring the batch's records does not remove its changes from the 150,000 pages already stolen to disk. Without before-images recovery cannot restore the old prices, so a crash leaves a half-applied batch visible.",
+        "B": "400,000 pages of 32 KB need about 12.8 GB against the 8 GB cap, and the limit only moves: next quarter's larger batch fails the same way. Transaction size stays bounded by memory.",
+        "C": "Chunked commits destroy the all-or-nothing requirement: a crash after chunk 120 leaves 1.2 million rows repriced and 1.8 million not, with every committed chunk permanent.",
+        "D": "Stealing puts uncommitted data on disk, so each such change needs a durable record of how to reverse it. Before-images plus the log-first write order let recovery undo every stolen page of the unfinished batch."
+      },
+      "invariant_rationale": "Writing uncommitted changes to disk is safe only if undo information for them is durable first. Redo-only logging supports deferring page writes past commit, while stealing pages before commit additionally demands before-images that reach the log ahead of the page."
+    },
+    {
+      "id": "Q07",
+      "correct": "C",
+      "option_explanations": {
+        "A": "LSN 310 assumes slot 4 is filled; without LSN 300 it lands on a page in a state that never existed. T7's pages already on disk also keep its changes, since nothing rolls them back.",
+        "B": "Re-applying records to pages that already contain them corrupts any record that is not idempotent, such as slot inserts and increments, and scanning from the start of the retained log wastes the 60 s budget.",
+        "C": "Comparing each LSN with pageLSN applies exactly the missing changes, so page 12 gets LSN 300 then 310 in order. With history repeated, undo meets T7's changes exactly where it expects them and can log their reversal.",
+        "D": "Undo would run before the pages hold what is being undone: page 12 at pageLSN 290 has no slot 4 entry to remove. Before-images laid over pages in unknown states can also overwrite later changes by committed neighbours."
+      },
+      "invariant_rationale": "Recovery first repeats history: it reapplies every logged change missing from a page, committed or not, using pageLSN to decide. Only from that exact pre-crash state is undo of unfinished transactions well defined, because each log record was written against that state."
+    },
+    {
+      "id": "Q08",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Undoing compensation records re-applies work that must then be undone again. Each further crash makes the chain longer, so rollback effort and log volume grow with every failure and may never finish.",
+        "B": "LSN 100 has not been reversed. Ending the transaction here leaves 500 of an uncommitted transfer permanently in the balance, visible to every later reader.",
+        "C": "The undo-next pointer records how far rollback has progressed. Resuming at LSN 100 subtracts only the remaining 500; compensation records are redone but never undone, so repeated crashes cannot reverse the same update twice.",
+        "D": "The page at pageLSN 310 already reflects the reversal of LSN 180 and 140. Subtracting 50 and 200 again takes the balance 250 below its correct value, and each additional crash repeats the error."
+      },
+      "invariant_rationale": "Rollback progress must itself be durable. Each compensation record points to the next record still to be undone, and compensation records are redo-only, so after any number of crashes every original update is reversed exactly once."
+    },
+    {
+      "id": "Q09",
+      "correct": "B",
+      "option_explanations": {
+        "A": "A slot-level delta is only meaningful against a consistent page. The damaged page mixes two versions and its pageLSN describes only the first half, so the comparisons and the slot offsets are both wrong.",
+        "B": "An intact full image gives redo a consistent base that does not depend on the damaged copy, and later deltas apply on top of it. One interval writes at most 2.4 GB, so the retained 6 GB always spans the two newest checkpoints and still holds the image taken after the last completed one.",
+        "C": "A tear happens inside one 16 KB write that spans four sectors; a flush afterwards cannot make that write atomic. The cost is also severe: one flush per page instead of one per batch.",
+        "D": "The log holds only the last 6 GB, so the page's early history was truncated long ago. Even with a complete log, replaying years of deltas for one page would blow any restart budget."
+      },
+      "invariant_rationale": "Delta redo needs a base page that is internally consistent. When a page write is larger than the device's atomic unit, the engine must keep an intact copy elsewhere before overwriting in place, so a torn write can always be replaced before deltas are applied."
+    },
+    {
+      "id": "Q10",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Redo needs the log from the oldest recLSN, 41,200, and rolling back T3 needs its chain back to 38,750, so the minimum of the three bounds keeps both possible. Finishing T3 alone raises the floor to 41,200; to advance truncation past 41,200, page 7 must be flushed as well.",
+        "B": "The checkpoint lists what is needed; it does not replace it. Page 7 still needs redo from 41,200 and T3 needs undo records back to 38,750, all of which lie below 50,000.",
+        "C": "Redo would be safe, but T3's records between 38,750 and 41,200 would be gone. If T3 aborts or the system crashes, those updates cannot be rolled back and stay in the database uncommitted.",
+        "D": "Flushing page 7 moves only the redo bound. T3 is still active with records from 38,750, so cutting at 48,900 deletes the before-images needed to roll it back."
+      },
+      "invariant_rationale": "The log must retain everything recovery could still read: redo starts at the oldest recLSN of any dirty page, and undo may walk back to the first record of the oldest active transaction. The truncation point is the minimum of those and the checkpoint start."
+    },
+    {
+      "id": "Q11",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Replay would be bounded, but writers would block for about 4 s out of every 30 s. That is a stall on roughly 13% of the timeline against a 50 ms p99 target.",
+        "B": "Redo begins at the oldest recLSN, so holding it within 1 GB of the tail bounds replay to 25 s at 40 MB/s; with under 1 s of analysis and at most 3 s of undo, restart takes 29 s. The volume can flush as fast as the log grows, so the writer keeps pace, and fuzzy checkpoints never block writers.",
+        "C": "A fuzzy checkpoint records the dirty page table but cleans nothing. The hot pages are never evicted, so their recLSN stays minutes old and redo still starts there, far beyond 30 s of log.",
+        "D": "Records below the checkpoint are still needed for pages whose recLSN is older and for open transactions. Truncating them makes committed changes on unflushed pages unrecoverable, and the 4 s stalls remain."
+      },
+      "invariant_rationale": "Restart time is set by how much log lies between the oldest recLSN and the tail, not by how recently a checkpoint ran. Checkpoints only bookmark state; a paced page writer is what actually advances the redo starting point."
+    },
+    {
+      "id": "Q12",
+      "correct": "D",
+      "option_explanations": {
+        "A": "This is the behaviour that lost data. Pages dirtied at LSN 64,300 were not flushed, and with an empty table redo starts at 70,000 and never reapplies their committed changes.",
+        "B": "Blocking writers does not make three log writes atomic: power can still fail after the begin record. It also reintroduces checkpoint stalls for every transaction while the tables are written.",
+        "C": "Scanning 180 GB at 40 MB/s takes 75 minutes, far beyond the 2 minute restart target. It is correct but discards the entire benefit of checkpointing.",
+        "D": "A checkpoint is usable only when complete. Advancing the pointer after the end record is durable means a crash mid-checkpoint falls back to LSN 62,000, whose tables start redo at 61,200, before the pages dirtied at 64,300. Replaying 3.6 GB takes 90 s; with 20 s of analysis and undo, restart takes 110 s."
+      },
+      "invariant_rationale": "The master pointer must always name a checkpoint whose tables are fully on disk. Updating it is the commit point of the checkpoint, so it has to come after the end record is durable; an interrupted checkpoint is then simply invisible to restart."
+    }
+  ]
+}

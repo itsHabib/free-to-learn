@@ -1,0 +1,551 @@
+{
+  "schema_version": 2,
+  "slug": "one-file-world",
+  "order": 20,
+  "title": "Build a World in One File: Procedural 3D & Frame Budgets",
+  "summary": "Frustum positive-corner culling, seeded ridged-noise terrain, seamless float32 ocean slopes, droplet hydraulic erosion, plot-shuffled GPU instancing, boid steering, and 16.7 ms resolution scaling.",
+  "url": "https://freetolearn.world/one-file-world.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-sixteen-milliseconds-and-the-view-cone",
+      "title": "16.7 Milliseconds and the View Cone: Skipping Invisible Ground",
+      "read_minutes": 4,
+      "stakes_hook": "Turn toward the harbour and half a beach disappears. Your phone has about 16.7 milliseconds to draw each picture if you want 60 pictures a second. It can save time by skipping whole tiles of land. A tile that still touches the screen edge must stay. How far does this beach tile reach onto the screen?",
+      "diagram_ascii": "                      screen edge\n     off screen       |       on screen\n    [-----------o-----|-----]     beach tile seen from above\n   -6          -2     0    +2     metres across the edge\n                o = middle of tile",
+      "mental_model": [
+        {
+          "label": "The screen edge cuts through a box",
+          "explanation": "Wrap each ground tile in a box tall enough to hold its cliffs. Each of the six flat boundaries of the view gives a point a score. Zero touches the boundary. Positive is inside that boundary. The six boundaries together form the frustum."
+        },
+        {
+          "label": "Ask which corner reaches farthest in",
+          "explanation": "For a plane with score a*x + b*y + c*z + d, pick x with a > 0 ? x1 : x0, where x0 and x1 are the low and high ends. Do the same for y and z. This positive corner gives the largest possible score for that plane. The renderer can skip the box if that score is negative for any plane."
+        },
+        {
+          "label": "Turn the world into a screen view",
+          "explanation": "Two 4-by-4 matrices transform positions: the view matrix measures from the eye (+x right, +y up, -z ahead), and the projection matrix produces clip coordinates [x, y, z, w] where visible points satisfy -w <= x, y, z <= w. A lantern 6 m right and 20 m ahead [6, 0, -20, 1] gets x = 6 and w = 20, placing x / w = 0.30 right."
+        },
+        {
+          "label": "Read a boundary from two rows",
+          "explanation": "In the combined matrix (projection times view), subtracting row one from row four gives the right plane (w - x = 14 for the lantern); all six walls use w ± x, w ± y and w ± z. A depth buffer stores each pixel's closest surface distance so near objects hide far ones; pushing the near plane (the front cutoff distance) outward gives distant surfaces finer depth spacing."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const x0 = -6, x1 = 2;\nconst centre = (x0 + x1) / 2;\nconst skip = centre < 0;\nconsole.log(skip);",
+        "question": "Which decision does this code print, and how much beach inside the screen disappears with it?",
+        "why_intuition_fails": "It prints true. The middle lies two metres outside, yet sand extends two metres inside. A point can tell you where the middle sits. To skip this whole tile you need evidence about its farthest reach."
+      },
+      "one_variable_flip": {
+        "change": "Replace centre with x1 in the comparison for this edge, where x increases inward.",
+        "before_after": "The old test skipped the tile. Its most inward coordinate is +2, so the revised comparison keeps it for drawing.",
+        "mental_model_check": "At the opposite edge, suppose the score is 5 minus x. Which end of a box from 4 to 9 gives the largest score?",
+        "expected_insight": "Choose 4. Subtracting the smaller coordinate gives +1, so some of this box can still contribute. Each plane chooses its own most inward corner."
+      },
+      "transfer_check": {
+        "prompt": "A map viewer drops road segments west of its display. A road runs from 12 metres west to exactly the western boundary. Which comparison keeps a possible touch at the edge?",
+        "answer_key": "Measure eastward distance from the boundary. The largest endpoint score is zero. Reject the whole segment only when its largest score is strictly below zero, so a touch survives."
+      },
+      "takeaways": [
+        "A negative maximum on any one plane rules out the entire box.",
+        "Keeping a questionable box costs drawing time. Discarding a visible box leaves a hole."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-mountains-and-coastlines-from-a-seed",
+      "title": "Mountains From a Single Seed: Ridged Noise and Slope Damping",
+      "read_minutes": 5,
+      "stakes_hook": "Two friends load island 7 from opposite ends. Both should find the same notch above the harbour even if one phone builds the western hills first. Trace the three samples below. Which spot becomes the crest once the map folds at zero?",
+      "diagram_ascii": "walk across hill       left       middle       right\nsmooth sample n        -0.5          0          +0.5\nfold 1 - abs(n)         0.5          1           0.5\nsquare the fold        0.25          1          0.25",
+      "mental_model": [
+        {
+          "label": "Give each grid point an address",
+          "explanation": "Mix two integer grid coordinates and an island number, the seed, into an integer with a hash function. Each address gets a repeatable slope. Blend slopes between grid points to make a smooth, varying height called noise. Calling Math.random() for the next slope ties a hill to when you visit it."
+        },
+        {
+          "label": "Fold a smooth crossing into a crest",
+          "explanation": "Take a smooth sample n between -1 and +1. Folding it with r = 1 - Math.abs(n) puts the peak at zero. Squaring r lowers its flanks while the peak stays at one. The island sharpens the input first, using Math.min(1, 2.1 * Math.abs(n)) as the amount to subtract."
+        },
+        {
+          "label": "Let the broad hill set the detail budget",
+          "explanation": "Each finer layer, or octave, doubles the frequency and halves the weight. Track the accumulated slopes across and along the map. Square each slope and add the two squares to get grad², a measure of steepness. Multiply a layer by 1 / (1 + 1.6 * grad²) so little teeth contribute less where the hillside already rises steeply."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const n = [-0.8, 0, 0.8];\nconst ridge = n.map(value => (1 - Math.abs(value)) ** 2);\nconsole.log(ridge.indexOf(Math.max(...ridge)));",
+        "question": "Which index holds the highest point, and what happens to the two samples on either side?",
+        "why_intuition_fails": "The middle sample, index 1, wins. Both outer samples fold to about 0.2 and square to about 0.04. Following the highest original noise value would place the summit on the right and lose the narrow crest at the crossing."
+      },
+      "one_variable_flip": {
+        "change": "Hold the folded height and octave weight fixed. Raise grad² from zero to one.",
+        "before_after": "A detail contribution of 0.26 on level ground becomes 0.26 divided by 2.6, or 0.10, on this slope.",
+        "mental_model_check": "With the same seed, would walking up to the ridge from the other shore reverse this change?",
+        "expected_insight": "The discount comes from slopes evaluated at map coordinates. The order the player discovers those coordinates leaves both the ridge and its fine detail unchanged."
+      },
+      "transfer_check": {
+        "prompt": "A sound editor previews a gull call midway through a tour, then plays the tour from the start. How could the same call reproduce its opening pitch on both visits?",
+        "answer_key": "Assign the call a stable event number. Mix that number with the tour seed and start its pitch sequence there. Additional calls heard earlier can then consume their own numbers independently."
+      },
+      "takeaways": [
+        "Key random choices to stable locations when regions can load in any order.",
+        "A fold locates a crest at a crossing, and squaring narrows its shoulders.",
+        "Slope damping preserves small variations on flats while quieting rough detail on cliffs."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-seamless-ocean-tiles-and-fresnel-water",
+      "title": "Seamless Ocean Tiles: Wrapped Wave Slopes and Grazing Mirrors",
+      "read_minutes": 5,
+      "stakes_hook": "At sunset a bright ruler-straight line follows the edge of every square of water. Each square repeats the same patch of waves. Follow the arrows to the sample just left of zero. The direction the water tilts there decides where it will reflect the sun.",
+      "diagram_ascii": "previous copy       water patch             next copy\n        2   3   |   0   1   2   3   |   0   1\n            ^       x   ^\n            L           R     tilt at x uses R minus L",
+      "mental_model": [
+        {
+          "label": "Close the pattern, then close the neighbours",
+          "explanation": "Fit a whole number of wave cells across n samples. For five cells, the last cell's far corner is number 5. Wrap its address to 5 % 5 = 0 before hashing, so it meets the first cell. Wrap height indices separately. At column zero the neighbours are one and n minus one. Adjacent edge columns can legitimately differ in height."
+        },
+        {
+          "label": "Small changes of tilt move bright reflections",
+          "explanation": "A central difference estimates tilt from the heights on opposite sides. Store both tilt components in a Float32Array. A shader, the program that colours the water, uses them to aim the reflection. With only 256 levels an 8-bit slope can snap a glint between directions. Average two-by-two patches into smaller copies called mip levels so distant pixels see broad waves."
+        },
+        {
+          "label": "Look along the surface",
+          "explanation": "Looking down reveals more of the water below. Looking almost level across it, a grazing angle, gives the reflection a larger share. This change with angle is Fresnel reflection. Blend sky colours as amounts of light, called linear values. The display curve converts those amounts into numbers a screen expects. Apply it once at output."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const h = [0.5, 0.6, 0.4, 0.8];\nconst x = 0, n = h.length;\nconst left = h[Math.max(0, x - 1)];\nconst right = h[(x + 1) % n];\nconsole.log(Math.sign(right - left));",
+        "question": "Does this edge appear to tilt up or down toward the right, and which tilt would a second copy of the patch actually give?",
+        "why_intuition_fails": "The code prints +1 because it measures from 0.5 to 0.6. Across the join the left neighbour is 0.8, so the true difference is negative. Lighting reads that wrong direction every time the patch repeats."
+      },
+      "one_variable_flip": {
+        "change": "Replace the left lookup with h[(x - 1 + n) % n].",
+        "before_after": "The left sample now comes from column three. The difference goes from +0.1 to -0.2 at the join.",
+        "mental_model_check": "Would storing the slope grid as 32-bit decimals instead of 8-bit numbers repair the old positive sign?",
+        "expected_insight": "Higher number precision only preserves smaller differences. It would faithfully store the wrong positive tilt until the neighbour lookup wraps across the join to column three."
+      },
+      "transfer_check": {
+        "prompt": "A weather map estimates eastward temperature change around the globe. Which readings should its first longitude column use, and how would you detect an artificial line at that longitude?",
+        "answer_key": "Use the next column east and the final column to the west. Rotate the column numbering and compare the calculated changes at the same geographic locations. A line that follows the numbering exposes the boundary error."
+      },
+      "takeaways": [
+        "Repeat the underlying lattice and wrap the neighbours used to measure its slopes.",
+        "Store enough slope precision for the smallest reflection changes you want to show.",
+        "A low viewing angle gives the reflected sky a larger share of the water colour."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-raindrops-that-carve-valleys",
+      "title": "Raindrops That Carve Valleys: Carrying Capacity and Bounded Cuts",
+      "read_minutes": 4,
+      "stakes_hook": "Send a drop down a hillside and a pinhole appears where a shallow channel should be. The next point on its path is only two centimetres lower. Follow the soil through one step and decide how much the drop can safely pick up.",
+      "diagram_ascii": "here 1.00 m  o----> next 0.98 m\nfall = +0.02 m       soil on board = 0\nrequested cut = 0.12\nground gives up ?    drop gains ?",
+      "mental_model": [
+        {
+          "label": "A moving drop has room for a load",
+          "explanation": "Call current height minus next height the fall. Faster water, more water and a steeper descent each increase capacity: room = Math.max(fall, 0.02) * speed * water * CARRY, where CARRY tunes carrying capacity. The small 0.02 floor keeps capacity from vanishing on level ground."
+        },
+        {
+          "label": "Share a deposit among four corners",
+          "explanation": "Going uphill, lay down the smaller of the rise and the soil on board. Downhill, when soil exceeds room, settle a fraction of the excess. Share a deposit among the cell's four corners by distance along each axis. These bilinear weights sum to one, so the added height units equal the soil unloaded on this equal-area grid."
+        },
+        {
+          "label": "Limit a cut by the height of the step",
+          "explanation": "For a downhill drop with spare capacity, CUT sets the fraction of that spare room to fill. Cap the total cut at the fall. Spread it over a circular brush of radius 2.4 grid cells. A point's share falls with distance from the centre, and all shares sum to one. A nearly flat step cannot feed a deep hole."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const fall = 0.02, room = 0.6, soil = 0;\nconst CUT = 0.2;\nconst take = (room - soil) * CUT;\nconsole.log(take);",
+        "question": "How many times the fall would this drop remove in total, and would balancing the soil ledger alone catch the mistake?",
+        "why_intuition_fails": "The requested cut is 0.12, six times the fall. You could add all 0.12 to the drop and subtract all 0.12 from the patch. That balances the ledger while permitting a cut much larger than the local descent."
+      },
+      "one_variable_flip": {
+        "change": "Use Math.min((room - soil) * CUT, fall) for the downhill cut.",
+        "before_after": "The brush now shares a total of 0.02 across the ground, and the drop carries away exactly 0.02.",
+        "mental_model_check": "When the next step goes uphill by 0.08 and this drop carries 0.02, how much can it lay down?",
+        "expected_insight": "It can deposit its entire load of 0.02. The uphill branch limits the deposit by both the rise ahead and the contents of the drop."
+      },
+      "transfer_check": {
+        "prompt": "A snowplough moves snow between equal-area map cells. Its hopper has plenty of room but only three centimetres of snow cover the road. Which two checks would reveal a cut below the pavement?",
+        "answer_key": "Check that snow gained by the hopper equals snow lost by the cells, then bound the cut at each cell by its available snow depth. Conservation alone permits a negative snow cover."
+      },
+      "takeaways": [
+        "Capacity sets a desired load and the local descent bounds an individual cut.",
+        "Check the ground and the drop together after every transfer of sediment."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-ten-thousand-trees-flocks-and-frame-scale",
+      "title": "Ten Thousand Trees, Gull Flocks, and the Frame-Time Dead Band",
+      "read_minutes": 6,
+      "stakes_hook": "Fly over ten thousand trees. On a warm phone, half the forest disappears in straight rows, a gull flies into a cliff, and the harbour sign pulses from sharp to blurry. Follow one row of trees below. Which two survive when the drawing budget halves?",
+      "diagram_ascii": "one plot, in planting order    west A  B  C  D east\nfixed chance per tree               .8 .1 .7 .2\nordered by chance                    B  D  C  A\nfirst half drawn                     B  D",
+      "mental_model": [
+        {
+          "label": "Draw copies from a shuffled plot",
+          "explanation": "Instancing sends one tree shape to the graphics processor (GPU) and draws many copies with one call per batch. Each copy supplies a position, size and turn. Group trees by plot and sort each group by a fixed chance between zero and one. For chance below one, key = plot + chance preserves grouping. Planting index breaks ties. At half density draw the first half of each visible group."
+        },
+        {
+          "label": "Give each gull time to turn",
+          "explanation": "A bird steered by local rules is a boid. Within 40 metres it turns toward neighbours' centre (cohesion) and average velocity (alignment). Inside six metres it pushes away (separation), dividing the offset by squared distance plus 0.5 so coincident birds never divide by zero. Sample terrain three seconds along its velocity and steer toward 14 metres of clearance. Keep speed between 9 and 15 metres per second."
+        },
+        {
+          "label": "Wait for four quiet checks",
+          "explanation": "The goal is 16.7 milliseconds per picture, and drawing scale is the fraction of screen width and height rendered into pixels. Every 0.7 seconds the governor checks recent frame time: above 36 ms shrink scale by 18% (floor 0.45); above 21 ms shrink by 7% while scale exceeds 0.7. From 17.6 through 21 ms—the dead band—hold steady. Four consecutive checks below 17.6 earn an 8% increase (capped at 1)."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const checks = [16, 16, 19, 16, 16];\nlet calm = 0, scale = 0.8;\nfor (const ms of checks) {\n  calm = ms < 17.6 ? calm + 1 : 0;\n  if (calm === 4) { scale = Math.min(1, scale * 1.08); calm = 0; }\n}",
+        "question": "At scale 0.8, does this run earn a sharper picture, even though four samples are fast?",
+        "why_intuition_fails": "The count ends at two. The middle reading of 19 keeps the drawing scale steady and breaks the run of fast checks. Counting scattered fast readings would spend time on extra pixels while the phone was still settling."
+      },
+      "one_variable_flip": {
+        "change": "Change only the third reading from 19 to 16 milliseconds.",
+        "before_after": "Five fast readings now arrive together. The governor raises scale from 0.8 to 0.864 on the fourth, resets its count, then counts one fresh fast check.",
+        "mental_model_check": "A frame at scale 0.864 takes 22 milliseconds on the next check. What scale does the governor request?",
+        "expected_insight": "It requests 0.864 times 0.93, or 0.80352, and resets the quiet count. The two distinct timing thresholds and the recovery delay keep small fluctuations from repeatedly reversing direction."
+      },
+      "transfer_check": {
+        "prompt": "A replay viewer draws one in four paths from each harbour district. How can it zoom to half the paths without replacing the ones already on screen?",
+        "answer_key": "Give each path a stable score from its district and identifier. Keep a sorted list per district and extend its drawn prefix from one quarter to one half. The previously visible paths remain in the longer prefix."
+      },
+      "takeaways": [
+        "A stable shuffle within each plot gives nested sets of trees at different densities.",
+        "A terrain sample ahead of the flock gives the birds time to begin climbing.",
+        "Hold scale steady inside the dead band and require sustained spare time before raising it."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Camera Matrices, Frustum Culling & Depth Precision"
+      },
+      {
+        "id": "D2",
+        "title": "Seeded Terrain, Ridged Noise & Hydraulic Erosion"
+      },
+      {
+        "id": "D3",
+        "title": "Periodic Water Tiles, Linear Sky Light & Reflections"
+      },
+      {
+        "id": "D4",
+        "title": "GPU Instancing, Boid Flocks & Frame-Budget Scaling"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "A lantern slides when the boat turns",
+        "scenario": "A lantern stays 6 metres to the right of the eye and 20 metres ahead as a boat turns. The camera's view matrix expresses a world point in eye coordinates. Its projection copies eye x, sets w to forward distance, and divides x by w for the screen. With column vectors, which trace should the renderer produce?",
+        "options": {
+          "A": "Apply projection to the world point first, then apply the view matrix to place the lantern at screen x = 0.30.",
+          "B": "Apply view first and projection second, forming projection times view for the combined matrix and placing the lantern at screen x = 0.30.",
+          "C": "Apply view first and projection second, then keep the resulting clip x = 6 as the lantern's horizontal screen coordinate.",
+          "D": "Apply view and projection in that order, then divide by eye z = −20 to place the lantern at screen x = −0.30."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "The last strip of headland",
+        "scenario": "At the right edge of the picture, a plane keeps points where 2x − z + 4 is zero or positive. A headland box spans x from −2 to 3 and z from 8 to 14. All its corners pass the other five planes. Which culling decision keeps the shoreline intact?",
+        "options": {
+          "A": "Reject the headland because its midpoint gives −6 and the other five planes have already accepted the same box.",
+          "B": "Keep the headland because x = 3 and z = 8 give a maximum of 2, so the box reaches inside.",
+          "C": "Reject the headland because x = 3 and z = 14 give −4 at the corner with the largest coordinates.",
+          "D": "Reject the headland because the minimum of −14 at x = −2 and z = 14 places some ground beyond the edge."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "A striped deck two kilometres from shore",
+        "scenario": "Two deck surfaces a few centimetres apart flicker in the distance. The renderer uses ordinary perspective and a fixed 24-bit depth buffer. Its near plane is 0.01 m, its far plane is 2,000 m, and the tour needs objects at view depths between 0.60 m and 1,950 m. Which change improves far depth precision while keeping the tour visible?",
+        "options": {
+          "A": "Move the near plane out to 0.50 m and leave the far plane at 2,000 m for the whole tour.",
+          "B": "Move the near plane in to 0.005 m and retain the far plane so the camera can see closer detail.",
+          "C": "Pull the far plane back to 1,000 m and keep the near plane fixed to tighten the stored depth range.",
+          "D": "Raise the output resolution on both axes while keeping the present clipping distances and the same depth buffer format."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "Two boats approach the same island",
+        "scenario": "With seed 41, one boat asks for the west terrain tile first and another asks for the east tile first. To build smooth hills, both tiles blend values at grid corners. They share the corner at world coordinates (128, 64). Each boat can discard and rebuild either tile. Which scheme makes that corner agree across boats, tile edges and rebuilds?",
+        "options": {
+          "A": "Seed a single random stream with 41 on each boat, then draw the next lattice value whenever a tile requests a corner.",
+          "B": "Hash the tile's local corner coordinates with 41 and reset the local coordinates to zero at the start of each tile.",
+          "C": "Hash 41 with the integer world coordinates of each lattice corner and interpolate those repeatable corner values within each cell.",
+          "D": "Give each tile its own random stream seeded from its tile number and 41, then sample its corners in a fixed order."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "A ridge and its fine grain",
+        "scenario": "In a terrain probe, three neighbouring samples of signed, normalized noise are −0.5, 0 and +0.5. The ridge shape squares one minus the magnitude of each sample. A finer layer of unit amplitude then meets a hillside whose accumulated slope magnitude is 2. Its damping divisor is 1 + 1.6 times the squared slope. Which trace fits both steps?",
+        "options": {
+          "A": "The ridge reads 0.25, 0, 0.25 and the fine layer is reduced to about 0.135 of its original amplitude.",
+          "B": "The ridge reads 0.25, 1, 0.25 and the fine layer retains about 0.238 of its original amplitude.",
+          "C": "The ridge reads 0.50, 1, 0.50 and the fine layer falls to about 0.135 of the amplitude on flat ground.",
+          "D": "The ridge reads 0.25, 1, 0.25 and the fine layer falls to about 0.135 of its original amplitude."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "A raindrop crosses a saddle",
+        "scenario": "A drop carries 0.04 units of sediment downhill. Its carrying capacity would allow a cut of 0.10 after the erosion rate is applied, but the ground falls by only 0.03. Its next step climbs by 0.02. Ground changes are spread with weights that sum to one. What load and net ground change should these two steps leave?",
+        "options": {
+          "A": "The drop ends with 0.12 units and the ground loses 0.08, after the full capacity request is cut and the uphill rise is filled.",
+          "B": "The drop ends with 0.07 units and the ground loses 0.03, because a step with negative fall pauses all material exchange.",
+          "C": "The drop ends with 0.05 units and the ground loses 0.01, after a bounded cut followed by deposition on the uphill step.",
+          "D": "The drop ends with 0.02 units and the ground gains 0.02, because the downhill step adds no soil until the drop climbs again."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "A seam on the first water column",
+        "scenario": "A row of a repeating 64 by 64 water tile has heights 0.50, 0.20 and 0.30 at columns 63, 0 and 1. The shader's stored horizontal slope is four times the right height minus four times the left height. Which construction gives the correct slope at column zero and makes the height pattern itself repeat?",
+        "options": {
+          "A": "Fit five whole lattice cells across the tile, wrap lattice corners modulo five, and use columns 63 and 1 to get −0.80.",
+          "B": "Fit five whole lattice cells across the tile, wrap lattice corners modulo five, and use columns 0 and 1 to get +0.40.",
+          "C": "Fit five and a half lattice cells across the tile, wrap sample columns at 64, and use columns 63 and 1 to get −0.80.",
+          "D": "Fit five whole lattice cells across the tile, wrap lattice corners modulo five, and average columns 63 and 0 to estimate a slope of +0.35."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "The sunset swatch that turned pale",
+        "scenario": "A sunset test blends two red-channel light values, 0.04 and 0.36, at equal weight. Both inputs measure linear light, and the display expects brightness encoded once with a square root. Because both the sky blend and a final output pass applied a square root, a captured pixel reads 0.669. Which edit restores the intended red value to within 0.001?",
+        "options": {
+          "A": "Encode the endpoints separately, average their display values, and write the resulting red value of 0.400 straight to the display.",
+          "B": "Average the two light values and write red 0.200 directly to the screen with both display conversions bypassed.",
+          "C": "Encode the endpoints, average their display values, then encode the blend again for a final red value of about 0.632.",
+          "D": "Average the two input samples in linear light to get 0.20, then apply one display conversion to write red at about 0.447."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "Terraces in a harbour reflection",
+        "scenario": "A boat crew compares a view looking straight down at the water with one skimming across it. The sky stays fixed. In a close view where individual texture samples are resolved, the sky reflection breaks into bands only after a slope texture is rounded to 256 levels. Which change addresses those bands and keeps the water's change in reflectivity with viewing angle?",
+        "options": {
+          "A": "Keep the 256 slope levels and raise the sky reflection to the same strength for the overhead and grazing views.",
+          "B": "Store the slope samples in float32 before they reach the reflection shader, and give reflected sky a greater share as the sightline approaches the surface.",
+          "C": "Store the slope samples in float32 and make the strongest reflection appear where the sightline points straight down into the water.",
+          "D": "Keep the 256 slope levels and average the reflection strength over both viewing angles before shading either photograph."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "Half a forest on a phone",
+        "scenario": "Two visible plots contain 5 and 7 trees. A third plot with 20 trees is outside the view. Each visible plot uses one instanced draw of the same tree mesh. The phone should keep 50% of each visible plot, rounding each count to the nearest integer with halves rounded up. Which plan avoids clearing one side of a grove?",
+        "options": {
+          "A": "Shuffle all 32 trees together and submit the first 16, testing each selected tree against the visible plots before drawing it.",
+          "B": "Cull the third plot, shuffle the other 12 together and draw the first six as a single evenly distributed sample.",
+          "C": "Cull the third plot and take three and four trees from the original planting rows, submitting those two prefixes in separate draws.",
+          "D": "Cull the third plot, rank by seeded chance within each remaining plot, and submit prefixes of three and four trees in two draws."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "Gulls approach the sea cliff",
+        "scenario": "A gull flies east at 12 metres per second at a height of 25 metres. Its neighbours are 5, 39 and 42 metres away. The flock senses to 40 metres and separates below 6. Ground level is zero here and rises to 30 metres at the three-second lookahead point. Which steering inputs should this step use with 14 metres of clearance?",
+        "options": {
+          "A": "Use the first two neighbours for centring and alignment, repel the nearest, and climb toward clearance above the 30 metre cliff.",
+          "B": "Use all three neighbours for centring and alignment, repel the nearest, and hold height because the ground beneath the bird is clear.",
+          "C": "Use the first two neighbours for centring and alignment, repel both, and climb toward clearance above the cliff 36 metres ahead.",
+          "D": "Use only the nearest neighbour for centring and alignment, repel that neighbour, and wait to climb until the ground below exceeds 11 metres."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "A governor log after a slow frame",
+        "scenario": "The harbour starts at render scale 0.80 with three consecutive calm checks. The next averaged frame times, in order, are 19, 17, 17, 17, 17 and 38 ms. The governor counts checks below 17.6, raises scale by 8% on the fourth, holds through 21 and cuts by 18% above 36. Which log should the operator see?",
+        "options": {
+          "A": "Scale rises to 0.864 at the first 17 ms check and drops to about 0.708 at the last check because 19 preserves the streak.",
+          "B": "Scale falls to 0.744 at 19 ms, rises to about 0.804 at the fourth 17 ms check, then drops to about 0.659.",
+          "C": "Scale holds at 0.80 through the first three 17 ms checks, rises to 0.864 on the fourth, then drops to about 0.708.",
+          "D": "Scale stays at 0.80 through all four 17 ms checks and drops to 0.656 at the last check because recovery needs another calm sample."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "tier": "Core Mechanism Lab",
+      "title": "Shoreline Chunks Pop Out at the Screen Edge: Frustum Plane Extraction and Positive-Corner Culling",
+      "pager_alert": "Turn toward the lighthouse and the last strip of beach vanishes while you can still see the surf beside it. A buoy straight ahead stays put. The harbour crew recorded the six boundaries of the picture and a box around each patch of land. Use those records to decide which patches the renderer can safely skip. Start with the headland that reaches from 5 to 10 metres right of the eye at its deepest edge, exactly 5 metres ahead. In the workspace created by ftl jam one-file-world --case 1, verify.test.mjs holds the survey and solution.mjs makes the decision. Run ftl verify there to see which checks fail.",
+      "observable_symptom": "The right edge of the headland disappears before its last point leaves the picture. Panning the same distance to the left makes the opposite shore disappear.",
+      "socratic_rules": [
+        "Sketch the view from above and mark the closest visible point of the failing headland before editing solution.mjs.",
+        "Compare the fast box decision to the survey that projects all eight corners. Record the first box on which their decisions differ.",
+        "Run ftl verify after your change and show one tile that still gets skipped and one that now stays visible."
+      ],
+      "socratic_nudges": [
+        "What reading does a point exactly on the right wall of the view give?",
+        "If a point in the headland is inside that wall, what would it take to prove the entire headland is outside?",
+        "Which end of each coordinate interval gives the largest reading when the plane coefficient changes sign?"
+      ],
+      "invariants": [
+        "[INV-1] A buoy straight ahead stays visible and a tile behind the eye is culled",
+        "[INV-2] Six world-space plane readings equal the six clip-space margins",
+        "[INV-3] A headland touching or crossing either side of the picture survives",
+        "[INV-4] Near and far cuts keep the last point of contact at either depth limit",
+        "[INV-5] Only one plane with all corners outside can discard a box",
+        "[INV-6] The shoreline survey retains the same tile coordinates as the corner survey"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "cd2604d2506e2b90c42335f5243a352e81e90cfd805e03fa672b3f568f0f1434"
+    },
+    {
+      "id": "case-2",
+      "tier": "Fault Diagnosis Lab",
+      "title": "Razor Seams on the Harbour Water and Spike Pits on Eroded Hillsides",
+      "pager_alert": "The harbour reflection has a straight crease every 32 water samples. Rebuilding the waves with the same seed reproduces the crease. Inland, a drop descending just 0.125 metres removes 0.975 units of ground. On the next tour a nearly empty drop climbs a bank and leaves more soil than it carried. You have the wave samples and the ground heights from one step. Use each to isolate the first wrong number.",
+      "observable_symptom": "Water heights repeat on cue, yet highlights break at the tile edge. A steep-to-shallow transition leaves a pit and the ground can gain soil during an uphill step.",
+      "socratic_rules": [
+        "Pick a water sample at the tile edge and write down which two heights are next to it when another copy of the tile touches this one.",
+        "Before changing the erosion code, total the ground and the soil carried by one drop just before and just after an uphill step.",
+        "Repair one observation at a time in solution.mjs. Run ftl verify and name which remaining failure the last edit could not affect."
+      ],
+      "socratic_nudges": [
+        "When a reflected highlight crosses the join, which height lies one sample west of the first column?",
+        "If the drop wants more soil than the distance it will fall, which quantity limits what it can take this step?",
+        "How much of a rise can an uphill drop fill when it carries less soil than that rise? Where should that soil appear?"
+      ],
+      "invariants": [
+        "[INV-1] Replaying a seed reproduces the interior wave heights of the harbour tile",
+        "[INV-2] Slope on either side of a join uses the two adjacent heights in the tiled sea",
+        "[INV-3] The last wave cells return to the seeded lattice at full slope precision",
+        "[INV-4] A climbing or overloaded drop deposits its available share among four corners",
+        "[INV-5] A cut respects the available fall and draws from the weighted 2.4-cell brush",
+        "[INV-6] Ground and carried soil balance after every step of a wet and drying track"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "f5f238dd343089f52530dd87c575d590065c3728a824221e8aa6e6741f66aea3"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Harbour Frame Governor Capstone: Shuffled Plot Instancing, Cliff-Safe Boids, and Dead-Band Resolution Scaling",
+      "pager_alert": "The ferry tour passes its open-water check. On the approach to the harbour, the phone draws half the forest and wipes out whole rows of trees. A wooded point vanishes at the edge of the view, the lead gull flies level until it reaches the cliff, and lettering on the pier pulses between sharp and blurry. Use the recorded flyover to decide which faults change the scene itself and which change the number of pixels used to draw it.",
+      "observable_symptom": "At half density, planting order shows through as stripes. During the turn, the edge grove disappears in one frame, the gull climbs late, and a steady 19 ms average keeps shrinking the picture.",
+      "socratic_rules": [
+        "Start with a four-tree plot. Write down the two records you expect to draw at half density and trace the records actually submitted.",
+        "Keep the forest, flight path and frame-time trace fixed while changing one decision at a time.",
+        "Predict one invariant that should pass after your change, then run ftl verify on the same workspace."
+      ],
+      "socratic_nudges": [
+        "Which trees survive a shorter draw when the planting log was written from west to east?",
+        "If just one treetop still touches the view boundary, which point would tell you it might be visible?",
+        "Where will a gull travelling east at ten metres per second be when it reaches the cliff in three seconds?",
+        "At a steady 19 milliseconds per frame, which observation would justify changing the resolution on the next check?"
+      ],
+      "invariants": [
+        "[INV-1] The open harbour draws both groves and a lone gull cruises level",
+        "[INV-2] Each plot owns an ordered prefix with stable ties and an inclusive world edge",
+        "[INV-3] A plot survives edge contact and each draw covers only its visible prefix",
+        "[INV-4] Neighbour distance and heading steer the flock within its speed limits",
+        "[INV-5] The gull starts climbing before the ridge by sampling both horizontal axes three seconds ahead",
+        "[INV-6] Overload cuts respect both thresholds and the severe lower limit",
+        "[INV-7] Only four consecutive checks with headroom restore sharpness",
+        "[INV-8] A ten-thousand-tree flyover matches a brute-force list of visible trees at half density"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "fcccbe9e860655f7d0798d99f28f4f287109e09fa0a38bf72c4a980566c86fb2"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "A ferry operator wants a harbour tour that opens from one HTML file with no downloaded models or textures. You can draw through WebGL2, the browser's graphics interface. The target is 60 frames per second on a desktop and a mid-tier phone. The tour passes a beach at the edge of the screen, a bright strip of water and 10,000 hillside trees. Sketch what gets built once and what runs each frame. With 16.7 ms to spend, how would you tell which cost to cut on the phone and what visual evidence would you keep?",
+        "required_insights": [
+          "Generate terrain, a packed tree buffer and a repeating wave tile from stable seeds at load time. Record the same seed, route and screen dimensions for repeatable timings on both devices.",
+          "Bound each tile through its full height. For each frustum plane choose the most inward corner. Reject a box only if even that corner is strictly outside. Compare an edge-crossing turn with a run that draws every tile.",
+          "Generate wave heights and wrapped central-difference slopes in Float32Array storage rather than 8-bit steps, then average two-by-two patches into mip levels so distant water calms into a smooth mirror. Compare a glint across a tile join and distant water under motion.",
+          "Reuse the same tree mesh in an instanced draw per visible batch. Sort each plot by a stable chance and shorten its own prefix at lower density. Count draw calls and instances separately.",
+          "Measure frame submission and pixel cost on the same flyover. Compare two drawing scales with fixed geometry. If fewer pixels help, use the 17.6 through 21 ms dead band and require four fast checks for recovery. Count late frames as well as average time."
+        ],
+        "common_handwaves_to_probe": [
+          "Promises a single file while streaming a model, a texture or a script on a cold start.",
+          "Rejects a whole tile using a point at its centre without checking a box that crosses the screen edge.",
+          "Rebuilds tree order each frame, or samples an eight-bit tile more often to fix its lost precision.",
+          "Lowers resolution on a slow frame without checking whether the processor is spending that frame submitting small draws."
+        ],
+        "socratic_follow_up": "At the same instant on the phone, halving each image dimension cuts pixel count by three quarters but frame time stays at 24 ms. What would you count on the tree pass next, and how would you preserve that cliff-edge grove while testing your change?",
+        "cross_domain_mapping": "A map service can build zoom-level tiles once, rule out districts by bounds and shorten a stable list of labels per district. Measure server selection time and client paint time separately before reducing image resolution.",
+        "passing_bar": "Specify what each device generates and reuses, give a sound bound for each visibility or density cut, and use a repeatable device trace to defend the first change."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "After Friday's release, a harbour cliff blinks out during a turn. Straight lines cross the sunset reflection, and the sky itself looks pale even over land. Harbour lettering pulses from sharp to blurry every 1.4 seconds while the logged average stays near 19 ms. You have the previous build, the tour seed and a saved camera path. Design a replay that isolates each symptom, including a way to separate the water seam from the pale sky. What observations would let you close the incident?",
+        "required_insights": [
+          "Freeze the failing pose. Log the cliff box centre score and maximum corner score on every plane. A negative centre with a nonnegative maximum on the suspect plane, and no other rejecting plane, implicates the centre test. Compare pixels against culling disabled.",
+          "Hold the sky and viewing angle fixed. Inspect height and slope samples on both sides of a tile join. Predict the edge derivative from the last and second columns and check the generating lattice closes after one tile. Adjacent texels can legitimately differ.",
+          "Measure a sky-only pixel at the linear blend output and again after the display conversion. Use a known linear grey and a single output curve as a control. Double application brightens midtones even when wave slopes are fixed.",
+          "Log the recent time, old scale, calm count and new scale on every roughly 700 ms check. A stable 19 ms belongs to the hold band. Two alternating decisions give a 1.4 second cycle. Replay threshold crossings and an interrupted fast streak to verify recovery."
+        ],
+        "common_handwaves_to_probe": [
+          "Widens the field of view until the faulty turn looks acceptable and never compares plane scores.",
+          "Paints the first and last water columns the same colour without checking the samples used to compute their slopes.",
+          "Reduces exposure until sunset looks darker and leaves both display conversions active.",
+          "Treats the reported average as proof of oscillation without recording the actual scale decisions."
+        ],
+        "socratic_follow_up": "The seam vanishes under constant water slopes, but a known linear grey patch remains too bright on dry land. Where would you measure before and after the display curve, and what would confirm a second conversion?",
+        "cross_domain_mapping": "Debugging a video player also separates selection, colour conversion and playback control. Freeze a known frame to test geometry and colour. Feed a recorded timing sequence through the controller to reproduce switching independently.",
+        "passing_bar": "Produce a distinguishing measurement and a replayable regression case for the missing cliff, periodic seam, pale sky and timed scale changes. Identify which evidence would falsify each diagnosis."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A request trace collects the timed steps of one request across a fleet. Once traces finish, the collector can afford to keep one quarter of ordinary traces per service each minute and wants to retain rare failures. Kubernetes runs copies of the worker program, called replicas. Its controller keeps adding and removing copies even though the queue stays nearly steady. Adapt the harbour's plot shuffle and resolution governor to these two jobs. When the ordinary trace budget doubles, which records survive, and what evidence would justify changing the replica count?",
+        "required_insights": [
+          "Make sampling decisions on completed traces. Use a canonical service and time window for the bucket, one stable trace identifier across collectors, and a deterministic hash score in [0,1). Sort by bucket and score with a stable identifier tie-break. Every span follows its trace.",
+          "For a fixed completed bucket, keeping the lowest quarter by score gives an exact rounded quota. Extending that prefix to half preserves earlier members if the traces are still buffered. A hash threshold applied online gives nested decisions with an approximate count. Previously discarded data cannot be recovered.",
+          "Reserve a stated budget or policy for rare failures and record selection rates by group. A random prefix of ordinary traces does not guarantee a failure sample or an unbiased aggregate once failures receive special handling.",
+          "Set separate high and low thresholds on a measured load such as backlog per ready worker. Add capacity under sustained load and remove it only after several low checks. Tie the sample window and cooldown to replica startup time. A neutral reading breaks the recovery streak.",
+          "Replay a load burst and a flat, noisy queue with stable inputs. Check retained trace IDs, per-service counts, backlog, request latency and replica changes. A fleet adds capacity when overloaded, whereas the renderer reduces pixel work."
+        ],
+        "common_handwaves_to_probe": [
+          "Uses every fourth arrival, allowing collector order and retries to change which traces survive.",
+          "Keeps individual spans by service score so that one request loses the steps required for a tail diagnosis.",
+          "Promises an exact quota from a fixed probability, or promises to recover discarded traces after a budget increase.",
+          "Copies millisecond thresholds to a fleet with a ninety-second startup time and ignores workers already starting."
+        ],
+        "socratic_follow_up": "Two collectors receive the same trace in opposite span orders. A new replica takes ninety seconds to handle work. What stable identity and time window would keep both the saved trace and the scaling decision reproducible?",
+        "cross_domain_mapping": "A plot becomes a service window and a tree becomes one complete trace. Sorting by bucket then hash gives nested samples. The frame governor's hold band becomes a queue range where worker count stays steady, with recovery paced by measured startup lag.",
+        "passing_bar": "Trace one completed request through selection twice, distinguish exact quotas from a probabilistic threshold, and walk a replica controller through noisy steady load and one genuine burst."
+      }
+    ]
+  }
+}

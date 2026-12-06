@@ -1,0 +1,515 @@
+{
+  "schema_version": 2,
+  "slug": "frame-perfect",
+  "order": 16,
+  "title": "Frame Perfect: Deterministic Rollback Netcode Core",
+  "summary": "Make a two-player game respond before the other player's buttons arrive. Repair the match when a guess was wrong, check that two consoles agree and decide when the audience can hear the winning bell.",
+  "url": "https://freetolearn.world/frame-perfect.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-three-late-pictures",
+      "title": "Module 1 — Count the Steps on Two Screens",
+      "read_minutes": 5,
+      "stakes_hook": "Your friend starts on square 0 in a race on two screens. Holding right moves one square per turn. They hold right on turn 1, then let go before turn 2. Your screen keeps moving them right through turn 4 before the news arrives. Count the extra squares and decide which turns to play again so both screens agree on the finish.",
+      "diagram_ascii": "Turn (one picture per turn)    1      2      3      4\nFriend's actual button       right   off    off    off\nYour first guess             right  right  right  right\nStart at 0, add 1 for right, add 0 for off.",
+      "mental_model": [
+        {
+          "label": "Give each turn a number",
+          "explanation": "A frame is a numbered game turn. Its input is what the player does with the button, such as holding it down or letting go. A message about turn 2 still belongs to that turn even if your screen has drawn picture 4."
+        },
+        {
+          "label": "Keep what the screen used",
+          "explanation": "Keep a log, a list of the button your screen used on each turn. The release is the moment your friend let go. When that news arrives, find the first turn where the log shows the wrong button. To replay, run the turns again from that point."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "start = 0\nused   = [right, right, right, right]\nactual = [right, off,   off,   off]\nmove once for each right",
+        "question": "After four turns, where does each walk (the path across the squares) finish, and which turn first needs a different move?",
+        "why_intuition_fails": "Your screen reaches 4 and the other reaches 1. The first step was right on both screens. Releasing now stops future travel but leaves the three extra steps already recorded."
+      },
+      "one_variable_flip": {
+        "change": "Move only the release from turn two to turn three.",
+        "before_after": "The guessed finish stays at 4. The actual finish moves from 1 to 2, and the first different move shifts one turn later.",
+        "mental_model_check": "Which position can both screens still reuse just before the new release?",
+        "expected_insight": "Both screens agree on position 2 after the second step. A repair may start there because every earlier move used the same button on both screens."
+      },
+      "transfer_check": {
+        "prompt": "A scoreboard shows one point per completed lap. A scorer learns three reports late that lap two was void. Which part of the running total needs another look?",
+        "answer_key": "Keep the total just before lap two, then recompute each later displayed total from the corrected lap record. Real runners keep their finish times even as the reported standings change."
+      },
+      "takeaways": [
+        "Record the input a turn actually used so a later arrival can be compared with its guess.",
+        "Changing the current button cannot undo distance already added on earlier turns."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-held-buttons",
+      "title": "Module 2 — Tell a Held Button from a Fresh Press",
+      "read_minutes": 5,
+      "stakes_hook": "Mira holds jump on turn 20. Her next 3 messages arrive late. Her opponent sees four launches for one press, even though the jump button appears down in every picture. Find the extra launches in the button history.",
+      "diagram_ascii": "turn               19    20    21    22    23\nbutton             up   down  down  down  down\nlaunch              .    yes    .     .     .",
+      "mental_model": [
+        {
+          "label": "Predict a held value",
+          "explanation": "When a turn has no message, carry forward the last button state used on a preceding turn. Keep its guessed status so a later message can confirm or replace it."
+        },
+        {
+          "label": "Compare neighbors",
+          "explanation": "A press is a change from up to down between consecutive turns. If turn 22 changes after turn 23 has run, the press on turn 23 must be derived again."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "turn:    20    21    22    23\nheld:   down  down    up  down\nbefore turn 20: up\nlaunch when previous is up and current is down",
+        "question": "Which turns launch Mira, and what would a recording of just the last button value hide?",
+        "why_intuition_fails": "Turns 20 and 23 launch her. A final value of down cannot tell you how many times Mira pressed jump. The release during turn 22 separates two stretches of holding the button."
+      },
+      "one_variable_flip": {
+        "change": "Change only the confirmed button on turn twenty-two from up to down.",
+        "before_after": "The four turns now form one hold. Two launches become one launch on turn 20.",
+        "mental_model_check": "Why can a correction to turn twenty-two remove a launch on the following turn?",
+        "expected_insight": "A launch depends on a pair of adjacent turns. Replacing the earlier value changes the pair even when the later message still says down."
+      },
+      "transfer_check": {
+        "prompt": "A temperature monitor starts below its limit and pages once on each upward crossing. Its next two readings appear high until a delayed low reading arrives between them. Which pages belong on the corrected chart?",
+        "answer_key": "The first high earns one page. The delayed low makes the second high a new upward crossing, earning a second page. The corrected chart can record both events, while the operator needs a separate policy for delivering a late page."
+      },
+      "takeaways": [
+        "Carry a held button through a gap and derive each press from neighboring turns.",
+        "Keep guessed and confirmed values distinguishable even when both happen to be identical."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-snapshots",
+      "title": "Module 3 — Restore the Moment Before the Mistake",
+      "read_minutes": 5,
+      "stakes_hook": "Two carts reach mark 10 together. One is coasting at 3 marks per turn and the other at 1. Their pictures match. When a late message forces a replay, loading a picture of the track leaves the next move undecided.",
+      "diagram_ascii": "before turn 8: mark 10, speed 3\ninput: brake one unit -> speed 2\nafter turn 8: mark 12, speed 2",
+      "mental_model": [
+        {
+          "label": "Save a restart point",
+          "explanation": "A snapshot stores every fact the next game step reads, including speed and any button carried across a gap. Label each snapshot by the next turn it can run."
+        },
+        {
+          "label": "Use the same arithmetic twice",
+          "explanation": "Measure movement in whole marks and use one fixed-duration step each turn. Both peers must also agree on update order, rounding, bounds and any source of changing values."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "snapshot before 8 = (mark 10, speed 3)\ninput on 8 = brake by 1\nspeed = max(0, speed - 1)\nmark = mark + speed",
+        "question": "If a restore quietly gives the cart speed zero, where does each run finish after braking once?",
+        "why_intuition_fails": "The complete restart finishes at mark 12. The incomplete one finishes at 10 because braking cannot push its speed below zero. Both began at the same mark, so checking only the first picture misses the defect."
+      },
+      "one_variable_flip": {
+        "change": "In the restart record, replace the default speed with its saved value of three.",
+        "before_after": "The next mark changes from 10 to 12 with the same brake command and turn number.",
+        "mental_model_check": "Which fields would you add if the next turn also consults a five-turn boost timer?",
+        "expected_insight": "The snapshot needs the remaining boost time and any value deciding how it changes. A replay is reproducible only when every input to the next transition is known."
+      },
+      "transfer_check": {
+        "prompt": "A billing service rebuilds tomorrow's balance from tonight's record. Two accounts owe the same amount, but only one is accruing interest. Which information must survive the restart?",
+        "answer_key": "Record the rate, accrual schedule and rounding state alongside the balance. Identical balances can imply different next charges, just as equal positions can conceal different speeds."
+      },
+      "takeaways": [
+        "Label a saved state by its exact boundary so a correction never starts after the mistaken move.",
+        "Check every field the following turn reads, including values that nobody can see on screen."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-repair-window",
+      "title": "Module 4 — Fit the Repair Inside the History You Kept",
+      "read_minutes": 5,
+      "stakes_hook": "A console has room for 4 saved turns. Its next turn is 12, and a delivery corrects both turns 8 and 10. If the console writes one more picture before doing the repair, the only copy of the start of turn 8 may disappear.",
+      "diagram_ascii": "slot number       0       1       2       3\nbefore turn       8       9      10      11\ncorrections       *               *\nreplay            8 ----> 9 ----> 10 ----> 11",
+      "mental_model": [
+        {
+          "label": "Choose the earliest change",
+          "explanation": "Compare the whole delivery with the inputs actually used. Restore immediately before the earliest disagreement, then run every affected turn in order using all known corrections and saved local inputs."
+        },
+        {
+          "label": "Reuse a slot deliberately",
+          "explanation": "A ring uses a fixed set of storage slots again and again. Before writing turn 12 over turn 8, check that no missing input still needs that restart point."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "next = 12\nwrong guesses = [10, 8]\nstart = smallest(wrong guesses)\nreplay turns from start up to, but excluding, next",
+        "question": "Which saved state should the console load, and how many turns does this delivery cost?",
+        "why_intuition_fails": "Load the state before turn 8 and run four moves through turn 11. Starting at 10 preserves the damage from turn 8. Replaying the burst once also avoids paying for the overlapping suffix twice."
+      },
+      "one_variable_flip": {
+        "change": "Change just the earlier packet so it agrees with the guess on turn eight.",
+        "before_after": "Only turn 10 now disagrees. The repair starts there and the work falls from four turns to two.",
+        "mental_model_check": "Why can the console skip turns eight and nine after comparing the earlier packet?",
+        "expected_insight": "Their used inputs and starting state remain valid. A matching confirmation changes what the console knows without changing any movement that must be recomputed."
+      },
+      "transfer_check": {
+        "prompt": "A spreadsheet keeps the last four daily closing inventories. Two corrected shipments affect different days. Where can you start recalculating, and what happens if the needed closing inventory has expired?",
+        "answer_key": "Restore the close before the earliest changed shipment and roll the ledger forward once. An older correction requires an earlier authoritative balance or a full rebuild from retained records."
+      },
+      "takeaways": [
+        "Read the whole delivery before choosing a restart point for its corrections.",
+        "Retain frame numbers on reused slots and stop before discarding a state still needed for repair."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-confirmed-receipts",
+      "title": "Module 5 — Decide When Two Screens Can Compare Results",
+      "read_minutes": 5,
+      "stakes_hook": "A winning bell rings on turn 103. The console has received messages through turn 104, except for turn 101. One late release could undo the finish. The referee needs to decide when to compare results and when the audience can hear the bell.",
+      "diagram_ascii": "turn                100   101   102   103   104\nremote input       known   ?   known known known\nconfirmed through   100               bell waits",
+      "mental_model": [
+        {
+          "label": "Stop at the first hole",
+          "explanation": "With local inputs already recorded, the confirmed frontier is the last uninterrupted remote input the game has actually applied. A later message can fill a slot beyond the gap without advancing that frontier."
+        },
+        {
+          "label": "Compare the same boundary",
+          "explanation": "A checksum summarizes a defined byte sequence. After repair, hash the same numbered turn and the same ordered game fields on both peers. A mismatch warrants examining the saved fields and inputs."
+        },
+        {
+          "label": "Release the bell once",
+          "explanation": "Keep the proposed bell in the turn's event list during replay. Release a surviving result once the frontier reaches it, and remember the event identity across duplicate receipts."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "confirmed through = 100\nreceive inputs for 102, 103, 104\nturn 103 proposes a bell\nreceive input for 101 and finish replay",
+        "question": "At which point can the referee release the bell, and what other condition must still hold?",
+        "why_intuition_fails": "The last arrival closes the hole through 104 after replay. The corrected events must still include the bell on 103. Receiving a message numbered 104 alone established neither the winning move nor permission to announce it."
+      },
+      "one_variable_flip": {
+        "change": "Change only the corrected event list so it contains no winning bell.",
+        "before_after": "With the same frontier of 104, one committed bell becomes zero because the corrected finish disappeared.",
+        "mental_model_check": "Why would storing only the largest confirmed turn number lose information needed by the audience?",
+        "expected_insight": "A release decision needs both an uninterrupted input history and a surviving event identity. A frontier gives the safe boundary while the replayed event list supplies the result."
+      },
+      "transfer_check": {
+        "prompt": "A concert seller emails a receipt after several payments settle in order. Payment 104 settles before payment 101. Which parts of the bell policy carry over to the email?",
+        "answer_key": "Track the contiguous settled prefix when later commitments depend on earlier payments, then send each surviving receipt once. Independent customer orders can have separate prefixes because their outcomes do not depend on each other."
+      },
+      "takeaways": [
+        "Scope a checksum to the same post-turn state and agreed byte layout on both peers.",
+        "Track irreversible effects by identity and send them once their corrected turn is confirmed."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Buttons and input identity"
+      },
+      {
+        "id": "D2",
+        "title": "Restart state and deterministic movement"
+      },
+      {
+        "id": "D3",
+        "title": "Repair depth and bounded history"
+      },
+      {
+        "id": "D4",
+        "title": "Confirmed results and visible effects"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "A press inside the gap",
+        "scenario": "A runner launches when jump changes from up to down. The button was down on turn 18. The receiver guessed down on 19 and 20, then got confirmation of down for 20 before learning that 19 was up. Which update preserves the actual number of launches?",
+        "options": {
+          "A": "Count the down messages in the completed interval, then distribute that number of launches across confirmed turns in order.",
+          "B": "Change only the release flag in the record for turn 19 and retain the previously computed action for turn 20.",
+          "C": "Record a new launch whenever a down message arrives, then sort the launch records by their attached turn numbers.",
+          "D": "Restore the state before turn 19, apply the release on 19, then use the confirmed down button on 20 to decide whether to launch."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "An input from the future",
+        "scenario": "The next turn to simulate is 45. The last actual direction, on 44, was left. An out-of-order message for 47 says right. The protocol predicts missing directions by repeating the last simulated direction. The client must draw 45 and 46 immediately. Which history should it record?",
+        "options": {
+          "A": "Use neutral on the two missing turns to limit visual movement, then store them as confirmed when turn 47 begins.",
+          "B": "Use left on turn 45 and interpolate a neutral turn on 46 so the change to right looks smoother on screen.",
+          "C": "Keep right indexed at 47, mark left as guessed on both missing turns, and consume right on its numbered turn.",
+          "D": "Use right on both missing turns because the freshest message shows the player's latest intention, then use right again on 47."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "A duplicate meets a conflict",
+        "scenario": "A relay delivers three records in one batch. Turn 60 repeats a previously confirmed left. Turn 61 is new. Turn 62 contradicts its previously confirmed right. The protocol makes confirmed inputs immutable and deliveries atomic. Which response leaves the session in a state the peers can audit?",
+        "options": {
+          "A": "Accept the last delivered value at every turn, then replay once from the earliest resulting mismatch in the retained history.",
+          "B": "Apply the new turn immediately, discard the duplicate, and keep the earlier value at the conflict while recording a warning.",
+          "C": "Ignore every previously seen turn and accept the new record as long as its frame number lies inside the retained window.",
+          "D": "Reject the entire batch, retain the prior confirmations, and record the conflicting turn for a reconciliation request."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "A picture is an incomplete save",
+        "scenario": "Two peers restart a race from mark 200 before turn 80. With no buttons pressed, one cart moves next to 203 and the other to 201. Their rule preserves velocity when no button is pressed. Both have the same track and input log. Which repair makes the restart reproducible?",
+        "options": {
+          "A": "Store velocity beside the exact track mark at the pre-turn boundary and restore both before applying turn 80.",
+          "B": "Add the last direction to every saved mark and recover the cart's velocity by applying that direction once after loading.",
+          "C": "Reset velocity to zero in every restored cart so both peers always agree immediately after loading a saved position.",
+          "D": "Save one extra rendered picture per restart and estimate the restored speed from the difference in rounded screen coordinates."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "One rule for two displays",
+        "scenario": "The replay file supplies one numbered input pair every sixtieth of a second for 10 seconds. Each screen currently moves the cart once per draw using the latest pair. A screen drawing 60 pictures per second makes 600 moves. A screen drawing 120 makes 1,200. The rules call for one integer step per pair. Which change preserves movement and responsive drawing?",
+        "options": {
+          "A": "Keep stepping on every draw, halving the distance per move on the faster display and rounding the result each time.",
+          "B": "Consume each numbered pair on the fixed game clock. Between those updates, let each screen draw as often as it needs using the saved positions.",
+          "C": "Record the display's measured interval with each replay file and use it as the scale factor during every movement update.",
+          "D": "Replay only alternate inputs on the faster display so its count of visible direction changes stays close to the slower display."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "Two checksums for one cart",
+        "scenario": "Both peers agree on turn 35, mark 18, speed 2 and held direction 1. Their checksum reports differ because one serializer visits fields in insertion order while the other visits them alphabetically. The checksum must also expose a hidden speed disagreement. Which wire contract should both implement?",
+        "options": {
+          "A": "Specify one ordered encoding of turn, mark, speed and held direction, and hash that byte sequence after the agreed turn.",
+          "B": "Reuse each peer's in-memory object traversal and normalize its resulting digest to lowercase hexadecimal before exchanging the reports.",
+          "C": "Compare only the track mark encoded as a fixed-width number, then enable speed logging later if a player reports a divergence.",
+          "D": "Sort the final serialized byte values numerically before hashing them so differing visit orders produce the same digest on both peers."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "Three disagreements in one delivery",
+        "scenario": "The next move is turn 30. A single batch changes the inputs used on turns 22, 24 and 28. Each saved state is labeled by the next turn it can run. The device has a budget of eight replay steps for this delivery. Which schedule gives the exact result inside the budget?",
+        "options": {
+          "A": "Restore turn 22 for the first correction, then perform separate suffix replays from turns 24 and 28 as their repairs apply.",
+          "B": "Restore turn 28 and run two steps, then add the earlier direction differences to the final velocity and position.",
+          "C": "Install all three confirmed inputs, restore the saved state before turn 22, and replay turns 22 through 29 once in order.",
+          "D": "Restore turn 23 to include the old turn 22 movement, then replay the seven later turns with the corrected input records."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "A slot with the right index",
+        "scenario": "A replay client retains 8 pre-turn records. After completing turn 47 the slots contain turns 40 through 47. A peer requests the saved state for turn 39 to investigate an old disagreement. Slot 7 contains a well-formed state. Which response keeps the investigation tied to the intended boundary?",
+        "options": {
+          "A": "Use the state in slot seven because taking the turn number modulo eight gives the same index for both peers.",
+          "B": "Check the stored turn tag, report 39 as expired, and obtain an older agreed checkpoint if investigation must continue.",
+          "C": "Return turn 40 as the closest available state, labeling the response as turn 39 to keep the investigation moving.",
+          "D": "Reverse the movement stored for turn 40 and use the result to reconstruct the missing state before turn 39."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "A stalled ring at the limit",
+        "scenario": "A client must keep every state needed to repair unresolved input. Its ring holds turns 10 through 15. Turn 10 is still guessed, and writing turn 16 will replace its saved start. The connection is expected to recover soon, and memory cannot grow. Which policy keeps the match repairable?",
+        "options": {
+          "A": "Pause before recording turn 16, retain all six saved starts, and resume after turn 10 is settled and repaired.",
+          "B": "Replace the oldest snapshot and schedule a replay from turn 11 if a correction to turn 10 eventually arrives.",
+          "C": "Convert the guess on turn 10 into a confirmed input after six turns and continue recording new states at full speed.",
+          "D": "Evict turn 10 after recording its used direction, then reconstruct its starting position later from the newest screen capture."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "The bell ahead of the hole",
+        "scenario": "Inputs are final through turn 70. Confirmations for 72, 73 and 74 arrive, but 71 is missing. A tentative win on 73 plays a bell that the audience cannot unhear. The service promises one bell for each final win. Which release rule honors that promise?",
+        "options": {
+          "A": "Play the bell immediately at reduced volume, then fade it out if the missing input changes the result.",
+          "B": "Hold the bell through the gap, replay when 71 arrives, and release the surviving win once by event identity.",
+          "C": "Wait for two matching checksum reports on turn 74, then release the earliest queued winning sound in the interval.",
+          "D": "Release the bell once turn 74 arrives, using the largest input number seen as the point of finality."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "A sound survives the replay",
+        "scenario": "Two characters make sounds on turn 54. A replay removes a skid from the first character but preserves a landing from the second. Each event has a stable turn, character, kind and occurrence number. The landing sample must continue uninterrupted. Which mixer update should replay emit?",
+        "options": {
+          "A": "Cancel both existing samples for turn 54, then restart the remaining landing with its original volume and playback settings.",
+          "B": "Keep every sound already started on turn 54 until both peers confirm that all input has reached that frame.",
+          "C": "Pair old and new sounds by list position and retain the first sample whenever both lists have a first element.",
+          "D": "Match the event identities across both passes, cancel the missing skid, and leave the surviving landing sample playing."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "The tail misses the deadline",
+        "scenario": "A client draws every 16 milliseconds. Drawing and other fixed work take 8 milliseconds, leaving 8 milliseconds for replay. A replay step takes at most 1.5 milliseconds. Most corrections need 2 steps, but the longest admitted correction needs 6. Which plan can actually guarantee that drawing meets the deadline?",
+        "options": {
+          "A": "Keep the six-step window and reorder corrections from newest to oldest so the most recent screen state is repaired first.",
+          "B": "Admit the six-step window because typical corrections cost three milliseconds, then monitor the monthly average draw duration for regressions.",
+          "C": "Admit at most five replay steps per draw and pause speculative advancement before a sixth unresolved step would accumulate.",
+          "D": "Skip the first replayed movement on rare six-step repairs and conceal its missing distance by smoothing the displayed cart position."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "title": "Two endings to a nine-frame movement drill",
+      "pager_alert": "After 9 frames both consoles have the same controller log. On the console that received remote inputs late in one batch, the away fighter is 640 subunits behind its position on the other screen. Compare the two movement histories before the next match starts.",
+      "observable_symptom": "One late direction change repairs cleanly. With several changes in the same delivery, the replay reaches frame 9 with the away fighter 640 subunits short, even though its final speed is correct.",
+      "socratic_rules": [
+        "Trace the on-time drill and the delayed drill from rest. Mark the first frame whose starting states differ.",
+        "Before editing solution.mjs, write down the frame you would restore and the number of frames you would simulate.",
+        "Run ftl verify against the supplied tests. Use the corrected motion and the replay receipt to account for the whole burst."
+      ],
+      "socratic_nudges": [
+        "For frame 2, what did each console know about the away fighter's direction when it first advanced?",
+        "Which movement is already included in a snapshot labeled with the next frame to simulate?",
+        "In a delivery containing both correct and incorrect guesses, what observations distinguish necessary replay work from redundant work?"
+      ],
+      "invariants": [
+        "[INV-1] On-time movement advances both fighters in integer subunits",
+        "[INV-2] A burst repairs the same nine-frame drill in every delivery order",
+        "[INV-3] A matching prediction or duplicate confirmation costs zero replay frames",
+        "[INV-4] The oldest retained frame can repair a burst after old snapshots expire",
+        "[INV-5] A future confirmation first affects movement on its own frame"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "d0ac8fd8fc537abf4247a2f904dba075b2214fee94c87fa14b0202187ad9243d",
+      "tier": "Core Mechanism Lab"
+    },
+    {
+      "id": "case-2",
+      "title": "The landing sound that starts twice",
+      "pager_alert": "Frame 184 of an arena match plays twice on one console after a late controller update. Both passes show the same landing. The mixer fades the landing sound and immediately starts it again, masking the cue that tells the player they can move. Trace the mixer commands for those two passes.",
+      "observable_symptom": "Replaying an unchanged pair of sounds is quiet. If the other fighter's skid disappears, the landing sample starts over.",
+      "socratic_rules": [
+        "Write the mixer commands you expect for a skid and a landing when only the skid disappears.",
+        "Edit solution.mjs with the test file unchanged. Keep track of the frame, performer and sound occurrence for each command you inspect.",
+        "Use ftl verify to check the repair, including what the mixer hears if a previously removed event returns."
+      ],
+      "socratic_nudges": [
+        "Which sound would you still hear if the mixer received only a cancellation for the skid?",
+        "When both fighters land during one frame, what observation would let the mixer distinguish their two uses of the same sample?",
+        "If a later replay reverses the order of two cues, what evidence would justify sending any command at all?"
+      ],
+      "invariants": [
+        "[INV-1] An unchanged speculative pass plays each cue once",
+        "[INV-2] Removing the first cue leaves the other sound uninterrupted",
+        "[INV-3] Reordering cues from different fighters produces no mixer commands",
+        "[INV-4] Confirmation plays surviving critical cues in frame order once",
+        "[INV-5] Equal cue ids on adjacent frames have independent lifetimes"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "dbc79bd88b51df9b38e52b37306fc007146be0365b6644798e45148a7618393c",
+      "tier": "Fault Diagnosis Lab"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "The cart that crosses the finish on two different turns",
+      "pager_alert": "Two players tilt a cart around a 256-mark track. A six-turn delivery arrives after the cart has already moved. The replay result depends on which wrong guess was listed last, and a spectator gets a checksum verdict while a turn is still missing. Restore a session that can explain its movement and each verdict.",
+      "observable_symptom": "The on-time cart passes its receipts. A batched delivery can leave a different speed or mark, and a hole can produce a premature mismatch report.",
+      "socratic_rules": [
+        "Read the score sheet's motion rule and compare one on-time turn with a guessed turn before editing.",
+        "Write down the start state, used input, incoming input and receipt for every turn in a delivery.",
+        "Use ftl verify to compare complete state and replay counts across both delivery orders and ring reuse."
+      ],
+      "socratic_nudges": [
+        "Which numbered boundary still precedes every wrong move in this delivery?",
+        "Which value must survive a restore so the next missing direction repeats the correct tilt?",
+        "What does a known direction on turn 5 establish when turn 4 remains a guess?"
+      ],
+      "invariants": [
+        "[INV-1] On-time tilts produce the agreed cart and a frame-specific receipt",
+        "[INV-2] Burst order leaves the repair boundary and every confirmed receipt unchanged",
+        "[INV-3] A receipt on the far side of a hole waits for contiguous input",
+        "[INV-4] The oldest needed start survives a full ring and a paused advance",
+        "[INV-5] Future inputs, repeats and rejected batches preserve the published history",
+        "[INV-6] Seeded deliveries converge to the score sheet across ring reuse"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "a51e518b84eefc03236a731b1ff1f00079985d52d196de1cab1e3e7b23329b7e"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "Two friends share a cart in a 60-turn-per-second race. Each saved turn occupies 320 bytes including its input records. You have 2,560 bytes for those records and 7 milliseconds per draw for replay. One move takes at most 1 millisecond. Design the session and state what the players see when a message is nine turns late.",
+        "required_insights": [
+          "Eight saved turns fit in memory, while seven replay steps fit in one draw. State which limit controls the promised one-draw repair.",
+          "Retain numbered start states, used local and remote inputs, and the authoritative values. Apply a delivery once from the earliest changed guess with the same integer move rule.",
+          "Bound speculative lead to seven for a one-draw promise, or explicitly budget a multi-draw pause. Explain how input, drawing and visible waiting behave during a nine-turn delay."
+        ],
+        "common_handwaves_to_probe": [
+          "An eight-turn ring alone cannot pay for eight milliseconds of replay in a seven-millisecond budget.",
+          "Starting from the newest complete picture can silently drop velocity or the held input needed at the first replayed turn.",
+          "Speeding up game time to cover a pause changes the number or size of movement steps for a given input record."
+        ],
+        "socratic_follow_up": "Both peers receive a burst containing a duplicate and two changed guesses in reverse order. Show your worst-case step count and the moment the cart may advance again.",
+        "cross_domain_mapping": "A stock ledger with eight daily opening balances has the same distinction between retained history and the number of days a worker can recalculate before its reporting deadline.",
+        "passing_bar": "Quantify both limits, defend a reproducible repair and waiting policy under the burst, and transfer the space and time argument to a second system."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "On turn 184 two screens show the same final mark, but one console restarts a landing sound and the other stays quiet. A receipt for turn 184 says that speed differs. Inputs for turn 182 are still missing. Outline an investigation that can distinguish the earliest movement error from an independent audio defect.",
+        "required_insights": [
+          "Record the frontier and frame boundary for the receipt. While 182 is missing, disagreement at 184 is provisional. Compare ordered state bytes only after both peers settle and replay through 184.",
+          "Replay the same recorded inputs on both peers from an agreed boundary, inspect mark, speed and prior held value after each turn, and find the first unequal field.",
+          "Compare event identities and mixer commands across passes. A surviving landing emits no restart even if a preceding event vanishes or moves within the list."
+        ],
+        "common_handwaves_to_probe": [
+          "Identical displayed marks do not establish equal speeds or equal future movement.",
+          "Replaying a bell or landing each time the game produces an event can duplicate an unchanged sound on every simulation pass.",
+          "A highest-received counter can pass turn 184 with the hole on 182 still open. It cannot settle this receipt."
+        ],
+        "socratic_follow_up": "After the gap closes the full states match, yet the mixer log still shows a cancel and a play for one landing. Which evidence now isolates the remaining defect?",
+        "cross_domain_mapping": "A corrected order log can settle a running balance while its email service sends an unchanged receipt twice. Compare both the rebuilt business state and the identities delivered to the external service.",
+        "passing_bar": "Separate provisional evidence from confirmed history, locate the first divergent field or rule it out, and trace the surviving sound and analogous external effect by identity."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A museum displays live visitor totals for six rooms. Sensors send one signed count change per numbered minute, including zero for quiet minutes. Reports can arrive four minutes late. A sign may revise its display, but a milestone ticket can print only once. Adapt your race session to this exhibit and explain how you would test it.",
+        "required_insights": [
+          "Treat a minute as the game turn and the six signed room changes as inputs. Bookmark the whole count state before the earliest repairable minute.",
+          "Keep guessed values distinguishable from actual zero reports. Track consecutive complete minutes across all six rooms and repair from the earliest changed contribution.",
+          "Commit one surviving milestone identity after the complete prefix reaches it. Demonstrate out-of-order, duplicate and expired input behavior against totals from an on-time log."
+        ],
+        "common_handwaves_to_probe": [
+          "A carry-forward guess suitable for held buttons can invent repeated visitors when the sensor reports increments. Explain a defensible prediction policy.",
+          "The largest minute number seen at any one sensor says little about whether all six sources finished earlier minutes.",
+          "Subtracting an incorrect terminal total does not establish which minute crossed the threshold or whether it earned a ticket."
+        ],
+        "socratic_follow_up": "Five sensors reach minute 31, but the sixth supplies minute 29 only after a tentative milestone at 30. Walk through both the sign state and the ticket decision.",
+        "cross_domain_mapping": "Map saved race boundaries to room balances, input holes to missing room reports, and an irreversible bell to a printed ticket. Distinguish additive changes from held directions when choosing a guess.",
+        "passing_bar": "Give the explicit mapping and prediction difference, handle the delayed sixth report, and demonstrate both corrected counts and exactly-once tickets with an independent replay."
+      }
+    ]
+  }
+}

@@ -1,0 +1,137 @@
+{
+  "slug": "tiny-gpu",
+  "questions": [
+    {
+      "id": "Q01",
+      "correct": "B",
+      "option_explanations": {
+        "A": "The complement 0xFFFFFF00 switches on lanes 16..31, which the outer branch parked. Their registers are overwritten while the else body runs, and restoring the mask at ENDIF cannot undo writes that already happened.",
+        "B": "Parent AND NOT cond gives 0x0000FF00, exactly the eight lanes that entered the outer body and failed the inner test. Keeping the parent mask on the stack lets ELSE derive this mask and lets ENDIF restore 0x0000FFFF at any nesting depth.",
+        "C": "The complement of the raw condition, 0xFF00FF00, includes lanes 24..31, which were never live inside the outer branch. Those eight dead lanes still receive r1 = 200, and a stack entry without the parent mask cannot restore it at ENDIF.",
+        "D": "Under 0x0000FFFF, lanes 0..7 run the else body after already running the then body, so their then results are overwritten. A single saved mask also breaks as soon as a second level of nesting needs its own parent."
+      },
+      "invariant_rationale": "At every nesting depth the live mask is a subset of its parent: the then side is parent AND cond, the else side is parent AND NOT cond. The two sides are disjoint and together equal the parent, so a lane switched off by an outer branch can never be written by an inner one, and each lane ends with what it would compute running alone."
+    },
+    {
+      "id": "Q02",
+      "correct": "D",
+      "option_explanations": {
+        "A": "A side with even one live lane must execute, because those lanes need its results. The 49,152 figure assumes the minority lanes can be dropped; skipping their side leaves up to a quarter of the particles without computed values, breaking the bit-identical requirement.",
+        "B": "Cycles are billed per instruction per warp, not per idle lane. With the else particles scattered at random, 16-lane warps are still almost all mixed, so each of 8,192 warps pays 12 + 20 = 32 cycles: about 262,144 in total, double the current cost and not half of it.",
+        "C": "Predication is not billed at the average side length. Every warp executes both bodies plus a select: 12 + 20 + 1 = 33 cycles times 4,096 warps is 135,168 cycles, slightly worse than the divergent branch and far above 80,000.",
+        "D": "Each particle's result is lane-local, so regrouping particles changes nothing they compute. Uniform warps pay for one side only: 3,072 x 12 + 1,024 x 20 = 57,344 cycles, comfortably under 80,000 even if a boundary warp stays mixed."
+      },
+      "invariant_rationale": "An instruction costs a cycle whenever at least one lane is live, so a warp whose lanes disagree pays for both sides of a branch while its switched-off lanes do no work. Masking guarantees correctness, not speed. Throughput comes back only when lanes that will take the same path are grouped into the same warp, so that one side of the branch has zero live lanes and is skipped at no cost."
+    },
+    {
+      "id": "Q03",
+      "correct": "A",
+      "option_explanations": {
+        "A": "With the launch mask at the bottom of the stack, both branch sides are subsets of 0x000000FF. Lanes 8..31 never store, so nothing lands past slot 999, and a reduction over live lanes counts 992 + 8 = 1,000.",
+        "B": "Padded lanes are live, so they execute stores: lane offsets 8..31 of the tail warp still address 24 slots beyond the 1,000-slot buffer, and the reduction now counts 1,024 particles instead of 1,000.",
+        "C": "The damage is done by stores inside the branch, before ENDIF. Clearing registers afterwards cannot recall 24 writes that have already landed in the neighbouring kernel's data.",
+        "D": "The then mask is already clipped to the launch mask, so forcing the condition in lanes 8..31 changes nothing on that side. The else mask is still built as a complement and still wakes those 24 lanes."
+      },
+      "invariant_rationale": "A lane outside the active mask must have no architectural effect: no register write, no memory write, no fault, and no vote in warp-wide operations. The launch mask is simply the outermost parent, so every branch mask must be derived from it by AND. Complementing a mask without its parent silently wakes lanes that were never launched."
+    },
+    {
+      "id": "Q04",
+      "correct": "A",
+      "option_explanations": {
+        "A": "With 33-word rows the bank is (33i + c) mod 32 = (i + c) mod 32, different for every lane, so a column read costs 1 cycle and 64 reads cost 64. The matrix uses 33 x 32 x 4 = 4,224 bytes, inside the 4,608-byte limit.",
+        "B": "With 34-word rows the bank is (2i + c) mod 32, so lanes i and i + 16 collide: 16 banks hold two addresses each and a read costs 2 cycles. Sixty-four reads take 128 cycles, over the 96-cycle limit, although 4,352 bytes would fit.",
+        "C": "Each half still presents 16 distinct addresses in bank c, so each masked read costs 16 cycles and the pair costs 32, the same as before. Sixty-four column reads still take 2,048 cycles against a limit of 96.",
+        "D": "Word 16i + floor(c/2) falls in one bank for even i and in another for odd i, so each of two banks receives 16 distinct addresses. A column read costs 16 cycles, and 64 of them cost 1,024."
+      },
+      "invariant_rationale": "Conflict cost is set by how many distinct addresses of one access fall in the same bank, and the bank is the word index modulo 32. A stride that shares a factor with 32 folds lanes onto fewer banks; a stride of 32 folds all of them onto one. Making the stride odd, here 33, sends 32 lanes to 32 banks at the price of one padding word per row."
+    },
+    {
+      "id": "Q05",
+      "correct": "D",
+      "option_explanations": {
+        "A": "All 32 lanes read one address, and a bank serves one address to any number of lanes in a single cycle. X already costs 1 cycle, so replicating the word spends 124 bytes and leaves the total at 40,000.",
+        "B": "Reading word 4i puts lanes i, i + 8, i + 16 and i + 24 in the same bank with four different addresses. Y rises from 2 cycles to 4, and the loop from 40,000 to 60,000 cycles.",
+        "C": "Z reads 32 consecutive words, one per bank, and costs 1 cycle; it conflicts with nothing. With only one warp resident there is no other work to cover a 20-cycle load, so Z becomes far slower while Y still costs 2.",
+        "D": "Y is the only access above 1 cycle: words 2i and 2i + 32 share a bank, two addresses in each of 16 banks. Consecutive words give one address per bank, so an iteration costs 1 + 1 + 1 = 3 cycles and the loop 30,000."
+      },
+      "invariant_rationale": "A bank conflict is counted in distinct addresses per bank, not in lanes per bank. Any number of lanes reading the same word are served together in one cycle, while two lanes reading different words in the same bank must take turns. Before optimising, compute each access's cost from its address pattern: the access that looks crowded can be free, and an innocent-looking stride can be the real cost."
+    },
+    {
+      "id": "Q06",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Shifting the base by one word moves every address to the next bank, but words that were 32 apart are still 32 apart and still share a bank. Every access keeps its 2-cycle cost and the total stays at 33.",
+        "B": "Reversing which lane handles which pair changes nothing about the set of addresses presented in each access. The same two words still meet in each bank, each access still costs 2 cycles, and the total stays at 33.",
+        "C": "For every half-width, words i and words i + h with i below h form runs of at most 32 consecutive words, one per bank, so each access costs 1 cycle: 6 steps x 3 accesses = 18 cycles, under 20. Integer addition can be regrouped freely, so the sum is unchanged.",
+        "D": "Both halves issue in the same instruction, so words w and w + 32 are still presented together exactly as before. Every access keeps its 2-cycle cost, the final add is the old last step, and the total is still 33."
+      },
+      "invariant_rationale": "In shared memory, two words whose indices differ by a multiple of 32 share a bank, so strided patterns that keep doubling their stride keep folding lanes onto the same banks. Arranging the algorithm so each access reads a run of consecutive words gives every lane its own bank. The data-parallel structure stays the same; only the addressing changes, and with it the cycle cost."
+    },
+    {
+      "id": "Q07",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Strict inequality on every edge removes the tie from both triangles, so the 300 centres on the seam are covered by neither. The bright line becomes a dark crack, and shadow volumes miss those pixels entirely.",
+        "B": "A shared edge runs in opposite directions in its two triangles, so it is a top edge for exactly one of them. That triangle alone accepts E = 0, each of the 300 centres is shaded once, and stencil counts and all 3 glass layers stay correct.",
+        "C": "A biased edge no longer lies on the same line as its neighbour's edge. Centres within the bias of any shared edge are then claimed by both triangles or by neither, depending on direction, so seams and cracks move to other camera positions instead of vanishing.",
+        "D": "Depth writes make the nearest glass layer reject the 2 layers behind it whenever it is drawn first, so required blending is lost. The stencil-increment pass has no such test and still counts the seam twice."
+      },
+      "invariant_rationale": "Coverage must be watertight: every pixel centre in the interior of an edge shared by two triangles is shaded by exactly one of them, never both and never neither. Exact integer edge functions decide everything except E = 0, and a tie rule attached to the directed edge, top or left, gives the tie to precisely one neighbour. Blending and depth tricks only hide the second fragment in some passes."
+    },
+    {
+      "id": "Q08",
+      "correct": "B",
+      "option_explanations": {
+        "A": "A 32-bit float carries 24 significant bits, so products near 2^40 are rounded to steps of tens of thousands of units before the subtraction. Small and zero edge values come out with the wrong sign or lose their tie, producing cracks and double shading on shared edges.",
+        "B": "Coordinate differences reach 2^20, each product is at most 2^40 and their difference at most 2^41, far inside the signed 64-bit range. Every edge value is exact, so signs are right for large triangles and E = 0 ties still resolve by the top-left rule.",
+        "C": "It breaks the required 1/256 snap, and it does not even remove the overflow: coordinates up to 2^16 give products up to 2^32, so triangles more than about 2,900 pixels across still wrap in 32 bits.",
+        "D": "Clip points on tile borders rarely fall on the 1/256 grid. Once re-snapped, the new edges of the pieces no longer lie on the original edge line, so they disagree with the neighbouring triangle and shared edges crack or double shade."
+      },
+      "invariant_rationale": "Exact coverage needs the edge function computed without rounding or wraparound, because the sign of a value near zero and the exact tie at zero decide which triangle owns a pixel. Size the integer width from the worst case: differences of 2^20 multiply to 2^40 and subtract to 2^41, which needs more than 32 bits. Changing precision or geometry instead breaks either the tie rule or the mesh."
+    },
+    {
+      "id": "Q09",
+      "correct": "A",
+      "option_explanations": {
+        "A": "One owner per tile walking its bin in submission order reproduces the serial result on those pixels, and tiles share no pixels, so tile order is irrelevant. Eight warps over evenly spread bins take about 72,000 / 8 = 9,000 entries of time, inside 12,000.",
+        "B": "A lock makes each blend indivisible but does not decide which blend goes first. Two warps holding triangles 4 and 5 can reach a shared pixel in either order, so the image depends on timing and differs from golden.",
+        "C": "The output is bit-exact, but only one warp rasterizes, so the frame costs all 72,000 entries of time, six times the 12,000 limit, while seven warps are spent on work that was not the bottleneck.",
+        "D": "Warps taking alternate entries of one bin blend neighbouring triangles onto the same 256 pixels concurrently. Entry 2 can land before entry 1, so submission order within the tile is lost and the output differs from golden."
+      },
+      "invariant_rationale": "Order-dependent blending fixes the result at each pixel as its fragments applied in submission order. Tiles partition the pixels, so the only ordering that matters is the one inside a single tile's bin. Parallelism is therefore safe across tiles and unsafe within a tile: give each tile a single owner that respects bin order, and the parallel frame equals the serial one."
+    },
+    {
+      "id": "Q10",
+      "correct": "C",
+      "option_explanations": {
+        "A": "A warp cannot cover its own wait. After its load the other three turns supply only 15 cycles of work, so the core idles 4 cycles in every 24-cycle rotation: 20 of 24 slots are filled, 83%, short of 95%.",
+        "B": "Six contexts cost 12 KB against a 10 KB budget, and every resident warp holds its register file whether or not it is issuing. They also buy nothing: five warps already fill every steady-state slot, so the sixth only adds state.",
+        "C": "Each warp takes a 5-cycle turn for its 4 dependent instructions and next load. The other four turns take 20 cycles, exactly the load latency, so the value has landed when the turn comes round again. After the warm-up rotation all 25 slots of each rotation are issued, and 10 KB meets the budget.",
+        "D": "Three warps supply 15 instructions per rotation, but a warp's load-to-load period cannot drop below 24 cycles. The core idles 9 cycles in every 24, so 62.5% of issue slots are filled, far below 95%."
+      },
+      "invariant_rationale": "Latency is hidden only while some other warp has ready work. With one issue per cycle, the warps together must supply at least as many ready instructions as there are cycles in one warp's load-to-load period: here 24 cycles at 5 instructions each, so five warps. Fewer leaves empty slots; more adds register state without adding throughput. Five is attainable under the staggered rotation in the stem, not under every schedule: launched together, five warps batch their loads and leave gaps."
+    },
+    {
+      "id": "Q11",
+      "correct": "D",
+      "option_explanations": {
+        "A": "A shadow copy only changes which wrong value the ADD reads. Running alone, the ADD would see the loaded value, so any result computed from the old contents of r1 still differs from the run-alone registers.",
+        "B": "Results become correct, but the rule stalls warps that have nothing to wait for: every load freezes all six warps for about 20 cycles although only the warp that issued it has a pending register. That breaks the requirement to stall only the affected warp.",
+        "C": "It fixes the stale read but allows write-after-write: a MOV to r1 issued at cycle 41 completes at once, then the load issued at cycle 40 lands at cycle 60 and overwrites the newer value with older data.",
+        "D": "Blocking on pending sources prevents stale reads, and blocking on a pending destination prevents an older, slower write from landing last. Only the affected warp waits, so the other five keep issuing whenever their own registers are ready."
+      },
+      "invariant_rationale": "A warp's instructions must take effect in program order even though loads complete late. So an instruction may not issue while any register it reads has a pending write, nor while the register it writes has one. Write-after-read needs no check because operands are read at issue and each warp issues in order. Stalling just that warp preserves both correctness and latency hiding."
+    },
+    {
+      "id": "Q12",
+      "correct": "C",
+      "option_explanations": {
+        "A": "A scoreboard entry orders one warp's own instructions. Another warp can still LOAD the counter during the 20-cycle window before this warp's STORE, compute from the same old value, and erase 512 counts.",
+        "B": "The total is right again, but every 20-cycle load now idles the core, which gives up the warp switching the stem requires. Correctness also still depends on a scheduling policy instead of on the program.",
+        "C": "An atomic add makes read-modify-write a single indivisible step, and private words are each written by one warp only, then summed once all have passed the barrier. Either way the total is 8 x 512 = 4,096 under any interleaving, with latency hiding intact.",
+        "D": "Warps reach their final update at different times because tiles differ in work, so fixed offsets from each warp's own finish do not separate the windows. Correctness would rest on timing, and any change in load latency or scheduling reopens the race."
+      },
+      "invariant_rationale": "The scoreboard guarantees each warp's own registers match running alone; it says nothing about memory that several warps write. A read-modify-write spread over three instructions and a 20-cycle load leaves a window in which another warp reads the same old value. Shared updates must be made atomic, or made private and merged after a barrier, so the result holds under every schedule."
+    }
+  ]
+}

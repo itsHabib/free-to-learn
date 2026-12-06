@@ -1,0 +1,137 @@
+{
+  "slug": "wasm-verifier-lab",
+  "questions": [
+    {
+      "id": "Q01",
+      "correct": "D",
+      "option_explanations": {
+        "A": "The full pile has two values, but the block owns only the 7. Consuming the other value would take the caller’s saved count.",
+        "B": "The block declaration fixes the available inputs. Inspecting nearby outer values cannot add another input to that declaration.",
+        "C": "Restoring a type label would conceal that the earlier value was actually consumed. The addition already violates the block’s input contract.",
+        "D": "Only the 7 was supplied inside the no-input block. Its addition requires two operands above the height established on entry."
+      },
+      "invariant_rationale": "Each live operand consumed inside a no-input block must come from above the entry height. A caller may still need every value it left below that height."
+    },
+    {
+      "id": "Q02",
+      "correct": "A",
+      "option_explanations": {
+        "A": "The checker still sees the concrete floating-point label after the branch. Relaxing absent operands never changes a known value’s type.",
+        "B": "A branch can supply a destination’s required result and skip the tail. The stated result type at the branch is valid here.",
+        "C": "The missing operand at an unreachable frame floor can satisfy a type request. This stricter rule would also reject valid skipped integer additions.",
+        "D": "The carried result describes the branch destination. Validation also walks the tail and must check its explicit floating-point operand."
+      },
+      "invariant_rationale": "An unreachable tail may lack operands at its own floor. Each concrete type pushed afterward must satisfy the later instruction that consumes it."
+    },
+    {
+      "id": "Q03",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Silently dropping an extra operand would approve an invalid block. The producer must meet the declared exit shape independently of subsequent use.",
+        "B": "Forwarding extra values would give the caller three new operands instead of the two it was told to expect.",
+        "C": "The saved value belongs to the enclosing frame. Reading from the bottom confuses that value and the extra temporary with the promised results.",
+        "D": "The two expected labels match. After those pops one extra value still belongs to the block and violates its exact exit shape."
+      },
+      "invariant_rationale": "The block’s live exit must leave exactly its ordered results above the preserved prefix. Checking only the top results misses additional temporaries."
+    },
+    {
+      "id": "Q04",
+      "correct": "C",
+      "option_explanations": {
+        "A": "A table slot identifies a target, while a type entry identifies a declaration. Their relative positions say nothing about the target’s contract.",
+        "B": "The two numeric declarations already agree structurally. Their different indices alone would cause valid programs to fail after harmless relinking.",
+        "C": "This follows the table to the actual function. Both ordered lists match, so dispatch can supply the integer and return the promised fractional result.",
+        "D": "Running first can produce visible effects before any mismatch is detected. The selected function’s contract must be established before its body executes."
+      },
+      "invariant_rationale": "For plain numeric function types, dispatch depends on the target reached through the table and the ordered parameter and result lists associated with that target."
+    },
+    {
+      "id": "Q05",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Sorting destroys the position of each argument. It would accept two signatures whose callers and callees assign different meanings to both values.",
+        "B": "The first position of one declaration expects i32 while the other expects f32. Static checking the caller does not change the selected target.",
+        "C": "The instruction’s expected signature does not authorize conversions. Validity depends on the declared contract even when these particular values happen to fit.",
+        "D": "The target receives arguments in the caller’s order. Checking the input count and result alone leaves the disagreement about both input positions unresolved."
+      },
+      "invariant_rationale": "Numeric parameter lists are ordered sequences. A table-selected target must accept the types in the positions that were verified at the call site."
+    },
+    {
+      "id": "Q06",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Every failure described produces zero callback entries. That counter alone cannot distinguish an empty slot or an index beyond the table.",
+        "B": "Declaration lengths describe the caller’s contract. The number of filled slots does not identify which slot was requested or what it contains.",
+        "C": "Slot three is outside the table, slot one is present but empty, and slot two holds a function whose output contract differs.",
+        "D": "A table’s length includes empty slots. Two initialized slots do not make slot two out of bounds, and slot one remains empty."
+      },
+      "invariant_rationale": "Dispatch has three separate prerequisites. A valid slot position must exist, hold a function, and select a function compatible with the caller’s full signature."
+    },
+    {
+      "id": "Q07",
+      "correct": "A",
+      "option_explanations": {
+        "A": "The effective start is 65,532 and the exclusive end is 65,536. All four bytes fit, and checking first preserves failed-store atomicity.",
+        "B": "Strict inequality rejects this final complete pixel. Its exclusive end equals the page length while its last occupied index is one smaller.",
+        "C": "Streaming the store could change its first bytes before noticing the last byte falls outside memory, contrary to the required all-or-nothing write.",
+        "D": "The instruction uses base plus offset. Base alignment neither proves the complete span fits nor is it required for this ordinary memory operation."
+      },
+      "invariant_rationale": "A nonnegative memory span occupies addresses from its effective start through one less than its exclusive end. Equality between that end and the length is valid."
+    },
+    {
+      "id": "Q08",
+      "correct": "C",
+      "option_explanations": {
+        "A": "The addition itself can need another bit. Widening its already reduced result cannot recover information discarded before the width comparison.",
+        "B": "Memory addresses interpret the register as unsigned. A negative signed representation can denote a large positive address and cannot be added as a negative displacement.",
+        "C": "Two unsigned 32-bit values plus a small supported width fit the stated exact range. The unsigned conversion belongs only at interpretation of the base bits.",
+        "D": "Two individually small components may sum to a start beyond the page. Even a valid start can leave insufficient bytes for the full operation."
+      },
+      "invariant_rationale": "Effective address calculation is ordinary mathematical addition after unsigned base interpretation. Preserve every carry through the comparison of the entire accessed span against the actual length."
+    },
+    {
+      "id": "Q09",
+      "correct": "D",
+      "option_explanations": {
+        "A": "A writer and reader making the same byte-order mistake can still reconstruct the original number. The memory length stays unchanged in either order.",
+        "B": "Reordering bytes preserves their sum. Checking neighboring bytes may confirm the width, but it cannot distinguish the two possible byte orders.",
+        "C": "Those numbers are the most significant two bytes. They would appear there if the writer placed the high-order bytes first.",
+        "D": "These observations inspect byte positions directly. The second channel follows the low byte, and unchanged neighbors verify the operation stayed within its four-byte span."
+      },
+      "invariant_rationale": "A same-width round trip can hide a shared byte-order error. Independently reading individual bytes ties each significance position to a concrete address."
+    },
+    {
+      "id": "Q10",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Clearing the shared memory on entry would erase previous calls’ effects even within one visitor’s session. A session must retain its own picture.",
+        "B": "The first visitor’s byte remains 41 while the second visitor reads zero. Reusing immutable instructions does not transfer mutable picture data.",
+        "C": "Different handles can still address the same underlying bytes. The second visitor would observe the first store unless access also separated storage.",
+        "D": "Separate allocations only help when the interpreter resolves each operation against its own instance. A shared last-used view can read the other picture."
+      },
+      "invariant_rationale": "Mutable bytes belong to a particular instance. Reusing a checked function body must preserve which memory that body reads or writes on each invocation."
+    },
+    {
+      "id": "Q11",
+      "correct": "A",
+      "option_explanations": {
+        "A": "This keeps the completed store in temporary state when a later call traps. Successful previews can publish their changes as one update.",
+        "B": "The first store already modified that memory. Postponing repaint delays observation but cannot prevent the next independent read from finding 27.",
+        "C": "The first store is valid. Its bounds check protects individual accesses, while the requested preview property covers every operation in the invocation.",
+        "D": "The validator checks the declared call contract. It cannot guarantee that a slot selected at runtime is occupied for every invocation."
+      },
+      "invariant_rationale": "A trap stops subsequent execution while retaining earlier completed effects. An all-or-nothing preview needs an explicit publication boundary enclosing every mutable effect in its scope."
+    },
+    {
+      "id": "Q12",
+      "correct": "B",
+      "option_explanations": {
+        "A": "A stable name says little about later edits. Reading changed bodies gives an older instance code outside the scope of its earlier check.",
+        "B": "Validation and execution now refer to the same revision. Later edits to the source description can affect a new load without altering existing instances.",
+        "C": "The copied names and memory leave program behavior dependent on the mutable arrays. Editing either functions or slots can change the existing instance.",
+        "D": "Rechecking one body cannot establish the old revision’s behavior or ensure the current target bodies and links agree with the original snapshot."
+      },
+      "invariant_rationale": "The result of a verification applies to the exact program and declarations it inspected. An instance must retain those checked inputs for its advertised lifetime."
+    }
+  ]
+}

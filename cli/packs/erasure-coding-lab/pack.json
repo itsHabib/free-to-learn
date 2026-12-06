@@ -1,0 +1,523 @@
+{
+  "schema_version": 2,
+  "slug": "erasure-coding-lab",
+  "order": 13,
+  "title": "Reed-Solomon Erasure Coding & Bit-Rot Repair Lab",
+  "summary": "Recover archive bytes from four of six disks, trace a bit flip through a backup read, and defend when an erasure-coded store has enough verified shards to serve a file.",
+  "url": "https://freetolearn.world/erasure-coding-lab.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-recover-one-bit",
+      "title": "Module 1 — Can you still play the recording?",
+      "read_minutes": 4,
+      "stakes_hook": "Two drives hold different halves of a family recording. At each position, a third drive records whether the bits, the little ones and zeros on the two drives, match or differ. An hour before the family gathering, the drive holding the second half stops. Use the first half and the match-or-differ clues to decide whether you can play the whole recording.",
+      "diagram_ascii": "bit position         1  2  3  4\nfirst half           1  0  1  0\nsecond half          ?  ?  ?  ?\nclue: 1 if different 0  0  1  1",
+      "mental_model": [
+        {
+          "label": "Read one column",
+          "explanation": "The clue is one when the two bits differ and zero when they agree. At position one the surviving bit is one and the clue is zero, so the missing bit was one."
+        },
+        {
+          "label": "Recover a whole piece",
+          "explanation": "Repeat the same comparison in each column. The rule is called exclusive OR, written XOR or ^. A piece is a shard. All the pieces covered by these clues together form one stripe."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "first = 1010\nclues = 0011\nmissing = first XOR clues",
+        "question": "What four bits belong on the missing drive, reading the columns from left to right?",
+        "why_intuition_fails": "The clues tell you whether to copy or flip each surviving bit. Copy the first two bits and flip the last two. This gives 1001. Treating 0011 as a copy of either half would give the wrong recording."
+      },
+      "one_variable_flip": {
+        "change": "Unplug the first drive as well, leaving the same four clues.",
+        "before_after": "One missing half had a unique value. With both halves missing, 1010 paired with 1001 and 0000 paired with 0011 both fit.",
+        "mental_model_check": "How does a second possible pair change what you can promise the family?",
+        "expected_insight": "Each clue leaves two choices when neither bit is known. A blank replacement drive gives you a place to write and supplies no evidence about which pair was recorded."
+      },
+      "transfer_check": {
+        "prompt": "A bus counter knows that 6 people boarded at two stops combined. Which extra observation would let you reconstruct both stop counts, and when would that reasoning break?",
+        "answer_key": "Count how many people boarded at the first stop and subtract that count from 6 to find the second. This works when the total covers exactly those two stops on the same trip. If the total includes a third stop, subtraction leaves two unknown counts."
+      },
+      "takeaways": [
+        "Work one bit position at a time and carry the same reconstruction rule across the recording.",
+        "Clues are independent when each tells you something the others cannot. Count those clues before promising to replace lost data."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-independent-checks",
+      "title": "Module 2 — What does a second check buy?",
+      "read_minutes": 6,
+      "stakes_hook": "A second drive disappears during the restore. Two disks still hold checks. The first check says the missing bytes combine to make 3. The second says exactly the same thing. Decide what to store on that second disk next time so its answer can distinguish two possible originals.",
+      "diagram_ascii": "candidate    A   B   | A XOR B | A XOR twice(B)\none          1   2   |    3    |       5\ntwo          0   3   |    3    |       6",
+      "mental_model": [
+        {
+          "label": "Weight one byte",
+          "explanation": "For small bytes, doubling shifts bits left once. To keep every result inside a byte, reduce an overflowing shift by XOR with hexadecimal 11d. Thus 128 doubles to 29. These rules define multiplication by two in the byte field GF(256)."
+        },
+        {
+          "label": "Undo a weighted mix",
+          "explanation": "If P equals A XOR B and Q equals A XOR twice(B), then P XOR Q equals three times B in the field. Every nonzero weight has an inverse, so divide out three, then recover A from P."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "A = 1; B = 2\nP = A XOR B\nQ = A XOR twice(B)",
+        "question": "If you substitute the pair A equals zero and B equals three, which stored check will change?",
+        "why_intuition_fails": "Both pairs give three for P. Doubling B gives four for the first pair and six for the second. Q therefore changes from five to six, telling apart values that a duplicate of P would accept."
+      },
+      "one_variable_flip": {
+        "change": "Change the weight of B in the second check from one to two.",
+        "before_after": "With weight one, both pairs read (3,3). With weight two, they read (3,5) and (3,6).",
+        "mental_model_check": "Why can the two checks now determine B even if you never read either missing disk?",
+        "expected_insight": "Combining the checks cancels A and leaves a nonzero multiple of B. The inverse of that weight recovers the original byte exactly, including values whose shifted bits crossed the byte boundary."
+      },
+      "transfer_check": {
+        "prompt": "A lab records only the sum of two sensor readings. It can add a second measurement with adjustable gains. Which gains would let it separate the readings?",
+        "answer_key": "Repeating the same sum gives the same constraint. Gains of one and two create a second independent equation. Sensors add ordinary values and measurement noise limits the precision of the recovered readings."
+      },
+      "takeaways": [
+        "A second piece helps with two losses when it supplies an independent equation about the missing values.",
+        "Nonzero weights have inverses in the encoder's byte field, including for values near the top of its range."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-label-the-equations",
+      "title": "Module 3 — Which bytes belong to which equation?",
+      "read_minutes": 6,
+      "stakes_hook": "Four requests go to disk and their replies arrive out of order. The first reply comes from disk 1. The restore program puts it in the box marked disk 0 and returns a file of the expected size. Follow one column to decide whether its first byte is right.",
+      "diagram_ascii": "disk label | weights on A,B | byte read\n    0      |      1,0       |     9\n    1      |      0,1       |     5\n    2      |      1,1       |    12",
+      "mental_model": [
+        {
+          "label": "Keep the whole equation",
+          "explanation": "The weights are a recipe for a stored byte. Disk 1 says that B equals five. Disk 2 says that A XOR B equals twelve. Together those equations give A equal to nine."
+        },
+        {
+          "label": "Find a usable pivot",
+          "explanation": "A matrix is a table of recipes. To isolate A, find any remaining row with a nonzero A weight, move the entire equation into place, then divide by that weight in the byte field. Cancel A in the other rows by adding multiples of this row to them, including the measured bytes."
+        },
+        {
+          "label": "Extend to four originals",
+          "explanation": "A Reed-Solomon stripe can store four original pieces unchanged and two more calculated from them. At each offset the rule a + bx + cx² + dx³ outputs a byte for disk label x using field sums and products. Four labeled values determine its four coefficients. Evaluating that rule at two more labels gives the two check bytes."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "reply(slot=1, byte=5)\nreply(slot=2, byte=12)\nrows in memory: [0,1] [1,1]",
+        "question": "Does the first zero in this table prevent a restore, and what two data bytes should reach the caller?",
+        "why_intuition_fails": "The second row has a usable A weight. Exchange the rows along with their measured bytes, then substitute B equal to five. Twelve XOR five gives nine. Return nine and five in original slot order."
+      },
+      "one_variable_flip": {
+        "change": "Replace only the second reply with a retry from disk one.",
+        "before_after": "Slots one and two yielded (9,5). Two reads from slot one give B twice and leave A unknown.",
+        "mental_model_check": "What should the restore count when two replies carry the same disk label?",
+        "expected_insight": "Distinct observations of the same equation cannot reveal a missing variable. For this profile, unique labels from one stripe identify independent rows until the decoder has enough equations."
+      },
+      "transfer_check": {
+        "prompt": "A map application receives two distance measurements from the same beacon under different request numbers. What should travel with each distance before the app tries to locate you?",
+        "answer_key": "Keep the beacon location with its measurement. Repeated observations from one location may reduce noise but cannot add a new geometric constraint. Distinct locations can still have ambiguous geometry, unlike this code's any-four guarantee."
+      },
+      "takeaways": [
+        "A pivot search may exchange rows provided it moves the matching measured bytes too.",
+        "Count distinct verified row labels from one stripe and return recovered data in the original order."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-trust-before-solving",
+      "title": "Module 4 — A disk can answer with the wrong bytes",
+      "read_minutes": 5,
+      "stakes_hook": "One of six disks is offline during a photo restore. The other five answer, but the picture comes back with a line through it. The archive kept a fingerprint for each piece before any damage. Use that record to decide which disks can supply bytes for a second attempt.",
+      "diagram_ascii": "disk slot       0      1      2      3      4      5\nread result    same   changed same   same   absent same\nuse equation?   yes     no     yes    yes     no    yes",
+      "mental_model": [
+        {
+          "label": "Detect the location",
+          "explanation": "A digest is a short fingerprint calculated from bytes. The writer keeps one SHA-256 cryptographic digest per slot in a separately trusted record called a manifest. Recompute each digest and compare it with that slot's recorded value."
+        },
+        {
+          "label": "Spend the erasure budget",
+          "explanation": "A missing piece or a digest mismatch at a known slot is an erasure. With four data pieces and two checks, any four verified slots from the same version determine the original. Count them before solving the equations."
+        },
+        {
+          "label": "Trace the changed byte",
+          "explanation": "The second lab’s incident report shows a damaged file ending in 00 FF. Its test flips a different byte on disk 1, giving 01 FE. Trace the changed byte in each example. Both restores should recover the same original ending, 00 FE."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "seen = [0, 1, 2, 3, 5]\nfailedDigest = [1]\nneeded = 4",
+        "question": "Which slots should supply equations, and how many more failures can this read survive?",
+        "why_intuition_fails": "Exclude slot one even though it answered. Slots zero, two, three and five give four independent equations. No spare equation remains. A wrong byte accepted as data can change every byte reconstructed from its column."
+      },
+      "one_variable_flip": {
+        "change": "Take slot five offline while leaving all the other reads unchanged.",
+        "before_after": "Before the outage four trustworthy slots remained. Afterward only three remain, so the whole photograph must be held.",
+        "mental_model_check": "Why would retrying the changed piece successfully still leave the restore one equation short?",
+        "expected_insight": "A repeatable read can return the same wrong bytes. Only a copy that matches the separately trusted digest for the right slot and version adds the needed equation."
+      },
+      "transfer_check": {
+        "prompt": "A software downloader keeps a signed list of expected chunk fingerprints. One mirror returns a complete chunk with a different fingerprint. What evidence would allow installation to proceed?",
+        "answer_key": "Obtain bytes matching the authenticated record for that exact chunk and release. A fresh fingerprint supplied by the same mirror certifies only its response. Most downloaders need another copy because they have no recovery equations."
+      },
+      "takeaways": [
+        "A readable shard becomes usable only after its bytes match the trusted record for its slot.",
+        "Bind every comparison to the intended stripe version before counting survivors or choosing equations."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-finish-the-repair",
+      "title": "Module 5 — Can the next restore survive another loss?",
+      "read_minutes": 6,
+      "stakes_hook": "A restored five-byte recording plays correctly. The repair worker marks the job complete and drops its working memory. Overnight, another disk disappears. Trace what had to reach disk yesterday for today's reader to enjoy the original two-disk loss allowance.",
+      "diagram_ascii": "verified survivors -> solve -> four padded data pieces\nfour pieces -> rebuild both check pieces -> compare all six digests\npadded data -> take saved length -> return recording\nverified replacements -> store -> read back -> close repair",
+      "mental_model": [
+        {
+          "label": "Frame the file",
+          "explanation": "Equal-width shards need padding when the file length does not divide evenly by four. For five bytes the width is two. Eight stored data bytes contain three padding bytes. The saved length preserves any genuine final zero."
+        },
+        {
+          "label": "Close the repair",
+          "explanation": "Generate a complete candidate stripe from the recovered data. Compare all six digests with the original manifest. A disk service then writes the replacements for that version and verifies their persisted bytes before restoring the stripe's healthy status."
+        },
+        {
+          "label": "Budget a scrub",
+          "explanation": "A scrub reads every slot and compares it with its recorded fingerprint. Divide the bytes due by the seconds available for useful reads. Track the oldest unverified slot as well as the total bytes scanned."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "data = [[7,8],[9,4],[0,0],[0,0]]\nmanifestLength = 5\nlive = [0,1,2,3]; rebuiltChecksOnDisk = []",
+        "question": "What is the fifth file byte, and how many additional disk losses can the stored stripe tolerate right now?",
+        "why_intuition_fails": "The fifth file byte is the first zero in the third piece. Four verified data pieces suffice to serve it now. Without either check piece on disk, losing one more data piece takes the stripe below four survivors."
+      },
+      "one_variable_flip": {
+        "change": "Change the number of verified check pieces written back from zero to two.",
+        "before_after": "The file still ends in zero. The on-disk stripe moves from four verified rows to six, raising its remaining loss allowance from zero to two.",
+        "mental_model_check": "What read-back evidence lets the worker close the repair while preserving the original manifest?",
+        "expected_insight": "Both replacement slots must return the intended bytes for this stripe version and match their original digests. Replacing the manifest with digests of today's reads would discard the independent check."
+      },
+      "transfer_check": {
+        "prompt": "A navigation service recovered its street map from a journal and now answers queries from memory. What would show it can still recover after the next restart?",
+        "answer_key": "Persist a consistent checkpoint, then reopen it and verify its version and content against the expected state. Serving one correct query demonstrates current availability. Restart recovery also depends on what survived on durable storage."
+      },
+      "takeaways": [
+        "Preserve the saved file length so padding never swallows genuine trailing zero bytes.",
+        "Measure a completed disk repair by verified stored pieces and the failure allowance they restore."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Stripe layout and fault budgets"
+      },
+      {
+        "id": "D2",
+        "title": "Recovering bytes from labeled equations"
+      },
+      {
+        "id": "D3",
+        "title": "Integrity evidence and admission"
+      },
+      {
+        "id": "D4",
+        "title": "Completing and scheduling repairs"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "Six equal bays",
+        "scenario": "A photo archive has 6 equal drives and receives four drives' worth of pictures. It must retain every picture through any two known drive losses. Each proposed layout uses six slots, and readers know exactly which drives have failed. Which layout meets both the capacity and recovery promises?",
+        "options": {
+          "A": "Store two groups of two data pieces and one XOR check, placing the six pieces on separate drives.",
+          "B": "Store four data pieces with a copy of the same XOR check on each of the two remaining drives.",
+          "C": "Store four data pieces and two Reed-Solomon check pieces, assigning each piece of the stripe to a drive of its own.",
+          "D": "Store three mirrored pairs and distribute successive pictures across pairs so that every drive carries an equal share."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "The recording ends in silence",
+        "scenario": "An archive splits a 5-byte recording across four data shards. It fills the shards with consecutive slices in increasing slot order and pads short or empty pieces with zeros. Each stored piece has width two. The last actual byte also equals zero. All six digests pass after repair. Which reader rule can return the precise recording for every allowed payload?",
+        "options": {
+          "A": "Drop any entire data piece that contains only zeros, then return the remaining pieces in their original slot order.",
+          "B": "Join the four data pieces by slot and remove their final run of zeros after the checksum comparison succeeds.",
+          "C": "Join the original pieces by slot and return the first five bytes using the length in the trusted manifest.",
+          "D": "Interleave one byte from each of the four data pieces per pass until the trusted five-byte length is reached."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "A shelf is the failure unit",
+        "scenario": "A library spreads each 6-piece stripe across 3 powered shelves. Four verified pieces of that stripe are needed for a restore. Losing power to any one shelf must leave every file readable immediately. All shelves have equal free capacity. Which placement policy gives that guarantee?",
+        "options": {
+          "A": "Choose a shelf independently for each slot and keep the fleet-wide byte totals balanced over each nightly allocation window.",
+          "B": "Keep both check pieces on one shelf and divide four data pieces three to one across the other shelves.",
+          "C": "Place the six slots on different drives and allow the allocator to choose the least busy drive regardless of shelf.",
+          "D": "Place two slots from every stripe on each of the three powered shelves, so each shelf outage takes only two of its six pieces offline."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "A decoder crosses a format boundary",
+        "scenario": "An older archive doubled the byte 128 to get 29 when generating its weighted checks. A replacement reader doubles 128 to get 27. Both can read the four data pieces directly, but the replacement returns different bytes from a restore that uses two check pieces. What change preserves existing archives?",
+        "options": {
+          "A": "Dispatch encoding and decoding by the saved format version, applying its field reduction rule and its row weights.",
+          "B": "Translate only the displayed hexadecimal results back into decimal bytes after the repair has finished using the replacement reader.",
+          "C": "Select the replacement field for both repair and verification, then record fresh digests when all regenerated checks agree.",
+          "D": "Retain the old row weights but divide coefficients as ordinary integers whenever both input bytes came from an older archive."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "The first coefficient is zero",
+        "scenario": "A two-data restore has two verified rows in arrival order. Their weights are [0,1] and [1,1], and their observed bytes are 5 and 12 respectively. A decoder stops at the first zero on its diagonal. Which change allows this read to proceed while preserving what each disk actually reported?",
+        "options": {
+          "A": "Move the row with leading weight one to the top but leave both measured bytes in their arrival order.",
+          "B": "Exchange the equations before elimination, carrying each disk's observed byte along with its own row of weights.",
+          "C": "Set the zero coefficient to one and keep the measured byte, then use the remaining row as a consistency check.",
+          "D": "Treat a leading zero as a missing observation and ask the first disk for another copy before starting elimination."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "Four replies before the deadline",
+        "scenario": "A four-data stripe has a 20 millisecond read deadline. At millisecond 11 the gateway has verified disk replies bearing slot labels 0, 1, 1 and 5. Both copies of slot 1 match its saved digest. A slower request for slot 3 is still pending. Which action can produce a justified whole-file answer?",
+        "options": {
+          "A": "Decode the four replies immediately, keeping the duplicate as an independent measurement because it came from a separate request.",
+          "B": "Fill the missing original with zeros, then validate the file by comparing its total length with the saved manifest.",
+          "C": "Use the duplicate slot as a fourth equation with the pending slot's coefficients, then repeat the solve if that request completes.",
+          "D": "Wait for a fourth distinct verified slot before decoding and report the read unavailable if that evidence misses the deadline."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "The parity check stays green",
+        "scenario": "A six-disk stripe has four data slots, an ordinary XOR check, and a second independent weighted check. The layout can recover any two missing slots. All six disks answer. Two data slots disagree with their saved SHA-256 digests. A technician observes that the ordinary XOR of the data still matches a stored XOR check after the same bit changed in both slots. Which read policy meets the integrity promise?",
+        "options": {
+          "A": "Exclude both changed slots and reconstruct from the four other verified slots before checking the rebuilt bytes against their commitments.",
+          "B": "Accept the data because all six drives responded and both changed bits canceled when the ordinary XOR check was recalculated.",
+          "C": "Use the changed slots in the first reconstruction and reject them only if the recomputed ordinary XOR differs from storage.",
+          "D": "Refresh the two failing fingerprints after verifying the ordinary XOR so later reads can use the six observed pieces together."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "Which generation answered?",
+        "scenario": "Each of two versions of an object has four data shards and two check shards. Any four verified shards recover one version. During a retry, disk 3 returns bytes and a matching digest from version 8. The caller requested version 9, and its protected manifest records a different digest at slot 3. Three other version 9 slots have passed verification. How should the reader complete this request?",
+        "options": {
+          "A": "Use the returned version eight bytes because they passed the digest supplied alongside them and occupy the requested physical slot.",
+          "B": "Change the expected fingerprint for slot three to the digest in the retry reply while preserving all five other commitments.",
+          "C": "Reject slot three for this request and seek another distinct slot matching the protected version nine manifest before decoding.",
+          "D": "Decode using the mixed versions and approve publication if regenerating all checks from the resulting file produces a consistent stripe."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "Count damage where it lands",
+        "scenario": "A file spans two stripes, each using four data and two recovery pieces. One drive holding slot 0 is offline in both stripes. In the first stripe slot 2 fails its digest. In the second stripe slots 1 and 4 fail. Every other read matches its trusted commitment. What can the service promise?",
+        "options": {
+          "A": "Serve the complete file because the two read traces collectively contain five distinct verified slot labels, one more than the four needed.",
+          "B": "Recover the first stripe from four verified rows and withhold the whole file until the second gains another trustworthy row.",
+          "C": "Hold both stripes because three digest failures plus a drive outage exceed the number of recovery pieces in either individual stripe.",
+          "D": "Recover the second stripe first using the healthy slot four from the first stripe to replace its failed slot four."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "The monthly read budget",
+        "scenario": "A scrub must read 400 decimal terabytes of stored pieces every 30 days. Customer restores reserve all scan capacity for 48 of those hours. Useful scan throughput during the remaining time is capped at 160 decimal megabytes per second. Which plan can support a complete monthly coverage claim?",
+        "options": {
+          "A": "Raise useful throughput to at least 165.35 megabytes per second during available time and track verified coverage per piece.",
+          "B": "Run at the current cap and count bytes read during repeated scans of accessible drives toward the monthly coverage target.",
+          "C": "Reserve the first two days for restores and divide the stored bytes evenly across the remaining weeks at the existing cap.",
+          "D": "Run at the current cap and use the thirty-day average required rate of about 154.3 megabytes per second for admission."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "The repair races a new write",
+        "scenario": "A repair worker read version 20 of a six-piece stripe and reconstructed slot 2. Before its write-back, an editor commits version 21 to the same object name. The replacement bytes pass the version 20 digest. Concurrent updates must stay readable through their published manifests. How should repair deliver its result?",
+        "options": {
+          "A": "Overwrite the current slot with the reconstructed bytes after checking the object name and the slot number in the old work item.",
+          "B": "Update the current manifest's slot two digest to match the completed repair and retain the other entries from the new version.",
+          "C": "Compare the reconstructed bytes with the old digest immediately before an unconditional write to reduce the time available for another edit.",
+          "D": "Write only to a version-isolated destination or condition the update on version twenty still owning the targeted slot."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "Repair completion after a restart",
+        "scenario": "A worker reconstructs a file while both of its 2 check drives are unavailable. Their replacements later come online. The caller already received the verified bytes. A restart immediately after the repair is marked healthy must leave the stripe able to survive any two drive losses again. Which completion rule meets that promise?",
+        "options": {
+          "A": "Mark healthy when the returned file digest matches, then send both rebuilt check pieces through the normal background write queue.",
+          "B": "Persist both rebuilt check pieces for this generation and verify their stored bytes against the saved slot digests before marking healthy.",
+          "C": "Verify both regenerated pieces in memory and log their matching digests before submitting storage writes for the replacement drives.",
+          "D": "Mark healthy after either replacement acknowledges a durable write and defer the other while the four original data pieces remain readable."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "title": "One restore waits on a healthy set of disks",
+      "pager_alert": "Two disks go offline during an archive restore. Each file has four data pieces and two recovery pieces, one per disk. The archive promises to survive any two disk losses. With disks 0 and 5 out, the reader reports ‘singular survivor matrix.’ With disks 3 and 5 out, the file restores. Trace the failed read and decide whether the four survivors hold enough information to recover the file now.",
+      "observable_symptom": "Each of disks 1, 2 and 4 returns the same bytes on both attempts. Changing which fourth disk survives changes whether the decoder can finish.",
+      "socratic_rules": [
+        "Before editing, write the first equation from each restore. Label the disk that supplied it.",
+        "Keep the on-disk coefficients and verify.test.mjs unchanged. An archive written yesterday must still restore.",
+        "Run ftl verify after your change. Use a second pair of lost disks to show why the result generalizes."
+      ],
+      "socratic_nudges": [
+        "Which unknown data piece does the first surviving disk directly measure when disk 0 is offline?",
+        "What would the remaining coefficients in that column have to show before you could rule out a unique restore?",
+        "When you rearrange two equations on paper, what happens to the bytes on the right of their equals signs?"
+      ],
+      "invariants": [
+        "[INV-1] Reading all data or rebuilding data slot 3 with one parity shard returns the saved bytes",
+        "[INV-2] Losing slots 0 and 5 preserves all four data shards in their original order",
+        "[INV-3] All fifteen four-survivor sets recover the bytes of each archive stripe",
+        "[INV-4] Fewer than four survivors cannot yield a four-shard restore",
+        "[INV-5] A two-data stripe can be restored from its two parity shards alone"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "f55e47c3a7db21b46a641db4fbab71e5946d874d3b0a85f4b6fe888054b475ab",
+      "tier": "Core Mechanism Lab"
+    },
+    {
+      "id": "case-2",
+      "title": "A backup reads correctly only after a disk goes offline",
+      "pager_alert": "A backup restore returns five bytes and reports success. The scrub log says disk 1 failed its checksum. The customer's restored file ends in 00 FF, while the saved original ends in 00 FE. Unplugging disk 1 and trying again returns the original bytes. Trace both reads and decide whether the first result was safe to return.",
+      "observable_symptom": "The scrub report identifies disk 1. The reader still hands its changed byte to the client while that disk is online.",
+      "socratic_rules": [
+        "Draw the two data pieces and their XOR recovery piece for the five bytes in the fixture. Circle the byte seen by the client.",
+        "Keep verify.test.mjs and the write-time checksums intact. A read must leave the evidence available to the next scrub.",
+        "Run ftl verify and explain what the client should see if the recovery disk also goes offline."
+      ],
+      "socratic_nudges": [
+        "Which two lists does the scrubber produce for the first read, and what changes after disk 1 is unplugged?",
+        "At what decision does the trace stop consulting parity, the extra piece that can rebuild one missing piece?",
+        "If both a data piece and its parity are unavailable, what other independent equation could determine the missing bytes?"
+      ],
+      "invariants": [
+        "[INV-1] Healthy reads and a single offline disk return all five framed bytes",
+        "[INV-2] A readable disk with one changed bit yields the same restore as an offline disk",
+        "[INV-3] A damaged data disk with absent parity exceeds the recovery budget",
+        "[INV-4] Damaged or offline parity leaves verified data and a real trailing zero readable",
+        "[INV-5] CRC-32 matches the stored format's check vector"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "0bd4f95422fa6d9bee0858299ec55a0124ea71584efbc2a9cd28564c761e3bae",
+      "tier": "Fault Diagnosis Lab"
+    },
+    {
+      "id": "case-3",
+      "title": "Return the recording and leave a stripe ready to write back",
+      "tier": "Application Capstone Lab",
+      "pager_alert": "A sound archive stores four data pieces and two check pieces per recording. During one restore a bit flips in a readable piece and the service accepts it. In a second restore all four data pieces are intact and a check disk is offline. The service aborts at its final scrub. Use the saved per-slot digests to decide which reads to trust and what a writer can safely persist.",
+      "observable_symptom": "A same-width piece with a changed byte enters the restore. When a check disk is offline, the restore leaves its check piece missing and aborts at the final scrub.",
+      "socratic_rules": [
+        "Keep the six-label format, byte-field polynomial and externally trusted manifest stable across repairs.",
+        "Write down the admitted slot labels before constructing any decoding equation.",
+        "Identify what your returned result establishes and what a disk writer must still verify after persistence."
+      ],
+      "socratic_nudges": [
+        "What distinguishes the original recording's final zero from storage padding?",
+        "Which trusted evidence can turn an apparently successful disk read into a known loss?",
+        "If the four original pieces are correct, what must happen to a missing fifth piece before the candidate stripe can pass a full scrub?"
+      ],
+      "invariants": [
+        "[INV-1] Encoding matches samples of known polynomials on all six disks",
+        "[INV-2] One changed bit is an erasure even when its read succeeds",
+        "[INV-3] Every four surviving labels reconstruct the same original stripe",
+        "[INV-4] Restoring a short file renews both parity disks and keeps a real trailing zero",
+        "[INV-5] Three verified positions cannot authorize a whole-file repair",
+        "[INV-6] A rebuilt row must match the saved commitment before publication"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "f4d0038a53ee063d1110a4cf786a72657eca5626d92cf4cd0dcc94034d0d849e"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "A sound archive needs 24 TB of usable space on three shelves of 12 TB each. Losing any one shelf must leave every published recording readable. Recordings can end in silence, and two clients can publish successive versions while a restore runs. Design the write, placement and read paths, and state the conditions under which a version becomes visible.",
+        "required_insights": [
+          "Four data plus two independent checks cost 1.5 stored bytes per original byte before metadata. Twenty-four TB therefore fills the 36 TB raw budget, leaving no space for metadata, wear reserves or concurrent full versions without provisioning or reclaiming space.",
+          "Place two distinct slots per stripe on each shelf so four verified rows survive any one shelf outage. A single failing digest during that outage leaves only three trustworthy survivors for the affected stripe.",
+          "Stage a complete immutable generation and protect its manifest, including shard digests, slot identities, profile and true file length. Publish once durable, pin the reader to one generation, and reclaim older versions only after their readers release them."
+        ],
+        "common_handwaves_to_probe": [
+          "A fleet-wide two-to-one data-to-check ratio says nothing about the shelf distribution within one stripe.",
+          "Saying old versions expire does not allocate temporary space for staging a new one while a reader pins its predecessor.",
+          "Stripping trailing zero bytes can delete recorded silence even when all equal-width pieces pass verification."
+        ],
+        "socratic_follow_up": "With one shelf offline, another slot in the same stripe fails its saved fingerprint. What would you return now, and what extra independent evidence could change the decision?",
+        "cross_domain_mapping": "A database snapshot reader pins one committed generation while writers prepare another. A complete snapshot and its metadata must become visible together. Snapshot consistency alone supplies no redundancy against losing a storage shelf.",
+        "passing_bar": "Quantify the capacity and temporary-space gap, prove the shelf bound, specify generation publication and framing, then handle the extra failed slot and transfer the publication rule to a snapshot."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "A worker marked a six-slot stripe healthy. Yesterday the client received the correct file. Today slots 0 and 1 are offline. Slots 2, 3 and 4 match their recorded digests, and slot 5 contains bytes from an earlier version. Yesterday's log records four good data reads and two repair jobs enqueued. Reconstruct the incident and propose a test that could falsify your account.",
+        "required_insights": [
+          "Three current verified rows are available. The stale slot is a known erasure for this generation, and yesterday's successful data-only read cannot supply today's missing fourth equation.",
+          "An enqueue record proves an intention. Gather durable write acknowledgments, generation identifiers and slot-specific read-back results to distinguish an uncompleted write, later overwrite and misdirected read.",
+          "Inject a restart between queue admission and durable writes. Assert that incomplete repairs never become healthy, that retries target only the intended generation, and that all six stored digests match before closing."
+        ],
+        "common_handwaves_to_probe": [
+          "Recomputing slot five's digest only shows what the drive returns today and can ratify the old generation.",
+          "Declaring a queue failure from the enqueue log skips the possibility of an acknowledged write later overwritten or a read pointed at the wrong version.",
+          "Using correct client output as repair evidence misses parity-only damage that left all four original data pieces readable yesterday."
+        ],
+        "socratic_follow_up": "Suppose slot five has a durable write acknowledgment for the correct generation. Which additional observation would distinguish wrong persisted bytes from a reader opening the wrong physical object?",
+        "cross_domain_mapping": "A replicated message queue can acknowledge a client's request while a follower still trails. An acknowledgment covers only its stated persistence boundary. Read the stored entry and version on the follower before counting it as a recovery copy.",
+        "passing_bar": "Account for every observed slot, distinguish competing histories with concrete evidence, describe a restart test and apply the same acknowledgment boundary to another replicated service."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A broadcast sends each minute of a wildlife recording as four data packets and two recovery packets. Eight receivers can request retransmission, but the sender can afford only one extra packet per minute. Some packets arrive twice or a minute late. Translate the archive's repair decision into a receiver protocol and explain which receiver complaints one retransmission can resolve.",
+        "required_insights": [
+          "Pin packet identity to recording, minute, profile and slot. Check its content against a trusted digest and count a matching duplicate only once.",
+          "A receiver with three distinct verified rows needs one new independent row for that minute. Two such receivers can both recover when the single transmitted row is absent from both. Receivers with fewer than three cannot finish from one extra row.",
+          "Restore logical packet order and true minute length, then verify decoded content. Delivery across receivers may diverge, so base acknowledgment on each receiver's verified set and specify behavior at timeout."
+        ],
+        "common_handwaves_to_probe": [
+          "Counting all arrivals lets a replay from a different minute or a duplicate inflate the apparent rank.",
+          "Retransmitting the same slot to everyone can help one receiver while repeating an equation already held by another.",
+          "Treating sender transmission as proof of receiver completion ignores further loss on the broadcast link."
+        ],
+        "socratic_follow_up": "One receiver holds slots zero, one and two, another holds slots three, four and five. If retransmission must repeat one of the original six, can it satisfy both, and why?",
+        "cross_domain_mapping": "A missing disk becomes a missing packet, a stripe generation becomes a recording minute, and placement becomes delivery. Packet arrival varies by receiver, so a single global health flag cannot represent the independent evidence at each listener.",
+        "passing_bar": "Map identity, rank and framing into the protocol, show the one-packet bound per receiver, solve the disjoint missing-set twist and explain where disk and broadcast guarantees differ."
+      }
+    ]
+  }
+}
