@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -135,6 +136,9 @@ func readRegularFileNoSymlink(p string) ([]byte, string, error) {
 	}
 	if !st.Mode().IsRegular() {
 		return nil, "", fmt.Errorf("non-regular file %s", filepath.Base(p))
+	}
+	if st.Size() > 2<<20 {
+		return nil, "", fmt.Errorf("file %s exceeds 2 MiB safety limit (%d bytes)", filepath.Base(p), st.Size())
 	}
 	b, err := os.ReadFile(p)
 	if err != nil {
@@ -372,8 +376,14 @@ func Run(assets fs.FS, opts Options) (*Report, error) {
 
 	tapRaw := combined.String()
 	if rep.Runner == "" || rep.Runner == "node" {
-		if tapBytes, rErr := os.ReadFile(tapReportPath); rErr == nil && len(tapBytes) > 0 {
-			tapRaw = string(tapBytes)
+		if f, rErr := os.Open(tapReportPath); rErr == nil {
+			tapBytes, readErr := io.ReadAll(io.LimitReader(f, maxCapturedOutBytes))
+			_ = f.Close()
+			if readErr == nil && len(tapBytes) > 0 {
+				tapRaw = string(tapBytes)
+			} else {
+				tapRaw = ""
+			}
 		} else {
 			tapRaw = ""
 		}

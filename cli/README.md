@@ -1,10 +1,13 @@
-# `ftl` — Free to Learn Interactive Systems Studio & CLI (`v0.3.0`)
+# `ftl` — Free to Learn Interactive Systems Studio, MCP Server & CLI (`v0.4.1`)
 
-`ftl` is Free to Learn's single-binary, pure-stdlib Go 1.26 command-line studio (`CGO_ENABLED=0`, zero external dependencies, `< 6 MB` static binary, `< 5 ms` startup).
+`ftl` is Free to Learn's single-binary, pure-stdlib Go 1.26 command-line studio (`CGO_ENABLED=0`, zero external dependencies, `~5.8 MB` / `5.59 MiB` static binary, `< 5 ms` startup).
 
 It ships **all 20 Free to Learn 3-part terminal certification packs** compiled directly inside the binary and indexes **all 43 Free to Learn courses** across <https://freetolearn.world>:
 
-- **Truecolor Split-Pane Terminal Studio (`v0.3.0`):** `ftl` / `ftl dash`, `ftl viz <slug>` (live GPU, lattice/ML-KEM, Raft, 3D frustum, and lock-free ring visualizers), and `ftl watch <slug>` (`< 30 ms` on-save pixel & invariant diff loop).
+- **Zero-Config Built-In MCP Server (`v0.4`):** `ftl mcp` speaks standard Model Context Protocol (`2024-11-05` / `2025-03-26` JSON-RPC 2.0 over `stdio`) for Claude Code (`claude mcp add ftl -- ftl mcp`), Claude Desktop, Codex, Cursor, and Antigravity—exposing 6 spoiler-safe tools (`ftl_catalog`, `ftl_learn_module`, `ftl_exam_part_a`, `ftl_jam_scaffold`, `ftl_verify_workspace`, `ftl_render_viz`) and 22 course resources.
+- **`60fps` Interactive Truecolor Terminal Playgrounds (`v0.4.1`):** `ftl play <slug>` launches live raw-mode `AltScreen` physics sandboxes (`< 1 ms` frame synthesis, responsive `112×34` desktop, `80×24` standard, & `68×32` phone-fit layouts) for **`rule-lab-masterclass` (`decision-cascades`)**, `tiny-gpu`, `raft-consensus-lab`, `tcp-bbr-lab`, and `post-quantum-cryptography`.
+- **Smart Binary Sizing & Opt-In Catalog Packs (`v0.4.0`):** `ftl packs` (`--status` / `list` / `pull`) keeps the static binary compact (`5.56 MiB` with 20 embedded 3-part packs) while staging the remaining 23 catalog courses on demand under `~/.ftl/packs`.
+- **Truecolor Split-Pane Terminal Studio:** `ftl` / `ftl dash`, `ftl viz <slug>`, and `ftl watch <slug>` (`< 30 ms` on-save pixel & invariant diff loop).
 - **`100` zero-jargon first-principles modules** (`ftl learn <slug>` — real-world stakes, ASCII state geometry, `<= 6`-line productive prediction failures, 1-variable flips, and cross-domain transfer checks).
 - **`240` multi-constraint scenario & trade-off questions** (`ftl exam <slug> --part a` — `12` production scenario questions per course, deterministically graded via AES-256-GCM anti-spoiler envelopes).
 - **`60` progressive SHA-256 tamper-locked practical labs** (`ftl exam <slug> --part b` / `ftl jam <slug> --case 1|2|3` + `ftl verify` — progressing from Core Mechanism to Fault Diagnosis to multi-function Application Capstone Labs).
@@ -52,10 +55,22 @@ make build
 ## Quickstart Commands
 
 ```sh
-# 1. Launch the interactive Truecolor Split-Pane Studio (or render a snapshot)
+# 1. Launch 60fps interactive Truecolor physics playgrounds (v0.4.1)
+ftl play decision-cascades
+ftl play tiny-gpu
+ftl play raft-consensus-lab
+ftl play tcp-bbr-lab
+ftl play post-quantum-cryptography
+
+# 2. Connect the zero-config built-in MCP server to your coding agent (v0.4.0)
+claude mcp add ftl -- ftl mcp
+ftl skill install --mcp
+ftl mcp --inspect
+
+# 3. Launch the interactive Truecolor Split-Pane Studio & inspect binary/pack sizing
 ftl
 ftl dash --select tiny-gpu
-ftl viz post-quantum-cryptography
+ftl packs --status
 ftl watch tiny-gpu
 
 # 2. Browse the 20 embedded 3-part certification packs or all 43 catalog courses

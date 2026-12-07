@@ -101,3 +101,33 @@ func TestAuditFixesCorruptProgressResetAndVerifyDirHint(t *testing.T) {
 		t.Fatalf("expected tamper hint to include --dir %s --force, got:\n%s", customDir, combined)
 	}
 }
+
+func TestV040CLIFlagSafetyAndConflictGuards(t *testing.T) {
+	badCases := [][]string{
+		{"packs", "pull", "jit-compiler", "--home", "--dry-run"},
+		{"packs", "pull", "--status"},
+		{"packs", "status", "--all"},
+		{"packs", "list", "--dry-run"},
+		{"skill", "install", "--target", "--mcp"},
+		{"skill", "install", "--mcp", "codex"},
+		{"mcp", "--json"},
+		{"mcp", "--setup="},
+		{"mcp", "unexpected-arg"},
+	}
+	for _, args := range badCases {
+		var out, errBuf bytes.Buffer
+		rc := cliRunner.Run(ftl.Assets, args, &out, &errBuf)
+		if rc != 2 {
+			t.Fatalf("expected usage exit 2 for %v, got rc=%d (stdout=%s stderr=%s)", args, rc, out.String(), errBuf.String())
+		}
+	}
+
+	// Single-hyphen `--keys -` (decrease noise / bandwidth) must not swallow `--json`!
+	var out, errBuf bytes.Buffer
+	if rc := cliRunner.Run(ftl.Assets, []string{"play", "post-quantum-cryptography", "--keys", "-", "--json", "--once"}, &out, &errBuf); rc != 0 {
+		t.Fatalf("expected --keys - --json --once to succeed, got rc=%d stderr=%s", rc, errBuf.String())
+	}
+	if !strings.Contains(out.String(), `"noise":80`) {
+		t.Fatalf("expected --keys - to reduce PQC noise from 160 to 80 in JSON output, got: %s", out.String())
+	}
+}

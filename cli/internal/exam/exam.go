@@ -258,6 +258,25 @@ func GradePartA(assets fs.FS, opts Options) (*PartAGradeReport, error) {
 	if err != nil {
 		return nil, err
 	}
+	return GradePartAChoices(assets, opts, choices)
+}
+
+func GradePartAChoices(assets fs.FS, opts Options, choices []string) (*PartAGradeReport, error) {
+	if opts.ExaminerRubric {
+		return nil, errors.New("--examiner-rubric cannot be combined with Part A")
+	}
+	pack, err := catalog.BySlug(assets, opts.Slug)
+	if err != nil {
+		return nil, err
+	}
+	total := len(pack.PartA.Questions)
+	if total == 0 {
+		return nil, fmt.Errorf("course %q has no Part A questions", pack.Slug)
+	}
+	choices, err = validateChoiceLetters(choices, total)
+	if err != nil {
+		return nil, err
+	}
 
 	sealed, err := catalog.ReadEmbeddedPartAGrading(assets, pack.Slug)
 	if err != nil {

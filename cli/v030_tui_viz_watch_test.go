@@ -15,13 +15,13 @@ import (
 func TestV030StudioDashVizAndLiveWatch(t *testing.T) {
 	t.Setenv("FTL_HOME", filepath.Join(t.TempDir(), "ftl-home"))
 
-	// 1. Verify version bumped to 0.3.0
+	// 1. Verify version bumped to 0.4.0
 	var out, errBuf bytes.Buffer
 	if rc := cli.Run(ftl.Assets, []string{"version"}, &out, &errBuf); rc != 0 {
 		t.Fatalf("ftl version failed: %s", errBuf.String())
 	}
-	if !strings.Contains(out.String(), "ftl 0.3.0") {
-		t.Fatalf("expected ftl 0.3.0, got: %s", out.String())
+	if !strings.Contains(out.String(), "ftl "+ftl.Version) {
+		t.Fatalf("expected ftl %s, got: %s", ftl.Version, out.String())
 	}
 
 	// 2. Verify `ftl dash --snapshot --select tiny-gpu` renders Truecolor Split-Pane Studio

@@ -44,6 +44,8 @@ func CategoryForSlug(slug string) (string, ansi.RGB) {
 		return "DIST/DB", colCyan
 	case "lockfree-orderbook-lab", "gc-tricolor-lab", "wasm-verifier-lab", "time-travel-debugger":
 		return "RUNTIME", colAmber
+	case "rule-lab-masterclass", "specialist-cascade-lab":
+		return "CASCADE", colEmerald
 	default:
 		return "NET/ML", ansi.RGB{R: 96, G: 165, B: 250}
 	}
@@ -135,6 +137,32 @@ func MiniPreviewLines(slug string, tick int) []string {
 		out := ansi.HalfBlockGridSquare(grid)
 		out = append(out, ansi.Color(colCyan)+"▸ Procedural 3D Heightfield · 11.4 ms / 16.6 ms (60 FPS)"+ansi.Reset)
 		return out
+
+	case "tcp-bbr-lab", "http2-quic-lab":
+		flow := []string{"══●══▶●══▶", "═══●══▶●═▶", "═●══▶●═══▶"}[tick%3]
+		return []string{
+			fmt.Sprintf(" %s %s %s", ansi.Pill("BBR PACING", colDark, colEmerald), ansi.Color(colEmerald)+flow+ansi.Reset, ansi.Pill("BDP 167 pkts", colWhite, colBadgeBG)),
+			fmt.Sprintf(" BBR   94.2 Mbps %s  RTT 21 ms", ansi.Bar(15, 16, 12, colEmerald, colBorder)),
+			fmt.Sprintf(" CUBIC 18.5 Mbps %s  2%% Loss!", ansi.Bar(3, 16, 12, colCrimson, colBorder)),
+			fmt.Sprintf(" Queue %s  %s", ansi.Bar(1, 12, 12, colCyan, colBorder), ansi.Color(colCyan)+"0 Bufferbloat"+ansi.Reset),
+			fmt.Sprintf(" Goodput %s  %s", ansi.Sparkline([]float64{91, 93, 95, 94, 96, 94, 95, 94}, colEmerald), ansi.Color(colAmber)+"BtlBw×RTprop"+ansi.Reset),
+			ansi.Color(colEmerald) + "▸ BBR Rides BDP Under 2% Random Loss (ftl play tcp-bbr-lab)" + ansi.Reset,
+		}
+
+	case "rule-lab-masterclass", "specialist-cascade-lab":
+		hop := []string{"●━▶●━▶✓", "━●▶━●▶✓", "━━●━━●✓"}[tick%3]
+		tail := "▸ Guard + 5th Col: 97.2% (ftl play decision-cascades)"
+		if slug != "rule-lab-masterclass" {
+			tail = "▸ Guard Sandwich + Top-K Failover · 0% Policy Breaches"
+		}
+		return []string{
+			fmt.Sprintf(" %s %s %s", ansi.Pill("T0 GUARD 8/12 EU", colDark, colEmerald), ansi.Color(colEmerald)+hop+ansi.Reset, ansi.Pill("K=3 95.7% SLA", colWhite, colBadgeBG)),
+			fmt.Sprintf(" #1 fra 214ms ✗ → #2 par 196ms ✗ → %s", ansi.Color(colEmerald)+"#3 ams 152ms ✓"+ansi.Reset),
+			fmt.Sprintf(" 0.02ms GBDT +5th %s  97.2%% ($0)", ansi.Bar(15, 16, 10, colEmerald, colBorder)),
+			fmt.Sprintf(" 1840ms LLM 4-col %s  50.0%% ($180!)", ansi.Bar(8, 16, 10, colCrimson, colBorder)),
+			fmt.Sprintf(" Breach 0.0%% %s  %s", ansi.Sparkline([]float64{65, 88, 96, 96, 97, 97, 97, 97}, colEmerald), ansi.Color(colCyan)+"0.04 ms total"+ansi.Reset),
+			ansi.Color(colEmerald) + tail + ansi.Reset,
+		}
 
 	default:
 		hb := []string{"●━━━▶●", "●━▶━━●", "●━━▶━●"}[tick%3]
@@ -288,6 +316,73 @@ func RenderFrameForCols(pk *catalog.Pack, tick, cols int) string {
 			ansi.Color(colMuted) + "  Harvest-now-decrypt-later adversary defeated" + ansi.Reset,
 		}
 		body = combineCanvasAndTelemetry(rows, tele, compact)
+
+	case "tcp-bbr-lab", "http2-quic-lab":
+		pipe := []string{"●━━▶●━━▶●━━▶", "━●━━▶●━━▶●━▶", "━━●━━▶●━━▶●▶"}[tick%3]
+		body = []string{
+			ansi.Bold + ansi.Color(colWhite) + "CONGESTION CONTROL · BBR (BtlBw × RTprop) vs CUBIC UNDER 2% RANDOM LOSS" + ansi.Reset,
+			fmt.Sprintf("  %s  %s  %s",
+				ansi.Pill("SENDER PACER", colDark, colEmerald),
+				ansi.Color(colEmerald)+pipe+ansi.Reset,
+				ansi.Pill("BOTTLENECK 100 Mbps · RTprop 20 ms · BDP 167 pkts", colWhite, colBadgeBG),
+			),
+			"",
+			fmt.Sprintf("  BBR Goodput:     %s  %s94.2 Mbps%s (rides 1.0× BDP · ignores random drop)",
+				ansi.Bar(15, 16, 18, colEmerald, colBorder), ansi.Bold+ansi.Color(colEmerald), ansi.Reset),
+			fmt.Sprintf("  CUBIC Goodput:   %s  %s18.5 Mbps%s (cwnd ×0.7 panic on 2%% wireless loss)",
+				ansi.Bar(3, 16, 18, colCrimson, colBorder), ansi.Bold+ansi.Color(colCrimson), ansi.Reset),
+			fmt.Sprintf("  Router Queue:    %s  %s21.4 ms Standing RTT%s (0 ms bufferbloat vs 164 ms CUBIC)",
+				ansi.Bar(1, 16, 18, colCyan, colBorder), ansi.Color(colCyan), ansi.Reset),
+			fmt.Sprintf("  Delivery Rate:   %s  %sInteractive: ftl play tcp-bbr-lab%s",
+				ansi.Sparkline([]float64{88, 92, 95, 94, 96, 93, 94, 95, 94, 94}, colEmerald), ansi.Color(colAmber), ansi.Reset),
+		}
+		if compact {
+			body = []string{
+				ansi.Bold + ansi.Color(colWhite) + "BBR vs CUBIC · 100 Mbps · 20ms · 2% LOSS" + ansi.Reset,
+				fmt.Sprintf("  %s %s", ansi.Pill("BBR PACING", colDark, colEmerald), ansi.Color(colEmerald)+pipe+ansi.Reset),
+				fmt.Sprintf("  BBR:   %s  %s94.2 Mbps%s", ansi.Bar(13, 14, 14, colEmerald, colBorder), ansi.Bold+ansi.Color(colEmerald), ansi.Reset),
+				fmt.Sprintf("  CUBIC: %s  %s18.5 Mbps%s", ansi.Bar(3, 14, 14, colCrimson, colBorder), ansi.Bold+ansi.Color(colCrimson), ansi.Reset),
+				fmt.Sprintf("  RTT:   %s  21.4 ms (0 bloat)", ansi.Bar(2, 14, 14, colCyan, colBorder)),
+				ansi.Color(colAmber) + "  Try live: ftl play tcp-bbr-lab" + ansi.Reset,
+			}
+		}
+
+	case "rule-lab-masterclass", "specialist-cascade-lab":
+		flow := []string{"●━━▶●━━▶✓", "━●━━▶●━▶✓", "━━●━━▶●▶✓"}[tick%3]
+		ctaWide := "  Interactive 60fps lab: ftl play decision-cascades"
+		ctaCompact := "  Try live: ftl play decision-cascades"
+		if pk.Slug != "rule-lab-masterclass" {
+			ctaWide = "  Deterministic pre/post guards · 0.0% policy breaches"
+			ctaCompact = "  Guard Sandwich · 0.0% policy breaches"
+		}
+		body = []string{
+			ansi.Bold + ansi.Color(colWhite) + "DECISION CASCADE · DETERMINISTIC PRE-GUARD + 0.02 ms GBDT + K=3 POST-VERIFIER" + ansi.Reset,
+			fmt.Sprintf("  %s  %s  %s",
+				ansi.Pill("T0 GUARD · 8/12 EU PoPs (0.0% breach)", colDark, colEmerald),
+				ansi.Color(colEmerald)+flow+ansi.Reset,
+				ansi.Pill("POST-VERIFIER K=3 · ≤ 180 ms SLA", colWhite, colBadgeBG),
+			),
+			"",
+			fmt.Sprintf("  Ranked #1  fra-eu-1 (0.93)  214 ms > 180 ms  %s", ansi.Color(colCrimson)+"✗ SLA REJECT → failover #2"+ansi.Reset),
+			fmt.Sprintf("  Ranked #2  par-eu-1 (0.89)  196 ms > 180 ms  %s", ansi.Color(colCrimson)+"✗ SLA REJECT → failover #3"+ansi.Reset),
+			fmt.Sprintf("  Ranked #3  ams-eu-1 (0.87)  152 ms ≤ 180 ms  %s", ansi.Bold+ansi.Color(colEmerald)+"✓ COMMITTED in 0.04 ms (95.7% SLA)"+ansi.Reset),
+			"",
+			fmt.Sprintf("  0.02 ms GBDT (+origin_cache_pop)  %s  %s97.2%% ($0 / 10k)%s",
+				ansi.Bar(16, 16, 16, colEmerald, colBorder), ansi.Bold+ansi.Color(colEmerald), ansi.Reset),
+			fmt.Sprintf("  1,840 ms LLM (4 aliased columns)  %s  %s50.0%% ($180 / 10k COIN-FLIP)%s",
+				ansi.Bar(8, 16, 16, colCrimson, colBorder), ansi.Bold+ansi.Color(colCrimson), ansi.Reset),
+			ansi.Color(colAmber) + ctaWide + ansi.Reset,
+		}
+		if compact {
+			body = []string{
+				ansi.Bold + ansi.Color(colWhite) + "DECISION CASCADE · 8/12 EU · K=3 · 0.04 ms" + ansi.Reset,
+				fmt.Sprintf("  #1 fra 214ms %s → #2 par 196ms %s", ansi.Color(colCrimson)+"✗"+ansi.Reset, ansi.Color(colCrimson)+"✗"+ansi.Reset),
+				fmt.Sprintf("  #3 ams-eu-1 152ms %s (95.7%% SLA)", ansi.Bold+ansi.Color(colEmerald)+"✓ COMMIT"+ansi.Reset),
+				fmt.Sprintf("  GBDT+5th %s %s97.2%% $0%s", ansi.Bar(14, 14, 12, colEmerald, colBorder), ansi.Bold+ansi.Color(colEmerald), ansi.Reset),
+				fmt.Sprintf("  LLM 4col %s %s50.0%% $180!%s", ansi.Bar(7, 14, 12, colCrimson, colBorder), ansi.Bold+ansi.Color(colCrimson), ansi.Reset),
+				ansi.Color(colAmber) + ctaCompact + ansi.Reset,
+			}
+		}
 
 	default:
 		body = renderRaftQuorumBody(tick, compact)

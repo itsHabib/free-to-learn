@@ -5,10 +5,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 CLI_DIR="$REPO_ROOT/cli"
 
-VERSION="${FTL_VERSION:-0.3.0}"
+VERSION="${FTL_VERSION:-0.4.1}"
 VERSION="${VERSION#v}"
 COMMIT="${FTL_COMMIT:-release-${VERSION}}"
-BUILD_DATE="${FTL_BUILD_DATE:-2026-12-06T00:00:00Z}"
+BUILD_DATE="${FTL_BUILD_DATE:-2026-12-07T00:00:00Z}"
 REPO_SLUG="${FTL_GITHUB_REPO:-itsHabib/free-to-learn}"
 DIST_DIR="${1:-$REPO_ROOT/dist/release/v${VERSION}}"
 

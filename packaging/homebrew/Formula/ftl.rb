@@ -4,28 +4,28 @@
 class Ftl < Formula
   desc "Interactive systems studio, scenario exams, and tamper-locked labs"
   homepage "https://freetolearn.world"
-  version "0.3.0"
+  version "0.4.1"
   license "MIT"
 
   depends_on "node"
 
   on_macos do
     if Hardware::CPU.arm?
-      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.3.0/ftl_0.3.0_darwin_arm64.tar.gz"
-      sha256 "279b8e89a52520cd29ebdc72dbfca2cc6aa52669e5f909351fa8f29830b16076"
+      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.4.1/ftl_0.4.1_darwin_arm64.tar.gz"
+      sha256 "90398834b3d38607b0cede7484e9f670f83b8118acdf6851ec1b9f4d6562252e"
     else
-      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.3.0/ftl_0.3.0_darwin_amd64.tar.gz"
-      sha256 "a9d4b3e4299dd0998bad3a9fd008cc55c1a9c14eb8689b71297df339295c1730"
+      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.4.1/ftl_0.4.1_darwin_amd64.tar.gz"
+      sha256 "92790d7ce8e18c747d5a15dfc0385c648564f8bec3df354932ce8d3d060f9b1f"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
-      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.3.0/ftl_0.3.0_linux_arm64.tar.gz"
-      sha256 "5259bf8b2ae7408dce06d15be665769952afe6969eac64aba709f3deb713c6d6"
+      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.4.1/ftl_0.4.1_linux_arm64.tar.gz"
+      sha256 "f4b96b2420ff32a963e842c07d776f00cdc503c7eb6f708fc05da0022caaa93c"
     else
-      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.3.0/ftl_0.3.0_linux_amd64.tar.gz"
-      sha256 "1868f6a3d4bfe33201c5e99ed9900db51034a0b563c918d3cac1805c97e47048"
+      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.4.1/ftl_0.4.1_linux_amd64.tar.gz"
+      sha256 "3b0f5f621e24f38e9dce61b64866558947a85c7d1d2790706f7f889846dbc1b9"
     end
   end
 
@@ -35,7 +35,7 @@ class Ftl < Formula
 
   test do
     ENV["FTL_HOME"] = (testpath/".ftl").to_s
-    assert_match "0.3.0", shell_output("#{bin}/ftl version")
+    assert_match "0.4.1", shell_output("#{bin}/ftl version")
 
     output = shell_output("#{bin}/ftl list")
     assert_match "post-quantum-cryptography", output

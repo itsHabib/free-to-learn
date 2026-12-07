@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"runtime"
 	"strings"
 	"text/tabwriter"
@@ -16,6 +17,9 @@ import (
 	"github.com/itsHabib/free-to-learn/cli/internal/exam"
 	"github.com/itsHabib/free-to-learn/cli/internal/jam"
 	"github.com/itsHabib/free-to-learn/cli/internal/learn"
+	"github.com/itsHabib/free-to-learn/cli/internal/mcp"
+	"github.com/itsHabib/free-to-learn/cli/internal/packs"
+	"github.com/itsHabib/free-to-learn/cli/internal/play"
 	"github.com/itsHabib/free-to-learn/cli/internal/progress"
 	"github.com/itsHabib/free-to-learn/cli/internal/skill"
 	"github.com/itsHabib/free-to-learn/cli/internal/tui"
@@ -25,6 +29,13 @@ import (
 )
 
 func Run(assets fs.FS, args []string, stdout, stderr io.Writer) int {
+	return RunWithStdin(assets, args, os.Stdin, stdout, stderr)
+}
+
+func RunWithStdin(assets fs.FS, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if stdin == nil {
+		stdin = os.Stdin
+	}
 	if len(args) == 0 {
 		if ansi.IsTTY(stdout) {
 			return tui.Run(assets, tui.Options{}, stdout, stderr)
@@ -42,6 +53,12 @@ func Run(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "dash", "studio", "tui":
 		return runDash(assets, rest, stdout, stderr)
+	case "play", "playground":
+		return runPlay(assets, rest, stdin, stdout, stderr)
+	case "mcp":
+		return runMCP(assets, rest, stdin, stdout, stderr)
+	case "packs", "pack":
+		return runPacks(assets, rest, stdout, stderr)
 	case "watch":
 		return runWatch(assets, rest, stdout, stderr)
 	case "viz":
@@ -75,6 +92,29 @@ func Run(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	}
 }
 
+func validateNoFlagSwallow(args []string, boolFlags map[string]bool) error {
+	for i := 0; i < len(args); i++ {
+		tok := args[i]
+		if tok == "--" {
+			break
+		}
+		if strings.HasPrefix(tok, "-") && len(tok) > 1 && !strings.Contains(tok, "=") {
+			name := strings.TrimLeft(tok, "-")
+			if name == "h" || name == "help" || boolFlags[name] {
+				continue
+			}
+			if i+1 >= len(args) {
+				return fmt.Errorf("flag needs an argument: %s", tok)
+			}
+			if strings.HasPrefix(args[i+1], "-") && len(args[i+1]) > 1 {
+				return fmt.Errorf("flag %s requires a value (got flag %q; pass %s=<value> if intentional)", tok, args[i+1], tok)
+			}
+			i++
+		}
+	}
+	return nil
+}
+
 func reorderFlagsFirst(args []string, boolFlags map[string]bool) []string {
 	var flagsPart []string
 	var posPart []string
@@ -88,7 +128,7 @@ func reorderFlagsFirst(args []string, boolFlags map[string]bool) []string {
 			flagsPart = append(flagsPart, tok)
 			if !strings.Contains(tok, "=") {
 				name := strings.TrimLeft(tok, "-")
-				if !boolFlags[name] && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				if !boolFlags[name] && i+1 < len(args) && !(strings.HasPrefix(args[i+1], "-") && len(args[i+1]) > 1) {
 					flagsPart = append(flagsPart, args[i+1])
 					i++
 				}
@@ -97,7 +137,13 @@ func reorderFlagsFirst(args []string, boolFlags map[string]bool) []string {
 			posPart = append(posPart, tok)
 		}
 	}
-	return append(flagsPart, posPart...)
+	if len(posPart) > 0 {
+		if strings.HasPrefix(posPart[0], "-") {
+			flagsPart = append(flagsPart, "--")
+		}
+		flagsPart = append(flagsPart, posPart...)
+	}
+	return flagsPart
 }
 
 func writeJSON(w io.Writer, v any) error {
@@ -799,8 +845,8 @@ func runStatus(assets fs.FS, cmdName string, args []string, stdout, stderr io.Wr
 }
 
 func runSkill(assets fs.FS, args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || (args[0] != "install" && args[0] != "print") {
-		fmt.Fprintln(stderr, "usage: ftl skill install [--target claude|codex|antigravity|cursor|all|stdout] [--dry-run] [--force]")
+	if len(args) == 0 || (args[0] != "install" && args[0] != "print" && args[0] != "mcp") {
+		fmt.Fprintln(stderr, "usage: ftl skill install [--mcp] [--target claude|codex|antigravity|cursor|all|stdout] [--dry-run] [--force]")
 		return 2
 	}
 	sub := args[0]
@@ -810,15 +856,39 @@ func runSkill(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	if sub == "print" {
 		defaultTarget = "stdout"
 	}
-	targetFlag := fsSet.String("target", defaultTarget, "agent target (claude|codex|antigravity|cursor|all|stdout)")
+	targetFlag := fsSet.String("target", defaultTarget, "agent target (claude|codex|antigravity|cursor|claude-desktop|all|stdout)")
 	homeFlag := fsSet.String("home", "", "override home directory (for testing/sandboxes)")
 	dryRunFlag := fsSet.Bool("dry-run", false, "preview target path without writing")
 	forceFlag := fsSet.Bool("force", false, "overwrite customized SKILL.md if already present")
+	mcpFlag := fsSet.Bool("mcp", false, "print zero-config `ftl mcp` setup instructions (e.g. claude mcp add ftl -- ftl mcp)")
 	asJSON := fsSet.Bool("json", false, "output JSON")
 
-	ordered := reorderFlagsFirst(args[1:], map[string]bool{"dry-run": true, "force": true, "json": true})
+	skillBools := map[string]bool{"dry-run": true, "force": true, "mcp": true, "json": true}
+	if err := validateNoFlagSwallow(args[1:], skillBools); err != nil {
+		fmt.Fprintf(stderr, "ftl skill %s: %v\n", sub, err)
+		return 2
+	}
+	ordered := reorderFlagsFirst(args[1:], skillBools)
 	if err := fsSet.Parse(ordered); err != nil {
 		return 2
+	}
+	if fsSet.NArg() > 0 {
+		fmt.Fprintf(stderr, "ftl skill %s: unexpected argument %q (use --target %s)\n", sub, fsSet.Arg(0), fsSet.Arg(0))
+		return 2
+	}
+
+	if sub == "mcp" || *mcpFlag {
+		t := strings.TrimSpace(*targetFlag)
+		if t == "stdout" {
+			t = "all"
+		}
+		out, err := mcp.FormatSetupInstructions(t, *asJSON)
+		if err != nil {
+			fmt.Fprintf(stderr, "ftl skill %s --mcp: %v\n", sub, err)
+			return 2
+		}
+		fmt.Fprint(stdout, out)
+		return 0
 	}
 
 	if sub == "print" {
@@ -951,14 +1021,229 @@ func runViz(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	}, stdout, stderr)
 }
 
+func runPlay(assets fs.FS, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fsSet := flag.NewFlagSet("play", flag.ContinueOnError)
+	fsSet.SetOutput(stderr)
+	keysFlag := fsSet.String("keys", "", "scripted keystrokes to apply before rendering")
+	onceFlag := fsSet.Bool("once", false, "render a single playground frame and exit")
+	snapshotFlag := fsSet.Bool("snapshot", false, "alias for --once")
+	framesFlag := fsSet.Int("frames", 0, "maximum frames to render in TTY loop")
+	colsFlag := fsSet.Int("cols", 0, "override terminal width in columns")
+	listFlag := fsSet.Bool("list", false, "list all 60fps interactive playgrounds")
+	asJSON := fsSet.Bool("json", false, "output structured telemetry and ASCII snapshot as JSON")
+
+	playBools := map[string]bool{
+		"once":     true,
+		"snapshot": true,
+		"list":     true,
+		"json":     true,
+	}
+	if err := validateNoFlagSwallow(args, playBools); err != nil {
+		fmt.Fprintf(stderr, "ftl play: %v\n", err)
+		return 2
+	}
+	ordered := reorderFlagsFirst(args, playBools)
+	if err := fsSet.Parse(ordered); err != nil {
+		return 2
+	}
+	if fsSet.NArg() > 1 {
+		fmt.Fprintf(stderr, "ftl play: unexpected extra argument %q\n", fsSet.Arg(1))
+		return 2
+	}
+	slug := ""
+	if fsSet.NArg() > 0 {
+		slug = fsSet.Arg(0)
+	}
+	return play.Run(assets, play.Options{
+		Slug:   slug,
+		Keys:   *keysFlag,
+		Once:   *onceFlag || *snapshotFlag,
+		Frames: *framesFlag,
+		List:   *listFlag,
+		AsJSON: *asJSON,
+		Cols:   *colsFlag,
+	}, stdin, stdout, stderr)
+}
+
+func runMCP(assets fs.FS, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fsSet := flag.NewFlagSet("mcp", flag.ContinueOnError)
+	fsSet.SetOutput(stderr)
+	inspectFlag := fsSet.Bool("inspect", false, "print MCP server manifest, 6 tools, and client setup commands")
+	manifestFlag := fsSet.Bool("manifest", false, "alias for --inspect")
+	setupFlag := fsSet.String("setup", "", "print MCP setup instructions for target (claude|codex|cursor|antigravity|claude-desktop|all)")
+	debugFlag := fsSet.Bool("debug", false, "log JSON-RPC framing diagnostics to stderr")
+	stateDirFlag := fsSet.String("state-dir", "", "optional override for FTL_HOME progress directory")
+	asJSON := fsSet.Bool("json", false, "output JSON (with --inspect or --setup)")
+
+	mcpBools := map[string]bool{
+		"inspect":  true,
+		"manifest": true,
+		"debug":    true,
+		"json":     true,
+	}
+	if err := validateNoFlagSwallow(args, mcpBools); err != nil {
+		fmt.Fprintf(stderr, "ftl mcp: %v\n", err)
+		return 2
+	}
+	ordered := reorderFlagsFirst(args, mcpBools)
+	if err := fsSet.Parse(ordered); err != nil {
+		return 2
+	}
+	if fsSet.NArg() > 0 {
+		fmt.Fprintf(stderr, "ftl mcp: unexpected argument %q\n", fsSet.Arg(0))
+		return 2
+	}
+	setupVisited := false
+	fsSet.Visit(func(f *flag.Flag) {
+		if f.Name == "setup" {
+			setupVisited = true
+		}
+	})
+	if setupVisited {
+		if strings.TrimSpace(*setupFlag) == "" {
+			fmt.Fprintln(stderr, "ftl mcp --setup: target cannot be empty (use claude, codex, cursor, antigravity, claude-desktop, or all)")
+			return 2
+		}
+		out, err := mcp.FormatSetupInstructions(*setupFlag, *asJSON)
+		if err != nil {
+			fmt.Fprintf(stderr, "ftl mcp --setup: %v\n", err)
+			return 2
+		}
+		fmt.Fprint(stdout, out)
+		return 0
+	}
+	if *asJSON && !*inspectFlag && !*manifestFlag {
+		fmt.Fprintln(stderr, "ftl mcp: --json requires --inspect or --setup (stdio MCP mode already speaks JSON-RPC 2.0)")
+		return 2
+	}
+	return mcp.Run(assets, mcp.Options{
+		Inspect:  *inspectFlag || *manifestFlag,
+		AsJSON:   *asJSON,
+		Debug:    *debugFlag,
+		StateDir: *stateDirFlag,
+	}, stdin, stdout, stderr)
+}
+
+func runPacks(assets fs.FS, args []string, stdout, stderr io.Writer) int {
+	fsSet := flag.NewFlagSet("packs", flag.ContinueOnError)
+	fsSet.SetOutput(stderr)
+	statusFlag := fsSet.Bool("status", false, "show binary size breakdown and embedded vs opt-in pack status")
+	listFlag := fsSet.Bool("list", false, "list all 43 catalog courses grouped by embedded vs opt-in packs")
+	pullFlag := fsSet.Bool("pull", false, "stage an opt-in course pack into $FTL_HOME/packs/<slug>")
+	allFlag := fsSet.Bool("all", false, "stage all 23 opt-in catalog course manifests")
+	dryRunFlag := fsSet.Bool("dry-run", false, "preview opt-in pack staging without writing files")
+	fromFlag := fsSet.String("from", "", "optional local pack directory to validate and import")
+	repoFlag := fsSet.String("repo", "", "optional path to local Free to Learn repository")
+	homeFlag := fsSet.String("home", "", "optional override for FTL_HOME directory")
+	asJSON := fsSet.Bool("json", false, "output JSON")
+
+	packsBools := map[string]bool{
+		"status":  true,
+		"list":    true,
+		"pull":    true,
+		"all":     true,
+		"dry-run": true,
+		"json":    true,
+	}
+	if err := validateNoFlagSwallow(args, packsBools); err != nil {
+		fmt.Fprintf(stderr, "ftl packs: %v\n", err)
+		return 2
+	}
+	ordered := reorderFlagsFirst(args, packsBools)
+	if err := fsSet.Parse(ordered); err != nil {
+		return 2
+	}
+
+	posAction := ""
+	slug := ""
+	posArgs := fsSet.Args()
+	if len(posArgs) > 2 {
+		fmt.Fprintf(stderr, "ftl packs: unexpected extra argument %q\n", posArgs[2])
+		return 2
+	}
+	if len(posArgs) > 0 {
+		switch strings.ToLower(strings.TrimSpace(posArgs[0])) {
+		case "status", "list", "pull":
+			posAction = strings.ToLower(strings.TrimSpace(posArgs[0]))
+			if len(posArgs) > 1 {
+				slug = posArgs[1]
+			}
+		default:
+			if len(posArgs) > 1 {
+				fmt.Fprintf(stderr, "ftl packs: unknown action %q (use status, list, or pull)\n", posArgs[0])
+				return 2
+			}
+			slug = posArgs[0]
+		}
+	}
+
+	flagAction := ""
+	flagCount := 0
+	if *statusFlag {
+		flagCount++
+		flagAction = "status"
+	}
+	if *listFlag {
+		flagCount++
+		flagAction = "list"
+	}
+	if *pullFlag {
+		flagCount++
+		flagAction = "pull"
+	}
+	if flagCount > 1 {
+		fmt.Fprintln(stderr, "ftl packs: pass at most one of --status, --list, or --pull")
+		return 2
+	}
+	if posAction != "" && flagAction != "" && posAction != flagAction {
+		fmt.Fprintf(stderr, "ftl packs: conflicting action %q and flag --%s\n", posAction, flagAction)
+		return 2
+	}
+	action := posAction
+	if action == "" {
+		action = flagAction
+	}
+	if action == "" {
+		if slug != "" {
+			fmt.Fprintf(stderr, "ftl packs: unknown action %q (use status, list, or pull)\n", slug)
+			return 2
+		}
+		action = "status"
+	}
+	if action != "pull" {
+		if slug != "" {
+			fmt.Fprintf(stderr, "ftl packs %s: unexpected slug %q\n", action, slug)
+			return 2
+		}
+		if *allFlag || *dryRunFlag || strings.TrimSpace(*fromFlag) != "" {
+			fmt.Fprintf(stderr, "ftl packs %s: --all, --dry-run, and --from are only valid with `ftl packs pull`\n", action)
+			return 2
+		}
+	}
+
+	return packs.Run(assets, packs.Options{
+		Action:  action,
+		Slug:    slug,
+		All:     *allFlag,
+		DryRun:  *dryRunFlag,
+		FromDir: *fromFlag,
+		RepoDir: *repoFlag,
+		HomeDir: *homeFlag,
+		AsJSON:  *asJSON,
+	}, stdout, stderr)
+}
+
 func printUsage(w io.Writer) {
-	fmt.Fprint(w, `ftl — Free to Learn Interactive Systems Studio & 3-Part Certification CLI (v0.3.0)
+	fmt.Fprintf(w, `ftl — Free to Learn Interactive Systems Studio, MCP Server & 3-Part Certification CLI (v%s)
 
 Usage:
   ftl                         Launch interactive Split-Pane Truecolor Studio (TTY)
+  ftl play [<slug>]           Launch 60fps interactive terminal playground (GPU/Raft/BBR/PQC)
+  ftl mcp [--inspect]         Start zero-config stdio JSON-RPC 2.0 MCP server for coding agents
   ftl dash [--select <slug>]  Interactive Systems Studio TUI (↑/↓/Enter/v/q)
   ftl watch [<slug>]          Live <30ms on-save Truecolor Framebuffer & State Diff
-  ftl viz <slug>              Live domain terminal visualizer (GPU/PQC/Raft/3D/Ring)
+  ftl viz <slug>              Live domain terminal visualizer (GPU/PQC/Raft/BBR/3D)
+  ftl packs [status|list|pull] Inspect ~5.4 MB binary sizing & manage opt-in catalog packs
   ftl list [--all] [--json]   List 20 embedded packs (or --all for all 43 courses)
   ftl catalog [--json]        Browse all 43 Free to Learn catalog courses
   ftl info <slug> [--json]    Inspect any of the 43 courses (live URL + repo path)
@@ -970,18 +1255,18 @@ Usage:
   ftl verify [--dir <target-dir>] [--json]
   ftl status [<slug>] [--json]
   ftl progress [<slug>] [--reset] [--json]
-  ftl skill install [--target claude|codex|antigravity|cursor|all|stdout] [--dry-run] [--force]
+  ftl skill install [--mcp] [--target claude|codex|antigravity|cursor|all|stdout] [--dry-run]
   ftl skill print [--json]
   ftl doctor [--json]
   ftl version [--json]
 
 Examples:
-  ftl
+  ftl play tiny-gpu
+  ftl play raft-consensus-lab
+  ftl play tcp-bbr-lab
+  ftl play post-quantum-cryptography
+  claude mcp add ftl -- ftl mcp
+  ftl packs --status
   ftl watch tiny-gpu
-  ftl viz post-quantum-cryptography
-  ftl viz raft-consensus-lab
-  ftl learn post-quantum-cryptography --module 1
-  ftl jam tiny-gpu --case 2
-  ftl verify --dir ./ftl-jam-tiny-gpu-case-2
-`)
+`, ftl.Version)
 }

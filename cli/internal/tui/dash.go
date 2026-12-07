@@ -14,6 +14,7 @@ import (
 	"github.com/itsHabib/free-to-learn/cli/internal/ansi"
 	"github.com/itsHabib/free-to-learn/cli/internal/catalog"
 	"github.com/itsHabib/free-to-learn/cli/internal/learn"
+	"github.com/itsHabib/free-to-learn/cli/internal/play"
 	"github.com/itsHabib/free-to-learn/cli/internal/progress"
 	"github.com/itsHabib/free-to-learn/cli/internal/viz"
 )
@@ -219,8 +220,13 @@ func buildRightPaneRows(sel catalog.Pack, selProg *progress.CourseProgress, tick
 		ansi.Pill("✓ TAMPER SHIELD INTACT", colDark, colEmerald),
 		ansi.Color(colMuted), shaShort, ansi.Reset,
 	))
-	rows = append(rows, fmt.Sprintf("  %sRun:%s ftl watch %s  %s·%s  ftl viz %s",
-		ansi.Color(colMuted), ansi.Color(colEmerald), sel.Slug, ansi.Color(colMuted), ansi.Color(colCyan), sel.Slug)+ansi.Reset)
+	if _, hasPlay := play.CanonicalPlaygroundSlug(sel.Slug); hasPlay {
+		rows = append(rows, fmt.Sprintf("  %sRun:%s ftl play %s  %s·%s  ftl watch %s",
+			ansi.Color(colMuted), ansi.Color(colEmerald), sel.Slug, ansi.Color(colMuted), ansi.Color(colCyan), sel.Slug)+ansi.Reset)
+	} else {
+		rows = append(rows, fmt.Sprintf("  %sRun:%s ftl watch %s  %s·%s  ftl viz %s",
+			ansi.Color(colMuted), ansi.Color(colEmerald), sel.Slug, ansi.Color(colMuted), ansi.Color(colCyan), sel.Slug)+ansi.Reset)
+	}
 
 	return rows
 }

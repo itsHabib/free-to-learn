@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-VERSION="${FTL_VERSION:-0.3.0}"
+VERSION="${FTL_VERSION:-0.4.1}"
 REPO_SLUG="${FTL_GITHUB_REPO:-itsHabib/free-to-learn}"
 CHECKSUMS_FILE=""
 OUTPUT_PATH="$SCRIPT_DIR/Formula/ftl.rb"
