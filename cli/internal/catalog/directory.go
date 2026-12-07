@@ -24,7 +24,7 @@ var all43Catalog = []CatalogCourse{
 	{Order: 1, Slug: "tiny-gpu", RepoDir: "tiny-gpu", Title: "Build a Tiny GPU", Format: "GitHub project", EmbeddedPack: true},
 	{Order: 2, Slug: "small-llm-runtime", RepoDir: "small-llm-runtime", Title: "Build a Small Language-Model Runtime", Format: "GitHub project", EmbeddedPack: true},
 	{Order: 3, Slug: "one-file-world", RepoDir: "one-file-world", Title: "Build a World in One File", Format: "GitHub project", EmbeddedPack: true},
-	{Order: 4, Slug: "rule-lab-masterclass", RepoDir: "rule-lab-masterclass", Title: "Rule Lab: Rules, Small Models & When to Trust Each", Format: "Browser course", EmbeddedPack: true},
+	{Order: 4, Slug: "rule-lab-masterclass", RepoDir: "rule-lab-masterclass", Title: "Rules + Small AI Models: When to Trust Each", Format: "Browser course", EmbeddedPack: true},
 	{Order: 5, Slug: "post-quantum-cryptography", RepoDir: "post-quantum-cryptography", Title: "Post-Quantum Cryptography: Lattices, ML-KEM & Hybrid TLS Lab", Format: "Browser course", EmbeddedPack: true},
 	{Order: 6, Slug: "frame-perfect", RepoDir: "frame-perfect", Title: "Frame Perfect", Format: "GitHub project", EmbeddedPack: true},
 	{Order: 7, Slug: "tiny-browser", RepoDir: "tiny-browser-engine", Aliases: []string{"tiny-browser-engine"}, Title: "Tiny Browser Engine", Format: "GitHub project", EmbeddedPack: false},
