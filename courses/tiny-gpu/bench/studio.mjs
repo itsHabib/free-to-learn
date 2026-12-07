@@ -28,12 +28,18 @@ function gate(n, answer, why, onOpen) {
     e.preventDefault();
     const picked = form.querySelector('input[type="radio"]:checked');
     if (!picked) { hint.textContent = 'Pick one answer first.'; return; }
+    const right = picked.value === answer;
     hint.textContent = '';
-    verdict.textContent = picked.value === answer ? `You called it. ${why[answer]}` : `Not quite. ${why[picked.value]}`;
-    verdict.className = picked.value === answer ? 'verdict right' : 'verdict wrong';
+    verdict.textContent = right ? `You called it. ${why[answer]}` : `Not quite. ${why[picked.value]}`;
+    verdict.className = right ? 'verdict right' : 'verdict wrong';
     reveal.hidden = false;
     onOpen();
     verdict.focus();
+    if (typeof window.siteAnalytics === 'function') {
+      const act = 'rung-' + n;
+      window.siteAnalytics('exercise_attempted', 'tiny-gpu', act);
+      window.siteAnalytics(right ? 'exercise_passed' : 'exercise_failed', 'tiny-gpu', act);
+    }
   });
 }
 

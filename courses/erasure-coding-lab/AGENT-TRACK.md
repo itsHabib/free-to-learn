@@ -12,7 +12,7 @@ Start with a prediction. A five-byte GPS record ends in two zero bytes. It is sp
 node agent-track/lab.mjs 01
 ```
 
-Run the commands from the folder containing this guide. In an Ivy checkout it is `courses/erasure-coding-lab/`. Use Node.js 22 or newer. You need no packages or network access.
+Run the commands from the folder containing this guide. In a repository checkout it is `courses/erasure-coding-lab/`. Use Node.js 22 or newer. You need no packages or network access.
 
 ## Work with your agent
 

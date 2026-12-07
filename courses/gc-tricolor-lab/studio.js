@@ -178,8 +178,9 @@ function settings(section) {
 function run(section) {
   const guess = section.querySelector('input[type=radio]:checked')?.value;
   const result = RUNGS[section.dataset.rung](settings(section));
+  const passed = guess === result.answer;
   const verdict = document.createElement('p');
-  verdict.className = guess === result.answer ? 'verdict verdict-held' : 'verdict verdict-failed';
+  verdict.className = passed ? 'verdict verdict-held' : 'verdict verdict-failed';
   verdict.textContent = verdictText(guess, result.answer);
   const why = document.createElement('p');
   why.textContent = result.why;
@@ -187,6 +188,11 @@ function run(section) {
   out.replaceChildren(verdict, renderBoxes(result.boxes), why);
   drawDiagram(section, result.model);
   out.hidden = false;
+  if (typeof window.siteAnalytics === 'function') {
+    const act = 'rung-' + section.dataset.rung;
+    window.siteAnalytics('exercise_attempted', 'gc-tricolor-lab', act);
+    window.siteAnalytics(passed ? 'exercise_passed' : 'exercise_failed', 'gc-tricolor-lab', act);
+  }
 }
 
 function showLines(section) {

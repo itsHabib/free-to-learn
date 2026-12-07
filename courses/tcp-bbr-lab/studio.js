@@ -267,6 +267,11 @@ function predict(index) {
   write('verdict', index === correct ? 'Your prediction matched.' : 'The trial went the other way.');
   write('reading', reading); write('explanation', explanation); write('repair', rung.repair);
   setHidden('outcome', false); draw(true, result); renderHistory();
+  if (typeof window.siteAnalytics === 'function') {
+    const act = 'rung-' + (active + 1);
+    window.siteAnalytics('exercise_attempted', 'tcp-bbr-lab', act);
+    window.siteAnalytics(index === correct ? 'exercise_passed' : 'exercise_failed', 'tcp-bbr-lab', act);
+  }
 }
 
 if (inLesson()) {

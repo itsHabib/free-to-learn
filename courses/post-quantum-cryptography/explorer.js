@@ -62,6 +62,11 @@ function wirePrediction(rung, correct, feedback, outcome, onCommit) {
       for (const control of section.querySelectorAll('.poke button[disabled]')) control.disabled = false;
       for (const note of section.querySelectorAll('[data-lock-note]')) note.hidden = true;
       onCommit();
+      if (typeof window.siteAnalytics === 'function') {
+        const act = 'rung-' + rung;
+        window.siteAnalytics('exercise_attempted', 'post-quantum-cryptography', act);
+        window.siteAnalytics(right ? 'exercise_passed' : 'exercise_failed', 'post-quantum-cryptography', act);
+      }
     });
   }
 }

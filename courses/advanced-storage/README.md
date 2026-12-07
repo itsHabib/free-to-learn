@@ -15,7 +15,7 @@ git rev-parse HEAD
 cd courses/advanced-storage
 ```
 
-Keep the printed revision with your notes so another learner can reproduce your source. For an assigned revision, run `git checkout --detach FULL_COMMIT_SHA` from the repository root before entering the course directory, replacing `FULL_COMMIT_SHA` with that revision. If you already have a local checkout, enter its `courses/advanced-storage` directory directly. All commands below run there. A ZIP download and access to a private Ivy repository are not required.
+Keep the printed revision with your notes so another learner can reproduce your source. For an assigned revision, run `git checkout --detach FULL_COMMIT_SHA` from the repository root before entering the course directory, replacing `FULL_COMMIT_SHA` with that revision. If you already have a local checkout, enter its `courses/advanced-storage` directory directly. All commands below run there. A ZIP download and access to any external repository are not required.
 
 Use Node **26.5.1**. That is the tested runtime; other versions/platforms are unqualified. After obtaining the public source, the course runs offline: no npm install, account or paid service is needed.
 

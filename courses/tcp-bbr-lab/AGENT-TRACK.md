@@ -8,7 +8,7 @@ Start with a prediction. Two packets reach the router together. A third comes on
 node agent-track/trace.mjs 01
 ```
 
-Run the commands from the folder containing this guide. In an Ivy checkout it is `courses/tcp-bbr-lab/`. Use Node.js 22.13 or newer. You need no packages, network privileges or live network traffic.
+Run the commands from the folder containing this guide. In a repository checkout it is `courses/tcp-bbr-lab/`. Use Node.js 22.13 or newer. You need no packages, network privileges or live network traffic.
 
 ## Work with your agent
 

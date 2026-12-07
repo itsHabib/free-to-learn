@@ -143,6 +143,10 @@ if (HAS_SEAM) {
     seam.rule = 'ge';
     drawSeam();
     first.focus();
+    if (typeof window.siteAnalytics === 'function') {
+      window.siteAnalytics('exercise_attempted', 'tiny-gpu', 'seam');
+      window.siteAnalytics(picked === 'both' ? 'exercise_passed' : 'exercise_failed', 'tiny-gpu', 'seam');
+    }
   });
   for (const input of document.querySelectorAll('#seam-rules input')) {
     input.addEventListener('change', () => { seam.rule = input.value; drawSeam(); });
@@ -281,6 +285,10 @@ if (HAS_WARP) {
     $('warp-result').textContent = '';
     $('warp-result').append(p);
     $('warp-result').focus();
+    if (typeof window.siteAnalytics === 'function') {
+      window.siteAnalytics('exercise_attempted', 'tiny-gpu', 'warp');
+      window.siteAnalytics(picked === 'less' ? 'exercise_passed' : 'exercise_failed', 'tiny-gpu', 'warp');
+    }
   });
   const MOVES = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
   $('warp').addEventListener('keydown', (e) => {

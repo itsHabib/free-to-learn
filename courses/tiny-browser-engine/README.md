@@ -12,7 +12,7 @@ See [TERMINAL.md](TERMINAL.md) for all eight lessons and conceptual practices, o
 
 ## GitHub source and local setup
 
-Use this course directory from the public repository, not a private Ivy checkout
+Use this course directory from the public repository, not a separate upstream checkout
 or a required ZIP download:
 
 ```sh

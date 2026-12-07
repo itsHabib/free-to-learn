@@ -223,6 +223,11 @@ function predictionFor(panel, index) {
     verdict.textContent = `${right ? 'Your prediction held.' : 'Not this time.'} ${WHY[index]}`;
     verdict.classList.toggle('right', right);
     verdict.classList.toggle('wrong', !right);
+    if (typeof window.siteAnalytics === 'function') {
+      const act = 'rung-' + (index + 1);
+      window.siteAnalytics('exercise_attempted', 'small-llm-runtime', act);
+      window.siteAnalytics(right ? 'exercise_passed' : 'exercise_failed', 'small-llm-runtime', act);
+    }
   };
 }
 

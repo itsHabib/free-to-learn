@@ -19,7 +19,7 @@ git rev-parse HEAD
 Follow START-HERE.md for exact course directories and first commands. Source is
 directly readable under courses/. Implement your own project; the TODO starters
 are intentionally incomplete. Missing tools or import errors are setup failures.
-No installation, account, API key, paid provider or private Ivy access is needed
+No installation, account, API key, paid provider or private repository access is needed
 when the documented Node/Python/Rust tools are already installed.
 
 The .packages/ archives match the direct course files and support repeatable

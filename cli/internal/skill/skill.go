@@ -1,6 +1,7 @@
 package skill
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
 	"os"
@@ -12,6 +13,7 @@ type InstallOptions struct {
 	Target string
 	Home   string
 	DryRun bool
+	Force  bool
 }
 
 type InstallResult struct {
@@ -85,6 +87,9 @@ func Install(assets fs.FS, opts InstallOptions) ([]InstallResult, error) {
 			return nil, err
 		}
 		if !opts.DryRun {
+			if existing, rErr := os.ReadFile(dest); rErr == nil && !bytes.Equal(existing, content) && !opts.Force {
+				return nil, fmt.Errorf("%s already exists with local modifications (re-run with --force to overwrite)", dest)
+			}
 			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 				return nil, fmt.Errorf("mkdir %s: %w", filepath.Dir(dest), err)
 			}

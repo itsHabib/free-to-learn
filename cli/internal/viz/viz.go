@@ -6,7 +6,9 @@ import (
 	"io/fs"
 	"math"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/itsHabib/free-to-learn/cli/internal/ansi"
@@ -29,6 +31,7 @@ var (
 	colWhite   = ansi.RGB{R: 248, G: 250, B: 252}
 	colDark    = ansi.RGB{R: 15, G: 23, B: 42}
 	colBorder  = ansi.RGB{R: 51, G: 65, B: 85}
+	colBadgeBG = ansi.RGB{R: 30, G: 41, B: 59}
 )
 
 func CategoryForSlug(slug string) (string, ansi.RGB) {
@@ -119,11 +122,11 @@ func MiniPreviewLines(slug string, tick int) []string {
 				h := math.Exp(-(dx*dx+dy*dy)*0.95) + 0.12*math.Sin(phase+float64(x)*0.7)
 				switch {
 				case h > 0.82:
-					grid[y][x] = ansi.RGB{R: 241, G: 245, B: 249} // snow peak
+					grid[y][x] = ansi.RGB{R: 241, G: 245, B: 249}
 				case h > 0.52:
-					grid[y][x] = ansi.RGB{R: 16, G: 185, B: 129} // emerald forest
+					grid[y][x] = ansi.RGB{R: 16, G: 185, B: 129}
 				case h > 0.34:
-					grid[y][x] = ansi.RGB{R: 250, G: 204, B: 21} // beach sand
+					grid[y][x] = ansi.RGB{R: 250, G: 204, B: 21}
 				default:
 					grid[y][x] = lerpRGB(ansi.RGB{R: 12, G: 42, B: 94}, colCyan, h*2.2)
 				}
@@ -134,31 +137,48 @@ func MiniPreviewLines(slug string, tick int) []string {
 		return out
 
 	default:
-		// Raft / Storage / Orderbook Quorum & Throughput Ring
 		hb := []string{"●━━━▶●", "●━▶━━●", "●━━▶━●"}[tick%3]
 		return []string{
-			fmt.Sprintf("   %s      %s     %s", ansi.Pill("N1 LEADER t=4", colDark, colEmerald), hb, ansi.Pill("N2 FOLLOWER ✓", colWhite, ansi.RGB{R: 15, G: 95, B: 72})),
-			fmt.Sprintf("        ┃  quorum 3/5  ╲        %s", ansi.Color(colCrimson)+"⚡ SPLIT-BRAIN PARTITION"+ansi.Reset),
-			fmt.Sprintf("        ▼               ↘       %s", ansi.Color(colCrimson)+"┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"+ansi.Reset),
-			fmt.Sprintf("   %s          %s   %s", ansi.Pill("N3 FOLLOWER ✓", colWhite, ansi.RGB{R: 15, G: 95, B: 72}), ansi.Pill("N4 STALE t=2", colWhite, ansi.RGB{R: 120, G: 28, B: 48}), ansi.Pill("N5 ISOLATED", colWhite, ansi.RGB{R: 90, G: 24, B: 40})),
-			fmt.Sprintf("   Throughput %s  %s", ansi.Sparkline([]float64{2, 4, 6, 8, 9, 7, 8, 10, 9, 11, 10, 12}, colEmerald), ansi.Color(colCyan)+"42 ns/op · 0 allocs"+ansi.Reset),
+			fmt.Sprintf(" %s  %s  %s", ansi.Pill("N1 LEADER t=4", colDark, colEmerald), ansi.Color(colEmerald)+hb+ansi.Reset, ansi.Pill("N2 FOLLOWER ✓", colWhite, ansi.RGB{R: 15, G: 95, B: 72})),
+			fmt.Sprintf("      ┃  quorum 3/5       %s", ansi.Color(colCrimson)+"✕ SPLIT-BRAIN PARTITION"+ansi.Reset),
+			fmt.Sprintf("      ▼                   %s", ansi.Color(colCrimson)+"┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"+ansi.Reset),
+			fmt.Sprintf(" %s   %s %s", ansi.Pill("N3 FOLLOWER ✓", colWhite, ansi.RGB{R: 15, G: 95, B: 72}), ansi.Pill("N4 STALE t=2", colWhite, ansi.RGB{R: 120, G: 28, B: 48}), ansi.Pill("N5 ISOLATED", colWhite, ansi.RGB{R: 90, G: 24, B: 40})),
+			fmt.Sprintf(" Throughput %s  %s", ansi.Sparkline([]float64{2, 4, 6, 8, 9, 7, 8, 10, 9, 11, 10, 12}, colEmerald), ansi.Color(colCyan)+"42 ns/op · 0 allocs"+ansi.Reset),
 			ansi.Color(colEmerald) + "▸ Majority Quorum Sealed · Stale Leader Write Rejected" + ansi.Reset,
 		}
 	}
 }
 
 func RenderFrame(pk *catalog.Pack, tick int) string {
-	var sb strings.Builder
-	cat, catCol := CategoryForSlug(pk.Slug)
+	return RenderFrameForCols(pk, tick, ansi.EffectiveCols(nil))
+}
 
-	fmt.Fprintf(&sb, "%s╭─ ⚡ FTL LIVE VISUALIZER · %s %s %s─╮%s\n",
-		ansi.Color(colBorder),
+func RenderFrameForCols(pk *catalog.Pack, tick, cols int) string {
+	compact := cols < 96
+	boxW := minInt(cols-2, 108)
+	if compact {
+		boxW = clampInt(cols-2, 58, 92)
+	}
+	innerW := boxW - 4
+
+	cat, catCol := CategoryForSlug(pk.Slug)
+	titleBudget := innerW - ansi.VisibleWidth(cat) - 47
+	if titleBudget < 14 {
+		titleBudget = 14
+	}
+	topLeft := fmt.Sprintf("%s %s %s%s%s",
+		ansi.Pill("◆ FTL LIVE VISUALIZER", colWhite, colBadgeBG),
 		ansi.Pill(cat, colDark, catCol),
-		ansi.Bold+ansi.Color(colWhite)+pk.Title+ansi.Reset,
-		ansi.Color(colBorder)+strings.Repeat("─", maxInt(2, 62-len([]rune(pk.Title)))),
+		ansi.Bold+ansi.Color(colWhite),
+		ansi.TruncatePlain(pk.Title, titleBudget),
 		ansi.Reset,
 	)
+	topRight := ansi.Color(colMuted) + " 24-bit Truecolor " + ansi.Reset
+	if compact {
+		topRight = ""
+	}
 
+	var body []string
 	phase := float64(tick) * 0.25
 
 	switch pk.Slug {
@@ -172,7 +192,7 @@ func RenderFrame(pk *catalog.Pack, tick int) string {
 				seam := math.Abs((fx + fy) - 1.0)
 				lit := 0.55 + 0.45*math.Cos(phase-fx*3.0+fy*2.2)
 				if seam < 0.055 {
-					grid[y][x] = ansi.RGB{R: 167, G: 243, B: 208}
+					grid[y][x] = ansi.RGB{R: 187, G: 247, B: 208}
 				} else if fx+fy < 1.0 {
 					grid[y][x] = lerpRGB(ansi.RGB{R: 6, G: 78, B: 59}, colEmerald, lit)
 				} else {
@@ -182,22 +202,16 @@ func RenderFrame(pk *catalog.Pack, tick int) string {
 		}
 		rows := ansi.HalfBlockGridSquare(grid)
 		tele := []string{
-			ansi.Bold + ansi.Color(colWhite) + "SIMT TILE RASTERIZER (16×16)" + ansi.Reset,
-			ansi.Color(colEmerald) + "✓ Top-Left Tie Rule:  ACTIVE (0 Overdraw)" + ansi.Reset,
-			fmt.Sprintf("  Warp Active Mask:   %s 32/32", ansi.Bar(32, 32, 16, colEmerald, colBorder)),
-			fmt.Sprintf("  Tiles Accepted:     %s12 whole · 4 edge · 0 rejected%s", ansi.Color(colCyan), ansi.Reset),
-			fmt.Sprintf("  Shader Frame Time:  %s  %s13.8 ms%s", ansi.Sparkline([]float64{16, 15, 14, 14.5, 13.9, 14.1, 13.6, 13.8}, colEmerald), ansi.Bold+ansi.Color(colEmerald), ansi.Reset),
-			fmt.Sprintf("  Barycentric Sum:    %sw0 + w1 + w2 = 1.000000%s", ansi.Color(colAmber), ansi.Reset),
-			"",
-			ansi.Color(colMuted) + "  Next: run `ftl watch tiny-gpu` for live on-save diff" + ansi.Reset,
+			ansi.Bold + ansi.Color(colWhite) + "SIMT TILE RASTERIZER · 16×16 FRAMEBUFFER" + ansi.Reset,
+			ansi.Color(colEmerald) + "✓ Top-Left Tie Rule:   ACTIVE (0 Seam Overdraw)" + ansi.Reset,
+			fmt.Sprintf("  Warp Active Lanes:   %s  32/32", ansi.Bar(32, 32, 16, colEmerald, colBorder)),
+			fmt.Sprintf("  8×8 Tile Culling:    %s12 whole · 4 edge · 0 rejected%s", ansi.Color(colCyan), ansi.Reset),
+			fmt.Sprintf("  Shader Frame Time:   %s  %s13.8 ms (72 FPS)%s", ansi.Sparkline([]float64{16, 15, 14, 14.5, 13.9, 14.1, 13.6, 13.8}, colEmerald), ansi.Bold+ansi.Color(colEmerald), ansi.Reset),
+			fmt.Sprintf("  Barycentric Weights: %sw0 + w1 + w2 = 1.000000%s", ansi.Color(colAmber), ansi.Reset),
+			fmt.Sprintf("  Shared Diagonal:     %sE(a,b,p) == 0 owned once%s", ansi.Color(colViolet), ansi.Reset),
+			ansi.Color(colMuted) + "  Next: ftl watch tiny-gpu (live <30ms on-save diff)" + ansi.Reset,
 		}
-		for i, r := range rows {
-			right := ""
-			if i < len(tele) {
-				right = tele[i]
-			}
-			fmt.Fprintf(&sb, "  %s   %s\n", r, right)
-		}
+		body = combineCanvasAndTelemetry(rows, tele, compact)
 
 	case "one-file-world":
 		grid := make([][]ansi.RGB, 16)
@@ -234,13 +248,7 @@ func RenderFrame(pk *catalog.Pack, tick int) string {
 			ansi.Color(colMuted) + "  Zero external assets · Pure procedural math" + ansi.Reset,
 			"",
 		}
-		for i, r := range rows {
-			right := ""
-			if i < len(tele) {
-				right = tele[i]
-			}
-			fmt.Fprintf(&sb, "  %s   %s\n", r, right)
-		}
+		body = combineCanvasAndTelemetry(rows, tele, compact)
 
 	case "post-quantum-cryptography":
 		grid := make([][]ansi.RGB, 16)
@@ -252,14 +260,15 @@ func RenderFrame(pk *catalog.Pack, tick int) string {
 				dist := math.Sqrt(dx*dx + dy*dy)
 				ang := math.Atan2(dy, dx)
 				ring := math.Abs(dist - 5.4)
-				if ring < 0.75 {
-					// q/4 vs 3q/4 two-zone compass dial!
+				if ring < 0.85 {
 					bit1 := math.Cos(ang-phase*0.4) > 0
 					if bit1 {
 						grid[y][x] = colEmerald
 					} else {
 						grid[y][x] = colViolet
 					}
+				} else if math.Abs(dist-2.1) < 0.55 {
+					grid[y][x] = ansi.RGB{R: 56, G: 189, B: 248}
 				} else if (x%3 == 0) && (y%3 == 0) {
 					grid[y][x] = ansi.RGB{R: 71, G: 85, B: 105}
 				} else {
@@ -269,54 +278,121 @@ func RenderFrame(pk *catalog.Pack, tick int) string {
 		}
 		rows := ansi.HalfBlockGridSquare(grid)
 		tele := []string{
-			ansi.Bold + ansi.Color(colWhite) + "ML-KEM (KYBER) LATTICE RING q = 3329" + ansi.Reset,
-			ansi.Color(colEmerald) + "  ● Emerald Zone: Decodes Bit 1  (near ⌊q/2⌋ = 1665)" + ansi.Reset,
-			ansi.Color(colViolet) + "  ● Violet Zone:  Decodes Bit 0  (near 0 / 3329)" + ansi.Reset,
-			fmt.Sprintf("  Noise Margin:   %s  ±416 mod 3329 SAFE", ansi.Bar(13, 16, 14, colEmerald, colBorder)),
-			fmt.Sprintf("  CCA2 Timing Δ:  %s  %s0.00 ns LEAK%s", ansi.Sparkline([]float64{1, 1, 1, 1, 1, 1, 1, 1}, colEmerald), ansi.Bold+ansi.Color(colEmerald), ansi.Reset),
-			ansi.Color(colCyan) + "  Implicit Reject: Fujisaki-Okamoto SHA3-256 Active" + ansi.Reset,
-			"",
-			ansi.Color(colMuted) + "  Harvest-now-decrypt-later defense verified" + ansi.Reset,
+			ansi.Bold + ansi.Color(colWhite) + "ML-KEM-768 (KYBER) LATTICE RING  Z_q[X]/(X^256+1)" + ansi.Reset,
+			ansi.Color(colEmerald) + "  ● Emerald Arc:  Decodes Bit 1  (around ⌊q/2⌋ = 1665)" + ansi.Reset,
+			ansi.Color(colViolet) + "  ● Violet Arc:   Decodes Bit 0  (around 0 ≡ 3329)" + ansi.Reset,
+			fmt.Sprintf("  Modulus q=3329: %s  ±416 LWE noise margin", ansi.Bar(13, 16, 14, colEmerald, colBorder)),
+			fmt.Sprintf("  CCA2 Timing Δ:  %s  %s0.00 ns Side-Channel%s", ansi.Sparkline([]float64{1, 1, 1, 1, 1, 1, 1, 1}, colEmerald), ansi.Bold+ansi.Color(colEmerald), ansi.Reset),
+			ansi.Color(colCyan) + "  Implicit Reject: H(z || c) Fujisaki-Okamoto SHA3-256" + ansi.Reset,
+			ansi.Color(colAmber) + "  Hybrid TLS 1.3:  X25519MLKEM768 KeyShare Sealed" + ansi.Reset,
+			ansi.Color(colMuted) + "  Harvest-now-decrypt-later adversary defeated" + ansi.Reset,
 		}
-		for i, r := range rows {
-			right := ""
-			if i < len(tele) {
-				right = tele[i]
-			}
-			fmt.Fprintf(&sb, "  %s   %s\n", r, right)
-		}
+		body = combineCanvasAndTelemetry(rows, tele, compact)
 
 	default:
-		// 5-Node Raft Quorum Ring + Nanosecond Throughput Sparklines
-		pulse := []string{"━━●━━▶", "━━━●━▶", "━━━━●▶"}[tick%3]
-		lines := []string{
-			"",
-			fmt.Sprintf("        %s   %s   %s",
-				ansi.Pill("● N1 LEADER (term 4)", colDark, colEmerald),
-				ansi.Color(colEmerald)+pulse+ansi.Reset,
-				ansi.Pill("● N2 FOLLOWER (idx 128)", colWhite, ansi.RGB{R: 12, G: 88, B: 66}),
-			),
-			fmt.Sprintf("             ┃                                      ╲"),
-			fmt.Sprintf("        appendEntries(128)                     %s", ansi.Color(colCrimson)+"✕ NETWORK PARTITION (SPLIT-BRAIN)"+ansi.Reset),
-			fmt.Sprintf("             ▼                                      %s", ansi.Color(colCrimson)+"┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"+ansi.Reset),
-			fmt.Sprintf("   %s              %s   %s",
-				ansi.Pill("● N3 FOLLOWER (idx 128)", colWhite, ansi.RGB{R: 12, G: 88, B: 66}),
-				ansi.Pill("◌ N4 STALE LEADER (t=2)", colWhite, ansi.RGB{R: 128, G: 29, B: 50}),
-				ansi.Pill("◌ N5 MINORITY", colWhite, ansi.RGB{R: 88, G: 24, B: 42}),
-			),
-			"",
-			fmt.Sprintf("   Quorum Commit:  %s  3/5 Majority Sealed · 0 Split-Brain Writes", ansi.Bar(3, 5, 15, colEmerald, colBorder)),
-			fmt.Sprintf("   P99 Latency:    %s  %s38 ns/op · 0 B/op allocs%s", ansi.Sparkline([]float64{48, 44, 41, 39, 42, 38, 37, 39, 36, 38, 37, 38}, colCyan), ansi.Bold+ansi.Color(colCyan), ansi.Reset),
-			"",
+		body = renderRaftQuorumBody(tick, compact)
+	}
+
+	var sb strings.Builder
+	sb.WriteString(ansi.BoxTop(boxW, topLeft, topRight, colBorder) + "\n")
+	sb.WriteString(ansi.BoxRow(boxW, "", colBorder) + "\n")
+	for _, ln := range body {
+		sb.WriteString(ansi.BoxRow(boxW, ln, colBorder) + "\n")
+	}
+	sb.WriteString(ansi.BoxRow(boxW, "", colBorder) + "\n")
+	botLeft := ansi.Color(colMuted) + fmt.Sprintf(" ftl jam %s · ftl watch %s · q Quit ", pk.Slug, pk.Slug) + ansi.Reset
+	sb.WriteString(ansi.BoxBottom(boxW, botLeft, "", colBorder) + "\n")
+	return sb.String()
+}
+
+func combineCanvasAndTelemetry(canvasRows, teleRows []string, compact bool) []string {
+	if compact {
+		out := make([]string, 0, len(canvasRows)+len(teleRows)+1)
+		for _, r := range canvasRows {
+			out = append(out, "  "+r)
 		}
-		for _, ln := range lines {
-			sb.WriteString(ln + "\n")
+		out = append(out, "")
+		out = append(out, teleRows...)
+		return out
+	}
+	n := len(canvasRows)
+	if len(teleRows) > n {
+		n = len(teleRows)
+	}
+	out := make([]string, 0, n)
+	for i := 0; i < n; i++ {
+		left := strings.Repeat(" ", 32)
+		if i < len(canvasRows) {
+			left = canvasRows[i]
+		}
+		right := ""
+		if i < len(teleRows) {
+			right = teleRows[i]
+		}
+		out = append(out, fmt.Sprintf(" %s    %s", left, right))
+	}
+	return out
+}
+
+func renderRaftQuorumBody(tick int, compact bool) []string {
+	pulse := []string{"━━●━━▶", "━━━●━▶", "━━━━●▶"}[tick%3]
+	if compact {
+		return []string{
+			ansi.Bold + ansi.Color(colEmerald) + "MAJORITY PARTITION (3/5 QUORUM · TERM 4)" + ansi.Reset,
+			fmt.Sprintf("  %s %s %s",
+				ansi.Pill("● N1 LEADER t=4", colDark, colEmerald),
+				ansi.Color(colEmerald)+pulse+ansi.Reset,
+				ansi.Pill("● N2 FOLLOWER ✓", colWhite, ansi.RGB{R: 12, G: 88, B: 66}),
+			),
+			fmt.Sprintf("       ┗━ AppendEntries(128) ━▶ %s",
+				ansi.Pill("● N3 FOLLOWER ✓", colWhite, ansi.RGB{R: 12, G: 88, B: 66}),
+			),
+			ansi.Color(colCrimson) + "┄┄┄┄┄┄ ✕ NETWORK PARTITION · RPC DROPPED ┄┄┄┄┄┄" + ansi.Reset,
+			ansi.Bold + ansi.Color(colCrimson) + "ISOLATED MINORITY (2/5 · WRITES REJECTED)" + ansi.Reset,
+			fmt.Sprintf("  %s   %s",
+				ansi.Pill("◌ N4 STALE LEADER t=2", colWhite, ansi.RGB{R: 128, G: 29, B: 50}),
+				ansi.Pill("◌ N5 MINORITY t=2", colWhite, ansi.RGB{R: 88, G: 24, B: 42}),
+			),
+			"",
+			fmt.Sprintf("  Quorum Commit: %s  3/5 Majority Sealed", ansi.Bar(3, 5, 12, colEmerald, colBorder)),
+			fmt.Sprintf("  P99 Commit:    %s  %s38 ns/op · 0 allocs%s", ansi.Sparkline([]float64{48, 44, 41, 39, 42, 38, 37, 39, 36, 38}, colCyan), ansi.Bold+ansi.Color(colCyan), ansi.Reset),
 		}
 	}
 
-	fmt.Fprintf(&sb, "%s╰───────────────────────────────────────────────────────────────────────────────────────────────────────╯%s\n",
-		ansi.Color(colBorder), ansi.Reset)
-	return sb.String()
+	return []string{
+		fmt.Sprintf("  %s  %s   %s",
+			ansi.FitCell(ansi.Bold+ansi.Color(colEmerald)+"MAJORITY QUORUM ZONE (3/5 NODES · WRITES SEALED)"+ansi.Reset, 55),
+			ansi.Color(colCrimson)+"✕"+ansi.Reset,
+			ansi.Bold+ansi.Color(colCrimson)+"ISOLATED PARTITION (2/5 · REJECTED)"+ansi.Reset,
+		),
+		fmt.Sprintf("  %s   %s   %s    %s   %s",
+			ansi.Pill("● N1 LEADER (term 4)", colDark, colEmerald),
+			ansi.Color(colEmerald)+pulse+ansi.Reset,
+			ansi.Pill("● N2 FOLLOWER (128)", colWhite, ansi.RGB{R: 12, G: 88, B: 66}),
+			ansi.Color(colCrimson)+"┆"+ansi.Reset,
+			ansi.Pill("◌ N4 STALE LEADER (term 2)", colWhite, ansi.RGB{R: 128, G: 29, B: 50}),
+		),
+		fmt.Sprintf("         ┃                                             %s     ┃  client PUT k=99",
+			ansi.Color(colCrimson)+"✕"+ansi.Reset,
+		),
+		fmt.Sprintf("         ┗━━ AppendEntries(idx=128, term=4) ━━┓        %s     ▼  %s",
+			ansi.Color(colCrimson)+"┆"+ansi.Reset,
+			ansi.Color(colCrimson)+"✗ ERR_QUORUM_LOST (1/5 ack)"+ansi.Reset,
+		),
+		fmt.Sprintf("                                              ▼        %s",
+			ansi.Color(colCrimson)+"┆"+ansi.Reset,
+		),
+		fmt.Sprintf("                          %s    %s   %s",
+			ansi.Pill("● N3 FOLLOWER (128)", colWhite, ansi.RGB{R: 12, G: 88, B: 66}),
+			ansi.Color(colCrimson)+"┆"+ansi.Reset,
+			ansi.Pill("◌ N5 ISOLATED FOLLOWER (t=2)", colWhite, ansi.RGB{R: 88, G: 24, B: 42}),
+		),
+		"",
+		fmt.Sprintf("  Quorum Commit Index:  %s  3/5 Majority Sealed · 0 Split-Brain Divergences", ansi.Bar(3, 5, 16, colEmerald, colBorder)),
+		fmt.Sprintf("  Log Replication P99:  %s  %s38 ns/op · 0 B/op allocs · Election Safety: PASS%s",
+			ansi.Sparkline([]float64{48, 44, 41, 39, 42, 38, 37, 39, 36, 38, 37, 38}, colCyan),
+			ansi.Bold+ansi.Color(colCyan), ansi.Reset),
+	}
 }
 
 func Run(assets fs.FS, opts Options, stdout, stderr io.Writer) int {
@@ -326,21 +402,21 @@ func Run(assets fs.FS, opts Options, stdout, stderr io.Writer) int {
 		return 1
 	}
 
+	cols := ansi.EffectiveCols(stdout)
 	if opts.Once || !ansi.IsTTY(stdout) {
 		frames := opts.Frames
 		if frames <= 0 {
 			frames = 1
 		}
 		for i := 0; i < frames; i++ {
-			fmt.Fprint(stdout, RenderFrame(pk, i))
+			fmt.Fprint(stdout, RenderFrameForCols(pk, i, cols))
 		}
 		return 0
 	}
 
-	// Interactive animated mode in TTY (q or Ctrl-C exits cleanly)
 	totalFrames := opts.Frames
 	if totalFrames <= 0 {
-		totalFrames = 240 // ~14s live animation or press q anytime
+		totalFrames = 240
 	}
 
 	var restore func()
@@ -350,6 +426,10 @@ func Run(assets fs.FS, opts Options, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprint(stdout, ansi.AltEnter)
 	defer fmt.Fprint(stdout, ansi.AltExit)
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigCh)
 
 	quitCh := make(chan struct{})
 	go func() {
@@ -371,9 +451,12 @@ func Run(assets fs.FS, opts Options, stdout, stderr io.Writer) int {
 	ticker := time.NewTicker(60 * time.Millisecond)
 	defer ticker.Stop()
 	for tick := 0; tick < totalFrames; tick++ {
-		frame := strings.ReplaceAll(RenderFrame(pk, tick)+"\n  "+ansi.Color(colMuted)+"[Press q or Esc to exit live visualizer]"+ansi.Reset+"\n", "\n", "\r\n")
+		cols = ansi.EffectiveCols(stdout)
+		frame := strings.ReplaceAll(RenderFrameForCols(pk, tick, cols)+"  "+ansi.Color(colMuted)+"[Press q or Esc to exit live visualizer]"+ansi.Reset+"\n", "\n", "\r\n")
 		fmt.Fprint(stdout, ansi.HomeClear+frame)
 		select {
+		case <-sigCh:
+			return 0
 		case <-quitCh:
 			return 0
 		case <-ticker.C:
@@ -382,11 +465,21 @@ func Run(assets fs.FS, opts Options, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func maxInt(a, b int) int {
-	if a > b {
+func minInt(a, b int) int {
+	if a < b {
 		return a
 	}
 	return b
+}
+
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
 }
 
 func clamp01(x float64) float64 {

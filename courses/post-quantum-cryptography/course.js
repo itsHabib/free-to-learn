@@ -206,7 +206,7 @@ const labs = {
       stage3d.update({ mode: 'shor', shorMode: mode });
       pic.replaceChildren();
       pic.append(
-        svg('text', { x: 18, y: 24, class: 'lbl' }, mode === 'rsa' ? `Sequence: ${a}^x mod ${N} (Repeating Loop)` : `AES-256 / SHA-256 Output mod ${N} (No Loop)`),
+        svg('text', { x: 18, y: 24, class: 'lbl' }, mode === 'rsa' ? `Sequence: ${a}^x mod ${N} (Repeating Loop)` : `SHA-256 Hash Stream mod ${N} (No Loop)`),
         svg('text', { x: 18, y: 128, class: 'lbl' }, 'Quantum Wave Frequency Spectrum (k = 1..31)'),
       );
       const maxSeq = Math.max(...res.seq, 1);
@@ -645,7 +645,8 @@ const labs = {
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
-const initialIdx = location.hash === '' || location.hash === '#start-here'
+const wantExplorer = location.hash === '#explorer';
+const initialIdx = location.hash === '' || location.hash === '#start-here' || wantExplorer
   ? -1
   : lessons.findIndex((l) => '#' + l.id === location.hash);
 let current = initialIdx >= 0 ? initialIdx : -1;
@@ -657,8 +658,14 @@ function quiz(p, kind) {
   const buttons = p.options.map((o, i) => {
     const btn = el('button', { type: 'button', html: o, 'data-quiz': kind });
     btn.addEventListener('click', () => {
+      const right = i === p.answer;
       buttons.forEach((x, j) => x.setAttribute('data-state', j === p.answer ? 'right' : j === i ? 'wrong' : 'none'));
       reveal.removeAttribute('hidden');
+      if (typeof window.siteAnalytics === 'function') {
+        const act = kind === 'transfer' ? 'transfer' : 'quiz';
+        window.siteAnalytics('exercise_attempted', 'post-quantum-cryptography', act);
+        window.siteAnalytics(right ? 'exercise_passed' : 'exercise_failed', 'post-quantum-cryptography', act);
+      }
     });
     return btn;
   });
@@ -689,7 +696,7 @@ function renderNav() {
 }
 
 function renderStartHere() {
-  history.replaceState(null, '', '#start-here');
+  if (location.hash !== '#explorer') history.replaceState(null, '', '#start-here');
 
   // Part 1: Myth #1 Busted — Normal CPU Software vs Quantum Hardware
   const p1Svg = svg('svg', { viewBox: '0 0 640 140', role: 'img', 'aria-label': 'Post-quantum cryptography runs on ordinary phone CPUs, unlike quantum laser hardware' });
@@ -946,8 +953,15 @@ function renderLesson() {
 function render() {
   if (activeStage3D) { activeStage3D.destroy(); activeStage3D = null; }
   renderNav();
-  if (current === -1) renderStartHere();
-  else renderLesson();
+  if (current === -1) {
+    renderStartHere();
+    if (typeof window.siteAnalytics === 'function') window.siteAnalytics('lesson_viewed', 'post-quantum-cryptography', 'start-here');
+  } else {
+    renderLesson();
+    const l = lessons[current];
+    if (l && typeof window.siteAnalytics === 'function') window.siteAnalytics('lesson_viewed', 'post-quantum-cryptography', String(l.id || ('lesson-' + (current + 1))).toLowerCase().replace(/[^a-z0-9_-]+/g, '-'));
+  }
 }
 
 render();
+if (wantExplorer) document.getElementById('explorer')?.scrollIntoView();

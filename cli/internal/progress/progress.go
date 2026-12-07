@@ -361,15 +361,35 @@ func ResetLearn(stateDir, slug string) (*CourseProgress, string, error) {
 }
 
 func ResetCourseOrAll(stateDir, slug string) (string, error) {
-	_, p, err := updateLocked(stateDir, func(store *Store) error {
-		if strings.TrimSpace(slug) == "" {
-			store.Courses = make(map[string]*CourseProgress)
-		} else {
-			delete(store.Courses, strings.TrimSpace(strings.ToLower(slug)))
+	trimmed := strings.TrimSpace(strings.ToLower(slug))
+	if trimmed == "" {
+		return Save(stateDir, newEmptyStore())
+	}
+	dir, err := ensureStateDir(stateDir)
+	if err != nil {
+		return "", err
+	}
+	var outPath string
+	err = withDirLock(dir, func() error {
+		p := filepath.Join(dir, Filename)
+		st, _, lErr := loadFromPath(p)
+		if lErr != nil {
+			// If progress.json is corrupt JSON, recover cleanly to an empty store on explicit --reset.
+			if strings.Contains(lErr.Error(), "parse ") {
+				st = newEmptyStore()
+			} else {
+				return lErr
+			}
 		}
+		delete(st.Courses, trimmed)
+		saved, sErr := saveUnlocked(dir, st)
+		if sErr != nil {
+			return sErr
+		}
+		outPath = saved
 		return nil
 	})
-	return p, err
+	return outPath, err
 }
 
 func RecordPartASubmission(stateDir, slug string, score, total int, passed bool) (*CourseProgress, string, error) {

@@ -254,7 +254,11 @@ func Run(assets fs.FS, opts Options) (*Report, error) {
 	}
 	rep.ActualSHA256 = actualTestSHA
 	if !strings.EqualFold(actualTestSHA, canonicalTestSHA) {
-		return tamperFail(fmt.Sprintf("%s was modified! expected sha256=%s actual=%s (restore via `ftl jam %s --case %s --force`)", rep.TestFile, canonicalTestSHA, actualTestSHA, pack.Slug, canonCase.ID)), nil
+		dirHint := strings.TrimSpace(opts.Dir)
+		if dirHint == "" {
+			dirHint = absDir
+		}
+		return tamperFail(fmt.Sprintf("%s was modified! expected sha256=%s actual=%s (restore via `ftl jam %s --case %s --dir %s --force`)", rep.TestFile, canonicalTestSHA, actualTestSHA, pack.Slug, canonCase.ID, dirHint)), nil
 	}
 
 	// 3. Verify package.json integrity for Node workspaces

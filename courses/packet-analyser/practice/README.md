@@ -28,7 +28,7 @@ How answers compare: case and a final full stop are ignored, and a list of singl
 `d, b` equals `b,d`. `none`, `neither` and `no file` all mean `none`. Anything else compares as text with runs of
 spaces made one.
 
-Rules for writers, from the Ivy repository's course craft: the lab saves the answer before it shows anything (`feedback-01`);
+Rules for writers, from Free to Learn's course craft: the lab saves the answer before it shows anything (`feedback-01`);
 every answer gets the verdict, the right answer and a reason addressed to what was chosen (`feedback-02`); a miss
 points to the section and offers the `retry` item, never "read it again" alone (`practice-10`). Work every key out
 from the reference analyser or the captures, never from numbers written down before the captures were made, and

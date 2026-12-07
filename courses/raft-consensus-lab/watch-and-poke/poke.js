@@ -371,15 +371,22 @@ function setupRung(section) {
     if (state.revealed) return;
     state.revealed = true;
     const picked = section.querySelector('input[type=radio]:checked');
-    const right = picked && picked.value === data.answer;
+    const chosenVal = state.lockedChoice || (picked ? picked.value : '');
+    const right = Boolean(chosenVal && chosenVal === data.answer);
     reveal.hidden = false;
-    state.buggyRight = Boolean(right);
+    state.buggyRight = right;
     state.buggyVerdict = right ? 'Your prediction matched the run.' : 'The run did not match your prediction.';
-    state.buggyWhy = data.feedback[picked ? picked.value : data.answer];
+    state.buggyWhy = data.feedback[chosenVal || data.answer];
     showBanner(true);
+    radios.forEach(r => { r.disabled = false; });
     ruleButtons.forEach(b => { b.disabled = false; });
     lock.disabled = true;
     lock.textContent = 'Record a revised prediction';
+    if (typeof window.siteAnalytics === 'function') {
+      const act = 'rung-' + id;
+      window.siteAnalytics('exercise_attempted', 'raft-consensus-lab', act);
+      window.siteAnalytics(right ? 'exercise_passed' : 'exercise_failed', 'raft-consensus-lab', act);
+    }
   };
 
   const radios = [...section.querySelectorAll('input[type=radio]')];
@@ -398,6 +405,8 @@ function setupRung(section) {
     record.textContent = saved ? `Recorded your ${kind} prediction. Now drag the Moment slider.` : 'Could not save in this browser, but you can still run the trace.';
     if (!state.revealed) {
       state.locked = true;
+      state.lockedChoice = picked.value;
+      radios.forEach(r => { r.disabled = true; });
       lock.disabled = true;
       slider.disabled = false;
       slider.focus();

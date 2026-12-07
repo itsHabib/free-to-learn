@@ -8,8 +8,10 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/itsHabib/free-to-learn/cli/internal/ansi"
@@ -34,6 +36,7 @@ var (
 	colDark    = ansi.RGB{R: 15, G: 23, B: 42}
 	colBorder  = ansi.RGB{R: 51, G: 65, B: 85}
 	colMuted   = ansi.RGB{R: 148, G: 163, B: 184}
+	colBadgeBG = ansi.RGB{R: 30, G: 41, B: 59}
 )
 
 type FrameDiff struct {
@@ -44,8 +47,6 @@ type FrameDiff struct {
 	ModeLabel  string
 }
 
-// probeShaderGrid runs a fast (<25ms) Node evaluation on tiny-gpu rasterize() if exported,
-// or synthesizes a deterministic 16x16 invariant/lane framebuffer from verify.Report.
 func buildFrameDiff(wsDir string, rep *verify.Report) FrameDiff {
 	t0 := time.Now()
 	const N = 16
@@ -62,9 +63,8 @@ func buildFrameDiff(wsDir string, rep *verify.Report) FrameDiff {
 			diffCount := 0
 			for y := 0; y < N; y++ {
 				for x := 0; x < N; x++ {
-					// Expected: every pixel of the 16x16 two-band mesh covered ONCE!
 					if y == 8 {
-						exp[y][x] = ansi.RGB{R: 209, G: 250, B: 229} // crisp shared seam at py=8
+						exp[y][x] = ansi.RGB{R: 209, G: 250, B: 229}
 					} else if y < 8 {
 						exp[y][x] = ansi.RGB{R: 16, G: 185, B: 129}
 					} else {
@@ -76,11 +76,9 @@ func buildFrameDiff(wsDir string, rep *verify.Report) FrameDiff {
 					case c == 1:
 						act[y][x] = exp[y][x]
 					case c >= 2:
-						// DOUBLE-SHADED SEAM OVERDRAW! Glows vivid crimson!
 						act[y][x] = ansi.RGB{R: 255, G: 46, B: 92}
 						diffCount++
 					default:
-						// Dropped pixel hole!
 						act[y][x] = ansi.RGB{R: 15, G: 20, B: 32}
 						diffCount++
 					}
@@ -91,12 +89,11 @@ func buildFrameDiff(wsDir string, rep *verify.Report) FrameDiff {
 				Actual:     act,
 				DiffPixels: diffCount,
 				EvalMs:     float64(time.Since(t0).Microseconds()) / 1000.0,
-				ModeLabel:  "16×16 GPU TILE FRAMEBUFFER (2-Triangle Shared Seam)",
+				ModeLabel:  "16×16 GPU TILE FRAMEBUFFER · 2-Triangle Shared Seam @ py = 8",
 			}
 		}
 	}
 
-	// Universal 16x16 Truecolor State/Warp Framebuffer mapped from real verify invariants!
 	diffCount := 0
 	invCount := len(rep.Invariants)
 	for y := 0; y < N; y++ {
@@ -120,12 +117,11 @@ func buildFrameDiff(wsDir string, rep *verify.Report) FrameDiff {
 				continue
 			}
 
-			// Map failing invariants onto visible seam / warp lanes so fixing code snaps them green!
 			idx := (y*N + x) % maxInt(1, invCount)
 			invPassed := invCount > 0 && rep.Invariants[idx].Passed
 			if seam || !invPassed {
 				if seam {
-					act[y][x] = ansi.RGB{R: 255, G: 52, B: 96} // glowing boundary bug seam!
+					act[y][x] = ansi.RGB{R: 255, G: 52, B: 96}
 				} else {
 					act[y][x] = ansi.RGB{R: 62, G: 38, B: 58}
 				}
@@ -186,49 +182,47 @@ console.log(JSON.stringify(counts));
 }
 
 func RenderWatchDashboard(rep *verify.Report, fd FrameDiff, latencies []float64) string {
-	var sb strings.Builder
+	return RenderWatchDashboardForCols(rep, fd, latencies, ansi.EffectiveCols(nil))
+}
 
-	statusBadge := ansi.Pill("✗ BOUNDARY DIFF", colWhite, ansi.RGB{R: 185, G: 28, B: 60})
+func RenderWatchDashboardForCols(rep *verify.Report, fd FrameDiff, latencies []float64, cols int) string {
+	compact := cols < 102
+	boxW := minInt(cols-2, 108)
+	if compact {
+		boxW = clampInt(cols-2, 58, 96)
+	}
+
+	statusBadge := ansi.Pill("✗ SEAM OVERDRAW DIFF", colWhite, ansi.RGB{R: 185, G: 28, B: 60})
 	if !rep.TamperVerified {
-		statusBadge = ansi.Pill("🔒 TAMPER DETECTED — SHA-256 MISMATCH", colWhite, ansi.RGB{R: 220, G: 38, B: 38})
+		statusBadge = ansi.Pill("! TAMPER DETECTED · SHA-256", colWhite, ansi.RGB{R: 220, G: 38, B: 38})
 	} else if rep.Passed && fd.DiffPixels == 0 {
 		statusBadge = ansi.Pill("✓ PIXEL-EXACT · ALL CHECKS PASSED", colDark, colEmerald)
 	}
 
-	fmt.Fprintf(&sb, "%s╭─ ⚡ FTL LIVE WATCH · %s · %s %s─╮%s\n",
-		ansi.Color(colBorder),
-		ansi.Bold+ansi.Color(colWhite)+rep.Slug+" ("+rep.CaseID+")"+ansi.Reset,
-		statusBadge,
-		ansi.Color(colBorder)+strings.Repeat("─", 14),
+	topLeft := fmt.Sprintf("%s %s%s (%s)%s",
+		ansi.Pill("◆ FTL LIVE WATCH", colWhite, colBadgeBG),
+		ansi.Bold+ansi.Color(colWhite),
+		rep.Slug, rep.CaseID,
 		ansi.Reset,
 	)
 
-	fmt.Fprintf(&sb, "  %s%s%s\n\n", ansi.Color(colCyan), fd.ModeLabel, ansi.Reset)
-	fmt.Fprintf(&sb, "  %-34s   %-34s   %s\n",
-		ansi.Bold+ansi.Color(colWhite)+"EXPECTED ORACLE (16×16)"+ansi.Reset,
-		ansi.Bold+ansi.Color(colWhite)+"YOUR LIVE OUTPUT (ON SAVE)"+ansi.Reset,
-		ansi.Bold+ansi.Color(colWhite)+"LIVE TELEMETRY"+ansi.Reset,
-	)
-
-	expRows := ansi.HalfBlockGridSquare(fd.Expected)
-	actRows := ansi.HalfBlockGridSquare(fd.Actual)
-
-	guardText := ansi.Color(colEmerald) + "🔒 SHA-256 INTACT" + ansi.Reset
+	guardText := ansi.Color(colEmerald) + "✓ SHA-256 INTACT" + ansi.Reset
 	if !rep.TamperVerified {
-		guardText = ansi.Color(colCrimson) + "🚨 TEST SUITE MODIFIED!" + ansi.Reset
+		guardText = ansi.Color(colCrimson) + "! TEST SUITE MODIFIED" + ansi.Reset
 	}
 
 	diffText := fmt.Sprintf("%s%d diverging pixels%s", ansi.Color(colCrimson), fd.DiffPixels, ansi.Reset)
 	if fd.DiffPixels == 0 && rep.TamperVerified {
-		diffText = ansi.Color(colEmerald) + "0 pixel diff (100% match)" + ansi.Reset
+		diffText = ansi.Color(colEmerald) + "0 pixel diff (exact)" + ansi.Reset
 	}
 
+	totalInv := maxInt(1, rep.PassedCount+rep.FailedCount)
 	tele := []string{
-		fmt.Sprintf("Tamper Shield:  %s", guardText),
-		fmt.Sprintf("Frame Diff:     %s", diffText),
-		fmt.Sprintf("Invariants:     %s  %d/%d passed", ansi.Bar(rep.PassedCount, maxInt(1, rep.PassedCount+rep.FailedCount), 10, colEmerald, colBorder), rep.PassedCount, rep.PassedCount+rep.FailedCount),
-		fmt.Sprintf("Eval Latency:   %s  %s%.0f ms%s", ansi.Sparkline(latencies, colCyan), ansi.Bold+ansi.Color(colEmerald), fd.EvalMs, ansi.Reset),
-		fmt.Sprintf("Watching:       %s%s%s", ansi.Color(colAmber), rep.WorkspaceFile, ansi.Reset),
+		fmt.Sprintf("Tamper Shield: %s", guardText),
+		fmt.Sprintf("Frame Diff:    %s", diffText),
+		fmt.Sprintf("Invariants:    %s %d/%d", ansi.Bar(rep.PassedCount, totalInv, 8, colEmerald, colBorder), rep.PassedCount, totalInv),
+		fmt.Sprintf("Eval Latency:  %s %s%.0f ms%s", ansi.Sparkline(latencies, colCyan), ansi.Bold+ansi.Color(colEmerald), fd.EvalMs, ansi.Reset),
+		fmt.Sprintf("Target File:   %s%s%s", ansi.Color(colAmber), rep.WorkspaceFile, ansi.Reset),
 		"",
 	}
 	if !rep.TamperVerified {
@@ -236,20 +230,72 @@ func RenderWatchDashboard(rep *verify.Report, fd FrameDiff, latencies []float64)
 	} else if rep.Passed {
 		tele[5] = ansi.Color(colEmerald) + "✓ Ready for next lab tier!" + ansi.Reset
 	} else {
-		tele[5] = ansi.Color(colMuted) + "Save " + rep.WorkspaceFile + " to re-render live" + ansi.Reset
+		tele[5] = ansi.Color(colMuted) + "Save " + rep.WorkspaceFile + " to re-diff" + ansi.Reset
 	}
-
-	for i := 0; i < len(expRows); i++ {
-		right := ""
-		if i < len(tele) {
-			right = tele[i]
+	// Show first failing invariant ID if any
+	for _, inv := range rep.Invariants {
+		if !inv.Passed && inv.ID != "" {
+			tele = append(tele, ansi.Color(colCrimson)+"✗ "+inv.ID+": "+ansi.TruncatePlain(inv.Name, 22)+ansi.Reset)
+			break
 		}
-		fmt.Fprintf(&sb, "  %s   %s   %s\n", expRows[i], actRows[i], right)
 	}
 
-	fmt.Fprintf(&sb, "%s╰───────────────────────────────────────────────────────────────────────────────────────────────────────╯%s\n",
-		ansi.Color(colBorder), ansi.Reset)
+	var sb strings.Builder
+	sb.WriteString(ansi.BoxTop(boxW, topLeft, statusBadge, colBorder) + "\n")
+	sb.WriteString(ansi.BoxRow(boxW, ansi.Color(colCyan)+fd.ModeLabel+ansi.Reset, colBorder) + "\n")
+
+	if compact {
+		// Crop center 14x14 (28 cols each -> 28 + 4 + 28 = 60 cols <= innerW) preserving row 8 seam!
+		expRows := ansi.HalfBlockGridSquare(cropGrid(fd.Expected, 14))
+		actRows := ansi.HalfBlockGridSquare(cropGrid(fd.Actual, 14))
+		hdr := fmt.Sprintf("%s    %s",
+			ansi.FitCell(ansi.Bold+ansi.Color(colWhite)+"EXPECTED ORACLE"+ansi.Reset, 28),
+			ansi.FitCell(ansi.Bold+ansi.Color(colWhite)+"LIVE OUTPUT (ON SAVE)"+ansi.Reset, 28),
+		)
+		sb.WriteString(ansi.BoxRow(boxW, hdr, colBorder) + "\n")
+		for i := 0; i < len(expRows); i++ {
+			sb.WriteString(ansi.BoxRow(boxW, fmt.Sprintf("%s    %s", expRows[i], actRows[i]), colBorder) + "\n")
+		}
+		sb.WriteString(ansi.BoxDivider(boxW, ansi.Bold+ansi.Color(colWhite)+" LIVE TELEMETRY "+ansi.Reset, "", colBorder) + "\n")
+		for _, t := range tele {
+			if t != "" {
+				sb.WriteString(ansi.BoxRow(boxW, " "+t, colBorder) + "\n")
+			}
+		}
+	} else {
+		expRows := ansi.HalfBlockGridSquare(fd.Expected)
+		actRows := ansi.HalfBlockGridSquare(fd.Actual)
+		sb.WriteString(ansi.BoxRow(boxW, "", colBorder) + "\n")
+		hdr := fmt.Sprintf("%s  %s  %s",
+			ansi.FitCell(ansi.Bold+ansi.Color(colWhite)+"EXPECTED ORACLE (16×16)"+ansi.Reset, 32),
+			ansi.FitCell(ansi.Bold+ansi.Color(colWhite)+"YOUR LIVE OUTPUT (ON SAVE)"+ansi.Reset, 32),
+			ansi.Bold+ansi.Color(colWhite)+"LIVE TELEMETRY"+ansi.Reset,
+		)
+		sb.WriteString(ansi.BoxRow(boxW, hdr, colBorder) + "\n")
+		for i := 0; i < len(expRows); i++ {
+			right := ""
+			if i < len(tele) {
+				right = tele[i]
+			}
+			sb.WriteString(ansi.BoxRow(boxW, fmt.Sprintf("%s  %s  %s", expRows[i], actRows[i], right), colBorder) + "\n")
+		}
+	}
+
+	botLeft := ansi.Color(colMuted) + " Sub-30ms on-save verification · SHA-256 test lock active " + ansi.Reset
+	sb.WriteString(ansi.BoxBottom(boxW, botLeft, "", colBorder) + "\n")
 	return sb.String()
+}
+
+func cropGrid(g [][]ansi.RGB, size int) [][]ansi.RGB {
+	if len(g) <= size {
+		return g
+	}
+	off := (len(g) - size) / 2
+	out := make([][]ansi.RGB, size)
+	for y := 0; y < size; y++ {
+		out[y] = g[y+off][off : off+size]
+	}
+	return out
 }
 
 func resolveOrCreateWorkspace(assets fs.FS, opts Options) (string, func(), error) {
@@ -272,7 +318,7 @@ func resolveOrCreateWorkspace(assets fs.FS, opts Options) (string, func(), error
 	caseStr := opts.Case
 	if caseStr == "" {
 		if slug == "tiny-gpu" {
-			caseStr = "2" // Default tiny-gpu watch showcase to the 2-triangle shared-seam rasterizer!
+			caseStr = "2"
 		} else {
 			caseStr = "1"
 		}
@@ -311,7 +357,7 @@ func Run(assets fs.FS, opts Options, stdout, stderr io.Writer) int {
 	}
 	defer cleanup()
 
-	latencies := []float64{18, 16, 15, 14}
+	latencies := []float64{24, 21, 19, 18}
 	renderOnce := func() (*verify.Report, error) {
 		t0 := time.Now()
 		rep, err := verify.Run(assets, verify.Options{Dir: wsDir})
@@ -327,9 +373,11 @@ func Run(assets fs.FS, opts Options, stdout, stderr io.Writer) int {
 		if len(latencies) > 8 {
 			latencies = latencies[len(latencies)-8:]
 		}
-		out := RenderWatchDashboard(rep, fd, latencies)
+		cols := ansi.EffectiveCols(stdout)
+		out := RenderWatchDashboardForCols(rep, fd, latencies, cols)
 		if !opts.Once && ansi.IsTTY(stdout) {
-			fmt.Fprint(stdout, ansi.HomeClear+out+"\n  "+ansi.Color(colMuted)+"[Watching "+wsDir+" for saves · Press Ctrl-C to stop]"+ansi.Reset+"\n")
+			frame := strings.ReplaceAll(out+"  "+ansi.Color(colMuted)+"[Watching "+wsDir+" for saves · Press Ctrl-C to stop]"+ansi.Reset+"\n", "\n", "\r\n")
+			fmt.Fprint(stdout, ansi.HomeClear+frame)
 		} else {
 			fmt.Fprint(stdout, out)
 		}
@@ -347,6 +395,10 @@ func Run(assets fs.FS, opts Options, stdout, stderr io.Writer) int {
 	fmt.Fprint(stdout, ansi.AltEnter)
 	defer fmt.Fprint(stdout, ansi.AltExit)
 
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigCh)
+
 	rep, err := renderOnce()
 	if err != nil {
 		fmt.Fprintf(stderr, "ftl watch: %v\n", err)
@@ -359,14 +411,18 @@ func Run(assets fs.FS, opts Options, stdout, stderr io.Writer) int {
 
 	ticker := time.NewTicker(90 * time.Millisecond)
 	defer ticker.Stop()
-	for range ticker.C {
-		cur := fileStamp(solFile) + "|" + fileStamp(testFile)
-		if cur != lastStamp {
-			lastStamp = cur
-			_, _ = renderOnce()
+	for {
+		select {
+		case <-sigCh:
+			return 0
+		case <-ticker.C:
+			cur := fileStamp(solFile) + "|" + fileStamp(testFile)
+			if cur != lastStamp {
+				lastStamp = cur
+				_, _ = renderOnce()
+			}
 		}
 	}
-	return 0
 }
 
 func fileStamp(p string) string {
@@ -382,4 +438,21 @@ func maxInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
 }

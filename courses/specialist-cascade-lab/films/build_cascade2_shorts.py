@@ -1,4 +1,4 @@
-#!/private/tmp/slip-trajectory-venv/bin/python3
+#!/usr/bin/env python3
 """Sandbox-safe 2x supersampled builder for Specialist Cascade Lab Act II Shorts.
 
 Renders 2160x3840 frames with Pillow and downscales via LANCZOS to 1080x1920 on #FAF8F4,
@@ -12,6 +12,7 @@ import base64
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -22,17 +23,18 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 # ---------------------------------------------------------------- Paths & tools
-COURSE_ROOT = Path("/Volumes/CLAUDE-WORK-2/agy-cascade-unified/courses/specialist-cascade-lab")
-FILMS_DIR = COURSE_ROOT / "films"
+FILMS_DIR = Path(__file__).resolve().parent
+COURSE_ROOT = FILMS_DIR.parent
+REPO_ROOT = COURSE_ROOT.parent.parent
 SCRATCH_WORK = COURSE_ROOT / ".scratch/shorts-work"
 FRAMES_DIR = COURSE_ROOT / ".scratch/shorts-frames"
 
-SCRIPTS_VIDEO = Path("/Volumes/CLAUDE-WORK-2/agy-cascade-unified/scripts/course-video")
-KOKORO_PYTHON = Path("/Users/mh/.local/share/uv/python/cpython-3.12.16-macos-aarch64-none/bin/python3.12")
-KOKORO_TOOLING = Path("/Volumes/CLAUDE-WORK/ftl-island-lessons-20261122/tooling")
-FFMPEG = Path("/opt/homebrew/bin/ffmpeg")
+SCRIPTS_VIDEO = Path(os.environ.get("FTL_SCRIPTS_VIDEO", str(REPO_ROOT / "scripts/course-video")))
+KOKORO_PYTHON = Path(os.environ.get("KOKORO_PYTHON", shutil.which("python3") or "python3"))
+KOKORO_TOOLING = Path(os.environ.get("KOKORO_TOOLING", str(FILMS_DIR / "tooling")))
+FFMPEG = Path(os.environ.get("FFMPEG_BIN", shutil.which("ffmpeg") or "ffmpeg"))
 
-FONTS_DIR = Path("/Volumes/CLAUDE-WORK-2/agy-zero-slop-short/courses/tiny-gpu/films/fonts")
+FONTS_DIR = Path(os.environ.get("FTL_FONTS_DIR", str(REPO_ROOT / "courses/tiny-gpu/films/fonts")))
 FONT_SANS_BOLD = FONTS_DIR / "barlow-semibold.ttf"
 FONT_SANS_MED = FONTS_DIR / "barlow-medium.ttf"
 FONT_MONO_PATH = Path("/System/Library/Fonts/Menlo.ttc")

@@ -12,20 +12,20 @@ class Ftl < Formula
   on_macos do
     if Hardware::CPU.arm?
       url "https://github.com/itsHabib/free-to-learn/releases/download/v0.3.0/ftl_0.3.0_darwin_arm64.tar.gz"
-      sha256 "d05a6fb757febc84eb7339024692a1c8de620444d1a34144250e378d943fd5c0"
+      sha256 "279b8e89a52520cd29ebdc72dbfca2cc6aa52669e5f909351fa8f29830b16076"
     else
       url "https://github.com/itsHabib/free-to-learn/releases/download/v0.3.0/ftl_0.3.0_darwin_amd64.tar.gz"
-      sha256 "30db1b3fc8b75aa30ca61645b4934f32ef2d4a102aad62a53c5568375e07d886"
+      sha256 "a9d4b3e4299dd0998bad3a9fd008cc55c1a9c14eb8689b71297df339295c1730"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
       url "https://github.com/itsHabib/free-to-learn/releases/download/v0.3.0/ftl_0.3.0_linux_arm64.tar.gz"
-      sha256 "2842d4d660104b2405ed5ab0ee29f4a527d49015087f2df38dc79035064951d8"
+      sha256 "5259bf8b2ae7408dce06d15be665769952afe6969eac64aba709f3deb713c6d6"
     else
       url "https://github.com/itsHabib/free-to-learn/releases/download/v0.3.0/ftl_0.3.0_linux_amd64.tar.gz"
-      sha256 "7ecac49ce6d21bd1a31f68a7c0772179df6d86610a54713106dab00d7aa49925"
+      sha256 "1868f6a3d4bfe33201c5e99ed9900db51034a0b563c918d3cac1805c97e47048"
     end
   end
 

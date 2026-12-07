@@ -16,7 +16,7 @@ cd courses/blockchain-laboratory
 Record the printed revision with your attempts. If your course page points to a
 specific GitHub revision, check it out before starting so lessons and runtime
 match. This local route needs Git and the Node runtime below, not a course ZIP,
-a private Ivy checkout, a wallet or an account.
+any private checkout, a wallet or an account.
 
 ## Start
 

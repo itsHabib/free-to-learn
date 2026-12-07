@@ -88,7 +88,7 @@ const interactives = {
       out.innerHTML = '';
       const d = tornSplitDemo({ wal });
       out.append(el('p', { class: 'flip', html: `Before: one leaf, keys <b>${d.before.keys.join(', ')}</b>. Insert 50 → split: left ${d.res.leftKeys.join(',')} · right ${d.res.rightKeys.join(',')} · new parent (page ${d.db.tree.rootId}).` }));
-      out.append(el('p', { class: 'flip', html: 'All three write() calls returned 0. The OS flushed the parent and the old leaf. Power lost. The disk now holds:' }));
+      out.append(el('p', { class: 'flip', html: 'All three write() calls returned 4096. The OS flushed the parent and the old leaf. Power lost. The disk now holds:' }));
       out.append(pagesView(d.db, d.pages.map((p) => p.id), { expected: d.res.rightKeys, hideLsn: true }));
       const lost = d.readKeys.filter((r) => r.status !== 'ok').map((r) => r.key);
       summary.innerHTML = '';
@@ -430,6 +430,11 @@ function choiceBlock(spec, kind) {
     verdict.hidden = false;
     verdict.className = 'verdict ' + (right ? 'right' : 'wrong');
     verdict.innerHTML = (right ? 'Right. ' : `Not quite. The answer is "${spec.options[spec.answer]}". `) + (spec.reveal || spec.explain);
+    if (typeof window.siteAnalytics === 'function') {
+      const act = kind === 'predict' ? 'quiz' : 'transfer';
+      window.siteAnalytics('exercise_attempted', 'btree-wal-lab', act);
+      window.siteAnalytics(right ? 'exercise_passed' : 'exercise_failed', 'btree-wal-lab', act);
+    }
   } });
   return el('div', { class: 'predict' }, [el('p', { class: 'q', text: spec.question }), choices, b, verdict]);
 }
@@ -578,6 +583,8 @@ function renderPage(i) {
   $('#prev').disabled = idx === -1;
   $('#next').disabled = idx === lessons.length - 1;
   $('#pager-label').textContent = idx === -1 ? `Start Here · 0 / ${lessons.length}` : `${idx + 1} / ${lessons.length}`;
+  const lslug = idx === -1 ? 'start-here' : `lesson-${String(lessons[idx].id).padStart(2, '0')}`;
+  if (typeof window.siteAnalytics === 'function') window.siteAnalytics('lesson_viewed', 'btree-wal-lab', lslug);
   history.replaceState(null, '', idx === -1 ? '#start-here' : `#lesson-${lessons[idx].id}`);
   window.scrollTo({ top: 0, behavior: 'instant' });
 }

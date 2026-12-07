@@ -36,15 +36,15 @@ export const lessons = [
     id: 1,
     act: 'Act I · Lesson 1 of 9',
     navLabel: '1 · Saved, Then Lost',
-    title: 'Why write() returning 0 lies on power loss',
+    title: 'Why write() returning 4096 still loses data on power loss',
     subtitle: 'See why a successful file write still loses data when power cuts out—and how an append-only log fixes it.',
     stageSetter: 'A database keeps rows in fixed 4 KB blocks, so it can find any row in a few steps. It can also keep a write-ahead log: an append-only log where each change is saved before the blocks themselves are updated. You will cut the power in the middle of a change, once with the log off and once with it on, and see which keeps your data.',
     hook: [
       'Each block is called a <b>page</b>. One page is the <b>parent</b>: it holds a list of key boundaries and, for each, the number of the child page that holds those keys.',
       'Below, a <b>leaf</b> (a page that holds the rows) holds keys 10, 20, 30, 40. Inserting 50 does not fit, so the engine <b>splits</b> the leaf: keys 40 and 50 move to a new page, and the parent gets a new entry pointing at it.',
-      'Three pages are written. Each <code>write()</code> call returns <code>0</code>, which means "accepted". Then the power cable comes out.',
+      'Three pages are written. Each <code>write()</code> call returns <code>4096</code>, meaning all 4,096 bytes were accepted into OS memory. Then the power cable comes out.',
     ],
-    teach: `<p>When your code calls <code>write()</code> to save bytes to a file, the operating system does <strong>not</strong> immediately write those bytes onto the physical SSD or hard drive. Instead, it copies them into fast RAM (the operating system's memory buffer) and returns <code>0</code> right away so your program feels fast.</p>
+    teach: `<p>When your code calls <code>write()</code> to save a 4,096-byte page to a file, the operating system does <strong>not</strong> immediately write those bytes onto the physical SSD or hard drive. Instead, it copies them into fast RAM (the operating system's page cache) and returns <code>4096</code> right away so your program feels fast.</p>
 <p>Later, in the background, the operating system flushes modified ("dirty") memory blocks to disk in whatever order its disk scheduler prefers. If you modify three separate <strong>4 KB pages</strong> during one tree split—the old <strong>leaf</strong> (which lost keys 40 and 50), the brand-new child leaf (which received 40 and 50), and the <strong>parent</strong> index page (which now points to that new child)—the OS might flush the parent to disk <em>before</em> the new child arrives.</p>
 <p>If power fails right in that window, the parent on disk already points to page #2, while page #2 on disk is still uninitialized zeros. A <strong>Write-Ahead Log (WAL)</strong> prevents this: before touching any page, the engine writes the change to a separate append-only log file and waits for the disk to confirm it landed. On restart, <strong>recovery</strong> reads the log and rebuilds missing page #2.</p>`,
     worked: {
@@ -52,10 +52,10 @@ export const lessons = [
       steps: [
         'Start with 1 full leaf (page #1) holding 4 keys: <code>[10, 20, 30, 40]</code>.',
         'Insert key <code>50</code>. Page #1 holds at most 4 keys, so it splits: page #1 keeps <code>[10, 20, 30]</code>, new page #2 takes <code>[40, 50]</code>, and parent page #0 adds key boundary (separator) <code>40 → page #2</code>.',
-        'All three <code>write()</code> calls return <code>0</code>, but the OS flushes page #0 (parent) and page #1 (old leaf) first—then power cuts before page #2 hits disk.',
+        'All three <code>write()</code> calls return <code>4096</code>, but the OS flushes page #0 (parent) and page #1 (old leaf) first—then power cuts before page #2 hits disk.',
         '<strong>Without WAL:</strong> Reboot follows <code>40 → page #2</code> and hits all zeros (keys 40 and 50 lost). <strong>With WAL:</strong> Recovery restores page #2 from its saved full copy (page image) in the log and all 5 keys return.',
       ],
-      result: 'A write() return code of 0 only means "copied to OS RAM." Durable storage requires a log written ahead of the data pages.',
+      result: 'A write() return value of 4096 only means "4,096 bytes copied to OS RAM." Durable storage requires a log flushed ahead of the data pages.',
     },
     labIntro: 'Toggle the Write-Ahead Log between OFF and ON, then pull the power cord mid-split to inspect every page on disk.',
     labSteps: [
@@ -65,20 +65,20 @@ export const lessons = [
     ],
     predict: {
       question: 'After the restart (with the log OFF), the engine reads key 40 by following the parent. What does it find?',
-      options: ['Key 40, because write() returned 0 for every page', 'Key 40, because it was on the old leaf', 'A page of zeros: keys 40 and 50 are gone'],
+      options: ['Key 40, because write() returned 4096 for every page', 'Key 40, because it was on the old leaf', 'A page of zeros: keys 40 and 50 are gone'],
       answer: 2,
-      reveal: '<code>write()</code> returning <code>0</code> means the operating system copied the bytes into its memory. It had not put them on the disk yet. The parent reached the disk first; the new child page did not. The parent now points at a page that was never written.',
+      reveal: '<code>write()</code> returning <code>4096</code> means the operating system copied all 4,096 bytes into its memory. It had not put them on the disk yet. The parent reached the disk first; the new child page did not. The parent now points at a page that was never written.',
     },
     interactive: 'torn',
     code: [
-      'write(newChild);   // returns 0: in OS memory, not on disk',
-      'write(oldLeaf);    // returns 0',
-      'write(parent);     // returns 0, now points at newChild',
+      'write(newChild);   // returns 4096: in OS memory, not on disk',
+      'write(oldLeaf);    // returns 4096',
+      'write(parent);     // returns 4096, now points at newChild',
       '// OS flushes parent first ... power loss ...',
       '// disk: parent -> child #2 = all zeros',
     ],
     codeWalkthrough: [
-      { line: 'write(newChild); write(parent);', note: 'Each call copies 4 KB into OS memory and returns 0 before any physical disk write finishes.' },
+      { line: 'write(newChild); write(parent);', note: 'Each call copies 4,096 bytes into OS memory and returns 4096 before any physical disk write finishes.' },
       { line: '// disk: parent -> child #2 = all zeros', note: 'The OS may flush parent before newChild, leaving a dangling pointer on disk after a crash.' },
     ],
     flip: 'Flip the <b>log</b> between <b>off</b> and <b>on</b>. The log is a separate file where the engine notes every change before making it (Lesson 4 builds it). Pull the power again and read the three pages. With the log on, the <b>recovery</b> pass that runs at restart rebuilds page 2 from the log before anyone reads it.',

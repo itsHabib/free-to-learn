@@ -23,10 +23,19 @@ brew install itsHabib/tap/ftl
 ftl skill install
 ```
 
+### Prebuilt Binary Installer (macOS & Linux)
+
+```sh
+curl -fsSL https://github.com/itsHabib/free-to-learn/releases/latest/download/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+ftl skill install
+```
+
 ### Go 1.26+ (`CGO_ENABLED=0`, zero external dependencies)
 
 ```sh
 go install github.com/itsHabib/free-to-learn/cli/cmd/ftl@latest
+export PATH="$(go env GOPATH)/bin:$PATH"
 ftl skill install
 ```
 
@@ -71,8 +80,9 @@ ftl exam tiny-gpu --part c
 ftl exam tiny-gpu --part c --examiner-rubric
 ftl exam tiny-gpu --part c --complete
 
-# 7. Track certification progress & install BYO-Agent SKILL.md
+# 7. Track certification progress, verify local environment & install BYO-Agent SKILL.md
 ftl status
+ftl doctor
 ftl skill install
 ```
 
@@ -94,4 +104,4 @@ make release
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+CLI Go code is MIT — see [LICENSE](LICENSE). Embedded Free to Learn course modules, scenario exams, and lab prompts are licensed under CC BY 4.0 — see [CONTENT-LICENSE](../CONTENT-LICENSE).

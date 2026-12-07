@@ -3,7 +3,7 @@
 Run these commands from the cloned repository. Use already-installed Node 26.x
 (observed 26.5.1) and Python 3 (observed 3.14.6) on macOS arm64. Minimum versions
 and other profiles retain their course qualifications. No installer, account,
-hosted provider or private Ivy checkout is needed for these terminal routes.
+hosted provider or private upstream checkout is needed for these terminal routes.
 Run only trusted local course/learner code. Expected TODOs are incomplete starter
 work, not successful exercises; missing dependencies/import errors are failures.
 
@@ -36,7 +36,7 @@ Use Apple Silicon macOS and the documented Python profile, not portable Python
 alone. From the clone, enter courses/inside-the-shot, read START-HERE.md and
 SETUP.md, and run python3 check_packet.py. Preserve Git executable modes. Follow
 the seven public project folders m01-m07, CAPSTONE.md and RECOVERY.md. Supplied
-targets/listings need no Ivy checkout, compiler, account or Ghidra installation.
+targets/listings need no private checkout, compiler, account or Ghidra installation.
 Optional instructor-only assessment is not included in this learner edition.
 
 ## Compiler and Optimizer

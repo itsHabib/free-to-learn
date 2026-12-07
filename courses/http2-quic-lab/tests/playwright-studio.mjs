@@ -8,8 +8,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const live = new URL('../../../sites/free-to-learn/live/', import.meta.url);
-const output = resolve(process.argv[2] || '/Volumes/SANDISK-APFS/door-scratch/c15-quic-renders/review');
-const lock = process.env.HEADLESS_CHROME_LOCK || '/Volumes/CLAUDE-WORK/.locks/headless-chrome';
+const output = resolve(process.argv[2] || './.playwright-review');
+const lock = process.env.HEADLESS_CHROME_LOCK || './.playwright-chrome.lock';
 const origin = 'https://studio.test';
 const coursePath = '/courses/http2-quic-lab/';
 const studioUrl = origin + coursePath + 'studio/index.html';

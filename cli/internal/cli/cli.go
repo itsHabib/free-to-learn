@@ -800,7 +800,7 @@ func runStatus(assets fs.FS, cmdName string, args []string, stdout, stderr io.Wr
 
 func runSkill(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || (args[0] != "install" && args[0] != "print") {
-		fmt.Fprintln(stderr, "usage: ftl skill install [--target claude|codex|antigravity|cursor|all|stdout] [--dry-run]")
+		fmt.Fprintln(stderr, "usage: ftl skill install [--target claude|codex|antigravity|cursor|all|stdout] [--dry-run] [--force]")
 		return 2
 	}
 	sub := args[0]
@@ -813,17 +813,38 @@ func runSkill(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	targetFlag := fsSet.String("target", defaultTarget, "agent target (claude|codex|antigravity|cursor|all|stdout)")
 	homeFlag := fsSet.String("home", "", "override home directory (for testing/sandboxes)")
 	dryRunFlag := fsSet.Bool("dry-run", false, "preview target path without writing")
+	forceFlag := fsSet.Bool("force", false, "overwrite customized SKILL.md if already present")
 	asJSON := fsSet.Bool("json", false, "output JSON")
 
-	ordered := reorderFlagsFirst(args[1:], map[string]bool{"dry-run": true, "json": true})
+	ordered := reorderFlagsFirst(args[1:], map[string]bool{"dry-run": true, "force": true, "json": true})
 	if err := fsSet.Parse(ordered); err != nil {
 		return 2
+	}
+
+	if sub == "print" {
+		content, err := skill.ReadTemplate(assets)
+		if err != nil {
+			fmt.Fprintf(stderr, "ftl skill print: %v\n", err)
+			return 1
+		}
+		res := []skill.InstallResult{{
+			Target:  "stdout",
+			DryRun:  true,
+			Content: string(content),
+		}}
+		if *asJSON {
+			_ = writeJSON(stdout, res)
+			return 0
+		}
+		fmt.Fprint(stdout, string(content))
+		return 0
 	}
 
 	results, err := skill.Install(assets, skill.InstallOptions{
 		Target: *targetFlag,
 		Home:   *homeFlag,
 		DryRun: *dryRunFlag,
+		Force:  *forceFlag,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "ftl skill install: %v\n", err)
@@ -949,7 +970,9 @@ Usage:
   ftl verify [--dir <target-dir>] [--json]
   ftl status [<slug>] [--json]
   ftl progress [<slug>] [--reset] [--json]
-  ftl skill install [--target claude|codex|antigravity|cursor|all|stdout] [--dry-run]
+  ftl skill install [--target claude|codex|antigravity|cursor|all|stdout] [--dry-run] [--force]
+  ftl skill print [--json]
+  ftl doctor [--json]
   ftl version [--json]
 
 Examples:
