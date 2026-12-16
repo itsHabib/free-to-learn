@@ -81,6 +81,8 @@ func RunWithStdin(assets fs.FS, args []string, stdin io.Reader, stdout, stderr i
 		return runExam(assets, rest, stdout, stderr)
 	case "status", "progress":
 		return runStatus(assets, sub, rest, stdout, stderr)
+	case "tips", "tip", "examples", "example":
+		return runExamples(assets, sub, rest, stdout, stderr)
 	case "skill":
 		return runSkill(assets, rest, stdout, stderr)
 	case "doctor":
@@ -1068,7 +1070,7 @@ func runPlay(assets fs.FS, args []string, stdin io.Reader, stdout, stderr io.Wri
 func runMCP(assets fs.FS, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fsSet := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	fsSet.SetOutput(stderr)
-	inspectFlag := fsSet.Bool("inspect", false, "print MCP server manifest, 6 tools, and client setup commands")
+	inspectFlag := fsSet.Bool("inspect", false, "print MCP server manifest, available tools and client setup commands")
 	manifestFlag := fsSet.Bool("manifest", false, "alias for --inspect")
 	setupFlag := fsSet.String("setup", "", "print MCP setup instructions for target (claude|codex|cursor|antigravity|claude-desktop|all)")
 	debugFlag := fsSet.Bool("debug", false, "log JSON-RPC framing diagnostics to stderr")
@@ -1239,11 +1241,13 @@ func printUsage(w io.Writer) {
 Usage:
   ftl                         Launch interactive Split-Pane Truecolor Studio (TTY)
   ftl play [<slug>]           Launch 60fps interactive terminal playground (GPU/Raft/BBR/PQC)
+  ftl tips [words] [--json]   Find local code examples (also ftl tip or ftl examples)
+  ftl example <id> [--file <path> | --out <new-folder>] [--json]
   ftl mcp [--inspect]         Start zero-config stdio JSON-RPC 2.0 MCP server for coding agents
   ftl dash [--select <slug>]  Interactive Systems Studio TUI (↑/↓/Enter/v/q)
   ftl watch [<slug>]          Live <30ms on-save Truecolor Framebuffer & State Diff
   ftl viz <slug>              Live domain terminal visualizer (GPU/PQC/Raft/BBR/3D)
-  ftl packs [status|list|pull] Inspect ~5.4 MB binary sizing & manage opt-in catalog packs
+  ftl packs [status|list|pull] Inspect binary size and manage optional catalog packs
   ftl list [--all] [--json]   List 20 embedded packs (or --all for all 43 courses)
   ftl catalog [--json]        Browse all 43 Free to Learn catalog courses
   ftl info <slug> [--json]    Inspect any of the 43 courses (live URL + repo path)
@@ -1261,6 +1265,9 @@ Usage:
   ftl version [--json]
 
 Examples:
+  ftl tips 3d label
+  ftl example orrery
+  ftl example orrery --out "Label demo"
   ftl play tiny-gpu
   ftl play raft-consensus-lab
   ftl play tcp-bbr-lab

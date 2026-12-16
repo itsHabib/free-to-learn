@@ -198,13 +198,17 @@ func TestServeStdioNewlineSession(t *testing.T) {
 			Annotations map[string]any `json:"annotations"`
 		} `json:"tools"`
 	}](t, msgs[2].Result)
-	want := []string{"ftl_catalog", "ftl_learn_module", "ftl_exam_part_a", "ftl_jam_scaffold", "ftl_verify_workspace", "ftl_render_viz"}
+	want := []string{"ftl_catalog", "ftl_learn_module", "ftl_exam_part_a", "ftl_jam_scaffold", "ftl_verify_workspace", "ftl_render_viz", "ftl_examples"}
 	if len(tools.Tools) != len(want) {
-		t.Fatalf("tools/list returned %d tools, want 6", len(tools.Tools))
+		t.Fatalf("tools/list returned %d tools, want %d", len(tools.Tools), len(want))
 	}
 	for i, tl := range tools.Tools {
 		if tl.Name != want[i] {
 			t.Fatalf("tool %d = %s, want %s", i, tl.Name, want[i])
+		}
+		if tl.Name == "ftl_examples" && (tl.Annotations["readOnlyHint"] != true || tl.Annotations["idempotentHint"] != true ||
+			tl.Annotations["destructiveHint"] != false || tl.Annotations["openWorldHint"] != false) {
+			t.Fatalf("unexpected %s annotations: %v", tl.Name, tl.Annotations)
 		}
 		if tl.InputSchema["type"] != "object" || tl.InputSchema["additionalProperties"] != false {
 			t.Fatalf("%s schema not a closed object: %v", tl.Name, tl.InputSchema)
@@ -774,7 +778,7 @@ func TestRunInspect(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &m); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.Tools) != 6 || m.ResourceCount != 22 || m.Quickstart != "claude mcp add ftl -- ftl mcp" {
+	if len(m.Tools) != 7 || m.ResourceCount != 22 || m.Quickstart != "claude mcp add ftl -- ftl mcp" {
 		t.Fatalf("inspect json = %d tools, %d resources, %q", len(m.Tools), m.ResourceCount, m.Quickstart)
 	}
 

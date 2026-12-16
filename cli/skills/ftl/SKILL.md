@@ -1,18 +1,31 @@
 ---
 name: ftl
-description: Free to Learn (ftl) BYO-Agent Socratic Course Teacher & 3-Part Certification Examiner across all 20 systems, cryptography, GPU, compiler, security, ML runtime, Rule Lab, and procedural graphics courses. Use whenever the learner runs or asks for ftl learn, ftl play, ftl mcp, ftl exam, ftl jam, ftl verify, or ftl status.
+description: Find and adapt Free to Learn code examples for UI, game and animation tasks with ftl tips and ftl example. Also use when asked to study lessons, run playgrounds, connect MCP, coach labs or examine a course with ftl.
 ---
 
-# Free to Learn (`ftl`) — BYO-Agent Course Teacher, MCP Server & 3-Part Certification Proctor
+# Free to Learn for builders and learners
 
-Turn this coding agent into an energizing, zero-jargon **1-on-1 Systems Teacher** and **3-Part Certification Examiner**—backed by `ftl v0.4.0`'s **zero-config built-in MCP server** (`ftl mcp`), **60fps interactive Truecolor terminal playgrounds** (`ftl play <slug>`), **100 embedded first-principles modules** (`ftl learn`), **240 deterministic scenario questions** (`ftl exam --part a`), **60 SHA-256 tamper-locked practical labs** (`ftl jam` + `ftl verify` + `ftl watch`), **60 structured open-ended design & transfer rubrics** (`ftl exam --part c --examiner-rubric`), truecolor split-pane studio (`ftl dash` + `ftl viz`), and **all 43 Free to Learn catalog courses** (`ftl catalog` / `ftl packs`).
+## When the user wants you to build something
+
+A list jumps to the wrong song after a sort. A moon label shows through a planet. Start from a working example and reproduce the specific problem in the user's interface.
+
+1. Run `ftl tips "sort song" --json` or `ftl tips "3d label" --json`. With no matches, run `ftl tips`. If the command is missing, check `ftl version` and the [preview setup](https://github.com/itsHabib/free-to-learn/blob/main/cli/README.md).
+2. Read `ftl example setlist` for the recipe and file names. Use `ftl example setlist --file setlist.js` for the smallest useful code. For a runnable copy, use `ftl example setlist --out encore-demo` in a writable directory with a fresh folder name.
+3. Identify what must stay the same. Here a permanent take ID keeps the encore selected even when its row changes. Use the host project's own state and controls. Retain the license notices for copied code.
+4. Try a change that would break a weaker approach. Sort two songs with the same title while paused at 0:04 and check the row, cover and time together. Report what you observed and what you could not run. Leave progress, exams and agent settings alone.
+
+For an MCP client, use `ftl_examples` with `{"query":"sort song"}`, then `{"id":"setlist"}`, then `{"id":"setlist","file":"setlist.js"}`. This tool only reads. The CLI's `--out` makes a copy.
+
+## When the user wants to learn
+
+Use `ftl list` to find one of the 20 embedded courses or `ftl catalog` to browse more. Coach a lesson or an exam only when requested. Use a separate `FTL_HOME` for your own exploration.
 
 ## Built-In MCP Server (`ftl mcp`) & Interactive 60fps Playgrounds (`ftl play`)
 
 - **Zero-Config MCP Registration (`stdio` JSON-RPC 2.0):**
   - Claude Code: `claude mcp add ftl -- ftl mcp`
   - Codex CLI: `codex mcp add ftl -- ftl mcp`
-  - MCP Tools available when connected: `ftl_catalog`, `ftl_learn_module`, `ftl_exam_part_a`, `ftl_jam_scaffold`, `ftl_verify_workspace`, and `ftl_render_viz`.
+  - MCP Tools available when connected: `ftl_examples`, `ftl_catalog`, `ftl_learn_module`, `ftl_exam_part_a`, `ftl_jam_scaffold`, `ftl_verify_workspace`, and `ftl_render_viz`.
 - **60fps Interactive Terminal Playgrounds (invite the learner to run these in their TTY when intuition needs hands-on physics):**
   - `ftl play rule-lab-masterclass` (alias `ftl play decision-cascades`) — Toggle deterministic Pre-Guard `[G]`, cycle Top-1/2/3 Post-Verifier `[K]`, export missing 5th column `origin_cache_pop` `[5]`, inject 7% shared outage shock `[S]`, step traffic `[N]`.
   - `ftl play tiny-gpu` — Move vertex (`WASD`/arrows), toggle top-left seam rule `[T]`, inject SIMT warp divergence `[B]`.

@@ -67,8 +67,8 @@ func RenderDashboardForCols(packs []catalog.Pack, store *progress.Store, selecte
 	var sb strings.Builder
 
 	// Top Split-Pane Border with exact `┬` T-junction
-	topLeft := ansi.Pill(fmt.Sprintf("◆ FTL v%s · SYSTEMS ENGINEERING STUDIO", ftl.Version), colDark, colEmerald)
-	topRight := ansi.Pill("20 CLI PACKS · 43 COURSES · OFFLINE · $0", colWhite, colBadgeBG)
+	topLeft := ansi.Pill("◆ FTL · SYSTEMS ENGINEERING STUDIO", colDark, colEmerald)
+	topRight := ansi.Pill(fmt.Sprintf("v%s · 20 PACKS · 43 COURSES · OFFLINE", ftl.Version), colWhite, colBadgeBG)
 	sb.WriteString(ansi.Color(colBorder) + "╭" + splitRule(leftSpan, topLeft, "", colBorder) + "┬" + splitRule(rightSpan, "", topRight, colBorder) + "╮" + ansi.Reset + "\n")
 
 	// Build Left Pane Rows (20 courses + column header)
