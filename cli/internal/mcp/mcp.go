@@ -1,7 +1,7 @@
 // Package mcp implements `ftl mcp`: a zero-dependency Model Context Protocol
 // server speaking JSON-RPC 2.0 over stdio. It exposes the embedded Free to
 // Learn packs to coding agents (Claude Code, Claude Desktop, Codex, Cursor,
-// Antigravity) as six tools and a small set of read-only resources.
+// Antigravity) as seven tools and a small set of read-only resources.
 //
 // Framing: newline-delimited JSON (the MCP stdio transport) is the default.
 // A message that starts with a `Content-Length:` header is read as an
@@ -26,6 +26,7 @@ import (
 	"github.com/itsHabib/free-to-learn/cli/internal/ansi"
 	"github.com/itsHabib/free-to-learn/cli/internal/catalog"
 	"github.com/itsHabib/free-to-learn/cli/internal/exam"
+	"github.com/itsHabib/free-to-learn/cli/internal/examples"
 	"github.com/itsHabib/free-to-learn/cli/internal/jam"
 	"github.com/itsHabib/free-to-learn/cli/internal/learn"
 	"github.com/itsHabib/free-to-learn/cli/internal/play"
@@ -595,6 +596,17 @@ func toolDefinitions() []toolDef {
 			}, "slug"),
 			Annotations: annotations("Render a live visualizer frame", true, true, false),
 		},
+		{
+			Name:        "ftl_examples",
+			Title:       "Find code examples",
+			Description: "Find local coding tips by query or list them all. Use a result ID to read its guide and file list, then pass that ID and a file to read its source. Never writes or runs code.",
+			InputSchema: objectSchema(map[string]any{
+				"query": map[string]any{"type": "string", "description": "Words describing the task, such as pin a label."},
+				"id":    map[string]any{"type": "string", "description": "Example ID from a search result. Omit query when using id."},
+				"file":  map[string]any{"type": "string", "description": "Listed text file path relative to the example. Requires id."},
+			}),
+			Annotations: annotations("Find code examples", true, true, false),
+		},
 	}
 }
 
@@ -725,6 +737,8 @@ func (s *server) callTool(params json.RawMessage) (any, error) {
 	switch p.Name {
 	case "ftl_catalog":
 		res, err = s.toolCatalog(args)
+	case "ftl_examples":
+		res, err = s.toolExamples(args)
 	case "ftl_learn_module":
 		res, err = s.toolLearn(args)
 	case "ftl_exam_part_a":
@@ -748,6 +762,39 @@ func (s *server) callTool(params json.RawMessage) (any, error) {
 		return toolErrorResult(err), nil
 	}
 	return jsonToolResult(res)
+}
+
+func (s *server) toolExamples(args toolArgs) (any, error) {
+	if err := args.onlyKeys("query", "id", "file"); err != nil {
+		return nil, err
+	}
+	if !args.has("id") {
+		if args.has("file") {
+			return nil, invalidParams("file requires an example id")
+		}
+		query, err := args.str("query")
+		if err != nil {
+			return nil, err
+		}
+		tips, err := examples.Search(s.assets, query)
+		return map[string]any{"tips": tips}, err
+	}
+	if args.has("query") {
+		return nil, invalidParams("use either query or id")
+	}
+	id, err := args.requireString("id")
+	if err != nil {
+		return nil, err
+	}
+	item, err := examples.Get(s.assets, id)
+	if err != nil || !args.has("file") {
+		return item, err
+	}
+	file, err := args.requireString("file")
+	if err != nil {
+		return nil, err
+	}
+	return item.Text(s.assets, file)
 }
 
 // ---- ftl_catalog --------------------------------------------------------

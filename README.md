@@ -1,5 +1,30 @@
 # Free to Learn course projects
 
+**[Install FTL on Windows](cli/README.md#windows)** · [macOS and Linux](cli/README.md#macos-and-linux) · [Browse the examples](cli/examples/README.md) · [Start a course](START-HERE.md)
+
+Two songs have the same title. A player that remembers only the title can
+jump to the wrong take. This example keeps the encore paused at **0:04**
+when you sort the list. Ask your agent to add a new sort without losing
+your place.
+
+[![A backyard concert player with the encore selected](cli/examples/preview/setlist.jpg)](cli/examples/setlist/README.md)
+
+### Try it with a coding agent
+
+> Follow the [Windows setup](https://github.com/itsHabib/free-to-learn/blob/main/cli/README.md#windows)
+> to install or reuse the FTL preview. Run `& $ftl tips "sort song"` and
+> `& $ftl example setlist`. Make a fresh copy with
+> `& $ftl example setlist --out encore-demo`. Add “Shortest first” to the copy.
+> Show me how you kept the right take and time when the order changed.
+
+The [preview release](https://github.com/itsHabib/free-to-learn/releases/tag/v0.4.2-ui.1)
+includes the examples, source, agent guides and 20 offline courses. For a
+browser alone, [get the examples ZIP](https://github.com/itsHabib/free-to-learn/releases/download/v0.4.2-ui.1/ftl_0.4.2-ui.1_examples.zip),
+extract it and open `index.html`. Try a [planetarium](cli/examples/orrery),
+a [folding puzzle](cli/examples/paper-cube) or a [cinema sign](cli/examples/marquee).
+
+## Course source
+
 Source for Time-travel Debugger (13-lesson JavaScript and WebAssembly edition),
 Recoverable Storage, Small Language-model Runtime (including the Branching
 KV-Cache Divergence Lab), Firmware Forensics (terminal route), Adaptive Decision

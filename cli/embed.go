@@ -3,13 +3,13 @@ package ftl
 import "embed"
 
 var (
-	Version   = "0.4.1"
-	Commit    = "release-0.4.1"
-	BuildDate = "2026-12-07"
+	Version   = "0.4.2-ui.1"
+	Commit    = "source"
+	BuildDate = "2026-12-16"
 )
 
 // Assets embeds all 20 course pack manifests, sealed Part A grading envelopes,
-// learner-facing Practical Lab starters, SHA-256-locked test suites, and BYO-Agent SKILL.md templates.
+// learner-facing Practical Lab starters, SHA-256-locked test suites, BYO-Agent SKILL.md templates and runnable examples.
 //
 // Security & Anti-Leak Invariant:
 // reference_solution.mjs and part_a_grading.json files are intentionally excluded from //go:embed globs
@@ -17,4 +17,5 @@ var (
 // or plaintext Part A answer keys.
 //
 //go:embed packs/*/pack.json packs/*/part_a.sealed packs/*/cases/*/buggy.mjs packs/*/cases/*/verify.test.mjs skills
+//go:embed examples/index.json examples/*/*.html examples/*/*.css examples/*/*.md examples/*/*.js examples/*/*.mjs
 var Assets embed.FS

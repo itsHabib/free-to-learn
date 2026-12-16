@@ -121,8 +121,8 @@ func TestV040EndToEndSubprocessMCPPlayAndPacks(t *testing.T) {
 	}
 	toolsResult := toolsResp["result"].(map[string]any)
 	toolsSlice := toolsResult["tools"].([]any)
-	if len(toolsSlice) != 6 {
-		t.Fatalf("expected 6 MCP tools, got %d", len(toolsSlice))
+	if len(toolsSlice) != 7 {
+		t.Fatalf("expected 7 MCP tools, got %d", len(toolsSlice))
 	}
 
 	// Scaffold & tamper-verify via MCP tools/call
