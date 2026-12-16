@@ -9,6 +9,13 @@ description: Find and adapt Free to Learn code examples for UI, game and animati
 
 A list jumps to the wrong song after a sort. A moon label shows through a planet. Start from a working example and reproduce the specific problem in the user's interface.
 
+On Windows, follow the [PowerShell setup](https://github.com/itsHabib/free-to-learn/blob/main/cli/README.md#windows) once. In a new PowerShell session, use the two lines below. Replace `ftl` at the start of commands with `& $ftl`. For an MCP connection, use the absolute path in `$ftl` as the program, `mcp` as its one argument and a separate `FTL_HOME` for that process.
+
+```powershell
+$ftl = Join-Path $env:LOCALAPPDATA 'Programs\FreeToLearn\0.4.2-ui.1\ftl.exe'
+$env:FTL_HOME = Join-Path $env:LOCALAPPDATA 'FreeToLearn\Agent'
+```
+
 1. Run `ftl tips "sort song" --json` or `ftl tips "3d label" --json`. With no matches, run `ftl tips`. If the command is missing, check `ftl version` and the [preview setup](https://github.com/itsHabib/free-to-learn/blob/main/cli/README.md).
 2. Read `ftl example setlist` for the recipe and file names. Use `ftl example setlist --file setlist.js` for the smallest useful code. For a runnable copy, use `ftl example setlist --out encore-demo` in a writable directory with a fresh folder name.
 3. Identify what must stay the same. Here a permanent take ID keeps the encore selected even when its row changes. Use the host project's own state and controls. Retain the license notices for copied code.
@@ -22,7 +29,7 @@ Use `ftl list` to find one of the 20 embedded courses or `ftl catalog` to browse
 
 ## Built-In MCP Server (`ftl mcp`) & Interactive 60fps Playgrounds (`ftl play`)
 
-- **Zero-Config MCP Registration (`stdio` JSON-RPC 2.0):**
+- **Optional MCP setup when `ftl` is on PATH**
   - Claude Code: `claude mcp add ftl -- ftl mcp`
   - Codex CLI: `codex mcp add ftl -- ftl mcp`
   - MCP Tools available when connected: `ftl_examples`, `ftl_catalog`, `ftl_learn_module`, `ftl_exam_part_a`, `ftl_jam_scaffold`, `ftl_verify_workspace`, and `ftl_render_viz`.
