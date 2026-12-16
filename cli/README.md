@@ -143,12 +143,16 @@ the archive against the release checksums. The PATH change lasts for this shell.
 ```sh
 base=https://github.com/itsHabib/free-to-learn/releases/download/v0.4.2-ui.1
 dir="$HOME/.local/ftl/0.4.2-ui.1"
-mkdir -p "$dir" &&
+mkdir -p "$HOME/.local/ftl" && mkdir "$dir" &&
   curl -fsSL "$base/install.sh" -o "$dir/install.sh" &&
   FTL_INSTALL_DIR="$dir" sh "$dir/install.sh" &&
   export PATH="$dir:$PATH" &&
   ftl version && ftl tips "3d label"
 ```
+
+The install stops if that version folder already exists. To use an existing
+copy in a new shell, run `export PATH="$HOME/.local/ftl/0.4.2-ui.1:$PATH"`
+and check `ftl version`.
 
 ## Other install options
 

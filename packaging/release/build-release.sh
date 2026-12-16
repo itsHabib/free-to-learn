@@ -207,12 +207,16 @@ chmod 0755 "$DIST_DIR/install.sh"
     > checksums.txt
 )
 
-# Render Homebrew Formula synchronized with checksums.txt
+# Keep a preview formula out of the stable Homebrew tap.
+FORMULA_PATH="$REPO_ROOT/packaging/homebrew/Formula/ftl.rb"
+if [[ "$VERSION" == *-* ]]; then
+  FORMULA_PATH="$DIST_DIR/ftl.rb"
+fi
 "$REPO_ROOT/packaging/homebrew/render-formula.sh" \
   --checksums "$DIST_DIR/checksums.txt" \
   --version "$VERSION" \
   --repo "$REPO_SLUG" \
-  --output "${FTL_FORMULA_OUTPUT:-$REPO_ROOT/packaging/homebrew/Formula/ftl.rb}"
+  --output "${FTL_FORMULA_OUTPUT:-$FORMULA_PATH}"
 
 ELAPSED="$(python3 -c "import time; print(f'{time.time() - ${START_TS}:.2f}')")"
 echo "Built 6 CLI archives + examples.zip + checksums.txt + Homebrew formula in ${ELAPSED}s -> $DIST_DIR"
