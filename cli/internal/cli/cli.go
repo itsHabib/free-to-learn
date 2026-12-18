@@ -71,6 +71,8 @@ func RunWithStdin(assets fs.FS, args []string, stdin io.Reader, stdout, stderr i
 		return runCatalog(assets, rest, stdout, stderr)
 	case "info", "show":
 		return runInfo(assets, rest, stdout, stderr)
+	case "practice":
+		return runPractice(assets, rest, stdout, stderr)
 	case "learn":
 		return runLearn(assets, rest, stdout, stderr)
 	case "jam", "lab":
@@ -192,8 +194,8 @@ func runList(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	fsSet := flag.NewFlagSet("list", flag.ContinueOnError)
 	fsSet.SetOutput(stderr)
 	asJSON := fsSet.Bool("json", false, "output JSON")
-	allFlag := fsSet.Bool("all", false, "list all 43 Free to Learn catalog courses")
-	catalogFlag := fsSet.Bool("catalog", false, "list all 43 Free to Learn catalog courses")
+	allFlag := fsSet.Bool("all", false, "list all Free to Learn catalog courses")
+	catalogFlag := fsSet.Bool("catalog", false, "list all Free to Learn catalog courses")
 	repoFlag := fsSet.String("repo", "", "optional path to local Free to Learn repository")
 	if err := fsSet.Parse(reorderFlagsFirst(args, map[string]bool{"json": true, "all": true, "catalog": true})); err != nil {
 		return 2
@@ -263,7 +265,7 @@ func runList(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	_ = tw.Flush()
 	fmt.Fprintf(stdout, "\n%d courses · %d guided modules · %d scenario questions · %d practical labs · %d design & transfer challenges (100%% embedded)\n",
 		len(items), totalModules, totalPartA, totalLabs, totalPartC)
-	fmt.Fprintln(stdout, "Tip: run `ftl catalog` (or `ftl list --all`) to browse all 43 Free to Learn courses.")
+	fmt.Fprintln(stdout, "Tip: run `ftl catalog` (or `ftl list --all`) to browse all Free to Learn courses.")
 	return 0
 }
 
@@ -288,7 +290,7 @@ func runCatalog(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	}
 
 	repoRoot := catalog.ResolveRepoRoot(*repoFlag)
-	entries := catalog.All43CatalogCourses()
+	entries := catalog.AllCatalogCourses()
 	items := make([]catalogCourseItem, 0, len(entries))
 	embeddedCnt := 0
 	localCnt := 0
@@ -350,7 +352,7 @@ func runCatalog(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	_ = tw.Flush()
-	fmt.Fprintf(stdout, "\n%d total Free to Learn courses (%d embedded 3-part terminal studio packs + %d browser/project courses)\n",
+	fmt.Fprintf(stdout, "\n%d total Free to Learn courses (%d embedded 3-part terminal packs + %d browser/project courses)\n",
 		len(items), embeddedCnt, len(items)-embeddedCnt)
 	return 0
 }
@@ -370,7 +372,7 @@ func runInfo(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 
 	entry, ok := catalog.LookupCatalogCourse(fsSet.Arg(0))
 	if !ok {
-		fmt.Fprintf(stderr, "ftl info: unknown course %q (run `ftl catalog` to list all 43 Free to Learn courses)\n", fsSet.Arg(0))
+		fmt.Fprintf(stderr, "ftl info: unknown course %q (run `ftl catalog` to list all Free to Learn courses)\n", fsSet.Arg(0))
 		return 1
 	}
 
@@ -386,12 +388,19 @@ func runInfo(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 		"url":           entry.URL,
 		"embedded_pack": entry.EmbeddedPack,
 	}
+	if entry.Slug == "agent-team" {
+		payload["play_command"] = "ftl play agent-team"
+	}
 	if localPath != "" {
 		payload["local_path"] = localPath
 	}
 	if entry.EmbeddedPack {
 		if pk, err := catalog.BySlug(assets, entry.Slug); err == nil {
 			payload["summary"] = pk.Summary
+			if len(pk.Practice) > 0 {
+				payload["practice_questions"] = len(pk.Practice)
+				payload["practice_command"] = "ftl practice " + pk.Slug
+			}
 			payload["learn_modules"] = len(pk.LearnModules)
 			payload["part_a_questions"] = len(pk.PartA.Questions)
 			payload["part_b_labs"] = len(pk.Cases)
@@ -406,13 +415,26 @@ func runInfo(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 
 	fmt.Fprintf(stdout, "#%02d · %s (%s)\n", entry.Order, entry.Title, entry.Format)
 	fmt.Fprintf(stdout, "Slug:      %s\n", entry.Slug)
-	fmt.Fprintf(stdout, "Live Lab:  %s\n", entry.URL)
+	if entry.Slug == "interface-studio" {
+		fmt.Fprintf(stdout, "Example:   %s\n", entry.URL)
+	} else {
+		fmt.Fprintf(stdout, "Live Lab:  %s\n", entry.URL)
+	}
+	if cmd, ok := payload["play_command"]; ok {
+		fmt.Fprintf(stdout, "Browser:   %s (or ftl play git / ftl play jobs)\n", cmd)
+	}
 	if localPath != "" {
 		fmt.Fprintf(stdout, "Repo Path: %s\n", localPath)
 	}
 	if entry.EmbeddedPack {
 		fmt.Fprintf(stdout, "CLI Pack:  Embedded (5 learn modules · 12 Part A scenarios · 3 Part B labs · 3 Part C challenges)\n")
-		fmt.Fprintf(stdout, "Start:     ftl learn %s\n", entry.Slug)
+		if cmd, ok := payload["practice_command"]; ok {
+			fmt.Fprintln(stdout, payload["summary"])
+			fmt.Fprintf(stdout, "Start:     ftl learn %s --module 1 --socratic\n", entry.Slug)
+			fmt.Fprintf(stdout, "Practice:  %s (%d questions with feedback)\n", cmd, payload["practice_questions"])
+		} else {
+			fmt.Fprintf(stdout, "Start:     ftl learn %s\n", entry.Slug)
+		}
 	} else {
 		fmt.Fprintf(stdout, "CLI Pack:  Browser / GitHub project course (open %s)\n", entry.URL)
 	}
@@ -684,19 +706,21 @@ func runExam(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 }
 
 type statusCourseRow struct {
-	Order          int      `json:"order"`
-	Slug           string   `json:"slug"`
-	Title          string   `json:"title"`
-	LearnCompleted int      `json:"learn_completed"`
-	LearnTotal     int      `json:"learn_total"`
-	PartAPassed    bool     `json:"part_a_passed"`
-	PartAAttempts  int      `json:"part_a_attempts"`
-	PartABest      int      `json:"part_a_best"`
-	PartATotal     int      `json:"part_a_total"`
-	PartBVerified  []string `json:"part_b_verified_cases"`
-	PartBTotal     int      `json:"part_b_total"`
-	PartCCompleted bool     `json:"part_c_completed"`
-	Certified      bool     `json:"certified"`
+	Order               int      `json:"order"`
+	Slug                string   `json:"slug"`
+	Title               string   `json:"title"`
+	PracticeAttempts    int      `json:"practice_attempts,omitempty"`
+	PracticeNextCommand string   `json:"practice_next_command,omitempty"`
+	LearnCompleted      int      `json:"learn_completed"`
+	LearnTotal          int      `json:"learn_total"`
+	PartAPassed         bool     `json:"part_a_passed"`
+	PartAAttempts       int      `json:"part_a_attempts"`
+	PartABest           int      `json:"part_a_best"`
+	PartATotal          int      `json:"part_a_total"`
+	PartBVerified       []string `json:"part_b_verified_cases"`
+	PartBTotal          int      `json:"part_b_total"`
+	PartCCompleted      bool     `json:"part_c_completed"`
+	Certified           bool     `json:"certified"`
 }
 
 func runStatus(assets fs.FS, cmdName string, args []string, stdout, stderr io.Writer) int {
@@ -762,19 +786,21 @@ func runStatus(assets fs.FS, cmdName string, args []string, stdout, stderr io.Wr
 		}
 		cp := store.EnsureCourse(pk.Slug)
 		row := statusCourseRow{
-			Order:          pk.Order,
-			Slug:           pk.Slug,
-			Title:          pk.Title,
-			LearnCompleted: len(cp.Learn.CompletedModules),
-			LearnTotal:     len(pk.LearnModules),
-			PartAPassed:    cp.PartA.Passed,
-			PartAAttempts:  cp.PartA.Attempts,
-			PartABest:      cp.PartA.BestScore,
-			PartATotal:     len(pk.PartA.Questions),
-			PartBVerified:  append([]string(nil), cp.PartB.VerifiedCases...),
-			PartBTotal:     len(pk.Cases),
-			PartCCompleted: cp.PartC.Completed,
-			Certified:      cp.Certified,
+			Order:               pk.Order,
+			Slug:                pk.Slug,
+			Title:               pk.Title,
+			PracticeAttempts:    len(cp.Practice),
+			PracticeNextCommand: learn.NextPracticeCommand(&pk, cp.Practice),
+			LearnCompleted:      len(cp.Learn.CompletedModules),
+			LearnTotal:          len(pk.LearnModules),
+			PartAPassed:         cp.PartA.Passed,
+			PartAAttempts:       cp.PartA.Attempts,
+			PartABest:           cp.PartA.BestScore,
+			PartATotal:          len(pk.PartA.Questions),
+			PartBVerified:       append([]string(nil), cp.PartB.VerifiedCases...),
+			PartBTotal:          len(pk.Cases),
+			PartCCompleted:      cp.PartC.Completed,
+			Certified:           cp.Certified,
 		}
 		totalLearnDone += row.LearnCompleted
 		totalLearnMax += row.LearnTotal
@@ -834,13 +860,21 @@ func runStatus(assets fs.FS, cmdName string, args []string, stdout, stderr io.Wr
 		stStr := "IN PROGRESS"
 		if r.Certified {
 			stStr = "CERTIFIED"
-		} else if r.LearnCompleted == 0 && r.PartABest == 0 && len(r.PartBVerified) == 0 && !r.PartCCompleted {
+		} else if r.PracticeAttempts == 0 && r.LearnCompleted == 0 && r.PartABest == 0 && len(r.PartBVerified) == 0 && !r.PartCCompleted {
 			stStr = "NOT STARTED"
 		}
 		fmt.Fprintf(tw, "%02d\t%s\t%d/%d\t%s\t%s\t%s\t%s\n",
 			r.Order, r.Slug, r.LearnCompleted, r.LearnTotal, paStr, pbStr, pcStr, stStr)
 	}
 	_ = tw.Flush()
+	if len(rows) == 1 {
+		if n := rows[0].PracticeAttempts; n > 0 {
+			fmt.Fprintf(stdout, "Practice answers saved: %d (separate from the exam)\n", n)
+		}
+		if cmd := rows[0].PracticeNextCommand; cmd != "" {
+			fmt.Fprintf(stdout, "Next unanswered question: %s\n", cmd)
+		}
+	}
 	fmt.Fprintf(stdout, "\nSummary: %d/%d Certified · %d/%d Learn Modules · %d/%d Part A Passed · %d/%d Part B Labs · %d/%d Part C Passed\n",
 		totalCertified, len(rows), totalLearnDone, totalLearnMax, totalPartAPass, len(rows), totalPartBDone, totalPartBMax, totalPartCPass, len(rows))
 	return 0
@@ -1034,7 +1068,9 @@ func runPlay(assets fs.FS, args []string, stdin io.Reader, stdout, stderr io.Wri
 	listFlag := fsSet.Bool("list", false, "list all 60fps interactive playgrounds")
 	asJSON := fsSet.Bool("json", false, "output structured telemetry and ASCII snapshot as JSON")
 
+	noOpen := fsSet.Bool("no-open", false, "print the URL for agent-team, git or jobs without opening it")
 	playBools := map[string]bool{
+		"no-open":  true,
 		"once":     true,
 		"snapshot": true,
 		"list":     true,
@@ -1055,6 +1091,40 @@ func runPlay(assets fs.FS, args []string, stdin io.Reader, stdout, stderr io.Wri
 	slug := ""
 	if fsSet.NArg() > 0 {
 		slug = fsSet.Arg(0)
+	}
+	if lesson := strings.ToLower(strings.TrimSpace(slug)); lesson == "agent-team" || lesson == "git" || lesson == "jobs" {
+		var badFlag string
+		fsSet.Visit(func(f *flag.Flag) {
+			if f.Name != "no-open" {
+				badFlag = f.Name
+			}
+		})
+		if badFlag != "" {
+			fmt.Fprintf(stderr, "ftl play %s: unsupported option --%s. Try ftl play %s --no-open.\n", lesson, badFlag, lesson)
+			return 2
+		}
+		exe, _ := os.Executable()
+		link := agentLessonURL(exe, lesson)
+		if _, err := fmt.Fprintln(stdout, link); err != nil {
+			fmt.Fprintf(stderr, "ftl play: cannot print URL: %v\n", err)
+			return 1
+		}
+		if !*noOpen {
+			if err := openLesson(link); err != nil {
+				fmt.Fprintf(stderr, "ftl play: could not open the browser (%v). Open the printed link manually.\n", err)
+				return 1
+			}
+		}
+		return 0
+	}
+	if *noOpen {
+		fmt.Fprintln(stderr, "ftl play: --no-open requires agent-team, git or jobs.")
+		return 2
+	}
+	if (*listFlag || slug == "") && !*asJSON {
+		fmt.Fprintln(stdout, "Browser lessons · add --no-open to print the link")
+		fmt.Fprintln(stdout, "  ftl play agent-team    ftl play git    ftl play jobs")
+		fmt.Fprintln(stdout)
 	}
 	return play.Run(assets, play.Options{
 		Slug:   slug,
@@ -1130,7 +1200,7 @@ func runPacks(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	fsSet := flag.NewFlagSet("packs", flag.ContinueOnError)
 	fsSet.SetOutput(stderr)
 	statusFlag := fsSet.Bool("status", false, "show binary size breakdown and embedded vs opt-in pack status")
-	listFlag := fsSet.Bool("list", false, "list all 43 catalog courses grouped by embedded vs opt-in packs")
+	listFlag := fsSet.Bool("list", false, "list all catalog courses grouped by embedded vs opt-in packs")
 	pullFlag := fsSet.Bool("pull", false, "stage an opt-in course pack into $FTL_HOME/packs/<slug>")
 	allFlag := fsSet.Bool("all", false, "stage all 23 opt-in catalog course manifests")
 	dryRunFlag := fsSet.Bool("dry-run", false, "preview opt-in pack staging without writing files")
@@ -1241,17 +1311,23 @@ func printUsage(w io.Writer) {
 Usage:
   ftl                         Launch interactive Split-Pane Truecolor Studio (TTY)
   ftl play [<slug>]           Launch 60fps interactive terminal playground (GPU/Raft/BBR/PQC)
+  ftl play agent-team         Open the course in your browser (add --no-open for the URL)
+  ftl play git                See what a branch keeps and what a merge combines
+  ftl play jobs               Give two agents their tasks and check the result
   ftl tips [words] [--json]   Find local code examples (also ftl tip or ftl examples)
-  ftl example <id> [--file <path> | --out <new-folder>] [--json]
+  ftl tips <symptom> --pattern [--json]   Get one matching pattern or narrower choices
+  ftl example <id> --pattern [--json]   Read one rule, code and expected result
+  ftl example <id> [--file <path> | --out <new-folder>] [--edited] [--json]
   ftl mcp [--inspect]         Start zero-config stdio JSON-RPC 2.0 MCP server for coding agents
   ftl dash [--select <slug>]  Interactive Systems Studio TUI (↑/↓/Enter/v/q)
   ftl watch [<slug>]          Live <30ms on-save Truecolor Framebuffer & State Diff
   ftl viz <slug>              Live domain terminal visualizer (GPU/PQC/Raft/BBR/3D)
   ftl packs [status|list|pull] Inspect binary size and manage optional catalog packs
-  ftl list [--all] [--json]   List 20 embedded packs (or --all for all 43 courses)
-  ftl catalog [--json]        Browse all 43 Free to Learn catalog courses
-  ftl info <slug> [--json]    Inspect any of the 43 courses (live URL + repo path)
-  ftl learn <slug> [--module 1..5] [--complete 1..5] [--reset] [--json]
+  ftl list [--all] [--json]   List embedded packs (--all includes the full catalog)
+  ftl catalog [--json]        Browse all Free to Learn catalog courses
+  ftl info <slug> [--json]    Find a course, its files and practice options
+  ftl learn <slug> [--module 1..5] [--socratic] [--complete 1..5] [--reset] [--json]
+  ftl practice <slug> [--question N] [--answer A|B|C] [--assisted] [--json]
   ftl exam <slug> --part a [--submit <A,C,B,...|path.json>] [--json]
   ftl exam <slug> --part b [--case 1|2|3] [--dir <target-dir>] [--force] [--json]
   ftl exam <slug> --part c [--examiner-rubric] [--complete] [--json]
@@ -1265,6 +1341,10 @@ Usage:
   ftl version [--json]
 
 Examples:
+  ftl practice agent-team --question 1
+  ftl practice interface-studio --question 1 --json
+  ftl tips "animation jump" --pattern
+  ftl example branch-posters --file HANDOFF.md
   ftl tips 3d label
   ftl example orrery
   ftl example orrery --out "Label demo"

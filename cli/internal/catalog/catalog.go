@@ -15,16 +15,41 @@ import (
 )
 
 type Pack struct {
-	SchemaVersion int           `json:"schema_version"`
-	Slug          string        `json:"slug"`
-	Order         int           `json:"order"`
-	Title         string        `json:"title"`
-	Summary       string        `json:"summary"`
-	URL           string        `json:"url"`
-	LearnModules  []LearnModule `json:"learn_modules"`
-	PartA         PartASpec     `json:"part_a"`
-	Cases         []JamCase     `json:"cases"`
-	PartC         PartCSpec     `json:"part_c"`
+	SchemaVersion int                `json:"schema_version"`
+	Slug          string             `json:"slug"`
+	Order         int                `json:"order"`
+	Title         string             `json:"title"`
+	Summary       string             `json:"summary"`
+	URL           string             `json:"url"`
+	Practice      []PracticeQuestion `json:"practice,omitempty"`
+	LearnModules  []LearnModule      `json:"learn_modules"`
+	PartA         PartASpec          `json:"part_a"`
+	Cases         []JamCase          `json:"cases"`
+	PartC         PartCSpec          `json:"part_c"`
+}
+
+type PracticeQuestion struct {
+	ID       string   `json:"id"`
+	Chapter  int      `json:"chapter"`
+	Section  string   `json:"section"`
+	Prompt   string   `json:"prompt"`
+	Options  []string `json:"options"`
+	Answer   int      `json:"answer"`
+	Feedback []string `json:"feedback"`
+}
+
+// A is numbered zero. A missing or null answer must never make A correct.
+// Keep the pack decoder's strict field check.
+func (q *PracticeQuestion) UnmarshalJSON(data []byte) error {
+	type question PracticeQuestion
+	item := question{Answer: -1}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&item); err != nil {
+		return err
+	}
+	*q = PracticeQuestion(item)
+	return nil
 }
 
 type LearnModule struct {
@@ -36,9 +61,9 @@ type LearnModule struct {
 	DiagramASCII        string              `json:"diagram_ascii"`
 	MentalModel         []MentalModelCard   `json:"mental_model"`
 	PredictionChallenge PredictionChallenge `json:"prediction_challenge"`
-	OneVariableFlip     OneVariableFlip     `json:"one_variable_flip"`
-	TransferCheck       TransferCheck       `json:"transfer_check"`
-	Takeaways           []string            `json:"takeaways"`
+	OneVariableFlip     OneVariableFlip     `json:"one_variable_flip,omitzero"`
+	TransferCheck       TransferCheck       `json:"transfer_check,omitzero"`
+	Takeaways           []string            `json:"takeaways,omitzero"`
 }
 
 type MentalModelCard struct {
@@ -49,7 +74,7 @@ type MentalModelCard struct {
 type PredictionChallenge struct {
 	Snippet           string `json:"snippet"`
 	Question          string `json:"question"`
-	WhyIntuitionFails string `json:"why_intuition_fails"`
+	WhyIntuitionFails string `json:"why_intuition_fails,omitzero"`
 }
 
 type OneVariableFlip struct {
@@ -211,7 +236,7 @@ func BySlug(assets fs.FS, slug string) (*Pack, error) {
 	clean = strings.TrimSuffix(clean, ".html")
 	clean = strings.Trim(clean, "/")
 	if clean == "" {
-		return nil, errors.New("course slug is required (run `ftl list` to see all 20 embedded packs, or `ftl catalog` for all 43 courses)")
+		return nil, errors.New("course slug is required (run `ftl list` to see all embedded packs, or `ftl catalog` for all courses)")
 	}
 	if catEntry, ok := LookupCatalogCourse(clean); ok && catEntry.EmbeddedPack {
 		clean = catEntry.Slug
@@ -227,7 +252,7 @@ func BySlug(assets fs.FS, slug string) (*Pack, error) {
 	}
 
 	if catEntry, ok := LookupCatalogCourse(clean); ok && !catEntry.EmbeddedPack {
-		return nil, fmt.Errorf("%q (%s) is a Free to Learn %s (%s) — run `ftl info %s` for local repo & browser details, or `ftl list` for the 20 embedded 3-part terminal packs",
+		return nil, fmt.Errorf("%q (%s) is a Free to Learn %s (%s) — run `ftl info %s` for local repo & browser details, or `ftl list` for the embedded 3-part terminal packs",
 			catEntry.Slug, catEntry.Title, catEntry.Format, catEntry.URL, catEntry.Slug)
 	}
 
@@ -240,7 +265,7 @@ func BySlug(assets fs.FS, slug string) (*Pack, error) {
 	if len(suggestions) > 0 {
 		return nil, fmt.Errorf("unknown course slug %q (did you mean: %s?)", slug, strings.Join(suggestions, ", "))
 	}
-	return nil, fmt.Errorf("unknown course slug %q (run `ftl list` to see all %d embedded packs, or `ftl catalog` for all 43 courses)", slug, len(packs))
+	return nil, fmt.Errorf("unknown course slug %q (run `ftl list` to see all %d embedded packs, or `ftl catalog` for all courses)", slug, len(packs))
 }
 
 func ResolveCase(pack *Pack, caseArg string) (*JamCase, int, error) {

@@ -226,8 +226,8 @@ func TestServeStdioNewlineSession(t *testing.T) {
 	resources := decode[struct {
 		Resources []resourceDef `json:"resources"`
 	}](t, msgs[3].Result)
-	if len(resources.Resources) != 22 {
-		t.Fatalf("resources/list = %d entries, want 22 (catalog, skill, 20 courses)", len(resources.Resources))
+	if len(resources.Resources) != 24 {
+		t.Fatalf("resources/list = %d entries, want 24 (catalog, skill, 22 courses)", len(resources.Resources))
 	}
 	if resources.Resources[0].URI != "ftl://catalog" || resources.Resources[1].URI != "ftl://skill" {
 		t.Fatalf("first resources = %v", resources.Resources[:2])
@@ -248,7 +248,7 @@ func TestServeStdioNewlineSession(t *testing.T) {
 		} `json:"contents"`
 	}
 	cat := decode[contents](t, msgs[5].Result)
-	if cat.Contents[0].MimeType != "application/json" || !strings.Contains(cat.Contents[0].Text, `"catalog_course_count": 43`) {
+	if cat.Contents[0].MimeType != "application/json" || !strings.Contains(cat.Contents[0].Text, `"catalog_course_count": 45`) {
 		t.Fatalf("ftl://catalog = %+v", cat.Contents[0].MimeType)
 	}
 	skill := decode[contents](t, msgs[6].Result)
@@ -412,7 +412,7 @@ func TestToolCatalog(t *testing.T) {
 		t.Fatal(full.Text)
 	}
 	st := full.Structured
-	if st["catalog_course_count"].(float64) != 43 || st["embedded_pack_count"].(float64) != 20 || st["match_count"].(float64) != 43 {
+	if st["catalog_course_count"].(float64) != 45 || st["embedded_pack_count"].(float64) != 22 || st["match_count"].(float64) != 45 {
 		t.Fatalf("catalog counts = %v %v %v", st["catalog_course_count"], st["embedded_pack_count"], st["match_count"])
 	}
 	pg := st["interactive_playgrounds"].([]any)
@@ -421,7 +421,7 @@ func TestToolCatalog(t *testing.T) {
 	}
 
 	emb := s.call("ftl_catalog", map[string]any{"embedded_only": true})
-	if emb.Structured["match_count"].(float64) != 20 {
+	if emb.Structured["match_count"].(float64) != 22 {
 		t.Fatalf("embedded_only match_count = %v", emb.Structured["match_count"])
 	}
 
@@ -453,6 +453,39 @@ func TestToolCatalog(t *testing.T) {
 	}
 }
 
+func TestToolExamples(t *testing.T) {
+	s := newSession(t)
+	guide := s.call("ftl_examples", map[string]any{"id": "radio-dial"})
+	for _, field := range []string{"starting", "challenge", "edit", "verify", "category"} {
+		if guide.Structured[field] == nil {
+			t.Fatalf("no %s in example guide", field)
+		}
+	}
+	if guide.Structured["starting"] != "rule.js" || guide.Structured["check_scope"] != "original" {
+		t.Fatalf("missing starting file or check scope: %v", guide.Structured)
+	}
+	file := map[string]any{"id": "radio-dial", "file": "app.js", "edited": true}
+	edited := s.call("ftl_examples", file)
+	delete(file, "edited")
+	original := s.call("ftl_examples", file)
+	source, ok := original.Structured["content"].(string)
+	if !ok || !strings.Contains(source, "from: 90") || edited.Structured["edited"] != true ||
+		edited.Structured["content"] != strings.Replace(source, "from: 90", "from: 94", 1) {
+		t.Fatal("edited file differs from expected change or original was altered")
+	}
+	for _, args := range []map[string]any{
+		{"id": "radio-dial", "edited": true},
+		{"file": "app.js", "edited": true},
+		{"id": "radio-dial", "file": "app.js", "edited": "true"},
+		{"id": "radio-dial", "file": "app.js", "edited": true, "out": "demo"},
+		{"id": "radio-dial", "file": "app.js", "edit": []string{"a", "b"}},
+	} {
+		if got := s.callRPCError("ftl_examples", args); got.Code != -32602 {
+			t.Fatalf("expected invalid arguments for %v: %v", args, got)
+		}
+	}
+}
+
 func TestToolLearnModuleSocraticPause(t *testing.T) {
 	s := newSession(t)
 	pack, err := catalog.BySlug(ftl.Assets, "tiny-gpu")
@@ -480,10 +513,15 @@ func TestToolLearnModuleSocraticPause(t *testing.T) {
 			t.Fatalf("socratic_pause=true leaked %q", secret[:40])
 		}
 	}
+	for _, explanation := range append([]string{m2.OneVariableFlip.BeforeAfter, m2.OneVariableFlip.Change, m2.OneVariableFlip.MentalModelCheck, m2.TransferCheck.Prompt}, m2.Takeaways...) {
+		if explanation != "" && strings.Contains(paused.Text, jsonEscaped(explanation)) {
+			t.Fatalf("paused lesson included %q before the prediction", explanation)
+		}
+	}
 	if !strings.Contains(paused.Text, jsonEscaped(m2.PredictionChallenge.Question)) {
 		t.Fatal("paused view must keep the prediction question")
 	}
-	if paused.Structured["socratic_pause"] != true || len(paused.Structured["redacted_fields"].([]any)) != 3 {
+	if paused.Structured["socratic_pause"] != true || len(paused.Structured["redacted_fields"].([]any)) != 8 {
 		t.Fatalf("paused metadata = %v", paused.Structured)
 	}
 
@@ -666,6 +704,8 @@ func TestToolRenderViz(t *testing.T) {
 		"gpu":                       "tiny-gpu",
 		"pqc":                       "post-quantum-cryptography",
 		"btree-wal-lab":             "btree-wal-lab",
+		"agent-team":                "agent-team",
+		"interface-studio":          "interface-studio",
 	} {
 		r := s.call("ftl_render_viz", map[string]any{"slug": slug, "tick": 3})
 		if r.IsError {
@@ -760,7 +800,7 @@ func TestRunInspect(t *testing.T) {
 		t.Fatalf("rc=%d stderr=%s", rc, errBuf.String())
 	}
 	txt := out.String()
-	for _, want := range []string{"2024-11-05", "2025-03-26", "ftl_render_viz", "ftl_verify_workspace", "Resources (22)", "claude mcp add ftl -- ftl mcp"} {
+	for _, want := range []string{"2024-11-05", "2025-03-26", "ftl_render_viz", "ftl_verify_workspace", "Resources (24)", "claude mcp add ftl -- ftl mcp"} {
 		if !strings.Contains(txt, want) {
 			t.Fatalf("inspect output missing %q:\n%s", want, txt)
 		}
@@ -778,12 +818,51 @@ func TestRunInspect(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &m); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.Tools) != 7 || m.ResourceCount != 22 || m.Quickstart != "claude mcp add ftl -- ftl mcp" {
+	if len(m.Tools) != 7 || m.ResourceCount != 24 || m.Quickstart != "claude mcp add ftl -- ftl mcp" {
 		t.Fatalf("inspect json = %d tools, %d resources, %q", len(m.Tools), m.ResourceCount, m.Quickstart)
 	}
 
 	out.Reset()
 	if rc := Run(ftl.Assets, Options{StateDir: t.TempDir()}, strings.NewReader(req(1, "ping", nil)+"\n"), &out, &errBuf); rc != 0 || !strings.Contains(out.String(), `"result":{}`) {
 		t.Fatalf("Run serve rc=%d out=%q", rc, out.String())
+	}
+}
+
+func TestCoursePreviewMatchesTeachingExample(t *testing.T) {
+	s := newSession(t)
+	for slug, n := range map[string]int{"agent-team": 24, "interface-studio": 12} {
+		result := s.call("ftl_catalog", map[string]any{"slug": slug})
+		course := result.Structured["course"].(map[string]any)
+		if course["practice_questions"] != float64(n) || course["practice_command"] != "ftl practice "+slug ||
+			(slug == "agent-team" && course["play_command"] != "ftl play agent-team") {
+			t.Errorf("missing course commands in %v", course)
+		}
+	}
+	for tick, expected := range map[int]string{0: "A", 50: "B", 100: "C", 150: "M"} {
+		frame, err := RenderViz(ftl.Assets, "agent-team", tick, 68, "ascii")
+		if err != nil || frame.Visualizer != "git-merge" || frame.Telemetry["focus"] != expected ||
+			!strings.Contains(frame.ASCIISnapshot, "fix/count") || !strings.Contains(frame.ASCIISnapshot, "fix/sign") ||
+			!strings.Contains(frame.ASCIISnapshot, "ftl play git") {
+			t.Fatalf("incorrect merge diagram at %d: %+v %v", tick, frame, err)
+		}
+		var forks []int
+		for line := range strings.Lines(frame.ASCIISnapshot) {
+			for i, r := range []rune(line) {
+				if strings.ContainsRune("╭╮┤├╰╯", r) && i > 0 && i < 65 {
+					forks = append(forks, i)
+				}
+			}
+		}
+		if len(forks) != 6 || forks[0] != forks[2] || forks[0] != forks[4] || forks[1] != forks[3] || forks[1] != forks[5] {
+			t.Fatalf("broken branch connections: %v\n%s", forks, frame.ASCIISnapshot)
+		}
+	}
+	for tick, expected := range map[int]int{0: 720, 40: 0, 140: 360} {
+		frame, err := RenderViz(ftl.Assets, "interface-studio", tick, 68, "ascii")
+		if err != nil || frame.Visualizer != "fox-crop" || frame.Telemetry["left"] != expected ||
+			frame.Telemetry["right"] != expected+480 ||
+			!strings.Contains(frame.ASCIISnapshot, fmt.Sprintf("Follow shows %d to %d", expected, expected+480)) {
+			t.Fatalf("incorrect phone crop at %d: %+v %v", tick, frame, err)
+		}
 	}
 }

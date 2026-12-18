@@ -1,8 +1,8 @@
 // Package packs implements `ftl packs`: it explains what the core binary
-// embeds (20 flagship 3-part packs) and stages the remaining 23 catalog
+// embeds (3-part packs) and stages the remaining 23 catalog
 // courses as opt-in local packs under $FTL_HOME/packs/<slug>.
 //
-// Security invariant: the 20 embedded packs are immutable. Nothing under
+// Security invariant: the embedded packs are immutable. Nothing under
 // $FTL_HOME/packs may shadow or replace an embedded slug.
 package packs
 
@@ -232,15 +232,18 @@ type PackSize struct {
 
 // StatusReport answers "what does the binary carry, and what is opt-in?".
 type StatusReport struct {
-	EmbeddedPackCount        int             `json:"embedded_pack_count"`
-	CatalogTotalCourses      int             `json:"catalog_total_courses"`
-	OptInCatalogCourses      int             `json:"opt_in_catalog_courses"`
-	EmbeddedFileCount        int             `json:"embedded_file_count"`
-	EmbeddedRawBytes         int64           `json:"embedded_raw_bytes"`
-	EmbeddedGzipBytes        int64           `json:"embedded_gzip_bytes"`
-	BinaryBytes              int64           `json:"binary_bytes"`
-	BinaryPath               string          `json:"binary_path,omitempty"`
-	BinaryNote               string          `json:"binary_note,omitempty"`
+	EmbeddedPackCount     int    `json:"embedded_pack_count"`
+	CatalogTotalCourses   int    `json:"catalog_total_courses"`
+	OptInCatalogCourses   int    `json:"opt_in_catalog_courses"`
+	EmbeddedFileCount     int    `json:"embedded_file_count"`
+	EmbeddedRawBytes      int64  `json:"embedded_raw_bytes"`
+	EmbeddedGzipBytes     int64  `json:"embedded_gzip_bytes"`
+	BinaryBytes           int64  `json:"binary_bytes"`
+	BinaryPath            string `json:"binary_path,omitempty"`
+	BinaryNote            string `json:"binary_note,omitempty"`
+	ProjectedAllRawBytes  int64  `json:"projected_all_raw_bytes"`
+	ProjectedAllGzipBytes int64  `json:"projected_all_gzip_bytes"`
+	// Compatibility estimates for clients that ask about the original 43 public courses.
 	ProjectedAll43RawBytes   int64           `json:"projected_all_43_raw_bytes"`
 	ProjectedAll43GzipBytes  int64           `json:"projected_all_43_gzip_bytes"`
 	ProjectionMethod         string          `json:"projection_method"`
@@ -309,7 +312,7 @@ func BuildStatus(assets fs.FS, opts Options) (*StatusReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	all := catalog.All43CatalogCourses()
+	all := catalog.AllCatalogCourses()
 	optIn := 0
 	for _, c := range all {
 		if !embedded[c.Slug] {
@@ -332,7 +335,7 @@ func BuildStatus(assets fs.FS, opts Options) (*StatusReport, error) {
 		EmbeddedFileCount:        files,
 		EmbeddedRawBytes:         raw,
 		EmbeddedGzipBytes:        gz,
-		ProjectionMethod:         "average embedded pack size × 43 catalog courses",
+		ProjectionMethod:         fmt.Sprintf("average embedded pack size × %d catalog courses", len(all)),
 		CacheDir:                 cacheDir,
 		InstalledOptInPacks:      installed,
 		IgnoredShadowDirectories: ignored,
@@ -340,8 +343,10 @@ func BuildStatus(assets fs.FS, opts Options) (*StatusReport, error) {
 	}
 	if n := int64(len(embedded)); n > 0 {
 		total := int64(len(all))
-		rep.ProjectedAll43RawBytes = raw * total / n
-		rep.ProjectedAll43GzipBytes = gz * total / n
+		rep.ProjectedAllRawBytes = raw * total / n
+		rep.ProjectedAll43RawBytes = raw * 43 / n
+		rep.ProjectedAllGzipBytes = gz * total / n
+		rep.ProjectedAll43GzipBytes = gz * 43 / n
 	}
 	if exe, exeErr := os.Executable(); exeErr == nil {
 		base := filepath.Base(exe)
@@ -381,9 +386,9 @@ func FormatStatusHuman(r *StatusReport) string {
 	fmt.Fprintf(&b, "Embedded packs:    %d of %d catalog courses · %d files\n", r.EmbeddedPackCount, r.CatalogTotalCourses, r.EmbeddedFileCount)
 	fmt.Fprintf(&b, "Pack assets:       %s raw · %s gzipped\n", HumanBytes(r.EmbeddedRawBytes), HumanBytes(r.EmbeddedGzipBytes))
 	fmt.Fprintf(&b, "If all %d embedded: ~%s raw · ~%s gzipped\n\n", r.CatalogTotalCourses,
-		HumanBytes(r.ProjectedAll43RawBytes), HumanBytes(r.ProjectedAll43GzipBytes))
+		HumanBytes(r.ProjectedAllRawBytes), HumanBytes(r.ProjectedAllGzipBytes))
 
-	b.WriteString("Why 20 and not 43?\n")
+	b.WriteString("Why are some courses opt-in?\n")
 	fmt.Fprintf(&b, "  The %d embedded courses are full 3-part offline terminal packs\n", r.EmbeddedPackCount)
 	b.WriteString("  (learn modules, Part A exam, locked Part B labs, Part C design).\n")
 	fmt.Fprintf(&b, "  The other %d are browser or GitHub-project courses, so they stay\n", r.OptInCatalogCourses)
@@ -421,7 +426,7 @@ type ListEntry struct {
 	Installed bool   `json:"installed"`
 }
 
-// ListReport groups all 43 courses by availability.
+// ListReport groups all courses by availability.
 type ListReport struct {
 	CatalogTotalCourses int         `json:"catalog_total_courses"`
 	EmbeddedCount       int         `json:"embedded_count"`
@@ -447,7 +452,7 @@ func BuildList(assets fs.FS, opts Options) (*ListReport, error) {
 		isInstalled[p.Slug] = true
 	}
 	rep := &ListReport{CacheDir: cacheDir}
-	for _, c := range catalog.All43CatalogCourses() {
+	for _, c := range catalog.AllCatalogCourses() {
 		e := ListEntry{Order: c.Order, Slug: c.Slug, Title: c.Title, Format: c.Format, URL: c.URL}
 		switch {
 		case embedded[c.Slug]:
@@ -554,7 +559,7 @@ func Pull(assets fs.FS, opts Options) (*PullReport, error) {
 		if strings.TrimSpace(opts.FromDir) != "" {
 			return nil, &usageError{"--from imports one pack; it cannot be combined with --all"}
 		}
-		for _, c := range catalog.All43CatalogCourses() {
+		for _, c := range catalog.AllCatalogCourses() {
 			if !embedded[c.Slug] && !c.EmbeddedPack {
 				targets = append(targets, c)
 			}
@@ -566,7 +571,7 @@ func Pull(assets fs.FS, opts Options) (*PullReport, error) {
 		}
 		entry, ok := catalog.LookupCatalogCourse(slug)
 		if !ok {
-			return nil, fmt.Errorf("unknown course %q (see `ftl packs list` for all 43 courses)", slug)
+			return nil, fmt.Errorf("unknown course %q (see `ftl packs list` for all courses)", slug)
 		}
 		targets = []catalog.CatalogCourse{*entry}
 	}

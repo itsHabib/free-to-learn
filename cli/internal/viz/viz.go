@@ -36,6 +36,10 @@ var (
 
 func CategoryForSlug(slug string) (string, ansi.RGB) {
 	switch slug {
+	case "agent-team":
+		return "GIT", colCyan
+	case "interface-studio":
+		return "UI", colEmerald
 	case "post-quantum-cryptography", "zero-day-lab", "anti-cheat-engineering":
 		return "CRYPTO", colViolet
 	case "tiny-gpu", "raytracer-bvh-lab", "one-file-world", "frame-perfect":
@@ -69,6 +73,9 @@ func lerpRGB(a, b ansi.RGB, t float64) ansi.RGB {
 func MiniPreviewLines(slug string, tick int) []string {
 	phase := float64(tick) * 0.28
 	switch slug {
+	case "agent-team", "interface-studio":
+		lines, _ := LessonPreview(slug, tick)
+		return lines
 	case "tiny-gpu", "raytracer-bvh-lab", "frame-perfect":
 		grid := make([][]ansi.RGB, 10)
 		for y := 0; y < 10; y++ {
@@ -210,6 +217,14 @@ func RenderFrameForCols(pk *catalog.Pack, tick, cols int) string {
 	phase := float64(tick) * 0.25
 
 	switch pk.Slug {
+	case "agent-team":
+		body = append(MiniPreviewLines(pk.Slug, tick), "",
+			"Which commit would you test before the demo?",
+			"Try the merge yourself with ftl play git.")
+	case "interface-studio":
+		body = append(MiniPreviewLines(pk.Slug, tick), "",
+			"When should the window stop sliding?",
+			"Try ftl example fox-frame --out fox-demo")
 	case "tiny-gpu", "raytracer-bvh-lab":
 		grid := make([][]ansi.RGB, 16)
 		for y := 0; y < 16; y++ {
@@ -396,6 +411,9 @@ func RenderFrameForCols(pk *catalog.Pack, tick, cols int) string {
 	}
 	sb.WriteString(ansi.BoxRow(boxW, "", colBorder) + "\n")
 	botLeft := ansi.Color(colMuted) + fmt.Sprintf(" ftl jam %s · ftl watch %s · q Quit ", pk.Slug, pk.Slug) + ansi.Reset
+	if len(pk.Practice) > 0 {
+		botLeft = ansi.Color(colMuted) + " ftl practice " + pk.Slug + " · q Quit " + ansi.Reset
+	}
 	sb.WriteString(ansi.BoxBottom(boxW, botLeft, "", colBorder) + "\n")
 	return sb.String()
 }

@@ -67,11 +67,13 @@ var SupportedProtocolVersions = []string{"2024-11-05", "2025-03-26", "2025-06-18
 // InteractivePlaygrounds lists the courses that ship an `ftl play` simulator, sourced directly from internal/play.
 var InteractivePlaygrounds = play.SupportedSlugs()
 
-const serverInstructions = "ftl serves Free to Learn systems courses to a human learner. Teach Socratically: " +
-	"before revealing an explanation, answer key, or Part A grade, ask the learner to predict the outcome and commit to an answer in their own words. " +
+const serverInstructions = "For an implementation request, use ftl_examples with a symptom such as query='animation jump' and file='PATTERN.md' for one local rule, working code and an expected result. " +
+	"Check it fits the project. Keep the existing interface, adapt the smallest useful part and verify a second input. Separate observed results from predictions. " +
+	"For a course, teach Socratically. " +
+	"Before revealing an explanation, answer key, or Part A grade, ask the learner to predict the outcome and commit to an answer in their own words. " +
 	"Use ftl_learn_module with socratic_pause=true to fetch a module without its spoilers, and reveal the full beats only after the learner has predicted. " +
-	"Never fill in Part A answers for the learner; submit only the letters they chose. " +
-	"Never modify, regenerate, or bypass the SHA-256-locked verify.test.mjs in a Practical Lab workspace; coach the learner to change only their solution file, then run ftl_verify_workspace."
+	"Only submit Part A answers the learner chose themselves. " +
+	"Never modify, regenerate, or bypass the SHA-256-locked verify.test.mjs in a Practical Lab workspace. Coach the learner to change only their solution file, then run ftl_verify_workspace."
 
 // =========================================================================
 // Entry points
@@ -532,10 +534,10 @@ func toolDefinitions() []toolDef {
 		{
 			Name:        "ftl_catalog",
 			Title:       "Free to Learn catalog",
-			Description: "Search the 43-course Free to Learn catalog. Reports which 20 courses are embedded as 3-part terminal packs (learn modules, Part A exam, Part B labs, Part C challenges) and which have an interactive `ftl play` playground.",
+			Description: "Search the Free to Learn catalog. Reports which courses are embedded as 3-part terminal packs (learn modules, Part A exam, Part B labs, Part C challenges) and which have an interactive `ftl play` playground.",
 			InputSchema: objectSchema(map[string]any{
 				"query":         map[string]any{"type": "string", "description": "Case-insensitive match on slug, title, format, or summary."},
-				"embedded_only": map[string]any{"type": "boolean", "description": "Only return the 20 embedded 3-part packs."},
+				"embedded_only": map[string]any{"type": "boolean", "description": "Only return the embedded 3-part packs."},
 				"slug":          map[string]any{"type": "string", "description": "Return detailed information for one course."},
 			}),
 			Annotations: annotations("Free to Learn catalog", true, true, false),
@@ -543,11 +545,11 @@ func toolDefinitions() []toolDef {
 		{
 			Name:        "ftl_learn_module",
 			Title:       "Study a learn module",
-			Description: "Fetch one of a course's 5 first-principles learn modules (defaults to the next incomplete module). Set socratic_pause=true to withhold the prediction explanation, flip insight, and transfer answer so you can ask the learner to predict first. Use complete_module to record a module as finished.",
+			Description: "Fetch one of a course's 5 first-principles learn modules (defaults to the next incomplete module). Set socratic_pause=true to withhold the prediction explanation, changed example, transfer check and takeaways so you can ask the learner to predict first. Use complete_module to record a module as finished.",
 			InputSchema: objectSchema(map[string]any{
 				"slug":            slugProp,
 				"module":          map[string]any{"type": "integer", "minimum": 1, "maximum": 5, "description": "Module number 1..5. Defaults to the next incomplete module."},
-				"socratic_pause":  map[string]any{"type": "boolean", "default": false, "description": "Redact why_intuition_fails, expected_insight, and answer_key."},
+				"socratic_pause":  map[string]any{"type": "boolean", "default": false, "description": "Keep the question and hide its explanation, the changed example, the transfer check and takeaways."},
 				"complete_module": map[string]any{"type": "integer", "minimum": 1, "maximum": 5, "description": "Mark module N complete in the learner's progress."},
 			}, "slug"),
 			Annotations: annotations("Study a learn module", false, true, false),
@@ -599,11 +601,12 @@ func toolDefinitions() []toolDef {
 		{
 			Name:        "ftl_examples",
 			Title:       "Find code examples",
-			Description: "Find local coding tips by query or list them all. Use a result ID to read its guide and file list, then pass that ID and a file to read its source. Never writes or runs code.",
+			Description: "For a build, pass query and file=PATTERN.md for one matching rule, code and expected result. Narrow a tie or use a specific id instead of query. Pass query alone to search or no arguments to list examples. A listed HANDOFF.md contains a single function task and its pattern. Pass id alone for the guide, starting file, challenge, edit steps [file, before, after] and browser verification when available. Use check on the original only. It may fail after editing. Use verify for the edit. Never writes or runs code.",
 			InputSchema: objectSchema(map[string]any{
-				"query": map[string]any{"type": "string", "description": "Words describing the task, such as pin a label."},
-				"id":    map[string]any{"type": "string", "description": "Example ID from a search result. Omit query when using id."},
-				"file":  map[string]any{"type": "string", "description": "Listed text file path relative to the example. Requires id."},
+				"query":  map[string]any{"type": "string", "description": "Words describing the task, such as interrupted animation."},
+				"id":     map[string]any{"type": "string", "description": "Example ID from a search result. Omit query when using id."},
+				"file":   map[string]any{"type": "string", "description": "PATTERN.md accepts a query or id. Other listed text files require an id."},
+				"edited": map[string]any{"type": "boolean", "description": "Read the file with the guided edit applied. Requires id and file. Defaults to the original."},
 			}),
 			Annotations: annotations("Find code examples", true, true, false),
 		},
@@ -765,16 +768,26 @@ func (s *server) callTool(params json.RawMessage) (any, error) {
 }
 
 func (s *server) toolExamples(args toolArgs) (any, error) {
-	if err := args.onlyKeys("query", "id", "file"); err != nil {
+	if err := args.onlyKeys("query", "id", "file", "edited"); err != nil {
 		return nil, err
 	}
+	if args.has("edited") && !args.has("file") {
+		return nil, invalidParams("edited requires an example id and file")
+	}
 	if !args.has("id") {
-		if args.has("file") {
-			return nil, invalidParams("file requires an example id")
-		}
 		query, err := args.str("query")
 		if err != nil {
 			return nil, err
+		}
+		if args.has("file") {
+			name, err := args.requireString("file")
+			if err != nil {
+				return nil, err
+			}
+			if name != "PATTERN.md" || strings.TrimSpace(query) == "" || args.has("edited") {
+				return nil, invalidParams("only PATTERN.md accepts a search query. Other files and edits require an example id")
+			}
+			return examples.FindPattern(s.assets, query)
 		}
 		tips, err := examples.Search(s.assets, query)
 		return map[string]any{"tips": tips}, err
@@ -794,30 +807,43 @@ func (s *server) toolExamples(args toolArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	edited, err := args.boolean("edited")
+	if err != nil {
+		return nil, err
+	}
+	if edited {
+		item, err = item.WithEdit(s.assets)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return item.Text(s.assets, file)
 }
 
 // ---- ftl_catalog --------------------------------------------------------
 
 type catalogCourse struct {
-	Order            int      `json:"order"`
-	Slug             string   `json:"slug"`
-	Title            string   `json:"title"`
-	Format           string   `json:"format"`
-	URL              string   `json:"url"`
-	Aliases          []string `json:"aliases,omitempty"`
-	EmbeddedPack     bool     `json:"embedded_pack"`
-	HasPlayground    bool     `json:"has_playground"`
-	Summary          string   `json:"summary,omitempty"`
-	LearnModules     int      `json:"learn_modules"`
-	PartAQuestions   int      `json:"part_a_questions"`
-	PartBLabs        int      `json:"part_b_labs"`
-	PartCChallenges  int      `json:"part_c_challenges"`
-	InstallHint      string   `json:"install_hint,omitempty"`
-	ModuleTitles     []string `json:"module_titles,omitempty"`
-	PartADomains     []string `json:"part_a_domains,omitempty"`
-	PartBLabTitles   []string `json:"part_b_lab_titles,omitempty"`
-	SuggestedNextUse []string `json:"suggested_next_tools,omitempty"`
+	PracticeQuestions int      `json:"practice_questions,omitempty"`
+	PracticeCommand   string   `json:"practice_command,omitempty"`
+	PlayCommand       string   `json:"play_command,omitempty"`
+	Order             int      `json:"order"`
+	Slug              string   `json:"slug"`
+	Title             string   `json:"title"`
+	Format            string   `json:"format"`
+	URL               string   `json:"url"`
+	Aliases           []string `json:"aliases,omitempty"`
+	EmbeddedPack      bool     `json:"embedded_pack"`
+	HasPlayground     bool     `json:"has_playground"`
+	Summary           string   `json:"summary,omitempty"`
+	LearnModules      int      `json:"learn_modules"`
+	PartAQuestions    int      `json:"part_a_questions"`
+	PartBLabs         int      `json:"part_b_labs"`
+	PartCChallenges   int      `json:"part_c_challenges"`
+	InstallHint       string   `json:"install_hint,omitempty"`
+	ModuleTitles      []string `json:"module_titles,omitempty"`
+	PartADomains      []string `json:"part_a_domains,omitempty"`
+	PartBLabTitles    []string `json:"part_b_lab_titles,omitempty"`
+	SuggestedNextUse  []string `json:"suggested_next_tools,omitempty"`
 }
 
 func isPlayground(slug string) bool {
@@ -838,7 +864,7 @@ func buildCatalog(assets fs.FS) ([]catalogCourse, error) {
 	for i := range packs {
 		bySlug[packs[i].Slug] = &packs[i]
 	}
-	all := catalog.All43CatalogCourses()
+	all := catalog.AllCatalogCourses()
 	out := make([]catalogCourse, 0, len(all))
 	for _, c := range all {
 		cc := catalogCourse{
@@ -854,6 +880,13 @@ func buildCatalog(assets fs.FS) ([]catalogCourse, error) {
 			cc.EmbeddedPack = true
 			cc.Summary = pk.Summary
 			cc.LearnModules = len(pk.LearnModules)
+			if n := len(pk.Practice); n > 0 {
+				cc.PracticeQuestions = n
+				cc.PracticeCommand = "ftl practice " + pk.Slug
+			}
+			if pk.Slug == "agent-team" {
+				cc.PlayCommand = "ftl play agent-team"
+			}
 			cc.PartAQuestions = len(pk.PartA.Questions)
 			cc.PartBLabs = len(pk.Cases)
 			cc.PartCChallenges = len(pk.PartC.Challenges)
@@ -900,7 +933,7 @@ func (s *server) toolCatalog(args toolArgs) (any, error) {
 	if slug != "" {
 		entry, ok := catalog.LookupCatalogCourse(slug)
 		if !ok {
-			return nil, fmt.Errorf("unknown course %q (call ftl_catalog without slug to list all 43 courses)", slug)
+			return nil, fmt.Errorf("unknown course %q (call ftl_catalog without slug to list all courses)", slug)
 		}
 		for _, c := range courses {
 			if c.Slug != entry.Slug {
@@ -928,7 +961,7 @@ func (s *server) toolCatalog(args toolArgs) (any, error) {
 			resp["courses"] = []catalogCourse{c}
 			return resp, nil
 		}
-		return nil, fmt.Errorf("course %q is not in the 43-course catalog", slug)
+		return nil, fmt.Errorf("course %q is not in the catalog", slug)
 	}
 
 	q := strings.ToLower(query)
@@ -990,7 +1023,7 @@ func (s *server) toolLearn(args toolArgs) (any, error) {
 		return nil, err
 	}
 
-	view, err := learn.Run(s.assets, learn.Options{Slug: slug, ModuleNum: module, CompleteN: complete, StateDir: s.opts.StateDir})
+	view, err := learn.Run(s.assets, learn.Options{Slug: slug, ModuleNum: module, CompleteN: complete, Socratic: pause, StateDir: s.opts.StateDir})
 	if err != nil {
 		return nil, err
 	}
@@ -998,6 +1031,8 @@ func (s *server) toolLearn(args toolArgs) (any, error) {
 	if view.Module != nil {
 		m := *view.Module
 		if pause {
+			// learn.Run applies the same prediction boundary as the CLI.
+			// Retain the three original placeholders for older MCP clients.
 			m.PredictionChallenge.WhyIntuitionFails = redactedPlaceholder
 			m.OneVariableFlip.ExpectedInsight = redactedPlaceholder
 			m.TransferCheck.AnswerKey = redactedPlaceholder
@@ -1005,6 +1040,11 @@ func (s *server) toolLearn(args toolArgs) (any, error) {
 				"module.prediction_challenge.why_intuition_fails",
 				"module.one_variable_flip.expected_insight",
 				"module.transfer_check.answer_key",
+				"module.one_variable_flip.change",
+				"module.one_variable_flip.before_after",
+				"module.one_variable_flip.mental_model_check",
+				"module.transfer_check.prompt",
+				"module.takeaways",
 			}
 			out.TeachingCue = "Share the stakes hook, diagram, and prediction snippet. Ask the learner to commit to a prediction for prediction_challenge.question before revealing anything else."
 		}
@@ -1278,6 +1318,12 @@ func RenderViz(assets fs.FS, slug string, tick, cols int, format string) (*vizRe
 		Format:     format,
 		Telemetry:  telemetryFor(kind, pk.Slug, tick),
 		NextCommands: func() []string {
+			if pk.Slug == "agent-team" {
+				return []string{"ftl play git", "ftl play jobs", "ftl practice agent-team"}
+			}
+			if pk.Slug == "interface-studio" {
+				return []string{"ftl example fox-frame --pattern", "ftl practice interface-studio"}
+			}
 			cmds := []string{"ftl viz " + pk.Slug, "ftl watch " + pk.Slug, "ftl jam " + pk.Slug}
 			if isPlayground(pk.Slug) {
 				cmds = append([]string{"ftl play " + pk.Slug}, cmds...)
@@ -1297,6 +1343,10 @@ func RenderViz(assets fs.FS, slug string, tick, cols int, format string) (*vizRe
 // vizKind mirrors the body selection inside viz.RenderFrameForCols.
 func vizKind(slug string) string {
 	switch slug {
+	case "agent-team":
+		return "git-merge"
+	case "interface-studio":
+		return "fox-crop"
 	case "rule-lab-masterclass", "specialist-cascade-lab":
 		return "decision-cascade"
 	case "tiny-gpu", "raytracer-bvh-lab":
@@ -1313,6 +1363,9 @@ func vizKind(slug string) string {
 func telemetryFor(kind, slug string, tick int) map[string]any {
 	phase := float64(tick) * 0.25
 	switch kind {
+	case "git-merge", "fox-crop":
+		_, values := viz.LessonPreview(slug, tick)
+		return values
 	case "gpu-rasterizer":
 		return map[string]any{
 			"framebuffer":           "16x16",
@@ -1631,8 +1684,8 @@ func ListResources(assets fs.FS) ([]resourceDef, error) {
 		return nil, err
 	}
 	out := []resourceDef{
-		{URI: "ftl://catalog", Name: "catalog", Title: "Free to Learn 43-course catalog", Description: "All 43 courses with embedded-pack and playground flags.", MimeType: "application/json"},
-		{URI: "ftl://skill", Name: "skill", Title: "ftl agent SKILL.md", Description: "Socratic teaching and examiner protocol for coding agents.", MimeType: "text/markdown"},
+		{URI: "ftl://catalog", Name: "catalog", Title: "Free to Learn catalog", Description: "All courses with embedded-pack and playground flags.", MimeType: "application/json"},
+		{URI: "ftl://skill", Name: "skill", Title: "ftl agent SKILL.md", Description: "Apply a code example in a project or coach a learner through a course.", MimeType: "text/markdown"},
 	}
 	for _, pk := range packs {
 		out = append(out, resourceDef{
@@ -1654,16 +1707,19 @@ func resourceTemplates() []resourceTemplateDef {
 }
 
 type courseSyllabus struct {
-	Slug          string            `json:"slug"`
-	Title         string            `json:"title"`
-	Summary       string            `json:"summary"`
-	URL           string            `json:"url"`
-	HasPlayground bool              `json:"has_playground"`
-	LearnModules  []syllabusModule  `json:"learn_modules"`
-	PartA         syllabusPartA     `json:"part_a"`
-	PartB         []syllabusLab     `json:"part_b"`
-	PartC         []syllabusPartC   `json:"part_c"`
-	Tools         map[string]string `json:"tools"`
+	PracticeQuestions int               `json:"practice_questions,omitempty"`
+	PracticeCommand   string            `json:"practice_command,omitempty"`
+	PlayCommand       string            `json:"play_command,omitempty"`
+	Slug              string            `json:"slug"`
+	Title             string            `json:"title"`
+	Summary           string            `json:"summary"`
+	URL               string            `json:"url"`
+	HasPlayground     bool              `json:"has_playground"`
+	LearnModules      []syllabusModule  `json:"learn_modules"`
+	PartA             syllabusPartA     `json:"part_a"`
+	PartB             []syllabusLab     `json:"part_b"`
+	PartC             []syllabusPartC   `json:"part_c"`
+	Tools             map[string]string `json:"tools"`
 }
 
 type syllabusModule struct {
@@ -1713,6 +1769,13 @@ func buildSyllabus(pk *catalog.Pack) *courseSyllabus {
 			"part_b": "ftl_jam_scaffold + ftl_verify_workspace",
 			"viz":    "ftl_render_viz",
 		},
+	}
+	if n := len(pk.Practice); n > 0 {
+		syl.PracticeQuestions = n
+		syl.PracticeCommand = "ftl practice " + pk.Slug
+	}
+	if pk.Slug == "agent-team" {
+		syl.PlayCommand = "ftl play agent-team"
 	}
 	for _, m := range pk.LearnModules {
 		syl.LearnModules = append(syl.LearnModules, syllabusModule{

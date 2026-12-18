@@ -6,9 +6,7 @@ import (
 	"strings"
 )
 
-// CatalogCourse describes one of the 43 courses in the unified Free to Learn catalog
-// (https://freetolearn.world), bridging the 20 embedded 3-part terminal certification packs
-// and the 23 browser/repository project courses.
+// CatalogCourse describes a project, browser course or offline terminal pack.
 type CatalogCourse struct {
 	Order        int      `json:"order"`
 	Slug         string   `json:"slug"`
@@ -20,7 +18,7 @@ type CatalogCourse struct {
 	EmbeddedPack bool     `json:"embedded_pack"`
 }
 
-var all43Catalog = []CatalogCourse{
+var courses = []CatalogCourse{
 	{Order: 1, Slug: "tiny-gpu", RepoDir: "tiny-gpu", Title: "Build a Tiny GPU", Format: "GitHub project", EmbeddedPack: true},
 	{Order: 2, Slug: "small-llm-runtime", RepoDir: "small-llm-runtime", Title: "Build a Small Language-Model Runtime", Format: "GitHub project", EmbeddedPack: true},
 	{Order: 3, Slug: "one-file-world", RepoDir: "one-file-world", Title: "Build a World in One File", Format: "GitHub project", EmbeddedPack: true},
@@ -64,20 +62,24 @@ var all43Catalog = []CatalogCourse{
 	{Order: 41, Slug: "agent-evals", RepoDir: "eval-lab", Aliases: []string{"eval-lab"}, Title: "Build an Eval for an AI Agent", Format: "Browser course", EmbeddedPack: false},
 	{Order: 42, Slug: "problem-solving-with-ai", RepoDir: "problem-solving-with-ai", Title: "Problem-Solving with AI", Format: "Browser course", EmbeddedPack: false},
 	{Order: 43, Slug: "library-learning", RepoDir: "library-learning", Title: "Library Learning", Format: "Browser course", EmbeddedPack: false},
+	{Order: 44, Slug: "agent-team", RepoDir: "agent-team", Title: "Your first agent team", Format: "Browser course", EmbeddedPack: true},
+	{Order: 45, Slug: "interface-studio", RepoDir: "interface-studio", Title: "Design a wildlife tracker", Format: "Terminal pack", URL: "https://freetolearn.world/courses/agent-team/examples/index.html#fox-frame", EmbeddedPack: true},
 }
 
-// All43CatalogCourses returns a copy of all 43 Free to Learn catalog entries in directory order.
-func All43CatalogCourses() []CatalogCourse {
-	out := make([]CatalogCourse, len(all43Catalog))
-	for i, c := range all43Catalog {
-		c.URL = "https://freetolearn.world/" + c.Slug + ".html"
+// AllCatalogCourses returns a copy in directory order.
+func AllCatalogCourses() []CatalogCourse {
+	out := make([]CatalogCourse, len(courses))
+	for i, c := range courses {
+		if c.URL == "" {
+			c.URL = "https://freetolearn.world/" + c.Slug + ".html"
+		}
 		c.Aliases = append([]string(nil), c.Aliases...)
 		out[i] = c
 	}
 	return out
 }
 
-// LookupCatalogCourse resolves any of the 43 courses by live slug, repository folder name, or alias.
+// LookupCatalogCourse resolves courses by live slug, repository folder name, or alias.
 func LookupCatalogCourse(query string) (*CatalogCourse, bool) {
 	q := strings.TrimSpace(strings.ToLower(query))
 	q = strings.TrimSuffix(q, ".html")
@@ -86,7 +88,7 @@ func LookupCatalogCourse(query string) (*CatalogCourse, bool) {
 	if q == "" {
 		return nil, false
 	}
-	for _, c := range All43CatalogCourses() {
+	for _, c := range AllCatalogCourses() {
 		if c.Slug == q || strings.EqualFold(c.RepoDir, q) {
 			cc := c
 			return &cc, true

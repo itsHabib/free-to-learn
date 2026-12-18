@@ -1,0 +1,960 @@
+{
+  "schema_version": 2,
+  "slug": "agent-team",
+  "order": 21,
+  "title": "Your first agent team",
+  "summary": "One click takes both seats at a pop-up film. Lead two AI coding agents through separate repairs and decide whether the ticket page is ready to show.",
+  "url": "https://freetolearn.world/agent-team.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-one-guest",
+      "title": "Two seats vanish with one click",
+      "read_minutes": 3,
+      "stakes_hook": "Night Owl is a pop-up cinema. Two seats remain for tonight’s film. Jo clicks “Book a seat” once and the page shows “0 seats left”. Her friend turns away even though one seat is free. You’ll lead two AI helpers through the repair. First, write the number and words Jo should see after one click.",
+      "diagram_ascii": "                              screen            room\nBefore Jo clicks              2 seats left      [free] [free]\nAfter Jo clicks once          0 seats left      [ Jo ] [free]\nYour replacement sign         ____________      [ Jo ] [free]",
+      "mental_model": [
+        {
+          "label": "Give each helper a result to prove",
+          "explanation": "A coding agent is an AI helper that can use tools to read files, edit code and run checks. You can practice here on paper. One agent will fix the count. The other will fix the words guests see. You decide what counts as a repair."
+        },
+        {
+          "label": "Follow one guest",
+          "explanation": "Two free seats minus Jo’s seat leaves 1. The sign should say “1 seat left”. The number goes into the sign, so a fault in the count can also spoil the words. To check the wording alone, give the sign a known number."
+        },
+        {
+          "label": "Try the full row",
+          "explanation": "With the repair, Jo’s friend takes the last seat. Now the number is 0 and the sign should say “Sold out”. The page disables the button. Test the counting code directly with one extra request at zero, in case a request still gets through."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Proposed repair\nKeep the old count.\nWhenever the count is 0, show “Sold out”.\nStart with 2 seats. Jo clicks once.",
+        "question": "What will Jo see? Would you accept this repair? Write the first result that settles it.",
+        "why_intuition_fails": "Jo sees “Sold out”. The new words look right for zero. But the old count jumped from 2 to 0 after only one guest. The first click rules out this repair."
+      },
+      "one_variable_flip": {
+        "change": "Start with only 1 seat and try that same repair.",
+        "before_after": "The old count removes two seats but stops at zero. Starting at 1 gives 0, so “Sold out” looks right this time.",
+        "mental_model_check": "An agent shows a passing check from 1. What starting count could expose the mistake?",
+        "expected_insight": "Try 2. Removing one seat leaves 1. Removing two leaves 0. Those outcomes differ, so the check can tell the two rules apart."
+      },
+      "transfer_check": {
+        "prompt": "A photo editor promises to undo the last change. It might instead reset the whole photo. How would you tell using a crop and a tint?",
+        "answer_key": "Crop the photo, then add the tint. Undo once. The crop should remain. A single edit would disappear under either rule."
+      },
+      "takeaways": [
+        "Write your own check before you ask for edits. The counts should go 2 → 1 → 0 → 0, with the last request made directly to the code.",
+        "Keep a note of your guesses and later corrections. Add --socratic to ftl learn agent-team --module 2 to pause at the next prediction."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-first-message",
+      "title": "What can this agent change?",
+      "read_minutes": 3,
+      "stakes_hook": "Night Owl’s ticket count drops by two. Before an agent edits anything, you want it to find the cause in a practice copy. You’ll check where it starts and what its tools allow.",
+      "diagram_ascii": "Your first message     “Find the counting error. Report only.”\nChat                   your message and the agent’s replies\nStarting folder        night-owl/\n                         ledger.js    counts seats\n                         poster.js    writes the sign\nTool permissions       read files = yes     edit files = no",
+      "mental_model": [
+        {
+          "label": "Ask for a small first step",
+          "explanation": "The message you give an agent is a prompt. Try “Read ledger.js. Trace one booking from 2. Quote the line that changes the count and stop before editing.” A chat keeps that exchange. Give a second agent its own copy of the facts it needs."
+        },
+        {
+          "label": "Check the folder",
+          "explanation": "The working folder is where an agent starts looking for files. A second chat can open the same folder. Both agents would then see the same saved edits. Ask each to report its folder before work begins."
+        },
+        {
+          "label": "Check the tools",
+          "explanation": "Permissions control what the tools can do. A starting folder alone may still let an agent reach other folders. Use a practice copy without private files. For the first inspection, allow only reading. If a tool asks for more access, pause and find out which step needs it."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Chat A        “Inspect the count. Stop before editing.”\nChat B        “Fix the sign.”\nBoth start in night-owl/\nBoth have tools that can edit files there.",
+        "question": "Which chat could change ledger.js? Which one has your permission to make that change?",
+        "why_intuition_fails": "Either has the tools to edit ledger.js. You asked A to inspect and B to change only the sign. Neither has your permission to change the count. Stop the edits and separate their work before continuing."
+      },
+      "one_variable_flip": {
+        "change": "Give A read-only tools. Keep both chats in night-owl/.",
+        "before_after": "A can now read files but cannot save changes through those tools. B can still save edits in the folder.",
+        "mental_model_check": "B saves poster.js. A opens that file again. Which version can A read?",
+        "expected_insight": "A sees the changed file on disk. Read-only access prevents A from writing. It gives A no private copy of what B is editing."
+      },
+      "transfer_check": {
+        "prompt": "An agent needs to find a typo in a newsletter. Its tools can also send mail. What would you give it for this step?",
+        "answer_key": "Give it a draft without addresses, allow reading only and ask for the sentence and a suggested edit. Keep sending unavailable."
+      },
+      "takeaways": [
+        "Ask each agent to report its folder, the file it would touch and what it will do first.",
+        "Check tool permissions separately. A prompt can request a stop even when the tools would allow another step."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-two-folders",
+      "title": "Two work folders, one starting point",
+      "read_minutes": 4,
+      "stakes_hook": "Two agents are ready to fix Night Owl’s count and sign. You want to try each repair without changing the copy you can still show the cinema owner. You’ll give each agent a separate folder and check where its changes land.",
+      "diagram_ascii": "Practice folder       Saved line of work       Assigned edit\n  night-owl/          main                     keep for review\n  count/              fix/count                ledger.js\n  sign/               fix/sign                 poster.js\n\nAll three start from the same saved version.\nEach folder has both files.",
+      "mental_model": [
+        {
+          "label": "Save the starting point",
+          "explanation": "Git records versions of a project. The project and its history form a repository. A commit is a saved version with an ID. A branch names a line of work and points to its latest commit. Here the branch called main holds the starting version."
+        },
+        {
+          "label": "Put one branch in each folder",
+          "explanation": "A Git worktree is a folder where you can edit one version of the project. Linked worktrees share the repository’s history and have separate files to edit. A second branch alone still leaves the agents sharing files if both chats stay in one folder."
+        },
+        {
+          "label": "Read a setup command",
+          "explanation": "Inside a fresh night-owl with a saved main, the lead runs “git worktree add -b fix/count ../count main” in the terminal. The -b creates a branch. The path ../count means a folder beside night-owl. The final word picks the starting version. For Sign, use “git worktree add -b fix/sign ../sign main”. Skip setup if you already have these worktrees."
+        },
+        {
+          "label": "Match each chat to a row",
+          "explanation": "Type “git worktree list” to see folders and branches together. Open one agent in count and the other in sign. Each can run “git status -sb” to show its branch and changed files. A line like “M ledger.js” means someone modified the counting file. Pause if the folder, branch or edits surprise you."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Chat named Count     folder count/    branch fix/count\nChat named Sign      folder count/    branch fix/count\nThe Sign agent saves a change to poster.js.",
+        "question": "In which folder will the new sign appear? What would you check before either agent does more work?",
+        "why_intuition_fails": "The change is in count. A chat name cannot direct a file save. Pause both agents, inspect the changed files and keep the edit for review. Reopen Sign in sign on fix/sign. Agree who will move the edit before continuing."
+      },
+      "one_variable_flip": {
+        "change": "Start again with Sign in the sign worktree. It saves poster.js there.",
+        "before_after": "The count folder now keeps its old sign. The new words appear only in sign.",
+        "mental_model_check": "Sign records the edit as a commit on fix/sign. Does opening night-owl now show the new sign?",
+        "expected_insight": "No. Git knows about the new commit, but main still points at the original version. The lead can inspect the change before combining it with main. Git calls that combining step a merge."
+      },
+      "transfer_check": {
+        "prompt": "Two worktrees save a preview to the same file outside both folders. One preview vanishes. Why, and what needs a new name?",
+        "answer_key": "Both jobs still write to one destination. Give each preview a separate path or run the jobs in turn and save the first result elsewhere."
+      },
+      "takeaways": [
+        "The worktree separates everyday edits. Check permissions for anything the tools can reach outside it.",
+        "Ask for the branch, commit ID and changed files. A file saved in an editor can still be missing from a commit.",
+        "Run ftl play git. Before you merge, predict which version each branch will show. For a second example, run ftl example branch-posters --out posters and open posters/index.html."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-handoff",
+      "title": "Give two agents jobs that fit together",
+      "read_minutes": 4,
+      "stakes_hook": "Night Owl needs the number of free seats and the words on the sign to agree. You’ll write two assignments and decide which work can start together. The test is what each guest sees as the seats fill.",
+      "diagram_ascii": "One request from 2 seats\n\n  2   -->   book(2)   -->   1   -->   label(1)   -->   1 seat left\n            ledger.js       |         poster.js\n                            +--> starting count for the next guest",
+      "mental_model": [
+        {
+          "label": "Agree on what passes between them",
+          "explanation": "A function is a named piece of code you can run with an input. In book(left), left stands for the current number of free seats. Calling book(2) should return the number 1. The page keeps that number for the next guest and gives it to label. Calling label(1) returns the text “1 seat left”."
+        },
+        {
+          "label": "Send the Count assignment",
+          "explanation": "“Work in count on fix/count. Edit only ledger.js. Have book(left) take one seat if available. Return a whole number that never goes below zero. Show the results for 2, 1 and 0. Record the change in a local commit. Send the commit ID, names of changed files and results. Stop before merging.”"
+        },
+        {
+          "label": "Give Sign its own examples",
+          "explanation": "“Work in sign on fix/sign. Edit only poster.js. Give label(left) a whole number of free seats. Show the exact words for 2, 1 and 0. We want ‘2 seats left’, ‘1 seat left’ and ‘Sold out’. Commit locally. Send its ID, names of changed files and results. Stop before merging.”"
+        },
+        {
+          "label": "Decide who waits",
+          "explanation": "Sign can try the three numbers directly while Count works. If both need to change the same line, pick one owner and have the other review. Save the full page check until the two changes are together."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Count reports         book(2) gave 1\nSign reports          label(1) gave “1 seat left”\nThe page starts with  2\nIt saves              book(2)\nIt shows              label(2)",
+        "question": "Can both reports be true while Jo still sees the wrong words? Write the saved count and the sign.",
+        "why_intuition_fails": "Yes. The page saves 1 but sends the old 2 to the sign. Jo sees “2 seats left”. The reports tested each part alone. Ask the lead to trace the number passed between them."
+      },
+      "one_variable_flip": {
+        "change": "Give label the new count.",
+        "before_after": "The page still saves 1. Now the sign gets 1 too and reads “1 seat left”.",
+        "mental_model_check": "The next guest also sees “1 seat left”. What input would you inspect first?",
+        "expected_insight": "Check what went into the second booking. Reusing the original 2 gives 1 again. Starting from the saved 1 should give 0. If that happened, check the number sent to the sign."
+      },
+      "transfer_check": {
+        "prompt": "One agent measures a song’s length. Another displays minutes and seconds. They disagree about whether 90 means seconds or milliseconds. What has to happen before they split up?",
+        "answer_key": "Agree on a unit and one example. If 90 means seconds, the display should show 1 minute 30 seconds. Each agent can then work against that example."
+      },
+      "takeaways": [
+        "Name the file, the result, the proof you want back and where to stop. Ask the agent to pause if the task needs another file.",
+        "Try the jobs with ftl jam agent-team --case 1 and ftl jam agent-team --case 2. Use --case 3 for the combined check. Each command creates a separate practice folder. To run the checks, you need Node.js 20 or newer.",
+        "Try ftl play jobs to split a task. Give each agent a check that would fail before its change."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-ship-or-revise",
+      "title": "Would you show this version?",
+      "read_minutes": 4,
+      "stakes_hook": "The cinema owner wants a local demo. Both agents say they finished. You’ll decide whether to show the combined ticket page or send back a specific repair. A bad sign could still turn a guest away.",
+      "diagram_ascii": "fix/count   ledger.js   --+\n                          +--> one local version --> independent review\nfix/sign    poster.js   --+                                |\n                                              revise or show the demo",
+      "mental_model": [
+        {
+          "label": "Check what you received",
+          "explanation": "Match each agent’s commit ID to the version you inspect. From the unchanged main branch, “git diff main fix/count” shows how Count’s saved files differ. Read the added and removed lines. Repeat for fix/sign. Stop if either repair changed the checks or touched an unexpected file."
+        },
+        {
+          "label": "Combine the reviewed changes",
+          "explanation": "The lead merges the two reviewed branches in the local practice copy. If Git reports a conflict, it needs someone to choose how the edits fit. Pause and inspect both changes. After a clean merge, “git status -sb” should show main with no edited files. Read the combined commit ID with “git log -1 --oneline”."
+        },
+        {
+          "label": "Ask for an independent check",
+          "explanation": "Give a fresh reviewer the combined version and the seat rule. Keep the agents’ conclusions back. Ask for a read-only review. “Start at two. Record the count and sign after each booking. Check the disabled button. Try book(0) directly. Report the first difference, the steps and the version.”"
+        },
+        {
+          "label": "Decide what you can show",
+          "explanation": "Compare what the reviewer saw with your own run. If a check fails, send the owner a way to repeat it, the expected result and the actual result. Inspect the repair and repeat the review on the new version. The owner asked for a demo on this machine. Publishing it would be a separate decision."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Reviewed version A       2 seats left → 1 seat left → Sold out\nDirect check on A        book(0) gave 0\nVersion B                later edit to poster.js\nVersion B review         pending",
+        "question": "A teammate opens B for the demo. What do you tell them, and what fact could change your decision?",
+        "why_intuition_fails": "Hold B. The review covered A and the later edit changed the sign. Show A if that is the approved demo, or check B and ask for a fresh review of B."
+      },
+      "one_variable_flip": {
+        "change": "The reviewer now runs B and gets “1 seats left” after the first click. The count is 1.",
+        "before_after": "You had a gap in the evidence. Now you have a repeatable wording error with a correct count.",
+        "mental_model_check": "Write a repair request for one agent. What do you want back?",
+        "expected_insight": "“Sign, start at 2 on B. After one click the count is 1 but the page says ‘1 seats left’. Fix poster.js to say ‘1 seat left’. Show all three sign checks and send the new commit ID.” Then repeat the combined check and review."
+      },
+      "transfer_check": {
+        "prompt": "A local photo album passes review. The host asks to see it on your laptop. A helper offers to upload it for everyone. What do you do?",
+        "answer_key": "Show the reviewed copy on the laptop. Publishing changes who can see the photos. Get a decision about audience and permission before any upload."
+      },
+      "takeaways": [
+        "Record which version you checked, what happened and what decision that evidence supports.",
+        "This demo handles one request at a time. It says nothing about two devices trying to book the same last seat."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Choose a check"
+      },
+      {
+        "id": "D2",
+        "title": "Control access and separate edits"
+      },
+      {
+        "id": "D3",
+        "title": "Split work and connect the results"
+      },
+      {
+        "id": "D4",
+        "title": "Review, revise and decide"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "A guest spots the extra s",
+        "scenario": "Night Owl shows “1 seats left” after one booking. You can test the two functions separately. Which observation pins a fault on the sign even if the page also has another bug?",
+        "options": {
+          "A": "The page starts with “2 seats left”.",
+          "B": "book(2) returns the number 1.",
+          "C": "label(1) returns “1 seats left”.",
+          "D": "The button stays active after one click."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D2",
+        "title": "An inspection needs a folder",
+        "scenario": "An agent only needs to tell you which line subtracts seats. The project folder also holds a private guest list. Which setup supplies the evidence with the least access?",
+        "options": {
+          "A": "Supply a read-only copy of ledger.js without guest data.",
+          "B": "Open the project read-only and ask it to ignore the list.",
+          "C": "Allow edits to a clean copy of both code files.",
+          "D": "Start in a new chat with the original project open."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D3",
+        "title": "A pair of tickets",
+        "scenario": "Night Owl might add a new button to book two seats. Nobody has decided what should happen with one seat left. Count and Sign each want to start. What needs a decision first?",
+        "options": {
+          "A": "Choose a branch name for the second button.",
+          "B": "Give Sign a head start by promising a sale.",
+          "C": "Ask Count to finish before telling Sign anything.",
+          "D": "Agree with the owner on the count and message for one seat."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D4",
+        "title": "A second opinion",
+        "scenario": "Both agents report success. You have time for one independent review of the combined local page. Which message gives the reviewer a fair test?",
+        "options": {
+          "A": "“Read the two success reports. Explain why the fix works.”",
+          "B": "“Try your own repair first. Then check the page you changed.”",
+          "C": "“Check this version against the seat rule. Report steps and results without edits.”",
+          "D": "“Open both work folders. Check the last commit in each.”"
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D1",
+        "title": "A disabled button",
+        "scenario": "After the last seat goes, the page correctly disables “Book a seat”. An agent claims the counting code can never return a negative number. Which check targets the remaining risk?",
+        "options": {
+          "A": "Click the disabled button and inspect the sign.",
+          "B": "Call book(0) directly and inspect the number.",
+          "C": "Call label(0) directly and check for “Sold out”.",
+          "D": "Start at 1 and check the last successful booking."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "An empty list of changes",
+        "scenario": "Count says it saved an edit. In night-owl, git status -sb shows only main. You have separate count and sign worktrees. Without moving any work, how do you check for an edit that Count has yet to commit?",
+        "options": {
+          "A": "Look for a new commit on the main branch.",
+          "B": "Check git status -sb inside count on fix/count.",
+          "C": "Check the file in sign because all worktrees share history.",
+          "D": "Ask Count to start a new chat in night-owl."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "Two edits to one button",
+        "scenario": "Both agents need to change the same line that handles a click. Their separate functions are finished. How can you avoid competing rewrites and still use both agents?",
+        "options": {
+          "A": "Assign the line to one agent and ask the other to test its behavior.",
+          "B": "Let both edit that line in the same folder and save in order.",
+          "C": "Let each branch change the line and keep whichever finishes last.",
+          "D": "Let each change the line and check only its own function."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D4",
+        "title": "The check changed too",
+        "scenario": "Sign was assigned only poster.js. Its report shows passing checks. The saved changes also replace “Sold out” with “0 seats left” in the check itself. What should the lead do?",
+        "options": {
+          "A": "Approve because the sign and the check now agree.",
+          "B": "Keep the new check and ask Count to match it.",
+          "C": "Repeat the changed check on another computer.",
+          "D": "Pause the merge and test the sign against the original rule."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D1",
+        "title": "Two correct screenshots",
+        "scenario": "The opening sign and sold-out sign look right. A guest reports that the very first click takes both seats. Which evidence would settle the report?",
+        "options": {
+          "A": "Two more pictures of the page after the second click.",
+          "B": "A correct result for label(1) in the sign folder.",
+          "C": "A log that says book(1) gave 0 on the count branch.",
+          "D": "The saved count immediately after one click from 2 on that version."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D2",
+        "title": "A missing line",
+        "scenario": "You changed the film name in night-owl but only saved it in your editor. Two new worktrees start from the latest commit on main. What will they show?",
+        "options": {
+          "A": "Both show the old name until you bring the change into them.",
+          "B": "Both show the new name because they share Git history.",
+          "C": "Only the first folder created gets the new name.",
+          "D": "They show the new name as soon as you commit it on main."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D3",
+        "title": "A message where a number belongs",
+        "scenario": "Count gives the page the text “1 seat left” after a booking. Sign expects the number 1. The screen happens to look right once. Which request protects the next booking?",
+        "options": {
+          "A": "Skip the next check because the guest saw the right words.",
+          "B": "Ask Sign to pull the first digit out of every message.",
+          "C": "Have Count return a number, let Sign make the words and try two bookings.",
+          "D": "Have the page use the initial number for every new request."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "A last-minute edit",
+        "scenario": "Your reviewer checked the combined version this afternoon. Someone then changed the starting count. The owner wants a local demo of the new version. What evidence is missing?",
+        "options": {
+          "A": "A second opinion on the earlier version and a copy of its log.",
+          "B": "The new version’s ID, a fresh run from its start and a review of that result.",
+          "C": "A fresh screenshot of the final sign on the new version.",
+          "D": "Permission for the agent to publish the new version for testing."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "tier": "Core Mechanism Lab",
+      "title": "One guest, one seat",
+      "pager_alert": "At Night Owl, a guest clicks “Book a seat” once. Two seats vanish. Take the Count job. Open solution.mjs in a text editor. It holds a practice copy of book from ledger.js. You can fix this one by changing one digit.",
+      "observable_symptom": "Starting at 1 looks fine, but starting at 2 leaves nobody else a seat. A request at zero must still return zero.",
+      "socratic_rules": [
+        "Try book(2) on paper. Read left as 2 and work out the subtraction. Math.max keeps the larger of zero and your result.",
+        "Use the ftl verify command below to run the checks. A failure is expected on the first run. Write down which starting counts exposed the mistake.",
+        "Edit only solution.mjs and save. Hint for a second try. Keep the zero that protects an empty room. Which number says how many seats a guest takes?",
+        "Run the same command again. Tell the lead what book gave back for 2, 1 and 0. Note any help you used."
+      ],
+      "socratic_nudges": [
+        "Inside book(2), which value stands in for left?",
+        "What do you get before Math.max picks the larger number? Compare the results for 2 and 1.",
+        "One guest takes one seat. Keep zero as the lower limit and use the number of seats one guest takes in the subtraction."
+      ],
+      "invariants": [
+        "[INV-1] Booking the last seat leaves zero",
+        "[INV-2] One guest takes one of two seats",
+        "[INV-3] An extra request at zero keeps the count at zero",
+        "[INV-4] A larger show also loses one seat per request until full"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "b40045b14ca686e027b6bf4d2ab90f12229961f9f647a596b1df9145b0c80f24"
+    },
+    {
+      "id": "case-2",
+      "tier": "Fault Diagnosis Lab",
+      "title": "The last seat needs different words",
+      "pager_alert": "Night Owl’s sign tells a guest “1 seats left”. At zero, people still stop to read the count. Take the Sign job. In solution.mjs you have a practice copy of label from poster.js. Give it a whole number and return the exact words guests should see.",
+      "observable_symptom": "The sign works for 2 and larger numbers. For 1 it should read “1 seat left”. For 0 it should read “Sold out”.",
+      "socratic_rules": [
+        "Trace label(1) through the file before you run ftl verify. Compare your prediction to the first failure.",
+        "Use the snack bar example in solution.mjs as a pattern. Add one line for 1, save and run the checks again. Which checks still fail?",
+        "Handle zero too. If your new lines have no effect, look for the first return. The function stops there.",
+        "Report the three signs and one larger count to the lead. Keep a note of your first try, your revision and any help."
+      ],
+      "socratic_nudges": [
+        "Which counts need words that the current line cannot make?",
+        "What would the snack bar’s example look like with left as the number and the single seat as the message?",
+        "Place two if checks above the general return, one for zero and one for one. Keep the existing return for every larger count."
+      ],
+      "invariants": [
+        "[INV-1] Two open seats read 2 seats left",
+        "[INV-2] One open seat reads 1 seat left",
+        "[INV-3] Zero open seats read Sold out",
+        "[INV-4] Larger shows keep the number and the plural",
+        "[INV-5] The sign follows the supplied count even after a reset"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "7f847b8b4bb112915f077dfc1f0b5cf5b6c7da4b26437a0985cdf626c0e73ea9"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Pass the new count to the next guest",
+      "pager_alert": "Both agents’ repairs work alone. Yet the first guest sees the old sign and the second gets the same result. You own the connection. The checks supply book and label, so this practice file runs on its own. Each request calls book once and then label once.",
+      "observable_symptom": "From 2, the saved counts after three requests should be 1, 0, 0. Each sign should describe its new count. This rehearsal calls the code directly for the third request because the page disables the button at zero.",
+      "socratic_rules": [
+        "Open solution.mjs and trace request(2, book, label). The word const gives a result a name. Write down the number named next and the input passed to label. Run ftl verify.",
+        "Fix request first. Look at the two fields inside the braces. Make the sign describe the count you saved. Save the file and check again.",
+        "Now trace rehearse. A list of three records should describe one show. Which count should the second request use? What about the third? Hint for a retry. A dot reads a field, so first.left is a number.",
+        "Run the checks after each edit. Record your results and any help. Give a fresh reviewer the seat rule and your file to test. Compare findings before you decide whether to show the demo."
+      ],
+      "socratic_nudges": [
+        "For a start of 2, are left and next equal at the moment you ask for a sign?",
+        "Each request returns a record with a number in its left field. Which record exists when the third guest arrives?",
+        "In request, make label use the same value as the left field. In rehearse, replace the repeated starting count with the preceding record’s left field for guests two and three."
+      ],
+      "invariants": [
+        "[INV-1] The first request from two leaves one seat",
+        "[INV-2] The sign shows the count after each request",
+        "[INV-3] Each request starts with the count from the last one",
+        "[INV-4] The third guest still sees Sold out",
+        "[INV-5] A new rehearsal uses its own starting count",
+        "[INV-6] Use the supplied book and label once per request, in that order"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "8f7210631149025e71ee52fd3aba49985d6af66df428bfadc0353336908acbf8"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · Plan a change",
+        "prompt": "Night Owl adds cancellations. There are two seats in all. Canceling a booking frees one seat. A guest who cancels again must never create a third seat. One agent can edit returns.js, which updates the number of open seats. Another can edit receipt.js, which explains whether a cancellation worked. When the count ends at 2, either a seat just reopened or the room was already empty. Write both assignments. What should pass between them? Give an example that would catch an incorrect receipt, and say who checks the combined result.",
+        "required_insights": [
+          "Give each agent its own folder and branch from the same starting point. Limit edits to the named file and ask for a version and observed results.",
+          "Agree on an example that distinguishes a successful return from a refusal. Pass a success flag with the count or provide the old and new counts to receipt.js.",
+          "Try a cancellation from 1, then another from 2. The new count is 2 both times and the messages must differ.",
+          "Have the lead combine the changes. Ask a fresh reader to repeat the sequence on that version before the local demo."
+        ],
+        "common_handwaves_to_probe": [
+          "Assumes a final count of 2 always means the return worked.",
+          "Sends two prompts without settling what the receipt needs.",
+          "Checks only the count or only the two files in isolation."
+        ],
+        "socratic_follow_up": "If the receipt only sees the final count of 2, how could it choose between “Seat returned” and “No booking to cancel”?",
+        "cross_domain_mapping": "A library may need to say whether a return succeeded even when the shelf was already full. The final number of books alone loses the outcome of the request.",
+        "passing_bar": "Give two bounded assignments, a handoff that preserves the outcome, a test with identical final counts and an independent combined check."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Investigate a failed rehearsal",
+        "prompt": "The cinema runs two shows. After the matinee sells out, the evening show should open with two seats. Opening the evening show by itself works. Switching from the sold-out matinee shows “Sold out”. On the combined version, the sign gets 0 when you switch. The sign agent offers to make every evening sign say “2 seats left”. Decide whether to show this version. Write a short reply, name the first value you would inspect and describe a repair check that could rule out the proposed shortcut.",
+        "required_insights": [
+          "Hold this version and reproduce the switch on a named combined version. Compare a direct opening to a switch with the same intended evening state.",
+          "Inspect the show selection and the count loaded or passed on that switch. The sign is receiving zero, so the trace alone does not prove a fault in the wording.",
+          "Avoid forcing a constant on the sign. After switching, book an evening seat and expect 1. Confirm the matinee still has zero when revisited.",
+          "Assign a narrow investigation before authorizing an edit. Recheck the revised version with an independent reviewer."
+        ],
+        "common_handwaves_to_probe": [
+          "Blames the sign because the visible symptom is text.",
+          "Checks only that the evening show starts at 2 after a fresh launch.",
+          "Accepts an unconditional evening label that cannot show a later sale."
+        ],
+        "socratic_follow_up": "Suppose the opening evening sign now says “2 seats left” but the first evening request still receives 0. What did the change hide?",
+        "cross_domain_mapping": "A calendar can show yesterday’s appointments after a date switch even when opening today directly works. Compare the selected date, loaded data and displayed words.",
+        "passing_bar": "Give a reproducible sequence, distinguish observations from guesses, trace the wrong input and challenge the shortcut with a later action before accepting a revised version."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Lead a different project",
+        "prompt": "A community radio host wants a private rehearsal of an episode list. One agent edits episode names, another checks running times. Both tools currently save a file called preview.txt in the same shared folder outside their worktrees. The project folder includes a private phone list. The host has approved a laptop preview only. Plan the work. Show how you would spot a preview that pairs the wrong name with a time, and say what you would show the host.",
+        "required_insights": [
+          "Use a practice copy with episode data only. Keep the phone list and publishing tools unavailable.",
+          "Give each writer a separate folder and a separate output path, or use one writer at a time with preserved results. A shared destination can still collide across worktrees.",
+          "Agree on a stable episode number that follows each name and duration. Try two episodes in a different order with distinct times and check each pairing.",
+          "Request versioned results, combine once, ask someone independent to examine the pairings and show the reviewed version locally."
+        ],
+        "common_handwaves_to_probe": [
+          "Relies on separate chats or worktrees to protect one shared output.",
+          "Matches rows by position after a change of order or checks only the total time.",
+          "Allows all project files or publishes the preview for convenience."
+        ],
+        "socratic_follow_up": "The two names trade places but the total running time stays the same. Which example would expose a mismatch and who should try it?",
+        "cross_domain_mapping": "Like a cinema sign, the radio list must attach words to the correct value. Here the link is an episode number and the hazard is a shared file outside both folders.",
+        "passing_bar": "Protect private data, remove the competing write, name a check that catches the wrong pairing and keep the reviewed demo within the host’s permission."
+      }
+    ]
+  },
+  "practice": [
+    {
+      "id": "01-a",
+      "chapter": 1,
+      "section": "Give the agent something it can prove",
+      "prompt": "A helper says “Fixed. Now the sign says Sold out after one click from two.” What do you ask for next?",
+      "options": [
+        "Show the count after each click from two, including whether the second guest can book.",
+        "Send me the finished page. The new words are enough.",
+        "Make the sign green."
+      ],
+      "answer": 0,
+      "feedback": [
+        "The second guest must still be able to book. A new message alone can hide the lost seat.",
+        "The words fit a full room. Only one guest has booked.",
+        "Changing the color would still leave the second guest without a seat."
+      ]
+    },
+    {
+      "id": "01-b",
+      "chapter": 1,
+      "section": "Check the last seat",
+      "prompt": "A fresh show has three seats. Which check catches an extra booking as well as a lost seat?",
+      "options": [
+        "Three clicks end at zero.",
+        "The first click leaves two.",
+        "The count goes 3, 2, 1, 0, then another attempt cannot take a seat."
+      ],
+      "answer": 2,
+      "feedback": [
+        "Taking all three seats at once could also leave zero.",
+        "A fourth click might still be accepted.",
+        "You covered each change and the first request beyond the limit."
+      ]
+    },
+    {
+      "id": "02-a",
+      "chapter": 2,
+      "section": "What the session knows and what it can read",
+      "prompt": "You paste a guest name into a chat and then limit the file tool to the sign folder. What can you conclude?",
+      "options": [
+        "The chat may still contain the name.",
+        "The name is gone because it is outside that folder.",
+        "Every conversation on the computer now knows it."
+      ],
+      "answer": 0,
+      "feedback": [
+        "Changing file access does not erase a message you already sent.",
+        "The name arrived in a message. No file read was needed.",
+        "You know the name entered one conversation. You have no evidence about all the others."
+      ]
+    },
+    {
+      "id": "02-b",
+      "chapter": 2,
+      "section": "Limit access to the files the job needs",
+      "prompt": "The sign writer asks to read the whole home folder to find a missing image. What is the smallest useful next step?",
+      "options": [
+        "Grant it once because the agent started in a small folder.",
+        "Decline and ask for the exact missing path. Supply a safe copy of the image if needed.",
+        "Open a new chat with the same tools and approve it there."
+      ],
+      "answer": 1,
+      "feedback": [
+        "The starting folder alone cannot limit what a command can read.",
+        "This narrows the request to the missing resource without exposing unrelated files.",
+        "A different conversation with the same access leaves the reach of that request unchanged."
+      ]
+    },
+    {
+      "id": "03-a",
+      "chapter": 3,
+      "section": "Three places to look",
+      "prompt": "You stage a price of $6, save an edit to $8 and run a plain git commit. What goes in the commit and what stays on disk?",
+      "options": [
+        "$8 in both places.",
+        "$6 in both places.",
+        "$6 in the commit and $8 on disk."
+      ],
+      "answer": 2,
+      "feedback": [
+        "The later edit needs a new git add before a plain commit can include it.",
+        "A commit records the selection. It leaves later edits on disk.",
+        "The staged copy stayed at $6 while the file changed."
+      ]
+    },
+    {
+      "id": "03-b",
+      "chapter": 3,
+      "section": "What will Git commit?",
+      "prompt": "The reviewer sees an empty git diff. Could an edit still go into the next plain commit?",
+      "options": [
+        "Yes, but only after sending the saved work to another copy.",
+        "Yes. Check git diff --cached for changes already staged.",
+        "No. An empty diff always means the project is clean."
+      ],
+      "answer": 1,
+      "feedback": [
+        "Sending saved commits to another copy is called a push. It does not prepare the local selection.",
+        "A file can match the index while the index differs from the last commit.",
+        "The default diff compares the file with the selection. Both could contain a new line."
+      ]
+    },
+    {
+      "id": "04-a",
+      "chapter": 4,
+      "section": "What a branch changes",
+      "prompt": "The two writers are in the same folder. Count stages a change, then Sign runs a plain commit. What could happen?",
+      "options": [
+        "Sign can commit Count’s staged change.",
+        "Separate chat names guarantee separate staging areas.",
+        "Git selects only the lines written in Sign’s chat."
+      ],
+      "answer": 0,
+      "feedback": [
+        "They share the index. Ask both writers to pause and inspect the staged diff.",
+        "Changing a chat title leaves the folder untouched.",
+        "Git reads the selection in that working folder. It has no record of who typed in a chat."
+      ]
+    },
+    {
+      "id": "04-b",
+      "chapter": 4,
+      "section": "What a worktree changes",
+      "prompt": "The writers now use different worktrees. Count commits a fix. Why does Sign still see the old result?",
+      "options": [
+        "Count has to publish the project first.",
+        "The new commit is available in history, but Sign’s branch still points at the old version.",
+        "The worktrees must have lost their connection."
+      ],
+      "answer": 1,
+      "feedback": [
+        "Linked worktrees share local history without a network.",
+        "Inspect the saved change by ID. You can join the two versions when both are ready.",
+        "A different working copy is exactly what this setup provides."
+      ]
+    },
+    {
+      "id": "05-a",
+      "chapter": 5,
+      "section": "Draw one click from end to end",
+      "prompt": "For a group booking, one helper thinks 2 means two tables. Another thinks 2 means two seats. Who should act first?",
+      "options": [
+        "Both helpers should build now and fix the words later.",
+        "The reviewer should choose the nicer display.",
+        "Ask the club what to count and write one example together."
+      ],
+      "answer": 2,
+      "feedback": [
+        "The wrong unit changes which groups can book, even with perfect wording.",
+        "A display cannot decide how big a reservation is.",
+        "The unit changes what the program promises. Resolve it before splitting the work."
+      ]
+    },
+    {
+      "id": "05-b",
+      "chapter": 5,
+      "section": "Give each decision one owner",
+      "prompt": "The only request is to change “Sold out” to “Full” in poster.js. How would you staff it?",
+      "options": [
+        "A new owner for every file in the project.",
+        "Two writers on the same line.",
+        "One writer and a quick check of zero and one seat."
+      ],
+      "answer": 2,
+      "feedback": [
+        "Extra jobs cost time to explain and review. No other part of this change needs a writer.",
+        "Both writers would compete for the same line and need a decision you can make now.",
+        "The job is local. Check that the new words appear only at zero."
+      ]
+    },
+    {
+      "id": "06-a",
+      "chapter": 6,
+      "section": "Check the folder before any edits",
+      "prompt": "Sign reports the expected starting commit, but the path ends in count and the branch is fix/count. What now?",
+      "options": [
+        "Rename the chat to Sign and proceed.",
+        "Pause. Open the sign folder and verify its path, branch and changes.",
+        "Start editing. The ID matches."
+      ],
+      "answer": 1,
+      "feedback": [
+        "A new name would still point at Count’s files.",
+        "The matching ID checks the starting version. The path and branch check where edits will land.",
+        "Both folders start with that ID. Only the path and branch can separate them here."
+      ]
+    },
+    {
+      "id": "06-b",
+      "chapter": 6,
+      "section": "Pass the work to the next person",
+      "prompt": "A writer says “Tests pass on my machine.” Their branch has moved since then. Which request lets you review the same work?",
+      "options": [
+        "Give me the tested commit ID, changed paths, commands, results and any local edits used.",
+        "Send the newest branch name only.",
+        "Open a fresh chat and say “review it”."
+      ],
+      "answer": 0,
+      "feedback": [
+        "Pin the test to a saved version and find out whether anything unsaved affected it.",
+        "The name can move again. Ask what exact snapshot ran.",
+        "A new conversation needs the goal and the saved change to inspect."
+      ]
+    },
+    {
+      "id": "07-a",
+      "chapter": 7,
+      "section": "Which test catches the old mistake?",
+      "prompt": "A rule that takes two seats by mistake and the repaired rule both keep the count at zero when full. Which test separates them?",
+      "options": [
+        "Book once from two and require one remaining.",
+        "Check that the result is never negative.",
+        "Try a full room with zero seats free again."
+      ],
+      "answer": 0,
+      "feedback": [
+        "The faulty rule leaves zero and the repaired rule leaves one.",
+        "Both rules stop at zero.",
+        "Both versions would pass the same check again."
+      ]
+    },
+    {
+      "id": "07-b",
+      "chapter": 7,
+      "section": "Check the join",
+      "prompt": "Both functions passed. After one click the stored count is one and the display says “2 seats left”. What would you inspect first?",
+      "options": [
+        "Whether the writer used a second chat.",
+        "The number the page passes to the sign after booking.",
+        "The color of the sign."
+      ],
+      "answer": 1,
+      "feedback": [
+        "The mismatch is visible in the running page. Inspect the data it used.",
+        "Each part can work alone while the page still hands the old count to the sign.",
+        "The wrong number would still be on screen."
+      ]
+    },
+    {
+      "id": "08-a",
+      "chapter": 8,
+      "section": "Follow the arrows",
+      "prompt": "The lead committed a separate text change on the lead branch after the writers started. A fast-forward to Count is refused. What does that tell you?",
+      "options": [
+        "Count’s change must be broken.",
+        "Discard the lead’s edit and try the command again.",
+        "The two histories need inspection. There may be no clash in the files at all."
+      ],
+      "answer": 2,
+      "feedback": [
+        "Git refused a particular way of joining history. It has not tested the product.",
+        "This risks losing someone’s work. Preserve both tips and inspect the difference.",
+        "Both names advanced along separate paths. Review both changes before deciding how to join them."
+      ]
+    },
+    {
+      "id": "08-b",
+      "chapter": 8,
+      "section": "When Git asks for help",
+      "prompt": "A merge conflict shows “Full” on one side and “Sold out” on the other. The club requires “Sold out” and the other patch also fixed “1 seats” to “1 seat”. What should survive?",
+      "options": [
+        "Keep Sold out at zero and “1 seat” at one. Test both before finishing the merge.",
+        "Choose the whole Sold out version and skip the one-seat check.",
+        "Choose the whole Full version."
+      ],
+      "answer": 0,
+      "feedback": [
+        "Resolve by behavior. A test for each outcome protects the useful parts of both changes.",
+        "Selecting one whole side can drop the one-seat wording change.",
+        "This loses the exact zero-seat message the club requested."
+      ]
+    },
+    {
+      "id": "09-a",
+      "chapter": 9,
+      "section": "Decide who gets the final say",
+      "prompt": "Two library desks lend the last copy. Both read one available before either writes zero. What change protects the copy?",
+      "options": [
+        "Have both screens send separate read and write requests to one server.",
+        "Let one shared operation check availability and reserve the copy together.",
+        "Refresh each screen every second."
+      ],
+      "answer": 1,
+      "feedback": [
+        "Both reads could still finish first. The decision and the update need to stay together.",
+        "One request gets the copy. The next check sees that it is taken.",
+        "Even a short interval can contain two requests."
+      ]
+    },
+    {
+      "id": "09-b",
+      "chapter": 9,
+      "section": "Plan for a missing reply",
+      "prompt": "A desk sends a request. The server saves the loan but its reply is lost. Which retry should return the original loan?",
+      "options": [
+        "The desk makes a new request ID for each retry.",
+        "Give every borrower the same ID for a day.",
+        "The same desk repeats the same request ID and details. The server looks up the saved result."
+      ],
+      "answer": 2,
+      "feedback": [
+        "A new ID looks like a new loan. The server could answer that no copy remains.",
+        "Unrelated borrowers would be mistaken for one another.",
+        "The saved result ties the repeat to the original decision. A different request would need a new ID."
+      ]
+    },
+    {
+      "id": "10-a",
+      "chapter": 10,
+      "section": "Follow the path to the sign",
+      "prompt": "A festival has a Git project called shows. Inside it, music holds a folder called jazz. Each folder has an AGENTS.md. Under the defaults you tried, which notes does Codex get when it starts in jazz?",
+      "options": [
+        "The shows and jazz notes.",
+        "The jazz note alone.",
+        "The shows, music and jazz notes."
+      ],
+      "answer": 2,
+      "feedback": [
+        "Trace the path from shows to jazz. It passes through music, so that note joins the other two.",
+        "The jazz note comes last. Codex starts at shows and includes the music note on the way.",
+        "The path from the project root to the starting folder passes through all three folders."
+      ]
+    },
+    {
+      "id": "10-b",
+      "chapter": 10,
+      "section": "Check the result and the limits",
+      "prompt": "A writer needs to change a rehearsal poster. Its project note says to leave the final poster alone. You need to prevent edits to the final copy. What would you check before starting?",
+      "options": [
+        "Whether the writer can quote the note.",
+        "Whether the tools can write to the rehearsal copy while the final copy stays outside their write access.",
+        "Whether the writer left the final copy alone on the last job."
+      ],
+      "answer": 1,
+      "feedback": [
+        "Quoting the note shows the writer saw it. Check what the tools can write to before the job begins.",
+        "That lets the writer fix the rehearsal copy and protects the final one even if the writer makes a mistake.",
+        "A previous job shows what the writer did then. Check the current tools’ write limits for both copies."
+      ]
+    },
+    {
+      "id": "11-a",
+      "chapter": 11,
+      "section": "Decide what belongs in the skill",
+      "prompt": "The club adds gift cards. Every page must hide the card number. On refund days a helper compares the balance before and after a refund. What belongs in a skill?",
+      "options": [
+        "Hide card numbers only during the refund review.",
+        "Compare the two balances when someone asks for a refund review.",
+        "Repeat the refund review after every change to any page."
+      ],
+      "answer": 1,
+      "feedback": [
+        "A helper changing a receipt might skip the refund review. Put the rule to hide card numbers in the project instructions too.",
+        "The refund review has a specific occasion and two numbers to compare. Keep the rule about hidden card numbers in the project instructions.",
+        "A change to the movie list would trigger a balance check. Save those steps for refund reviews."
+      ]
+    },
+    {
+      "id": "11-b",
+      "chapter": 11,
+      "section": "Ask for the skill by name",
+      "prompt": "Your club has a refund-check skill. In the terminal version of Codex you ask, “Did we pay her back?” The reply says yes but gives no numbers. How can you check the refund amount?",
+      "options": [
+        "Ask again and see if both replies agree.",
+        "Add “pay her back” to the description and accept the next yes.",
+        "Type $ and select refund-check. Compare the two balances it reports with the card record."
+      ],
+      "answer": 2,
+      "feedback": [
+        "Two guesses can agree. Name the skill and ask for the balances before and after the refund.",
+        "Codex might see only the name at first. Even a close match leaves you without the two balances.",
+        "You chose the review directly. Checking both balances against the record lets you catch a wrong amount too."
+      ]
+    },
+    {
+      "id": "12-a",
+      "chapter": 12,
+      "section": "Check the tool name",
+      "prompt": "A hook records each successful Write. At noon the menu shows $3 for popcorn. At 1 pm it shows $5. The record has no new entries. What would you check first?",
+      "options": [
+        "Whether the hook undid a Write after noon.",
+        "Whether someone used Edit or a separate editor after noon.",
+        "Whether the hook blocked an attempt to raise the price."
+      ],
+      "answer": 1,
+      "feedback": [
+        "Recording a save leaves the change in place. A different tool could have changed the price without a new entry.",
+        "Either could change the price without a Write entry. The record only covers that one tool.",
+        "This hook runs after a successful Write. A blocked change would also leave the old price on the menu."
+      ]
+    },
+    {
+      "id": "12-b",
+      "chapter": 12,
+      "section": "Decide what needs your eyes",
+      "prompt": "Your club needs a warning when two films overlap. A volunteer offers a command hook that runs after each schedule change. You have never seen the script. What would you do before letting it run?",
+      "options": [
+        "Try it on a copy in my usual account. Only the copy can change.",
+        "Turn it on for one edit. A check that runs afterward can only report.",
+        "Review the script and when it runs. Check the times by hand until I understand its access."
+      ],
+      "answer": 2,
+      "feedback": [
+        "The script could reach other files your account can access. Review it first, even with a sample schedule.",
+        "The schedule change has already happened. The script can still change other files you can access, so review it first.",
+        "You can catch the overlap yourself while you verify which files the script reads or changes."
+      ]
+    }
+  ]
+}

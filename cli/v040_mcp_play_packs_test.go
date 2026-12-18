@@ -249,7 +249,7 @@ func TestV040EndToEndSubprocessMCPPlayAndPacks(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &statusObj); err != nil {
 		t.Fatalf("invalid JSON from ftl packs --status --json: %v", err)
 	}
-	if int(statusObj["embedded_pack_count"].(float64)) != 20 || int(statusObj["catalog_total_courses"].(float64)) != 43 {
+	if int(statusObj["embedded_pack_count"].(float64)) != 22 || int(statusObj["catalog_total_courses"].(float64)) != 45 {
 		t.Fatalf("unexpected pack counts: %#v", statusObj)
 	}
 

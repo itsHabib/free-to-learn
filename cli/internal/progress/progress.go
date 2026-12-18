@@ -20,16 +20,19 @@ type Store struct {
 	SchemaVersion int                        `json:"schema_version"`
 	UpdatedAt     string                     `json:"updated_at"`
 	Courses       map[string]*CourseProgress `json:"courses"`
+	extra         extraFields
 }
 
 type CourseProgress struct {
-	Slug      string        `json:"slug"`
-	Learn     LearnProgress `json:"learn"`
-	PartA     PartAProgress `json:"part_a"`
-	PartB     PartBProgress `json:"part_b"`
-	PartC     PartCProgress `json:"part_c"`
-	Certified bool          `json:"certified"`
-	UpdatedAt string        `json:"updated_at"`
+	Slug      string            `json:"slug"`
+	Practice  []PracticeAttempt `json:"practice,omitempty"`
+	Learn     LearnProgress     `json:"learn"`
+	PartA     PartAProgress     `json:"part_a"`
+	PartB     PartBProgress     `json:"part_b"`
+	PartC     PartCProgress     `json:"part_c"`
+	Certified bool              `json:"certified"`
+	UpdatedAt string            `json:"updated_at"`
+	extra     extraFields
 }
 
 type LearnProgress struct {
@@ -99,36 +102,67 @@ func Load(explicitStateDir string) (*Store, string, error) {
 	if err != nil {
 		return newEmptyStore(), "", err
 	}
-	return loadFromPath(p)
+	dir := filepath.Dir(p)
+	store, migrate, err := readStore(dir)
+	if err == nil && migrate {
+		// Protect inline attempts before an older CLI can rewrite progress.json.
+		// Re-read under the shared lock in case another writer got here first.
+		store, _, err = withStore(dir, nil)
+	}
+	if err != nil {
+		return newEmptyStore(), p, err
+	}
+	return store, p, nil
 }
 
-func loadFromPath(p string) (*Store, string, error) {
-	st, statErr := os.Lstat(p)
-	if statErr != nil {
-		if errors.Is(statErr, os.ErrNotExist) {
-			return newEmptyStore(), p, nil
-		}
-		return newEmptyStore(), p, fmt.Errorf("stat %s: %w", p, statErr)
+func unreadable(path string, err error) error {
+	return fmt.Errorf("cannot load %s: %w. Keep the original and restore a backup in a new FTL_HOME directory", path, err)
+}
+
+func regularFile(path string) (bool, error) {
+	st, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
 	}
-	if st.Mode()&os.ModeSymlink != 0 || !st.Mode().IsRegular() {
-		return newEmptyStore(), p, fmt.Errorf("refusing non-regular or symlinked progress file %s", p)
-	}
-	raw, err := os.ReadFile(p)
 	if err != nil {
-		return newEmptyStore(), p, fmt.Errorf("read %s: %w", p, err)
+		return false, unreadable(path, err)
 	}
-	if len(strings.TrimSpace(string(raw))) == 0 {
-		return newEmptyStore(), p, nil
+	if !st.Mode().IsRegular() {
+		return false, unreadable(path, errors.New("refusing non-regular or symlinked progress file"))
 	}
+	return true, nil
+}
+
+func readJSON(path string, dest any) (bool, error) {
+	exists, err := regularFile(path)
+	if !exists || err != nil {
+		return false, err
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false, unreadable(path, err)
+	}
+	if err := json.Unmarshal(raw, dest); err != nil {
+		return false, unreadable(path, err)
+	}
+	return true, nil
+}
+
+func readStore(dir string) (*Store, bool, error) {
+	p := filepath.Join(dir, Filename)
 	var store Store
-	if err := json.Unmarshal(raw, &store); err != nil {
-		return newEmptyStore(), p, fmt.Errorf("parse %s: %w", p, err)
+	exists, err := readJSON(p, &store)
+	if err != nil {
+		return nil, false, err
+	}
+	if !exists {
+		store = *newEmptyStore()
 	}
 	if store.SchemaVersion <= 0 {
 		store.SchemaVersion = 1
 	}
 	if store.Courses == nil {
-		store.Courses = make(map[string]*CourseProgress)
+		return nil, false, unreadable(p, errors.New("expected a courses object"))
 	}
 	for slug, cp := range store.Courses {
 		if cp == nil {
@@ -146,7 +180,8 @@ func loadFromPath(p string) (*Store, string, error) {
 			cp.PartC.CompletedChallenges = []string{}
 		}
 	}
-	return &store, p, nil
+	migrate, err := store.readPractice(dir)
+	return &store, migrate, err
 }
 
 func ensureStateDir(explicitStateDir string) (string, error) {
@@ -197,11 +232,6 @@ func withDirLock(dir string, fn func() error) error {
 }
 
 func saveUnlocked(dir string, store *Store) (string, error) {
-	dest := filepath.Join(dir, Filename)
-	if st, lErr := os.Lstat(dest); lErr == nil && st.Mode()&os.ModeSymlink != 0 {
-		return "", fmt.Errorf("refusing to overwrite symlink %s", dest)
-	}
-
 	if store.SchemaVersion <= 0 {
 		store.SchemaVersion = 1
 	}
@@ -210,7 +240,15 @@ func saveUnlocked(dir string, store *Store) (string, error) {
 	}
 	store.UpdatedAt = nowUTC()
 
-	raw, err := json.MarshalIndent(store, "", "  ")
+	return writeJSON(dir, Filename, store)
+}
+
+func writeJSON(dir, filename string, value any) (string, error) {
+	dest := filepath.Join(dir, filename)
+	if _, err := regularFile(dest); err != nil {
+		return "", err
+	}
+	raw, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return "", fmt.Errorf("marshal progress: %w", err)
 	}
@@ -238,6 +276,18 @@ func saveUnlocked(dir string, store *Store) (string, error) {
 	return dest, nil
 }
 
+// A full reset can replace damaged JSON, but must reject unsafe destinations
+// before either file changes. Ordinary updates use the same single-file writer.
+func saveBothUnlocked(dir string, store *Store) (string, error) {
+	if _, err := regularFile(filepath.Join(dir, Filename)); err != nil {
+		return "", err
+	}
+	if _, err := savePracticeUnlocked(dir, store); err != nil {
+		return "", err
+	}
+	return saveUnlocked(dir, store)
+}
+
 func Save(explicitStateDir string, store *Store) (string, error) {
 	dir, err := ensureStateDir(explicitStateDir)
 	if err != nil {
@@ -246,40 +296,48 @@ func Save(explicitStateDir string, store *Store) (string, error) {
 	var outPath string
 	err = withDirLock(dir, func() error {
 		var sErr error
-		outPath, sErr = saveUnlocked(dir, store)
+		outPath, sErr = saveBothUnlocked(dir, store)
 		return sErr
 	})
 	return outPath, err
 }
 
-func updateLocked(explicitStateDir string, mutate func(store *Store) error) (*Store, string, error) {
+// withStore serializes import and any subsequent change with legacy writers.
+// A nil action only imports existing inline attempts.
+func withStore(explicitStateDir string, action func(string, *Store) (string, error)) (*Store, string, error) {
 	dir, err := ensureStateDir(explicitStateDir)
 	if err != nil {
 		return nil, "", err
 	}
-	var updated *Store
+	var store *Store
 	var outPath string
 	err = withDirLock(dir, func() error {
-		p := filepath.Join(dir, Filename)
-		st, _, lErr := loadFromPath(p)
-		if lErr != nil {
-			return lErr
+		var migrate bool
+		var err error
+		store, migrate, err = readStore(dir)
+		if err != nil {
+			return err
 		}
-		if mErr := mutate(st); mErr != nil {
-			return mErr
+		if migrate {
+			if _, err := savePracticeUnlocked(dir, store); err != nil {
+				return err
+			}
 		}
-		saved, sErr := saveUnlocked(dir, st)
-		if sErr != nil {
-			return sErr
+		if action != nil {
+			outPath, err = action(dir, store)
 		}
-		updated = st
-		outPath = saved
-		return nil
+		return err
 	})
-	if err != nil {
-		return nil, "", err
-	}
-	return updated, outPath, nil
+	return store, outPath, err
+}
+
+func updateLocked(explicitStateDir string, mutate func(store *Store) error) (*Store, string, error) {
+	return withStore(explicitStateDir, func(dir string, store *Store) (string, error) {
+		if err := mutate(store); err != nil {
+			return "", err
+		}
+		return saveUnlocked(dir, store)
+	})
 }
 
 func (s *Store) EnsureCourse(slug string) *CourseProgress {
@@ -365,29 +423,10 @@ func ResetCourseOrAll(stateDir, slug string) (string, error) {
 	if trimmed == "" {
 		return Save(stateDir, newEmptyStore())
 	}
-	dir, err := ensureStateDir(stateDir)
-	if err != nil {
-		return "", err
-	}
-	var outPath string
-	err = withDirLock(dir, func() error {
-		p := filepath.Join(dir, Filename)
-		st, _, lErr := loadFromPath(p)
-		if lErr != nil {
-			// If progress.json is corrupt JSON, recover cleanly to an empty store on explicit --reset.
-			if strings.Contains(lErr.Error(), "parse ") {
-				st = newEmptyStore()
-			} else {
-				return lErr
-			}
-		}
+	// A single-course reset must first load the other courses successfully.
+	_, outPath, err := withStore(stateDir, func(dir string, st *Store) (string, error) {
 		delete(st.Courses, trimmed)
-		saved, sErr := saveUnlocked(dir, st)
-		if sErr != nil {
-			return sErr
-		}
-		outPath = saved
-		return nil
+		return saveBothUnlocked(dir, st)
 	})
 	return outPath, err
 }
