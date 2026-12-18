@@ -49,6 +49,7 @@ go to [using it in a new shell](#use-it-in-a-new-shell).
         Remove-Item -LiteralPath $zip,$checks -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     }
+    Set-Alias -Name ftl -Value $ftl
     & $ftl version
     & $ftl tips 'sort song'
 }
@@ -56,14 +57,15 @@ go to [using it in a new shell](#use-it-in-a-new-shell).
 
 Look for `0.5.0-agents.1` and `windows/amd64` or `windows/arm64`, then
 **Keep the encore selected while sorting**. Its last line, `ftl example setlist`, gives you the example ID, `setlist`. The program is portable.
-The shell variable `$ftl` holds its path.
+The shell variable `$ftl` holds its path. The `ftl` alias lets you paste the short commands it prints. It takes precedence over other copies of FTL in this PowerShell session only.
 
 ### Use it in a new shell
 
-For your **own lessons**, use just the first line below to find the program. For an **agent demonstration**, open a separate PowerShell window and run the whole block. The second line puts that window’s progress in a separate folder. Close it to return to your usual profile. Looking up examples leaves course progress alone. Add `--json` for results an agent can read as data.
+For your **own lessons**, use the first two lines below to find the program. For an **agent demonstration**, open a separate PowerShell window and run the whole block. The third line puts that window’s progress in a separate folder. Close it to return to your usual profile. Looking up examples leaves course progress alone. Add `--json` for results an agent can read as data.
 
 ```powershell
 $ftl = Join-Path $env:LOCALAPPDATA 'Programs\FreeToLearn\0.5.0-agents.1\ftl.exe'
+Set-Alias -Name ftl -Value $ftl
 $env:FTL_HOME = Join-Path $env:LOCALAPPDATA 'FreeToLearn\Agent'
 & $ftl tips 'sort song' --json
 & $ftl example setlist
@@ -84,7 +86,7 @@ and the cursor stays halfway across the track. You can do this in silence.
 
 ### Give your agent its first task
 
-Paste this message into a coding assistant with access to PowerShell and a fresh working folder. A new terminal needs the two setup lines above.
+Paste this message into a coding assistant with access to PowerShell and a fresh working folder. A new PowerShell window needs the three setup lines above.
 
 > Follow the Windows steps at https://github.com/itsHabib/free-to-learn/blob/main/cli/README.md#windows
 > to install or reuse the FTL preview. Work in a new copy of the setlist
@@ -113,11 +115,36 @@ Any agent that can run commands can use the examples. In PowerShell replace
 | Read the agent guide | `ftl skill print` |
 | List the seven tools an assistant can connect to and which can write files | `ftl mcp --inspect` |
 
-`--out` creates a new folder, copies the listed files and stops. Each example
-includes an optional `node check.mjs` command for Node.js 20 or newer. Open
+`--out` creates a new folder, copies the listed files and stops. For the optional `node check.mjs` checks across all 42 examples, use [Node.js 22 or newer](https://nodejs.org/). Open
 `index.html` as well to check the interaction. Checks describe the original. A deliberate edit can change their expected results.
 
-In a new folder from `ftl example radio-dial --out dial-study`, open `workshop.html`. Give your agent just `HANDOFF.md`. Replace `tabStart`, the function in `job.js` that decides where the second slide starts, with the answer. Reload the page, choose **Your file**, and compare with **Worked version**. A line moving from 10 to 110 should start its next move at 50 after 40% and 80 after 70%. The other three workshops are `branch-posters`, `night-tram` and `moonrise` (a concert timing exercise called Encore, separate from the song player).
+In a new folder from `ftl example radio-dial --out dial-study`, open `workshop.html`. Give your agent just `HANDOFF.md`. Replace `tabStart`, the function in `job.js` that decides where the second slide starts, with the answer. Reload the page, choose **Your file**, and compare with **Worked version**. Here `node check.mjs` tests the original dial in `rule.js`. To check your new function, use the workshop. A line moving from 10 to 110 should start its next move at 50 after 40% and 80 after 70%. The other three workshops are `branch-posters`, `night-tram` and `moonrise` (a concert timing exercise called Encore, separate from the song player).
+
+<details>
+<summary>Check your tab repair from the terminal</summary>
+
+In `dial-study`, save the following as `check-tab.mjs`. It runs `rule.js` and `job.js`, so read both first. Run `node check-tab.mjs` before and after replacing `tabStart`.
+
+```js
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+
+const source = ['rule.js', 'job.js'].map(file => readFileSync(file, 'utf8')).join('\n')
+const tabStart = runInNewContext(source + '\ntabStart')
+const right = { from: 10, to: 110, start: 0, duration: 1000 }
+const left = { from: 210, to: 10, start: 300, duration: 800 }
+assert.equal(tabStart(right, 400), 50)
+assert.equal(tabStart(right, 700), 80)
+assert.equal(tabStart(left, 500), 160)
+assert.equal(tabStart(left, 100), 210)
+assert.equal(tabStart(left, 1200), 10)
+console.log('All five positions match.')
+```
+
+The starter returns 110 on the first tap. That would jump 60 pixels past the current position. A repair should print `All five positions match.` Check the movement in the browser too.
+
+</details>
 
 The optional teaching skill is a set of instructions for an assistant. Read it with `ftl skill print`. To install it for a specific assistant, run `ftl skill install --target codex`, replacing `codex` with `claude`, `cursor` or `antigravity` as needed. Check existing local changes if the installer stops.
 
@@ -171,7 +198,9 @@ mkdir -p "$HOME/.local/ftl" && (
   trap 'rm -f "$installer"' EXIT
   curl -fsSL "$base/install.sh" -o "$installer" || exit 1
   mkdir "$dir" || exit 1
-  FTL_INSTALL_DIR="$dir" sh "$installer" || { rmdir "$dir"; exit 1; }
+  trap 'rm -f "$installer"; rmdir "$dir" 2>/dev/null || :' EXIT
+  trap 'exit 1' HUP INT TERM
+  FTL_INSTALL_DIR="$dir" sh "$installer" || exit 1
 ) && export PATH="$dir:$PATH" && ftl version && ftl tips "3d label"
 ```
 
@@ -219,7 +248,9 @@ make build
 
 Use `ftl list` for the 22 embedded course packs and `ftl catalog` for all 45 entries, including browser resources. Use `ftl info agent-team` to compare the two formats. `ftl viz agent-team` draws the branch graph in your terminal.
 
-The examples and guided reading need only FTL. For the code labs, use a fresh folder and Node.js 20 or newer. Each pack has three cases. The starter intentionally fails. Read the failure, change `solution.mjs`, then repeat the last command. Leave the tests intact.
+On Windows the dashboard prints a snapshot and exits. Use the commands below for practice.
+
+The examples and guided reading need only FTL. For the code labs, use a fresh folder and [Node.js 22 or newer](https://nodejs.org/). After installing Node, open a new terminal, repeat the shell setup and run `ftl doctor`. Each pack has three cases. The starter intentionally fails. Read the failure, change `solution.mjs`, then repeat the last command. Leave the tests intact.
 
 ```sh
 ftl jam agent-team --case 1 --dir first-lab

@@ -1928,9 +1928,9 @@ type setupTarget struct {
 // the user's directory so setup output can be shared without personal paths.
 func claudePreviewCommand(goos string) string {
 	if goos == "windows" {
-		return `claude mcp add ftl -- "$env:LOCALAPPDATA\Programs\FreeToLearn\` + ftl.Version + `\ftl.exe" mcp`
+		return `claude mcp add --env "FTL_HOME=$env:LOCALAPPDATA\FreeToLearn\Agent" --transport stdio --scope local ftl -- "$env:LOCALAPPDATA\Programs\FreeToLearn\` + ftl.Version + `\ftl.exe" mcp`
 	}
-	return `claude mcp add ftl -- "$HOME/.local/ftl/` + ftl.Version + `/ftl" mcp`
+	return `claude mcp add --env "FTL_HOME=$HOME/.local/ftl/agent" --transport stdio --scope local ftl -- "$HOME/.local/ftl/` + ftl.Version + `/ftl" mcp`
 }
 
 func setupFor(target string) (setupTarget, bool) {
@@ -1941,8 +1941,8 @@ func setupFor(target string) (setupTarget, bool) {
 			Commands: []string{claudePreviewCommand(runtime.GOOS)},
 			Notes: []string{
 				"This uses the preview install location. On Windows use PowerShell. For a custom install, replace the quoted path with the full path to your executable.",
-				"If Claude can find ftl on PATH, you can use `claude mcp add ftl -- ftl mcp` instead.",
-				"To enable ftl in every project, insert --scope user after add. Verify with `claude mcp get ftl`.",
+				"The preview command keeps agent progress separate. Use `claude mcp add ftl -- ftl mcp` only if ftl is on PATH and you intend to share the default progress folder.",
+				"To enable ftl in every project, replace --scope local with --scope user. Verify with `claude mcp get ftl`.",
 			},
 		}, true
 	case "codex":

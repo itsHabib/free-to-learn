@@ -763,8 +763,8 @@ func TestToolRenderViz(t *testing.T) {
 
 func TestClaudePreviewCommand(t *testing.T) {
 	for platform, want := range map[string]string{
-		"darwin":  `claude mcp add ftl -- "$HOME/.local/ftl/` + ftl.Version + `/ftl" mcp`,
-		"windows": `claude mcp add ftl -- "$env:LOCALAPPDATA\Programs\FreeToLearn\` + ftl.Version + `\ftl.exe" mcp`,
+		"darwin":  `claude mcp add --env "FTL_HOME=$HOME/.local/ftl/agent" --transport stdio --scope local ftl -- "$HOME/.local/ftl/` + ftl.Version + `/ftl" mcp`,
+		"windows": `claude mcp add --env "FTL_HOME=$env:LOCALAPPDATA\FreeToLearn\Agent" --transport stdio --scope local ftl -- "$env:LOCALAPPDATA\Programs\FreeToLearn\` + ftl.Version + `\ftl.exe" mcp`,
 	} {
 		if got := claudePreviewCommand(platform); got != want {
 			t.Fatalf("%s preview command = %q, want %q", platform, got, want)
