@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -760,12 +761,24 @@ func TestToolRenderViz(t *testing.T) {
 
 // ---- setup & inspect ------------------------------------------------------
 
+func TestClaudePreviewCommand(t *testing.T) {
+	for platform, want := range map[string]string{
+		"darwin":  `claude mcp add ftl -- "$HOME/.local/ftl/` + ftl.Version + `/ftl" mcp`,
+		"windows": `claude mcp add ftl -- "$env:LOCALAPPDATA\Programs\FreeToLearn\` + ftl.Version + `\ftl.exe" mcp`,
+	} {
+		if got := claudePreviewCommand(platform); got != want {
+			t.Fatalf("%s preview command = %q, want %q", platform, got, want)
+		}
+	}
+}
+
 func TestFormatSetupInstructions(t *testing.T) {
 	all, err := FormatSetupInstructions("", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
+		claudePreviewCommand(runtime.GOOS),
 		"claude mcp add ftl -- ftl mcp",
 		"codex mcp add ftl -- ftl mcp",
 		"Cursor", "Antigravity", "claude_desktop_config.json",
@@ -800,7 +813,7 @@ func TestRunInspect(t *testing.T) {
 		t.Fatalf("rc=%d stderr=%s", rc, errBuf.String())
 	}
 	txt := out.String()
-	for _, want := range []string{"2024-11-05", "2025-03-26", "ftl_render_viz", "ftl_verify_workspace", "Resources (24)", "claude mcp add ftl -- ftl mcp"} {
+	for _, want := range []string{"2024-11-05", "2025-03-26", "ftl_render_viz", "ftl_verify_workspace", "Resources (24)", claudePreviewCommand(runtime.GOOS)} {
 		if !strings.Contains(txt, want) {
 			t.Fatalf("inspect output missing %q:\n%s", want, txt)
 		}
@@ -818,7 +831,7 @@ func TestRunInspect(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &m); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.Tools) != 7 || m.ResourceCount != 24 || m.Quickstart != "claude mcp add ftl -- ftl mcp" {
+	if len(m.Tools) != 7 || m.ResourceCount != 24 || m.Quickstart != claudePreviewCommand(runtime.GOOS) {
 		t.Fatalf("inspect json = %d tools, %d resources, %q", len(m.Tools), m.ResourceCount, m.Quickstart)
 	}
 

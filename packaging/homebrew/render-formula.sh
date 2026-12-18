@@ -126,7 +126,7 @@ class Ftl < Formula
     assert_match "one-file-world", output
 
     catalog_out = shell_output("#{bin}/ftl catalog")
-    assert_match "43 total Free to Learn courses", catalog_out
+    assert_match "45 total Free to Learn courses", catalog_out
 
     dash_out = shell_output("#{bin}/ftl dash --snapshot --select tiny-gpu")
     assert_match "SYSTEMS ENGINEERING STUDIO", dash_out

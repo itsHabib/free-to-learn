@@ -30,6 +30,7 @@ go to [using it in a new shell](#use-it-in-a-new-shell).
     $ftl = Join-Path $folder 'ftl.exe'
     if (Test-Path -LiteralPath $folder) { throw "Already present. Check $folder before continuing." }
     $tmp = Join-Path $env:TEMP ("ftl-" + [guid]::NewGuid().ToString())
+    $stage = "$folder-" + [guid]::NewGuid().ToString()
     $zip = "$tmp.zip"
     $checks = "$tmp.txt"
     try {
@@ -41,9 +42,12 @@ go to [using it in a new shell](#use-it-in-a-new-shell).
         })
         $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256 -ErrorAction Stop).Hash
         if ($expected.Count -ne 1 -or $actual -ne $expected[0]) { throw "Checksum failed for $name." }
-        Expand-Archive -LiteralPath $zip -DestinationPath $folder -ErrorAction Stop
+        Expand-Archive -LiteralPath $zip -DestinationPath $stage -ErrorAction Stop
+        if (!(Test-Path -LiteralPath (Join-Path $stage 'ftl.exe') -PathType Leaf)) { throw 'Missing ftl.exe.' }
+        [System.IO.Directory]::Move($stage, $folder)
     } finally {
         Remove-Item -LiteralPath $zip,$checks -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     }
     & $ftl version
     & $ftl tips 'sort song'
@@ -152,7 +156,7 @@ ftl status agent-team
 
 `ftl play git` opens a poster with two proposed edits, a new time and a balloon. In Git a branch is a name that moves as you save versions. Which branch would you start from if the second edit needs the first? Run `ftl play jobs` to try the four workshops or `ftl play agent-team` for the course. These open the website. Add `--no-open` to print a link. For the [offline course ZIP](https://freetolearn.world/courses/agent-team/Agent-team-and-Night-Owl.zip), extract the whole folder and open `Start.html`.
 
-For the terminal lesson, make your prediction and then omit `--socratic` to see the explanation. For a practice question, choose a letter and follow the printed answer command. Add `--assisted` if you had help. A wrong answer gives feedback and exit code 1. Use `ftl status agent-team` to see the current progress file and find the next unanswered question. For 12 more questions about framing an image on different screens, try `ftl practice interface-studio`.
+For the terminal lesson, make your prediction and then omit `--socratic` to see the explanation. For a practice question, choose a letter and follow the printed answer command. Add `--assisted` if you had help. A wrong answer gives feedback and exit code 1. Use `ftl status agent-team` to find the next unanswered question. FTL saves practice answers in `practice.json` and lesson and exam progress in `progress.json`. Use `ftl status agent-team --json` for both paths. Each file appears when you first save that kind of progress. For 12 more questions about framing an image on different screens, try `ftl practice interface-studio`.
 
 ## macOS and Linux
 
@@ -162,11 +166,13 @@ the archive against the release checksums. The PATH change lasts for this shell.
 ```sh
 base=https://github.com/itsHabib/free-to-learn/releases/download/v0.5.0-agents.1
 dir="$HOME/.local/ftl/0.5.0-agents.1"
-mkdir -p "$HOME/.local/ftl" && mkdir "$dir" &&
-  curl -fsSL "$base/install.sh" -o "$dir/install.sh" &&
-  FTL_INSTALL_DIR="$dir" sh "$dir/install.sh" &&
-  export PATH="$dir:$PATH" &&
-  ftl version && ftl tips "3d label"
+mkdir -p "$HOME/.local/ftl" && (
+  installer=$(mktemp) || exit 1
+  trap 'rm -f "$installer"' EXIT
+  curl -fsSL "$base/install.sh" -o "$installer" || exit 1
+  mkdir "$dir" || exit 1
+  FTL_INSTALL_DIR="$dir" sh "$installer" || { rmdir "$dir"; exit 1; }
+) && export PATH="$dir:$PATH" && ftl version && ftl tips "3d label"
 ```
 
 The install stops if that version folder already exists. To use an existing

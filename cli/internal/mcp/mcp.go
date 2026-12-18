@@ -19,6 +19,7 @@ import (
 	"io/fs"
 	"math"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -1923,13 +1924,26 @@ type setupTarget struct {
 	Notes      []string `json:"notes,omitempty"`
 }
 
+// Use the preview locations from the install guide. Let the shell expand
+// the user's directory so setup output can be shared without personal paths.
+func claudePreviewCommand(goos string) string {
+	if goos == "windows" {
+		return `claude mcp add ftl -- "$env:LOCALAPPDATA\Programs\FreeToLearn\` + ftl.Version + `\ftl.exe" mcp`
+	}
+	return `claude mcp add ftl -- "$HOME/.local/ftl/` + ftl.Version + `/ftl" mcp`
+}
+
 func setupFor(target string) (setupTarget, bool) {
 	switch target {
 	case "claude":
 		return setupTarget{
 			Target: "claude", Client: "Claude Code",
-			Commands: []string{"claude mcp add ftl -- ftl mcp", "claude mcp add --scope user ftl -- ftl mcp"},
-			Notes:    []string{"Use --scope user to enable ftl in every project; verify with `claude mcp list`."},
+			Commands: []string{claudePreviewCommand(runtime.GOOS)},
+			Notes: []string{
+				"This uses the preview install location. On Windows use PowerShell. For a custom install, replace the quoted path with the full path to your executable.",
+				"If Claude can find ftl on PATH, you can use `claude mcp add ftl -- ftl mcp` instead.",
+				"To enable ftl in every project, insert --scope user after add. Verify with `claude mcp get ftl`.",
+			},
 		}, true
 	case "codex":
 		return setupTarget{
@@ -2049,7 +2063,7 @@ func formatInspect(assets fs.FS, asJSON bool) (string, error) {
 			"resource_count":           len(resources),
 			"resources":                resources,
 			"resource_templates":       resourceTemplates(),
-			"quickstart":               "claude mcp add ftl -- ftl mcp",
+			"quickstart":               claudePreviewCommand(runtime.GOOS),
 			"setup":                    targets,
 		}, "", "  ")
 		if err != nil {
@@ -2083,7 +2097,7 @@ func formatInspect(assets fs.FS, asJSON bool) (string, error) {
 	}
 	fmt.Fprintf(&b, "\nResources (%d): ftl://catalog, ftl://skill, ftl://course/<slug> × %d\n", len(resources), len(resources)-2)
 	b.WriteString("Templates:      ftl://course/{slug}, ftl://course/{slug}/module/{number}\n\n")
-	b.WriteString("Quickstart:\n  $ claude mcp add ftl -- ftl mcp\n\n")
+	fmt.Fprintf(&b, "Quickstart for the preview install (PowerShell on Windows):\n  $ %s\n\n", claudePreviewCommand(runtime.GOOS))
 	setup, err := FormatSetupInstructions("all", false)
 	if err != nil {
 		return "", err

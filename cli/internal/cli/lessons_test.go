@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -10,6 +11,41 @@ import (
 
 	"github.com/itsHabib/free-to-learn/cli"
 )
+
+func TestStatusPracticeOnly(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Class progress")
+	t.Setenv("FTL_HOME", dir)
+	run := func(args ...string) string {
+		t.Helper()
+		var out, errs bytes.Buffer
+		if rc := Run(ftl.Assets, args, &out, &errs); rc != 0 {
+			t.Fatalf("%v returned %d: %s %s", args, rc, &errs, &out)
+		}
+		return out.String()
+	}
+	run("practice", "agent-team", "--answer", "A")
+	var paths struct {
+		Practice string `json:"practice_path"`
+		Progress string `json:"progress_path"`
+	}
+	if err := json.Unmarshal([]byte(run("status", "agent-team", "--json")), &paths); err != nil {
+		t.Fatal(err)
+	}
+	if paths.Practice != filepath.Join(dir, "practice.json") || paths.Progress != filepath.Join(dir, "progress.json") {
+		t.Fatalf("unexpected status paths: %+v", paths)
+	}
+	if _, err := os.Stat(paths.Practice); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(paths.Progress); !os.IsNotExist(err) {
+		t.Fatalf("practice alone should leave progress.json absent: %v", err)
+	}
+	for _, out := range []string{run("status", "agent-team"), run("status")} {
+		if !strings.Contains(out, paths.Practice) {
+			t.Fatalf("missing practice file in status: %s", out)
+		}
+	}
+}
 
 func TestAgentLessonLinks(t *testing.T) {
 	const base = "https://freetolearn.world/agent-team.html"

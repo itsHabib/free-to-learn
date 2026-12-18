@@ -46,8 +46,7 @@ Engine, Inside the Shot, Compiler and Optimizer, Anti-cheat Engineering (15-less
 Courier Lab and networked Lob server edition), Tiny Browser Engine, portable
 Sandbox Model, Advanced Storage, Blockchain Laboratory, Onion Routing,
 Game-Playing Agent League and Sightline.
-Canonical development remains private; this learner snapshot has one clean
-initial commit and contains no private development history.
+This repository contains the public lessons and local tools.
 
 ```sh
 git clone https://github.com/itsHabib/free-to-learn.git

@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"text/tabwriter"
@@ -771,7 +772,9 @@ func runStatus(assets fs.FS, cmdName string, args []string, stdout, stderr io.Wr
 		return 1
 	}
 
+	practicePath := filepath.Join(filepath.Dir(progPath), progress.PracticeFilename)
 	rows := make([]statusCourseRow, 0, len(packs))
+	totalPractice := 0
 	totalLearnDone := 0
 	totalLearnMax := 0
 	totalPartAPass := 0
@@ -802,6 +805,7 @@ func runStatus(assets fs.FS, cmdName string, args []string, stdout, stderr io.Wr
 			PartCCompleted:      cp.PartC.Completed,
 			Certified:           cp.Certified,
 		}
+		totalPractice += row.PracticeAttempts
 		totalLearnDone += row.LearnCompleted
 		totalLearnMax += row.LearnTotal
 		if row.PartAPassed {
@@ -821,6 +825,7 @@ func runStatus(assets fs.FS, cmdName string, args []string, stdout, stderr io.Wr
 	if *asJSON {
 		_ = writeJSON(stdout, map[string]any{
 			"progress_path":         progPath,
+			"practice_path":         practicePath,
 			"course_count":          len(rows),
 			"certified_courses":     totalCertified,
 			"learn_modules_done":    totalLearnDone,
@@ -834,7 +839,7 @@ func runStatus(assets fs.FS, cmdName string, args []string, stdout, stderr io.Wr
 		return 0
 	}
 
-	fmt.Fprintf(stdout, "=== FTL MASTERY PROGRESS (%s) ===\n\n", progPath)
+	fmt.Fprintf(stdout, "=== FTL MASTERY PROGRESS ===\nLessons and exams: %s\n\n", progPath)
 	tw := tabwriter.NewWriter(stdout, 0, 2, 2, ' ', 0)
 	fmt.Fprintf(tw, "#\tSLUG\tLEARN\tPART A\tPART B\tPART C\tSTATUS\n")
 	fmt.Fprintf(tw, "--\t----\t-----\t------\t------\t------\t------\n")
@@ -867,10 +872,10 @@ func runStatus(assets fs.FS, cmdName string, args []string, stdout, stderr io.Wr
 			r.Order, r.Slug, r.LearnCompleted, r.LearnTotal, paStr, pbStr, pcStr, stStr)
 	}
 	_ = tw.Flush()
+	if totalPractice > 0 {
+		fmt.Fprintf(stdout, "Practice answers saved: %d (separate from the exam)\nPractice file: %s\n", totalPractice, practicePath)
+	}
 	if len(rows) == 1 {
-		if n := rows[0].PracticeAttempts; n > 0 {
-			fmt.Fprintf(stdout, "Practice answers saved: %d (separate from the exam)\n", n)
-		}
 		if cmd := rows[0].PracticeNextCommand; cmd != "" {
 			fmt.Fprintf(stdout, "Next unanswered question: %s\n", cmd)
 		}
@@ -896,7 +901,7 @@ func runSkill(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	homeFlag := fsSet.String("home", "", "override home directory (for testing/sandboxes)")
 	dryRunFlag := fsSet.Bool("dry-run", false, "preview target path without writing")
 	forceFlag := fsSet.Bool("force", false, "overwrite customized SKILL.md if already present")
-	mcpFlag := fsSet.Bool("mcp", false, "print zero-config `ftl mcp` setup instructions (e.g. claude mcp add ftl -- ftl mcp)")
+	mcpFlag := fsSet.Bool("mcp", false, "print `ftl mcp` setup instructions for the selected client")
 	asJSON := fsSet.Bool("json", false, "output JSON")
 
 	skillBools := map[string]bool{"dry-run": true, "force": true, "mcp": true, "json": true}
@@ -1352,7 +1357,7 @@ Examples:
   ftl play raft-consensus-lab
   ftl play tcp-bbr-lab
   ftl play post-quantum-cryptography
-  claude mcp add ftl -- ftl mcp
+  ftl mcp --setup claude
   ftl packs --status
   ftl watch tiny-gpu
 `, ftl.Version)
