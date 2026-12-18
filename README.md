@@ -1,27 +1,41 @@
-# Free to Learn course projects
+# Free to Learn
 
-**[Install FTL on Windows](cli/README.md#windows)** · [macOS and Linux](cli/README.md#macos-and-linux) · [Browse the examples](cli/examples/README.md) · [Start a course](START-HERE.md)
+Two seats left. You get one ticket, but both seats disappear. Can you lead two AI helpers to fix the page so your friend can book the other seat?
 
-Two songs have the same title. A player that remembers only the title can
-jump to the wrong take. This example keeps the encore paused at **0:04**
-when you sort the list. Ask your agent to add a new sort without losing
-your place.
+## Start the free course in a browser
 
-[![A backyard concert player with the encore selected](cli/examples/preview/setlist.jpg)](cli/examples/setlist/README.md)
+**[Your first AI agent team](https://freetolearn.world/agent-team.html)** · [Offline course ZIP](https://freetolearn.world/courses/agent-team/Agent-team-and-Night-Owl.zip)
 
-### Try it with a coding agent
+No account or programming experience needed. For the offline version, extract the whole ZIP and open `Start.html`.
 
-> Follow the [Windows setup](https://github.com/itsHabib/free-to-learn/blob/main/cli/README.md#windows)
-> to install or reuse the FTL preview. Run `& $ftl tips "sort song"` and
-> `& $ftl example setlist`. Make a fresh copy with
-> `& $ftl example setlist --out encore-demo`. Add “Shortest first” to the copy.
-> Show me how you kept the right take and time when the order changed.
+Try [combining two edits with Git](https://freetolearn.world/agent-team.html#git). Git keeps track of saved versions. One helper adds a balloon to a poster. Another changes the time. Which edit goes missing if the cinema prints the last file it receives?
 
-The [preview release](https://github.com/itsHabib/free-to-learn/releases/tag/v0.4.2-ui.1)
-includes the examples, source, agent guides and 20 offline courses. For a
-browser alone, [get the examples ZIP](https://github.com/itsHabib/free-to-learn/releases/download/v0.4.2-ui.1/ftl_0.4.2-ui.1_examples.zip),
-extract it and open `index.html`. Try a [planetarium](cli/examples/orrery),
-a [folding puzzle](cli/examples/paper-cube) or a [cinema sign](cli/examples/marquee).
+[![The artist added a balloon, but the 9 PM print on the right has lost it](cli/examples/preview/branch-posters.jpg)](https://freetolearn.world/agent-team.html#git)
+
+In this print, the 9 PM time survived but the balloon is gone. [Try the merge](https://freetolearn.world/agent-team.html#git) to keep both edits on the poster. Use the same idea to bring the seat counter and sign back together on the ticket page.
+
+## Try a working example
+
+[Open the jumping dial](https://freetolearn.world/courses/agent-team/examples/index.html#radio-dial). Someone taps another station before the needle stops. Leave the **Second tap** slider at 400 milliseconds (400 ms). Choose **Old target**, then **Show the tap**. The needle was at 98, but the new slide starts at the old destination, 106. That skips eight units on the radio scale (8 MHz). Switch to **Live needle** to start at 98. Can you get the jump down to zero?
+
+[Browse 42 examples](https://freetolearn.world/courses/agent-team/examples/index.html) · [Download the examples ZIP](https://github.com/itsHabib/free-to-learn/releases/download/v0.5.0-agents.1/ftl_0.5.0-agents.1_examples.zip) · [Try four jobs for a coding agent](https://freetolearn.world/agent-team.html#jobs)
+
+## Install FTL
+
+Free to Learn’s local program (FTL) gives your agent working code, a short explanation and a test. Install the [0.5.0-agents.1 preview](https://github.com/itsHabib/free-to-learn/releases/tag/v0.5.0-agents.1) for the 42 working examples and 22 short courses you can run in a terminal, the window where you type commands. This early release has the new example commands.
+
+**[Windows setup](cli/README.md#windows)** · [macOS and Linux](cli/README.md#macos-and-linux) · [Connect an assistant](cli/README.md#agent-tools)
+
+### Give a coding assistant one job on Windows
+
+The radio needle and the underline on a row of tabs have the same problem. A second tap can make them jump. Ask your assistant, “Can you run Windows commands in PowerShell and edit a new practice folder here?” If it can, paste the request below. If it only chats, [open the workshop](https://freetolearn.world/courses/agent-team/examples/radio-dial/workshop.html), expand **Give one job to an agent** and copy the task into chat.
+
+> Use https://github.com/itsHabib/free-to-learn/blob/main/cli/README.md#windows to install or reuse FTL 0.5.0-agents.1 and save the program path in the PowerShell variable `$ftl`. Check the version. Use `& $ftl tips 'animation jump' --pattern` to get the short rule. Run `& $ftl example radio-dial --out dial-study` in a new location. Read the job in `dial-study/HANDOFF.md`. In the copy, change only `tabStart`, the function in `job.js` that decides where the underline starts moving again. Open `workshop.html` and choose **Your file**. The underline slides evenly from 10 to 110 pixels. At 40% and 70%, does its next move start at 50 and 80 pixels? Show me what you checked.
+
+[Find another course](START-HERE.md) · [Open the full catalog](https://freetolearn.world/#courses)
+
+<details>
+<summary>For developers who already use Git · Course source, test instructions and advanced projects</summary>
 
 ## Course source
 
@@ -125,3 +139,5 @@ Try nine interactive 60fps 3D WebGL + studio audio walkthroughs with big-picture
 - [Raytracer & BVH — Nested 3D Boxes Beat Brute Force](https://freetolearn.world/live-tutor.html?lesson=raytracer-bvh-lab)
 - [Raft Consensus — Split-Brain Minority vs Majority](https://freetolearn.world/live-tutor.html?lesson=raft-consensus-lab)
 - [TCP Congestion & BBR — Why Buffers Bloat Video Calls](https://freetolearn.world/live-tutor.html?lesson=tcp-bbr-lab)
+
+</details>

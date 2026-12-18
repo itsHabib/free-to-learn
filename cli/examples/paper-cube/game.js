@@ -1,4 +1,11 @@
 const byId = id => document.getElementById(id)
+const nearOnTop = document.querySelector('[data-fix]')
+nearOnTop.onclick = () => {
+  const correct = nearOnTop.getAttribute('aria-pressed') !== 'true'
+  nearOnTop.setAttribute('aria-pressed', String(correct))
+  byId('layers').textContent = correct ? 'A near face covers a far face again.' : 'Far faces cover near ones where they overlap. Slide to 90° to see the change.'
+  draw()
+}
 const stage = byId('stage')
 const paper = byId('paper')
 const fold = byId('fold')
@@ -30,7 +37,7 @@ function draw() {
   const angle = fold.valueAsNumber
   byId('angle').value = angle + '°'
   fold.setAttribute('aria-valuetext', angle + ' degrees')
-  const prints = projectPaper(angle, turn, tilt)
+  const prints = projectPaper(angle, turn, tilt, nearOnTop.getAttribute("aria-pressed") === "true")
   for (const { id, matrix, area } of prints) {
     const face = faces.get(id)
     face.setAttribute('transform', 'matrix(' + matrix.join(' ') + ')')
@@ -47,7 +54,7 @@ function draw() {
   const view = byId('view')
   let description = angle === 0 ? 'Flat paper.' : 'Partly folded.'
   if (angle === 90) {
-    const visible = prints.filter(face => face.area < -1e-8).map(face => face.id)
+    const visible = prints.filter(face => nearOnTop.getAttribute("aria-pressed")==="true" ? face.area < -1e-8 : face.area > 1e-8).map(face => face.id)
     description = 'The cube shows ' + visible.join(', ') + '.'
   }
   if (view.textContent !== description) view.textContent = description

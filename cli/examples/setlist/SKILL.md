@@ -5,6 +5,8 @@ description: Keep a selected item, its artwork and its playback position togethe
 
 # Keep the same take selected
 
+Select Encore in Show order, sort by title and turn **Track the take** off. The check mark now points to Solo while the player has Encore. Turn it on to fix the marker. Compare the two branches of `markedTake` in `setlist.js`. Use the stable ID in your own list.
+
 A cue sheet lists the songs to play. Two rows say “Honeybee”. Each take has
 a permanent ID. The encore is `moon`, even when a sort moves it to another row.
 

@@ -17,3 +17,7 @@ Draw each picture once. The SVG `use` element repeats it on the paper
 and on the matching button. Keep the name beside each small picture and
 the dashed border on the pick, even if the picture turns upside down.
 Check a partly folded state as well as both ends of the slider.
+
+## Compare the drawing order
+
+Fold to 90°. Turn **Near faces on top** off, then back on. The same cube seems to change its pictures. The last shape drawn gets the tap where two shapes overlap. In `fold.js` the final line of `projectPaper` reverses the order for the broken view. Keep the near face on top when borrowing the effect.

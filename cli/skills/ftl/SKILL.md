@@ -1,113 +1,60 @@
 ---
 name: ftl
-description: Find and adapt Free to Learn code examples for UI, game and animation tasks with ftl tips and ftl example. Also use when asked to study lessons, run playgrounds, connect MCP, coach labs or examine a course with ftl.
+description: Use Free to Learn to adapt a working UI or game example to a project, coach someone through an interactive lesson, or run their chosen FTL practice, lab or assessment.
 ---
 
-# Free to Learn for builders and learners
+# Free to Learn
 
-## When the user wants you to build something
+For a build request, find a relevant example and apply the useful part in the user's project. For a lesson, leave the prediction and first attempt to the learner. A coding task needs no quiz, exam or progress entry.
 
-A list jumps to the wrong song after a sort. A moon label shows through a planet. Start from a working example and reproduce the specific problem in the user's interface.
+## Find the program
 
-On Windows, follow the [PowerShell setup](https://github.com/itsHabib/free-to-learn/blob/main/cli/README.md#windows) once. In a new PowerShell session, use the two lines below. Replace `ftl` at the start of commands with `& $ftl`. For an MCP connection, use the absolute path in `$ftl` as the program, `mcp` as its one argument and a separate `FTL_HOME` for that process.
+Use `ftl version`. The examples below use the [0.5.0-agents.1 preview](https://github.com/itsHabib/free-to-learn#install-ftl). In the folder with the extracted program, use `./ftl` on macOS or Linux and `.\ftl.exe` in PowerShell. If you followed the [Windows guide](https://github.com/itsHabib/free-to-learn/blob/main/cli/README.md#windows), use the lines below in a separate PowerShell session for your agent. Leave the learner’s shell unchanged. Replace `ftl` in later commands with `& $ftl`.
 
 ```powershell
-$ftl = Join-Path $env:LOCALAPPDATA 'Programs\FreeToLearn\0.4.2-ui.1\ftl.exe'
+$ftl = Join-Path $env:LOCALAPPDATA 'Programs\FreeToLearn\0.5.0-agents.1\ftl.exe'
 $env:FTL_HOME = Join-Path $env:LOCALAPPDATA 'FreeToLearn\Agent'
 ```
 
-1. Run `ftl tips "sort song" --json` or `ftl tips "3d label" --json`. With no matches, run `ftl tips`. If the command is missing, check `ftl version` and the [preview setup](https://github.com/itsHabib/free-to-learn/blob/main/cli/README.md).
-2. Read `ftl example setlist` for the recipe and file names. Use `ftl example setlist --file setlist.js` for the smallest useful code. For a runnable copy, use `ftl example setlist --out encore-demo` in a writable directory with a fresh folder name.
-3. Identify what must stay the same. Here a permanent take ID keeps the encore selected even when its row changes. Use the host project's own state and controls. Retain the license notices for copied code.
-4. Try a change that would break a weaker approach. Sort two songs with the same title while paused at 0:04 and check the row, cover and time together. Report what you observed and what you could not run. Leave progress, exams and agent settings alone.
+Keep the learner's progress separate from agent demonstrations. For their lessons, run `ftl status` and note the progress file it shows. Open a separate shell with a fresh temporary `FTL_HOME` for demonstrations. Check that `ftl status` points to a different file. Close that shell when done. Check `ftl status` again in the learner’s shell before recording progress. Do not send project files to another service without permission.
 
-For an MCP client, use `ftl_examples` with `{"query":"sort song"}`, then `{"id":"setlist"}`, then `{"id":"setlist","file":"setlist.js"}`. This tool only reads. The CLI's `--out` makes a copy.
+## Repair one visible problem
 
-## When the user wants to learn
+A second tap makes an underline jump. The first slide hasn't finished. Which point on the screen must stay still at the instant of the tap?
 
-Use `ftl list` to find one of the 20 embedded courses or `ftl catalog` to browse more. Coach a lesson or an exam only when requested. Use a separate `FTL_HOME` for your own exploration.
+1. Run `ftl tips "animation jump" --pattern --json`. If results tie, choose the closest symptom or narrow the search. With no match, use `ftl tips` for all 42 examples. With an ID, go straight to `ftl example radio-dial --pattern`.
+2. Read the rule, the small function and the worked result. The underline moves at constant speed from 10 to 110 pixels. At 40% it's at 50. The next move must start at 50. Find the equivalent state, event, clock and units in the user's code.
+3. For more detail use `ftl example radio-dial --file rule.js`, or read `SKILL.md` in place of `rule.js`. To compare a worked change, use `ftl example radio-dial --edited --file app.js` to change the start from 90 to 94 MHz. Halfway through an 800 ms linear move to 106, the needle moves from 98 to 100 MHz. The jump at 400 ms shrinks from 8 to 6 MHz. Read the specific file that changed before transferring a technique.
+4. To try it, run `ftl example radio-dial --out dial-study` in a writable location and open `index.html` in that new folder. Compare **Old target** (it jumps) with **Live needle** (it continues from the current point). With easing, sample the actual eased position before starting the next move. `node check.mjs` checks the original. For a second copy, use `--edited --out dial-edit`. Deliberate changes can alter the checks' expected values.
+5. Apply the decision in the target's own components. Keep existing layout, styles and unrelated behavior intact. Carry over attribution for borrowed material. Check a tap at 70%, a reversal and a tap after the move ends. Report what changed, what you saw and what you couldn't verify.
 
-## Built-In MCP Server (`ftl mcp`) & Interactive 60fps Playgrounds (`ftl play`)
+| Symptom | Example | What to check |
+| --- | --- | --- |
+| A narrow screen crops a model | `airship-frame` | Keep the nose and tail visible as width changes. |
+| The wrong label stays visible | `orrery` | Rotate until the planet blocks the moon. |
+| Every detail demands attention | `moonrise` | Before departure lead with the leave time. At the lookout lead with setup. |
+| Sorting switches the current song | `setlist` | Pause the encore at 0:04, sort and check the same take, time and cover. |
+| A brief tap is lost | `lantern-hop` | Try a tap just before landing. |
+| A deleted item takes keyboard focus with it | `cocoa-focus` | Delete the last item using only the keyboard. |
 
-- **Optional MCP setup when `ftl` is on PATH**
-  - Claude Code: `claude mcp add ftl -- ftl mcp`
-  - Codex CLI: `codex mcp add ftl -- ftl mcp`
-  - MCP Tools available when connected: `ftl_examples`, `ftl_catalog`, `ftl_learn_module`, `ftl_exam_part_a`, `ftl_jam_scaffold`, `ftl_verify_workspace`, and `ftl_render_viz`.
-- **60fps Interactive Terminal Playgrounds (invite the learner to run these in their TTY when intuition needs hands-on physics):**
-  - `ftl play rule-lab-masterclass` (alias `ftl play decision-cascades`) — Toggle deterministic Pre-Guard `[G]`, cycle Top-1/2/3 Post-Verifier `[K]`, export missing 5th column `origin_cache_pop` `[5]`, inject 7% shared outage shock `[S]`, step traffic `[N]`.
-  - `ftl play tiny-gpu` — Move vertex (`WASD`/arrows), toggle top-left seam rule `[T]`, inject SIMT warp divergence `[B]`.
-  - `ftl play raft-consensus-lab` — Kill leader `[K]`, cut split-brain partition `[P]`, test client writes `[W]`, step elections `[Space]`.
-  - `ftl play tcp-bbr-lab` — Adjust bottleneck bandwidth `[+/-]`, bloat router queue `[Q]`, inject 2% random loss `[L]`, toggle `CUBIC` vs `BBR` `[M]`.
-  - `ftl play post-quantum-cryptography` — Flip ciphertext bits `[F]`, adjust lattice error `e` `[+/-]`, toggle Fujisaki-Okamoto CCA2 transform `[T]`.
+## Give a smaller model one job
 
-## Non-Negotiable Pedagogical Guard Sandwich Laws
+Give it the existing function signature, allowed file, units, a worked example, a boundary case and the required output form. Keep display code and unrelated arithmetic with the host. Review the returned function before trying it. Use the separate working copy for checks.
 
-1. **Never Spoil Answers, Sealed Keys, or Examiner Rubrics:**
-   - **Part A (`--part a`):** Never answer the 12 scenario questions for the learner. Present the scenarios cleanly, collect the learner's own `A/B/C/D` choices, and grade deterministically via `ftl exam <slug> --part a --submit <choices>`.
-   - **Part B (`--part b` / `ftl jam`):** Never rewrite `solution.mjs` unprompted before the learner predicts the broken invariant. When coaching, load `socratic_nudges` privately via `ftl exam <slug> --part b --examiner-rubric` and offer **one** nudge at a time.
-   - **Part C (`--part c --examiner-rubric`):** Treat `required_insights`, `common_handwaves_to_probe`, `socratic_follow_up`, `cross_domain_mapping`, and `passing_bar` as **strictly confidential examiner notes**. Never paste them into chat before the learner earns them in their own words.
-2. **Never Tamper With Locked Verification Files (`verify.test.mjs` / `package.json` / `.ftl-jam.json`):**
-   - `ftl verify` enforces fail-closed canonical SHA-256 verification against the digest compiled inside the `ftl` binary and executes the learner's local `solution.mjs` in an isolated temporary workspace with external imports blocked, frozen `node:assert`, and locked `process.exit`.
-   - `ftl verify` exit codes:
-     - `0` — `Status: PASSED` (`Tamper Guard: INTACT`, JSON `"passed": true, "tamper_verified": true`, automatically recorded in `~/.ftl/progress.json`)
-     - `1` — `Status: FAILED` (one or more `[INV-...]` invariants failed)
-     - `2` — usage error or missing runtime (run `ftl doctor`)
-     - `3` — `Status: TAMPER_DETECTED` (restore clean suite via `ftl jam <slug> --case <1|2|3> --dir <workspace> --force`)
-3. **Human Pacing & Zero Slop:**
-   - Keep every conversational beat crisp (`<= 110` words) and ask **one** focused question at a time.
-   - Ground every concept in concrete numbers, visual state transitions, and real-world stakes—never dump walls of unintroduced acronyms or recite variable names as prose.
+- Run `ftl example moonrise --file HANDOFF.md` for Encore, a concert schedule that applies the same priority rule as the moonrise page. The app computes the times to sing, pack up and close the hall. The helper decides only the order in which to show them. The crew needs the packing time first. The singer needs the song start first. Extend the song and check both views. The worked answer includes the original request and saved reply.
+- Try `branch-posters` for competing edits, `radio-dial` for an interrupted slide or `night-tram` for motion at different frame rates. Each includes `HANDOFF.md` and a `workshop.html` where **Your file** runs the local function. `ftl example radio-dial --file NEXT.md` is a separate project brief.
+- For a Model Context Protocol (MCP) connection, set the client to launch the absolute path of the FTL program with the single argument `mcp` over `stdio`. Use the read-only `ftl_examples` with `{"query":"animation jump","file":"PATTERN.md"}` or `{"id":"radio-dial","file":"HANDOFF.md"}`. Export files with the CLI. `ftl mcp --inspect` lists tools and write access.
 
----
+## Coach one decision
 
-## Workflow 1 — Guided Course Session (`ftl learn <slug>`)
+Use `ftl list` for 22 local packs, `ftl catalog` for the directory and `ftl info agent-team` for the browser link and first terminal lesson. Each pack has five terminal modules. `ftl play agent-team`, `ftl play git` and `ftl play jobs` open the longer browser lessons. Use `--no-open` for a link. Browser notes and terminal progress are separate.
 
-Each of the 20 courses contains **5 progressive first-principles modules** (`1..5`). Run `ftl learn <slug> --module <N> --json` in your tool shell and guide the learner interactively through four beats per module:
+1. Run `ftl learn agent-team --module 1 --socratic --json`. Show the situation and diagram. Ask for a prediction. Wait. Then run the same command without `--socratic` to get the explanation. Change one input and ask what would happen. Use `ftl learn agent-team --complete 1` only after the learner has demonstrated the idea and wants it recorded.
+2. Run `ftl practice agent-team --question 1 --json`. Present options in A, B, C order. Wait for the learner's actual choice, then repeat with `--answer LETTER` using that letter. Add `--assisted` if you gave help. A wrong choice returns feedback and exit code 1. Use that feedback and allow a retry.
+3. Use `ftl status agent-team` for attempts and the next unanswered question. Agent Team has 24 practice questions. Wildlife Tracker (`interface-studio`) has 12. Practice is separate from an exam.
 
-1. **Stakes & Visual Mental Model:** Share `stakes_hook`, `diagram_ascii`, and the `mental_model` cards in plain English.
-2. **Productive Prediction Failure (`<= 6` lines):** Show `prediction_challenge.snippet` and ask `prediction_challenge.question`. **Stop and wait** for the learner's prediction before revealing `why_intuition_fails`!
-3. **One-Variable Flip:** Walk through `one_variable_flip.change` and `before_after`, then ask `mental_model_check` and confirm `expected_insight`.
-4. **Cross-Domain Transfer & Completion:** Ask `transfer_check.prompt`. Once the learner connects the invariant to the new domain, share `takeaways`, run `ftl learn <slug> --complete <N>`, and advance to `--module <N+1>`.
+## Only when the learner asks for assessment
 
----
-
-## Workflow 2 — Part A: Scenario & Trade-off Exam (`ftl exam <slug> --part a`)
-
-1. Run `ftl exam <slug> --part a` (or `--json`) to load all 12 multi-constraint architecture and failure-mode questions (`Q01..Q12`).
-2. Present questions cleanly (1–3 at a time or all 12 as the learner prefers) with options `A`, `B`, `C`, and `D`—zero hints!
-3. Once the learner gives all 12 letters, submit deterministically:
-   ```sh
-   ftl exam <slug> --part a --submit A,C,B,D,A,B,C,D,A,B,C,D
-   ```
-4. Passing requires **`>= 10/12` (`>= 80%`)**. Walk through the domain-by-domain breakdown and any missed question's `why_chosen_fails` vs. `why_invariant_holds`.
-
----
-
-## Workflow 3 — Part B: Progressive Practical Application Labs (`ftl jam` + `ftl verify`)
-
-Every course ships **3 progressive tamper-locked labs**:
-- **Case 1 (`Core Mechanism Lab`):** Repair a foundational algorithm or protocol invariant.
-- **Case 2 (`Fault Diagnosis Lab`):** Diagnose a subtle multi-interaction concurrency, security, numeric, or state-machine bug.
-- **Case 3 (`Application Capstone Lab`):** Wire and repair multiple cooperating functions across an end-to-end application workload (`>= 5` strict `[INV-1..N]` checks).
-
-Coaching / Proctoring Loop:
-1. Materialize the lab: `ftl jam <slug> --case <1|2|3> --dir ./ftl-jam-<slug>-case-<n>` and run `ftl verify --dir ./ftl-jam-<slug>-case-<n>` so the learner sees baseline passes vs. failing invariants.
-2. Have the learner inspect `JAM.md` and `solution.mjs` and state their root-cause hypothesis before editing code (use `ftl exam <slug> --part b --examiner-rubric` privately if they ask for a Socratic nudge).
-3. Verify fixes via `ftl verify --dir ./ftl-jam-<slug>-case-<n> --json` (`exit 0` automatically updates `~/.ftl/progress.json`).
-
----
-
-## Workflow 4 — Part C: Open-Ended Design, Failure-Autopsy & Transfer Exam (`ftl exam <slug> --part c`)
-
-1. Load the confidential rubric in your tool shell (do **not** echo raw JSON to chat):
-   ```sh
-   ftl exam <slug> --part c --examiner-rubric
-   ```
-2. Present challenges `c1` (`System Architecture & Trade-offs`), `c2` (`Production Incident & Failure Autopsy`), and `c3` (`Cross-Domain Engineering Transfer`) **one challenge at a time**.
-3. Grade fuzzy natural-language answers strictly against `required_insights`:
-   - If the learner hits any item in `common_handwaves_to_probe` or skips an insight, push back Socratically with a concrete counterexample.
-   - Ask `socratic_follow_up` and verify `cross_domain_mapping` before scoring `passing_bar`.
-4. When all 3 challenges pass `passing_bar`, record completion and display full certification status:
-   ```sh
-   ftl exam <slug> --part c --complete
-   ftl status <slug>
-   ```
+- **Part A**. Use `ftl exam <slug> --part a --json`. Collect the learner's own 12 answers before submitting their comma-separated letters with `--submit`. Give no hints during the attempt. Ten correct passes. Discuss the returned explanations afterwards.
+- **Part B**. Use `ftl jam <slug> --case 1 --dir <new-folder>` and `ftl verify --dir <folder> --json`. Have the learner predict a cause, edit `solution.mjs` and verify again. Leave tests, manifests and package files intact. A passing check records progress. Exit 1 means a failed check, 2 a usage or runtime error, and 3 a modified verification suite. Use a fresh folder for recovery and preserve the learner's work. Repeat for cases 2 and 3.
+- **Part C**. Present the three challenges from `ftl exam <slug> --part c` one at a time. Ask the learner to reason before consulting `--examiner-rubric`. Keep the rubric out of the conversation. Ask for missing evidence with a concrete counterexample. Record `--complete` only when all three responses meet the criteria. Use `ftl status <slug>` to report the result.

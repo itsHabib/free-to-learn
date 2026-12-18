@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The last train · Free to Learn</title>
+  <style>
+* { box-sizing: border-box }
+:root { color-scheme: dark; --ink: #fff2db; --line: #564665; --mint: #adffee; --night: #121022 }
+body { margin: 0; background: var(--night); color: var(--ink); font: 17px/1.5 system-ui,sans-serif }
+main { max-width: 1240px; margin: auto; padding: clamp(18px,4vw,54px) }
+header { display: flex; align-items: center; justify-content: space-between; gap: 26px; margin: 0 0 28px }
+h1,h2,p { margin: 0 }
+h1 { font: 400 clamp(48px,6.5vw,86px)/1.05 Georgia,serif; letter-spacing: -.055em; color: #ffd18e }
+header p { max-width: 47ch }
+.demo { display: grid; grid-template-columns: minmax(0,2.15fr) minmax(305px,1fr); gap: clamp(22px,3.5vw,44px) }
+[data-scene] svg { width: 100%; display: block; border-radius: 8px }
+.playback, .rates, .pair, .stall { display: flex; align-items: center; gap: 12px }
+.playback { margin-top: 16px }
+#stamp { font: 16px ui-monospace,monospace; white-space: nowrap }
+button, input { margin: 0; color: inherit; font: inherit; cursor: pointer; accent-color: var(--mint) }
+button { min-height: 46px; border-radius: 6px; background: transparent; border: 1px solid #afa1c7; font-size: 16px; font-weight: 640 }
+button:hover { border-color: var(--mint); box-shadow: inset 0 0 0 1px var(--mint) }
+:focus-visible { outline: 3px solid #ffc46e; outline-offset: 4px }
+[aria-pressed=true], #play { background: var(--mint); color: var(--night); border-color: var(--mint) }
+#time { width: 100%; min-height: 38px; min-width: 0 }
+#play { min-width: 95px }
+h2 { font-size: 17px; font-weight: 570 }
+.options { align-self: center }
+.rates, .pair { margin: 12px 0 22px }
+.rates button, .pair button { flex: 1 }
+.stall { min-height: 44px; cursor: pointer }
+#stall { height: 22px; width: 22px; flex-shrink: 0 }
+[role=status] { border-top: 1px solid var(--line); margin-top: 16px; padding: 20px 0 0; font-variant-numeric: tabular-nums }
+#position { display: block; color: #ffd18e; font: 400 clamp(32px,3vw,42px)/1 Georgia,serif; letter-spacing: -.03em; margin-bottom: 14px }
+.notes { border-top: 1px solid var(--line); margin: 28px 0 18px; padding: 24px 0 10px; display: grid; grid-template-columns: 1fr 1.3fr 1.3fr; gap: 28px }
+.notes h2 { font: 30px/1.1 Georgia,serif; color: #ffd18e; letter-spacing: -.04em }
+@media (max-width: 930px) {
+  main { max-width: 740px }
+  header { display: block; margin-bottom: 20px }
+  header p { max-width: none; margin-top: 12px }
+  .notes,.demo { grid-template-columns: minmax(0,1fr); gap: 18px }
+  .rates, .pair { margin: 10px 0 16px }
+}
+@media (max-width: 530px) {
+  body { font-size: 16px }
+  .playback { display: grid; grid-template-columns: auto 1fr auto; gap: 0 14px; margin-top: 12px }
+  #play { grid-row: 1 / 3; min-width: 82px }
+  #time { grid-row: 2; grid-column: 2 / 4; min-height: 32px }
+  .rates, .pair { gap: 8px }
+}
+
+</style>
+
+
+</head>
+<body>
+<main>
+  <header>
+    <h1>The last train</h1>
+    <p>In your two-second animation preview, the train falls behind its time marker. Switch to <b>Elapsed time</b> and check whether the headlight meets the line.</p>
+  </header>
+  <div class="demo">
+    <section aria-label="Animation preview">
+      <div data-scene role="img" aria-label="A train crosses a city at dusk. The dashed line marks where the headlight should be.">
+        <svg viewBox="0 0 800 500" aria-hidden="true">
+          <defs>
+            <linearGradient id="sky" x2="0" y2="1">
+              <stop stop-color="#161642"/><stop offset=".28" stop-color="#56367e"/>
+              <stop offset=".52" stop-color="#e36183"/><stop offset=".69" stop-color="#ff9d68"/><stop offset="1" stop-color="#632f68"/>
+            </linearGradient>
+            <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff7c6"/><stop offset=".66" stop-color="#ffbf69"/><stop offset="1" stop-color="#fd6859"/></linearGradient>
+            <linearGradient id="car" x2="0" y2="1"><stop stop-color="#fff5cf"/><stop offset="1" stop-color="#e49969"/></linearGradient>
+            <radialGradient id="halo"><stop stop-color="#ffa845" stop-opacity=".75"/><stop offset="1" stop-color="#e27a60" stop-opacity="0"/></radialGradient>
+            <radialGradient id="lamp"><stop stop-color="#fffdcd"/><stop offset=".4" stop-color="#fe9b48" stop-opacity=".6"/><stop offset="1" stop-color="#ff6a1b" stop-opacity="0"/></radialGradient>
+            <pattern id="truss" width="104" height="60" patternUnits="userSpaceOnUse" y="352">
+              <path d="M0 0L52 51L104 0H0M0 53H104" stroke="#161430" fill="none" stroke-width="10"/>
+              <path d="M0 5L52 54L104 5" stroke="#5a3a63" fill="none" stroke-width="2"/>
+            </pattern>
+            <g id="carriage">
+              <path d="M0 -52H74L81 -48V-6H0Z" fill="url(#car)"/>
+              <path d="M0 -46H81V-21H0Z" fill="#ab3038"/>
+              <path d="M0 -15H81V-10H0Z" fill="#9a293d"/>
+              <path d="M12 -56H58L63 -52H10Z" fill="#30244b"/>
+              <path d="M4 -47H19V-7H4Z" fill="#5d2b4c"/>
+              <g fill="#ffdf8a" stroke="#472043" stroke-width="2">
+                <rect x="7" y="-42" width="9" height="16" rx="2"/>
+                <rect x="24" y="-42" width="14" height="16" rx="3"/>
+                <rect x="43" y="-42" width="14" height="16" rx="3"/>
+                <rect x="62" y="-42" width="14" height="16" rx="3"/>
+              </g>
+              <path d="M27 -28v-5h4v-4h5v10M49 -28h7v-7h-4v-3h-3Z" fill="#a9554d"/>
+              <path d="M0 -7H81" stroke="#2a1d39" stroke-width="5"/>
+              <circle cx="11" cy="-6" r="6" fill="#19122d"/><circle cx="65" cy="-6" r="6" fill="#19122d"/>
+            </g>
+          </defs>
+          <rect width="800" height="500" fill="url(#sky)"/>
+          <g id="stars" fill="#fffadc"></g>
+          <circle cx="554" cy="193" r="237" fill="url(#halo)"/>
+          <circle cx="554" cy="193" r="115" fill="url(#sun)"/>
+          <path d="M0 174L97 164L253 165L411 169L177 174ZM345 144L437 138L577 143ZM466 210L655 197L732 201L800 205L664 205L630 212ZM0 119L60 115L77 110L175 114L133 117Z" fill="#e18799" opacity=".55"/>
+          <path d="M0 248L83 205L116 215L190 193L240 223L270 206L324 227L354 210L424 237L526 209L559 225L608 216L731 173L800 192V385H0Z" fill="#a05179"/>
+          <path d="M0 244L49 221L156 262L259 234L334 263L395 242L430 258L491 240L588 270L671 235L756 217L800 233V374H0Z" fill="#623c78"/>
+          <g id="far"></g>
+          <g stroke="#352758" fill="none" stroke-width="5">
+            <path d="M249 312L276 154L308 312M264 223H289M258 248H296M253 276H301M276 163V96"/>
+            <path d="M268 179L288 223L258 248L301 276L249 312M285 188L264 223L296 248L253 276L308 312" stroke-width="2"/>
+          </g>
+          <path d="M264 167H289V181H264Z" fill="#ff9d63" stroke="#352758" stroke-width="5"/>
+          <circle cx="276" cy="95" r="4" fill="#ff7b6f"/>
+          <g id="middle"></g>
+          <g id="near"></g>
+          <path d="M0 447L88 435L90 416L129 410L151 440L249 438L276 467L441 453L508 426L545 419L574 444L704 412L800 398V500H0Z" fill="#13142d"/>
+          <g stroke="#201734" fill="none">
+            <path d="M69 345V123M36 150H138M39 174H108M66 183L132 150M759 345V111M687 148H779M720 175H786M753 191L708 149" stroke-width="8"/>
+            <path d="M-20 140Q10 150 66 150Q425 251 759 147L811 132M-5 175Q24 177 70 175Q390 266 759 175L809 159" stroke-width="3"/>
+          </g>
+          <path d="M0 348H800V407H0Z" fill="url(#truss)"/>
+          <path d="M0 342H800V356H0ZM114 399H170V500H126ZM636 400H687L674 500H644Z" fill="#13142d"/>
+          <path d="M0 343H800" stroke="#f7af7a" stroke-width="3"/>
+          <path d="M0 404H800" stroke="#13132f" stroke-width="8"/>
+          <g id="train">
+            <use href="#carriage" x="-192"/><use href="#carriage" x="-108"/>
+            <path d="M-30 -52Q-8 -52 -3 -32L2 -13Q1 -5 -12 -5H-30Z" fill="url(#car)"/>
+            <path d="M-32 -46H-15Q-8 -44 -2 -21H-32Z" fill="#ab3038"/>
+            <path d="M-20 -43H-13L-5 -26H-20Z" fill="#282544"/>
+            <path d="M-30 -15H-3V-10H-30Z" fill="#a53539"/>
+            <circle cy="-17" r="34" fill="url(#lamp)"/>
+            <circle cy="-17" r="6" fill="#ffffd3"/>
+          </g>
+          <g id="marker">
+            <path d="M0 98V310M0 340V451" stroke="#171831" stroke-width="7" stroke-dasharray="12 6"/>
+            <path d="M0 98V310M0 340V451" stroke="#adffee" stroke-width="4" stroke-dasharray="12 6"/>
+            <circle cy="326" r="12" fill="none" stroke="#151732" stroke-width="7"/>
+            <circle cy="326" r="12" fill="none" stroke="#adffee" stroke-width="4"/>
+            <path d="M-62 36H62V85H12L0 99L-12 85H-62Z" fill="#adffee"/>
+            <text id="clock" text-anchor="middle" fill="#11183b" font-family="Helvetica,Arial,sans-serif" font-weight="bold" font-size="33" y="72"></text>
+          </g>
+        </svg>
+      </div>
+      <div class="playback">
+        <button id="play">Replay</button>
+        <label for="time">Time</label>
+        <input type="range" min="0" max="2000" step="10" value="1000" id="time">
+        <span id="stamp"></span>
+      </div>
+    </section>
+    <section class="options" aria-label="Preview settings">
+      <h2>Move the train by</h2>
+      <div class="pair">
+        <button id="frames" aria-pressed="true">Frame count</button>
+        <button id="elapsed" data-fix aria-pressed="false">Elapsed time</button>
+      </div>
+      <h2>Frames per second</h2>
+      <div class="rates">
+        <button data-rate="30" aria-pressed="true">30</button>
+        <button data-rate="60" aria-pressed="false">60</button>
+        <button data-rate="120" aria-pressed="false">120</button>
+      </div>
+      <label class="stall"><input type="checkbox" id="stall"> Skip frames from 0.6 to 0.9 s</label>
+      <div role="status">
+        <strong id="position"></strong>
+        <p id="count"></p>
+      </div>
+    </section>
+  </div>
+  <section class="notes">
+    <h2>Lose a few frames</h2>
+    <p>Set Time to 1.00 s. Choose <b>Frame count</b> and 60 frames per second. The code expects <span id="assumed"></span> frames each second for two seconds, so it divides the trip into <span id="steps"></span> steps. What happens if you check <b>Skip frames</b>?</p>
+    <p>Leave the box checked and switch to <b>Elapsed time</b>. Set Time to 0.80 s. The last frame still reads 0.58 s, with 29.2% of the trip complete. At 0.90 s drawing resumes. Dividing 0.90 by two puts the train at 45%, back on the marker.</p>
+  </section>
+</main>
+<script>
+// rule.js
+// One ideal callback for each delivered frame, starting one interval after zero.
+const duration = 2000
+const assumedRate = 30
+
+function progress(frames, elapsed, byTime) {
+  const milliseconds = byTime ? elapsed : frames * 1000 / assumedRate
+  return Math.max(0, Math.min(1, milliseconds / duration))
+}
+
+// The demo simulates 30, 60 or 120 callbacks per second. A stall drops all
+// callbacks from 600 ms up to, but excluding, the callback at 900 ms.
+function preview(clock, rate, stall, byTime) {
+  const at = Math.floor(clock * rate / 1000)
+  const first = 0.6 * rate
+  const resume = 0.9 * rate
+  const lost = stall ? Math.max(0, Math.min(at + 1, resume) - first) : 0
+  const last = stall && at >= first && at < resume ? first - 1 : at
+  const frames = at - lost
+  const timestamp = last * 1000 / rate
+  return {
+    frames,
+    timestamp,
+    train: progress(frames, timestamp, byTime),
+    marker: progress(0, clock, true)
+  }
+}
+
+</script>
+<script>
+// app.js
+const $ = id => document.getElementById(id)
+const time = $('time')
+const play = $('play')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const seconds = ms => (ms / 1000).toFixed(2) + ' s'
+const percent = n => Number((100 * n).toFixed(1)) + '%'
+const x = fraction => 204 + fraction * 522
+let rate = 30
+let byTime = false
+let paused, animation
+$('assumed').textContent = assumedRate
+$('steps').textContent = assumedRate * duration / 1000
+
+// A repeatable skyline keeps the scenery identical across comparisons.
+let seed = 1889
+function random() {
+  seed = seed * 16807 % 2147483647
+  return seed / 2147483647
+}
+
+function buildings(id, base, height, shade, light) {
+  let spans = ''
+  for (let left = -5; left < 800;) {
+    const width = Math.round(20 + random() * 50)
+    const top = Math.round(base - (0.4 + random() * 0.6) * height)
+    spans += '<rect x="' + left + '" y="' + top + '" width="' + width + '" height="' + (500 - top) + '"/>'
+    spans += '<rect x="' + (left + 4) + '" y="' + (top - 7) + '" width="' + (width / 2) + '" height="10"/>'
+    spans += windows(left, top, width, base, light)
+    left += width - 1
+  }
+  $(id).setAttribute('fill', shade)
+  $(id).innerHTML = spans
+}
+
+function windows(left, top, width, base, color) {
+  let lights = ''
+  for (let row = top + 7; row < base; row += 12) {
+    for (let column = left + 6; column < left + width - 5; column += 10) {
+      if (random() < 0.33) lights += '<rect x="' + column + '" y="' + row + '" width="5" height="4" fill="' + color + '"/>'
+    }
+  }
+  return lights
+}
+
+$('stars').innerHTML = Array.from({ length: 80 }, () =>
+  '<circle cx="' + random() * 800 + '" cy="' + random() * 142 + '" r="' + (random() + 0.5) + '"/>'
+).join('')
+buildings('far', 330, 123, '#654075', '#ec8991')
+buildings('middle', 372, 144, '#392b60', '#ffb083')
+buildings('near', 471, 148, '#261d43', '#ca6784')
+
+function draw() {
+  const now = +time.value
+  const { marker, train, frames, timestamp } = preview(now, rate, $('stall').checked, byTime)
+  $('train').setAttribute('transform', 'translate(' + x(train) + ' 343)')
+  $('marker').setAttribute('transform', 'translate(' + x(marker) + ')')
+  $('stamp').textContent = $('clock').textContent = seconds(now)
+  $('position').textContent = percent(train) + ' of the trip'
+  const detail = 'Marker at ' + percent(marker) + '. ' + frames + ' frames drawn. Last frame at ' + seconds(timestamp) + '.'
+  $('count').textContent = detail
+  time.setAttribute('aria-valuetext', seconds(now) + ', train at ' + percent(train))
+  document.querySelector('[data-scene]').setAttribute('aria-label', 'Train at ' + percent(train) + '. ' + detail)
+}
+
+function configure(clock, fps) {
+  stop()
+  byTime = clock
+  rate = fps
+  $('frames').setAttribute('aria-pressed', !byTime)
+  $('elapsed').setAttribute('aria-pressed', byTime)
+  for (const button of document.querySelectorAll('[data-rate]')) {
+    button.setAttribute('aria-pressed', +button.dataset.rate === rate)
+  }
+  draw()
+}
+
+function stop(resume = false) {
+  cancelAnimationFrame(animation)
+  animation = null
+  paused = resume && +time.value < +time.max
+  play.textContent = reduced.matches ? 'Step' : paused ? 'Resume' : 'Replay'
+  $('count').parentElement.setAttribute('aria-live', 'polite')
+}
+
+function replay() {
+  if (animation) return stop(true)
+  if (reduced.matches) {
+    time.value = +time.value >= +time.max ? 0 : +time.value + 100
+    return draw()
+  }
+  const offset = paused ? +time.value : 0
+  const start = performance.now()
+  play.textContent = 'Pause'
+  $('count').parentElement.setAttribute('aria-live', 'off')
+  function tick(stamp) {
+    time.value = offset + stamp - start
+    draw()
+    if (+time.value >= +time.max) return stop()
+    animation = requestAnimationFrame(tick)
+  }
+  animation = requestAnimationFrame(tick)
+}
+
+for (const button of document.querySelectorAll('[data-rate]')) {
+  button.onclick = () => configure(byTime, +button.dataset.rate)
+}
+$('frames').onclick = () => configure(false, rate)
+$('elapsed').onclick = () => configure(true, rate)
+$('stall').onchange = () => configure(byTime, rate)
+time.oninput = () => { stop(true); draw() }
+play.onclick = replay
+reduced.onchange = () => stop(true)
+document.onvisibilitychange = () => { if (document.hidden && animation) stop(true) }
+configure(false, 30)
+
+</script>
+</body>
+</html>
+
+<!--
+Free to Learn · last-train · Worked edit
+
+# Reusing this example
+
+Original code is MIT. Keep the notice below with copies or substantial portions of the code.
+
+Original lesson text and illustrations © 2026 Free to Learn, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit Free to Learn and describe modifications when sharing.
+
+MIT License
+
+Copyright (c) 2026 Free to Learn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->

@@ -25,3 +25,6 @@ player.select(sorted[0].id)
 assert.equal(player.song.id, 'sun')
 assert.equal(player.position(90), 0)
 console.log('Encore stayed at 0:04 after sorting. Switching takes reset the clock.')
+
+assert.equal(setlist.markedTake(cueSheet('title'), 'moon', 3, true), 'moon')
+assert.equal(setlist.markedTake(cueSheet('title'), 'moon', 3, false), 'rose')

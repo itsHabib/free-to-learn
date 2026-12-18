@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+
+const place = runInNewContext(readFileSync(new URL("rule.js", import.meta.url), "utf8") + "\nplaceNote");
+const map = { width: 600, height: 400 };
+const pin = { x: 530, y: 80, radius: 23 };
+const note = { width: 240, height: 110 };
+const clipped = place(map, pin, note, false);
+assert.equal(clipped.y, -65);
+assert.equal(clipped.x + note.width, 650);
+const fitted = place(map, pin, note, true);
+assert.equal(fitted.side, "below");
+assert.equal(fitted.y, 115);
+assert.equal(fitted.x, 350);
+assert.equal(fitted.x + fitted.pointer, 530);
+const left = place(map, { x: 40, y: 155, radius: 23 }, note, true);
+assert.equal(left.side, "above");
+assert.equal(left.x, 10);
+assert.equal(left.y, 10);
+assert.equal(left.pointer, 30);
+const center = place(map, { x: 300, y: 200, radius: 23 }, note, true);
+assert.equal(center.pointer, 120);
+assert.equal(place(map, pin, { ...note, height: 310 }, true).side, "outside");
+assert.equal(place(map, pin, { ...note, width: 590 }, true).side, "outside");
+assert.equal(place(map, pin, note, true, [{ x: 444, y: 167, radius: 23 }]).side, "outside");
+console.log("Checked both edges, an exact fit, pointer alignment and large notes.");

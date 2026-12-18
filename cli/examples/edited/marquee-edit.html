@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Who goes on? · Moonbeam Cinema</title>
+  <style>
+:root {
+  color-scheme: light;
+  --ink: #29332d;
+  --muted: #615d56;
+  --line: #c6c4be;
+  --red: #a63326;
+  --night: #163738;
+  --gold: #ffce59;
+  --mint: #62dbcc;
+  font: 106.25%/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: #f6f3eb;
+}
+* { box-sizing: border-box }
+body, figure, h1, h2, h3, p { margin: 0 }
+main { container-type: inline-size; width: min(100% - 2rem, 46rem); margin: clamp(1rem, 4vh, 3rem) auto 3rem }
+p { text-wrap: pretty }
+h2 { font: bold 1.4rem/1.25 Georgia, serif }
+h2:focus { outline: none }
+h3, .show-name { font: bold 1.2rem/1.3 Georgia, serif }
+header > p { margin: 1.35rem auto 1.25rem; text-align: center; max-width: 40rem }
+
+/* A still sign, with the two actors as the key to its lights. */
+.stage {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 1fr 2.15fr 1fr;
+  column-gap: 1.35rem;
+  align-items: center;
+  padding: 1.5rem 5% 1.2rem;
+  border-radius: 1.3rem 1.3rem .4rem .4rem;
+  overflow: hidden;
+  background:
+    radial-gradient(1px 1px at 26% 24%, #fff8cb 95%, transparent) 0 0 / 61px 65px,
+    radial-gradient(1px 1px at 67% 59%, #ffcd67 95%, transparent) 0 0 / 87px 69px,
+    radial-gradient(ellipse at bottom, #2c6261, #102535 83%);
+  border-bottom: .45rem solid #953627;
+  box-shadow: 0 4px #542e2d, inset 0 -4px #ecb250;
+}
+.stage::before, .stage::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  width: 12%;
+  background: repeating-linear-gradient(105deg, #75211f, #c44234 15%, #80221d 19%, #651e24 25%);
+  clip-path: polygon(0 0, 100% 0, 77% 26%, 32% 67%, 56% 100%, 0 100%);
+}
+.stage::after { left: auto; right: 0; transform: scaleX(-1) }
+.sign {
+  text-align: center;
+  position: relative;
+  color: #3c2421;
+  background: repeating-linear-gradient(#fff6d8, #fff6d8 1.4rem, #f0e0bd 1.4rem, #f0e0bd calc(1.4rem + 1px));
+  border: .22rem solid #f9b354;
+  padding: .8rem .25rem;
+  border-radius: .35rem;
+  box-shadow: 0 0 0 .22rem #8b241b, 0 0 0 1rem #b93929, 0 0 0 1.15rem #ffb857, 0 .4rem 0 1.15rem #752e25;
+}
+.sign::before, .sign::after {
+  content: "";
+  position: absolute;
+  top: -1.15rem;
+  height: .95rem;
+  left: -1.1rem;
+  right: -1.1rem;
+  background: radial-gradient(circle, #fffce3 19%, #ffca51 29%, transparent 40%) 0 50% / 1.25rem 100% round no-repeat;
+}
+.sign::after { top: 100%; margin-top: .22rem }
+.sign > div, figcaption { font-size: .78rem; font-weight: 700; letter-spacing: .04em }
+.sign > div { text-transform: uppercase; color: var(--red); letter-spacing: .16em }
+h1 { margin-top: .15rem; font: bold italic 5.85cqw/1.07 Georgia, serif; letter-spacing: -.055em }
+figure { text-align: center }
+.fox { order: -1 }
+svg { display: block; width: 72%; margin: auto }
+figcaption { color: #fff5dd; margin-top: .35rem; font-size: .96rem; letter-spacing: normal }
+i { display: inline-block; width: 1.1em; height: 1.1em; margin-right: .33em; vertical-align: -.14em }
+.star { background: #ad6400; clip-path: polygon(50% 0, 64% 34%, 100% 37%, 72% 62%, 81% 100%, 50% 80%, 19% 100%, 28% 62%, 0 37%, 36% 34%) }
+.moon { background: radial-gradient(circle at 75% 26%, transparent 44%, #007a77 46%); border-radius: 50% }
+figure .star, [aria-pressed="true"] .star { background: var(--gold) }
+figure .moon, [aria-pressed="true"] .moon { background: radial-gradient(circle at 75% 26%, transparent 44%, var(--mint) 46%) }
+
+/* The cue box and its two show tickets. */
+#controls { border-top: 1px solid var(--line); padding-top: 1.05rem; text-align: center }
+#controls p, #hint, details { color: var(--muted) }
+#controls p { margin: .2rem 0 .75rem }
+[role="group"], #cards { display: grid; gap: .65rem; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+#modes { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+button {
+  appearance: none;
+  font: 600 .97rem/1.25 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: white;
+  padding: .6rem .35rem;
+  min-height: 2.75rem;
+  border: 1px solid #85827a;
+  border-radius: .45rem;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #bcb5a8;
+}
+button[aria-pressed="true"] { background: var(--night); color: white; border-color: var(--night); box-shadow: none }
+button:enabled:hover:not(:focus-visible) { outline: 2px solid var(--night) }
+button:focus-visible, summary:focus-visible { outline: 3px solid #145ede; outline-offset: 3px }
+button:disabled { opacity: .6; cursor: default }
+button.primary { background: var(--red); color: white; border-color: #8d3227; box-shadow: 0 2px 0 #6e3022 }
+#cards { margin: 1rem auto }
+#cards section {
+  background: #fffdf8;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  text-align: center;
+  padding: .8rem 1rem 1rem;
+}
+#cards p { margin-top: .2rem }
+#cards [role="group"], .sequence {
+  margin-top: .7rem;
+  padding-top: .8rem;
+  border-top: 1px dashed #b8b2a4;
+}
+#actions:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 1rem }
+#hint { max-width: 24rem }
+#actions button { min-width: 14rem }
+#notice { position: absolute; height: 1px; width: 1px; overflow: hidden; clip-path: inset(50%) }
+.sequence { display: flex; justify-content: center; align-items: center; gap: .4rem }
+.sequence span { display: grid; justify-items: center; font-size: .85rem }
+.sequence span:last-child { font-weight: bold; text-decoration: underline }
+.sequence i { font-size: 1.65rem; margin: 0 0 .2rem }
+#cards p.right, #cards p.miss { margin-top: .6rem; font-weight: 600 }
+.right { color: #04773b }
+.miss { color: #b02b27 }
+#result { text-align: center }
+#result p { margin: .65rem auto 1rem; max-width: 39rem }
+#result button { margin: 0 .2rem .6rem; padding-inline: 1rem }
+details { margin-top: 1.5rem; border-top: 1px solid var(--line); padding: .75rem 0; font-size: .94rem }
+summary { cursor: pointer }
+li + li { margin-top: .6rem }
+
+@media (max-width: 39rem) {
+  main { width: min(100% - 1.25rem, 30rem); margin-top: .65rem }
+}
+@container (max-width: 42rem) {
+  .stage { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 0; padding: 1.5rem 2% .65rem }
+  .sign { grid-column: 1 / -1; width: min(76%, 18rem); margin: 0 auto 1.65rem; padding: .2rem }
+  .sign > div { font-size: .65rem; letter-spacing: .08em }
+  h1 { font-size: 1.6rem }
+  .fox { order: 0 }
+  svg { width: 3.9rem }
+  figcaption { margin: 0 }
+}
+@container (max-width: 36rem) {
+  header > p { margin: .9rem 0 }
+  #controls { padding-top: .8rem }
+  #cards, [role="group"] { gap: .45rem }
+  #cards { margin: .8rem auto }
+  #cards section { padding: .55rem .35rem .7rem }
+  #cards [role="group"] { grid-template-columns: 1fr }
+  #actions:not([hidden]) { display: grid; gap: .65rem; text-align: center }
+  #actions button, #hint { min-width: 0; max-width: none }
+  .sequence { gap: .25rem; flex-wrap: wrap }
+  .sequence span { font-size: .8rem }
+  .sequence i { font-size: 1.25rem }
+}
+@container (max-width: 19rem) {
+  #cards { grid-template-columns: 1fr }
+  #cards [role="group"] { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  #modes button { font-size: .92rem }
+}
+@container (max-width: 16rem) {
+  #modes, #cards [role="group"], .stage { grid-template-columns: 1fr }
+  .sign { width: calc(100% - 2.3rem); overflow-wrap: anywhere }
+  .sign > div { letter-spacing: normal }
+  .stage figure + figure { margin-top: .7rem }
+  #result button { max-width: 100%; margin-inline: 0; padding-inline: .4rem }
+}
+@media (forced-colors: active) {
+  button[aria-pressed="true"] { outline: 3px double ButtonText; outline-offset: -6px }
+}
+
+</style>
+
+
+</head>
+<body>
+<main>
+  <header>
+    <div data-scene class="stage">
+      <div class="sign">
+        <div>Moonbeam Cinema</div>
+        <h1>Who goes on?</h1>
+      </div>
+      <figure class="fox">
+        <svg viewBox="0 0 160 130" aria-hidden="true">
+          <path fill="#c74f2b" d="M15 4Q46 14 57 29Q80 22 103 29Q114 14 145 4Q153 31 140 67L151 82Q119 111 80 116Q41 111 9 82L20 67Q7 31 15 4"/>
+          <path fill="#612729" d="M22 15L49 33L24 58ZM138 15L111 33L136 58Z"/>
+          <path fill="#ff8643" d="M17 65Q80-17 143 65L136 66L151 82L94 104H66L9 82L24 66"/>
+          <path fill="#ffedc8" d="M9 82Q39 68 72 91H88Q121 68 151 82Q123 106 80 116Q37 106 9 82"/>
+          <g fill="#231c26">
+            <ellipse cx="50" cy="66" rx="6" ry="9"/>
+            <ellipse cx="110" cy="66" rx="6" ry="9"/>
+            <path d="M69 87Q80 80 91 87Q92 93 80 99Q68 93 69 87"/>
+          </g>
+          <path d="M39 50Q45 44 54 47M121 50Q115 44 106 47M80 97Q87 105 97 96" stroke="#60292c" stroke-width="3" stroke-linecap="round" fill="none"/>
+          <path d="M80 117L54 107Q49 116 55 129L80 123L105 129Q111 116 106 107Z" fill="#45ab9f"/>
+          <circle cx="80" cy="119" r="7" fill="#8ae3cc"/>
+        </svg>
+        <figcaption><i class="star"></i>Star → Fox</figcaption>
+      </figure>
+      <figure class="owl">
+        <svg viewBox="0 0 160 130" aria-hidden="true">
+          <path fill="#4ca99e" d="M19 11L55 25Q80 15 105 25L141 11L138 49Q158 97 117 129H43Q2 97 22 49Z"/>
+          <path fill="#277778" d="M18 63Q20 107 46 129H24Q12 103 18 63M142 63Q140 107 114 129H136Q148 103 142 63"/>
+          <path fill="#fbe4b8" d="M30 87H130Q130 111 110 129H50Q30 111 30 87"/>
+          <path fill="#f8f0d1" d="M80 52C52 12 8 41 25 79Q33 97 80 105Q127 97 135 79C152 41 108 12 80 52"/>
+          <g fill="#382630" stroke="#df982b" stroke-width="5">
+            <circle cx="51" cy="65" r="23"/><circle cx="109" cy="65" r="23"/>
+          </g>
+          <g fill="#fff8e2">
+            <circle cx="46" cy="59" r="7"/><circle cx="104" cy="59" r="7"/>
+          </g>
+          <path fill="#ee8e2d" d="M70 81L80 75L90 81L80 95Z"/>
+          <path d="M55 109L60 114L65 109M75 118L80 123L85 118M95 109L100 114L105 109" stroke="#c4763c" stroke-width="3" stroke-linecap="round" fill="none"/>
+          <path fill="#c64340" d="M54 18Q81-14 106 18L116 26Q78 21 44 26Z"/>
+          <circle cx="80" cy="7" r="6" fill="#fbd775"/>
+        </svg>
+        <figcaption><i class="moon"></i>Moon → Owl</figcaption>
+      </figure>
+    </div>
+    <p>Before each film, the sign flashes three times. <strong>The last flash calls the actor.</strong>
+      Your cue box saved only the totals. Earn 2 tickets for each correct call.</p>
+  </header>
+
+  <noscript>Turn on JavaScript to choose the actors and see the flashes.</noscript>
+  <section id="controls" hidden>
+    <h2 id="prompt" tabindex="-1">What can the cue box see?</h2>
+    <p>Keeping one extra flash costs 1 ticket for both shows together.</p>
+    <div id="modes" role="group" aria-labelledby="prompt">
+      <button data-mode="totals" aria-pressed="true">Totals only</button>
+      <button data-mode="first" aria-pressed="false">+ First flash</button>
+      <button data-fix data-mode="last" aria-pressed="false">+ Last flash</button>
+    </div>
+  </section>
+
+  <div id="cards"></div>
+  <p id="notice" role="status"></p>
+  <div id="actions" hidden>
+    <p id="hint"></p>
+    <button class="primary" id="run" disabled>Run both shows →</button>
+  </div>
+
+  <section id="result" hidden>
+    <h2 id="verdict" tabindex="-1"></h2>
+    <p id="reason"></p>
+    <button id="retry">Try these shows again</button>
+    <button class="primary" id="encore">Play the encore →</button>
+  </section>
+
+  <details hidden>
+    <summary>Past calls this visit</summary>
+    <ol></ol>
+  </details>
+</main>
+<script>
+// cue.js
+// A show is three flashes in time order. The last one calls the actor.
+const casts = { star: "Fox", moon: "Owl" };
+const shows = [
+  [["star", "moon", "star"], ["star", "moon", "star"]],
+  [["moon", "moon", "star"], ["moon", "star", "moon"]],
+];
+
+// Only this string reaches the cue box. The show name never enters the key.
+function summarize(flashes, keep) {
+  const stars = flashes.filter(lamp => lamp === "star").length;
+  const moons = flashes.length - stars;
+  const totals = `${stars} star${stars === 1 ? "" : "s"} · ${moons} moon${moons === 1 ? "" : "s"}`;
+  if (keep === "totals") return totals;
+  if (keep === "first") return `${totals} · first ${flashes[0]}`;
+  if (keep === "last") return `${totals} · last ${flashes.at(-1)}`;
+  throw new Error("Choose totals, first or last.");
+}
+
+function run(pair, keep, calls) {
+  const results = pair.map(flashes => {
+    const reading = summarize(flashes, keep);
+    const called = calls.get(reading);
+    if (!Object.values(casts).includes(called)) throw new Error("Choose an actor for every reading.");
+    const needed = casts[flashes.at(-1)];
+    return { reading, called, needed, right: called === needed };
+  });
+  const hits = results.filter(result => result.right).length;
+  const cost = keep === "totals" ? 0 : 1;
+  return { results, hits, cost, tickets: hits * 2 - cost };
+}
+
+// A classic script works from file://. Node imports this same file in check.mjs.
+globalThis.Marquee = { shows, summarize, run };
+
+</script>
+<script>
+// app.js
+const { shows: pairs, summarize: read, run: play } = globalThis.Marquee;
+const get = selector => document.querySelector(selector);
+const names = ["Matinee", "Midnight"];
+let round = 0;
+let mode = "totals";
+const calls = new Map();
+
+function choose(reading, actor) {
+  calls.set(reading, actor);
+  const pair = pairs[round];
+  const choices = pair.map(flashes => calls.get(read(flashes, mode)));
+  document.querySelectorAll("[data-actor]").forEach(button => {
+    const active = button.dataset.actor === choices[button.dataset.show];
+    button.setAttribute("aria-pressed", active);
+  });
+  get("#run").disabled = choices.includes(undefined);
+  get("#notice").textContent = choices.map((call, i) => `${names[i]} — ${call || "choose an actor"}.`).join(" ");
+}
+
+function setup(nextMode) {
+  mode = nextMode;
+  calls.clear();
+  document.querySelectorAll("[data-mode]").forEach(button => {
+    button.setAttribute("aria-pressed", button.dataset.mode === mode);
+  });
+  const readings = pairs[round].map(flashes => read(flashes, mode));
+  const together = readings[0] === readings[1];
+  const hint = together
+    ? "The box sees the same thing twice. One choice sets both shows."
+    : "The box sees two different readings. Pick an actor for each show.";
+  get("#hint").textContent = hint;
+  get("#notice").textContent = readings.map((reading, i) => `${names[i]} — ${reading}.`).join(" ") + " " + hint;
+  get("#cards").innerHTML = readings.map((reading, i) => `
+    <section>
+      <h3 id="show${i}">${names[i]}</h3>
+      <p>${reading}</p>
+      <div role="group" aria-labelledby="show${i}">
+        <button data-show="${i}" data-actor="Fox" aria-pressed="false"><i class="star"></i>Fox</button>
+        <button data-show="${i}" data-actor="Owl" aria-pressed="false"><i class="moon"></i>Owl</button>
+      </div>
+    </section>`).join("");
+  document.querySelectorAll("[data-actor]").forEach(button => {
+    button.onclick = () => choose(readings[button.dataset.show], button.dataset.actor);
+  });
+  get("#controls").hidden = get("#actions").hidden = false;
+  get("#result").hidden = true;
+  get("#run").disabled = true;
+}
+
+function explain({ hits, results }) {
+  if (results[0].needed === results[1].needed) {
+    return `Both shows end with the same shape. Calling ${results[0].needed} twice works from totals alone, so you can save the ticket.`;
+  }
+  if (mode === "last") {
+    const outcome = hits === 2 ? "Both actors enter on cue." : "Check the last flash for each show.";
+    return `${outcome} A last star calls Fox. A last moon calls Owl. Keeping that one flash lets the box tell the shows apart.`;
+  }
+  const detail = mode === "first" ? "Even the first flash matches." : "The totals hide the order.";
+  return `${detail} The same reading always calls the same actor, so ${results[0].called} went on twice. The shows end differently. Try keeping the last flash.`;
+}
+
+function finish() {
+  const pair = pairs[round];
+  const trial = play(pair, mode, calls);
+  const { hits, cost, tickets, results } = trial;
+  get("#cards").innerHTML = results.map(({ reading, needed, called, right }, i) => `
+    <section>
+      <h2 class="show-name">${names[i]}</h2>
+      <p>${reading}</p>
+      <div class="sequence">${pair[i].map(lamp => `<span><i class="${lamp}"></i>${lamp}</span>`).join(" → ")}</div>
+      <p class="${right ? "right" : "miss"}">${right ? "✓" : "✕"} Called ${called} · Needed ${needed}</p>
+    </section>`).join("");
+  const score = `${hits} of 2 right · ${hits * 2} earned − ${cost} spent = ${tickets} ticket${Math.abs(tickets) === 1 ? "" : "s"}`;
+  get("#verdict").textContent = score;
+  get("#reason").textContent = explain(trial);
+  get("#controls").hidden = get("#actions").hidden = true;
+  get("#result").hidden = false;
+  get("details").hidden = false;
+  const entry = document.createElement("li");
+  entry.textContent = results.map(({ reading, called }, i) => `${names[i]} (${reading}) → ${called}`).join(". ") + ". " + score;
+  get("ol").append(entry);
+  get("#notice").textContent = get("#reason").textContent;
+  get("#verdict").focus();
+}
+
+document.querySelectorAll("[data-mode]").forEach(button => {
+  button.onclick = () => {
+    if (button.dataset.mode !== mode) setup(button.dataset.mode);
+  };
+});
+get("#run").onclick = finish;
+get("#retry").onclick = () => {
+  setup(mode);
+  get("#prompt").focus();
+};
+get("#encore").onclick = () => {
+  round = 1 - round;
+  get("#encore").textContent = round ? "Back to opening night →" : "Play the encore →";
+  setup("totals");
+  get("#prompt").focus();
+};
+setup("totals");
+
+</script>
+</body>
+</html>
+
+<!--
+Free to Learn · marquee · Worked edit
+
+# Reusing this example
+
+Original code is MIT. Keep the notice below with copies or substantial portions of the code.
+
+Original lesson text and illustrations © 2026 Free to Learn, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit Free to Learn and describe modifications when sharing.
+
+MIT License
+
+Copyright (c) 2026 Free to Learn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->

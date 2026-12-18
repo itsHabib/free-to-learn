@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pollen route · Free to Learn</title>
+  <style>
+:root {
+  color-scheme: dark;
+  --night: #0e332e;
+  --paper: #fffadf;
+  --muted: #d0e4cd;
+  --honey: #ffdb65;
+  --line: #85ad91;
+}
+* { box-sizing: border-box }
+body { background: var(--night); color: var(--paper); margin: 0; font: 1.06rem/1.5 "Avenir Next", system-ui, sans-serif }
+main { width: min(1170px, 92%); margin: clamp(1.4rem, 6vh, 4rem) auto 3rem }
+header, .spread { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) minmax(19.5rem, 29%); gap: 4% }
+header { grid-template-columns: 1fr 1fr; margin-bottom: 1.8rem }
+h1 { font: 500 clamp(3.2rem, 6.85vw, 6rem)/1.05 Georgia, serif; margin: 0; letter-spacing: -.05em }
+h1 i, #count { color: var(--honey) }
+p { margin: 0; text-wrap: pretty }
+header p { max-width: 52ch }
+figure { margin: 0 }
+[data-scene] { position: relative; overflow: hidden; border-radius: 3rem .6rem 3rem .6rem; background: #8bcfb3 }
+canvas, svg { display: block; width: 100% }
+svg { position: absolute; inset: 0 }
+svg rect { fill: none; stroke: #fffde6; stroke-width: 4; stroke-dasharray: 10 7 }
+svg rect:first-child { stroke: #102b26; stroke-width: 7 }
+figcaption, .row, label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap }
+figcaption { font-size: .97rem; color: var(--muted); margin-top: .4rem }
+label { cursor: pointer; min-height: 2.8rem; justify-content: flex-start }
+input { cursor: pointer; margin: 0; width: 1.3rem; height: 1.3rem; accent-color: var(--honey) }
+#marks { font-weight: 650; color: var(--paper) }
+section { padding-bottom: 2.8rem }
+h2 { margin: 0; font-size: 1.12rem; font-weight: 650 }
+#where { font-variant-numeric: tabular-nums; color: var(--honey) }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: .65rem 0 1.65rem }
+button { border: 1px solid var(--line); border-radius: 2rem; background: none; color: inherit; font-family: inherit; font-weight: 600; font-size: 1rem; cursor: pointer; min-height: 3rem; padding: .4rem .3rem }
+button[aria-pressed=true] { background: var(--honey); border-color: var(--honey); color: var(--night) }
+button:hover:enabled { border-color: var(--honey); box-shadow: inset 0 0 0 1px var(--honey) }
+button:disabled { opacity: .57; cursor: default }
+:focus-visible { outline: 3px solid #ffbd89; outline-offset: 4px }
+.receipt { border-top: 1px solid var(--line); padding-top: 1.1rem; color: var(--muted) }
+#count { display: block; font: 500 clamp(2rem, 3.4vw, 3rem)/1.25 Georgia, serif }
+#area { font-variant-numeric: tabular-nums; margin-bottom: 1rem }
+#explanation { color: var(--paper); min-height: 4.5em }
+details { border-top: 1px solid var(--line); margin-top: 1rem }
+summary { padding-block: 1rem; font-weight: 600; cursor: pointer }
+details p { max-width: 68ch; margin-bottom: 1rem; color: var(--muted) }
+@media (max-width: 60rem) {
+  main { width: min(92%, 45rem); margin-top: 1.1rem }
+  header, .spread { display: block }
+  header { margin-bottom: 1rem }
+  header p { margin-top: .75rem; max-width: 66ch }
+  h1 { font-size: clamp(2.5rem, 12vw, 4.5rem) }
+  section { padding: 0 }
+  figcaption { margin: .2rem 0 .6rem }
+  .pair { margin: .35rem 0 .95rem }
+  #explanation { min-height: 0 }
+}
+@media (max-width: 32rem) {
+  body, h2 { font-size: 1rem }
+  [data-scene] { border-radius: 1.6rem .35rem }
+  figcaption { font-size: .91rem; gap: 0 .3rem }
+  .receipt { padding-top: .65rem }
+  #area { margin-bottom: .5rem }
+}
+summary:focus-visible { outline-offset: -1px }
+@media (forced-colors: active) {
+  button[aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -4px }
+}
+
+</style>
+
+
+
+</head>
+<body>
+<main>
+  <header>
+    <h1>Pollen <i>route</i></h1>
+    <p>One bee flies from flower to flower. Its old image stays behind. Try <b>Next hop</b>, then <b>Both ends</b>. How much of the garden needs repainting on each hop?</p>
+  </header>
+  <div class="spread">
+    <figure>
+      <div data-scene role="img" aria-label="A bee crossing a garden of poppies. Dashed boxes trace the background patches restored on the last hop." aria-describedby="marks explanation">
+        <canvas width="1000" height="640"></canvas>
+        <svg viewBox="0 0 1000 640" aria-hidden="true"><g id="boxes"></g></svg>
+      </div>
+      <figcaption>
+        <label><input type="checkbox" id="outline" checked> Outline restored patches</label>
+        <span id="marks"></span>
+      </figcaption>
+    </figure>
+    <section aria-label="Explore the bee’s route">
+      <div class="row">
+        <h2>Follow the bee</h2>
+        <span id="where"></span>
+      </div>
+      <div class="pair">
+        <button id="prev">← Back</button>
+        <button id="next">Next hop →</button>
+      </div>
+      <h2>Restore the garden at</h2>
+      <div class="pair" role="group" aria-label="Restore the garden at">
+        <button id="new" aria-pressed="true">Arrival only</button>
+        <button data-fix aria-pressed="false">Both ends</button>
+      </div>
+      <div class="receipt" role="status" aria-atomic="true">
+        <p>Background copied on this hop</p>
+        <strong id="count"></strong>
+        <p id="area"></p>
+        <p id="explanation"></p>
+      </div>
+    </section>
+  </div>
+  <details>
+    <summary>Which pixels changed?</summary>
+    <p>The canvas keeps the previous picture. We save a clean copy of the garden before adding the bee. Each time the bee moves, we can copy small rectangles of that garden back onto the canvas. Programmers call these areas <b>dirty rectangles</b>.</p>
+    <p id="math"></p>
+    <p>Mark both ends when a renderer only draws inside the marked areas. Here the garden stays still. If you draw the bee directly, you can also restore just the old patch and paint the bee at its new home.</p>
+    <p>Go <b>Back</b> to the start. Switch to <b>Arrival only</b>. How many marks will be left by hop four? Check with <b>Next hop</b>. Stepping back or changing the rule replays the route from the clean garden. The count covers only the last hop.</p>
+  </details>
+</main>
+<script>
+// rule.js
+// Each stop marks the centre of a 180 by 140 sprite, including the wings and antennae.
+const margin = 20
+
+function patch(point, padding) {
+  return {
+    x: point.x - 90 - padding,
+    y: point.y - 70 - padding,
+    width: 180 + 2 * padding,
+    height: 140 + 2 * padding
+  }
+}
+
+function patches(from, to, both, padding = margin) {
+  if (from.x === to.x && from.y === to.y) return []
+  const dirty = both ? [from, to] : [to]
+  return dirty.map(point => patch(point, padding))
+}
+
+</script>
+<script>
+// garden.js
+// One painted backdrop. Each hop borrows a few pixels from it.
+function paintGarden(width, height) {
+  const garden = document.createElement('canvas')
+  garden.width = width
+  garden.height = height
+  const g = garden.getContext('2d')
+  const tau = 2 * Math.PI
+  const dark = '#173431'
+  const poppy = ['#d02d32', '#ff6041', '#ff9a5c']
+  const cream = ['#ffc373', '#fff0b9', '#fffde3']
+  const pink = ['#b8375c', '#f66c85', '#ffb797']
+  let seed = 204
+  function random() {
+    seed = Math.imul(seed, 48271) >>> 0
+    return seed / 4294967296
+  }
+  function shape(d, color, stroke, weight = 1) {
+    const path = new Path2D(d)
+    if (color) {
+      g.fillStyle = color
+      g.fill(path)
+    }
+    if (!stroke) return
+    g.lineWidth = weight
+    g.strokeStyle = stroke
+    g.stroke(path)
+  }
+  function dot(x, y, r, color) {
+    g.fillStyle = color
+    g.beginPath()
+    g.arc(x, y, r, 0, tau)
+    g.fill()
+  }
+  function leaf(x, y, angle, length, hue, reverse) {
+    g.save()
+    g.translate(x, y)
+    g.rotate(angle)
+    g.scale((reverse ? -1 : 1) * length, length)
+    shape('M0 0Q-58-61 9-122Q52-56 0 0', hue)
+    shape('M0 0Q-9-70 9-122Q52-56 0 0', '#15253739')
+    shape('M0 0Q-9-68 7-113M-2-38L-15-64M-2-53L15-80M-1-66L-8-88', null, '#e6e5818a', 1.2)
+    g.restore()
+  }
+  function stem(x, y, lean, scale) {
+    g.save()
+    g.translate(x, y)
+    g.scale(scale, scale)
+    const path = 'M0 0 C' + lean + ' 170 ' + -lean + ' 340 30 670'
+    shape(path, null, '#114535', 10)
+    shape(path, null, '#94ba68', 3)
+    leaf(lean * .28, 152, -.98, 1.15, '#3b8661')
+    leaf(lean * .18, 206, .75, 1.15, '#1b6355', true)
+    leaf(0, 298, -1.2, 1.25, '#277355')
+    g.restore()
+  }
+
+  function blossom(x, y, size, colors, angle = 0) {
+    g.save()
+    g.translate(x, y)
+    g.rotate(angle)
+    g.scale(size, .87 * size)
+    // Veins and two overlapping rings of cupped petals.
+    const fill = g.createLinearGradient(0, 0, 0, -104)
+    colors.forEach((color, i) => fill.addColorStop(i * .5, color))
+    for (let petal = 0; petal < 11; petal++) {
+      g.rotate(2.4)
+      g.save()
+      const scale = (petal < 6 ? 1 : .76) + .08 * random()
+      g.scale(scale, scale)
+      shape('M0 2C-17 0-71-66-42-85Q-20-110-5-98Q14-110 24-94Q58-102 45-58Q33-15 0 2', fill, colors[2], 1.2)
+      shape('M-5-2Q-47-55-38-78Q-32-60-3-14M-1-3Q12-32 13-80Q26-20 4-4', '#b5242e44')
+      shape('M0-12Q-21-41-23-84M0-9Q-4-35 0-65M5-18Q23-45 28-82', null, '#fff8d280', 1.2)
+      g.restore()
+    }
+    dot(0, 0, 28, dark)
+    for (let i = 0; i < 38; i++) {
+      g.rotate(.17)
+      const radius = 26 + random() * 9
+      shape('M0 0V-' + radius, null, '#392337', 1.8)
+      dot(0, -radius, 1.6 + random() * 2.4, i % 3 ? '#ffb92a' : '#ffe484')
+    }
+    dot(0, 0, 16, '#92ab55')
+    for (let i = 0; i < 11; i++) {
+      g.rotate(tau / 11)
+      shape('M0 0L0-14', null, '#3e6542', 3)
+    }
+    g.restore()
+  }
+
+  function field() {
+    const sky = g.createLinearGradient(120, 0, 300, 660)
+    sky.addColorStop(0, '#c9f1d1')
+    sky.addColorStop(.42, '#59b6a0')
+    sky.addColorStop(1, '#0d504a')
+    g.fillStyle = sky
+    g.fillRect(0, 0, width, height)
+    for (let i = 0; i < 95; i++) dot(random() * width, random() * height, random() * 20, '#ffffc72b')
+    for (let i = 0; i < 68; i++) {
+      const x = random() * width
+      const y = 400 + random() * 250
+      leaf(x, y, (random() - .5) * 1.1, .4 + 1.8 * random(), '#407b6340')
+    }
+    for (let i = 0; i < 32; i++) {
+      const x = i * 35
+      leaf(x, 660, random() - .5, 1 + random() * 1.6, i % 2 ? '#27705b' : '#1d5246')
+    }
+    for (let i = 0; i < 9; i++) {
+      leaf(-35, 120 + 65 * i, .87 + random(), 1 + random(), '#206451')
+      leaf(1050, 65 + 72 * i, -1.6 + random(), .8 + random() * 1.3, '#347150')
+    }
+  }
+
+  field()
+  stem(602, 120, 40, .88)
+  blossom(602, 120, .42, pink, -.3)
+  stem(415, 199, -36, 1)
+  blossom(415, 199, 1.1, poppy, .12)
+  stem(770, 276, 110, 1)
+  blossom(770, 276, 1.24, cream, -.3)
+  stem(156, 289, 38, 1.12)
+  blossom(156, 289, 1.34, cream, .33)
+  stem(65, 493, 80, .9)
+  blossom(65, 493, .66, pink)
+  stem(906, 445, -26, .94)
+  blossom(906, 445, .87, poppy, -.22)
+  stem(632, 497, -77, 1.12)
+  blossom(632, 497, 1.51, pink, -.12)
+  stem(310, 555, -32, .94)
+  blossom(310, 555, 1.33, poppy, .34)
+  for (let i = 0; i < 18; i++) {
+    leaf(i * 62, 689, random() * 2 - 1, .72 + random() * .5, i % 2 ? '#153e3c' : '#488655')
+  }
+  blossom(104, 654, .72, cream)
+  blossom(837, 655, .8, cream)
+  for (let i = 0; i < 155; i++) dot(random() * width, random() * height, .7 + random() * 2.3, '#ffec8aaf')
+  for (let i = 0; i < 42000; i++) {
+    g.fillStyle = i % 2 ? '#1738321d' : '#fff1ae30'
+    g.fillRect(random() * width, random() * height, 1.2, .85)
+  }
+  return garden
+}
+
+// The paths, including the pollen and antennae, fit inside the sprite bounds.
+function paintBee(g, point, left) {
+  const ink = '#252132'
+  const light = '#fff9d7'
+  const honey = '#ffb217'
+  function draw(d, fill, edge, weight = 2.6) {
+    const path = new Path2D(d)
+    if (fill) {
+      g.fillStyle = fill
+      g.fill(path)
+    }
+    if (!edge) return
+    g.lineWidth = weight
+    g.strokeStyle = edge
+    g.stroke(path)
+  }
+  function wing(x, y, angle, scale) {
+    g.save()
+    g.translate(x, y)
+    g.rotate(angle)
+    g.scale(scale, scale)
+    draw('M0 0C-90-2-90-60-55-53Q-29-50 0 0Z', '#f4ffffcf', '#246667', 2)
+    draw('M-5-3Q-34-23-60-35M-28-17L-50-15M-39-24L-47-43', null, '#6ca89f', 1.5)
+    draw('M-69-39Q-65-57-46-47', null, 'white', 4)
+    g.restore()
+  }
+  g.save()
+  g.translate(point.x, point.y)
+  if (left) g.scale(-1, 1)
+  g.lineCap = 'round'
+  g.lineJoin = 'round'
+  draw('M-27 28L-45 44 -45 53M8 31L2 50 11 53M27 27L35 42 46 39M42 26L58 38 64 33', null, ink, 5)
+  draw('M-63 18L-79 8 -61 5Z', ink)
+  wing(17, -9, .34, .78)
+  draw('M-67 7C-55-36 19-36 31 4C43 53-58 57-67 7Z', honey, ink, 4)
+  draw('M-65 9Q-41 40 9 28Q-35 64-65 9', '#de6d15')
+  draw('M-48-15Q-65 8-52 29L-37 37Q-52 7-31-21ZM-18-23Q-36 3-23 40L-6 39Q-16 4 0-19Z', ink)
+  draw('M-20 34Q-42 21-51 39Q-59 56-35 53Q-25 52-20 34Z', '#ff941a', ink, 2)
+  draw('M-44 42L-38 38M-35 44L-34 43', null, '#ffe890', 4)
+  wing(8, -9, -.05, 1)
+  draw('M3 23L-3 17 0 12 -5 7 0 4 -3-3 2-4 1-12 8-12 11-18 17-15 23-20 30-16 33-21 39-14Q50-4 41 23L29 33 20 31 14 35 9 29 4 31Z', honey, ink, 3)
+  draw('M40-11Q28-37 41-40M51-12Q57-42 71-30', null, ink, 3.5)
+  draw('M40-40L42-40M70-30H72', null, ink, 7)
+  draw('M21 8Q28-21 56-12C88-1 73 36 46 34Q17 34 21 8', ink)
+  draw('M49 3A5 5 0 1 0 59 3A5 5 0 1 0 49 3', light)
+  draw('M43 17Q51 21 55 17', null, '#ff9e82', 4)
+  g.restore()
+}
+
+</script>
+<script>
+// app.js
+const canvas = document.querySelector('canvas')
+const ctx = canvas.getContext('2d')
+const boxes = document.querySelector('#boxes')
+const outline = document.querySelector('#outline')
+const arrival = document.querySelector('#new')
+const both = document.querySelector('[data-fix]')
+const back = document.querySelector('#prev')
+const next = document.querySelector('#next')
+const garden = paintGarden(canvas.width, canvas.height)
+const stops = [
+  { x: 160, y: 198 }, { x: 435, y: 112 }, { x: 777, y: 195 },
+  { x: 642, y: 400 }, { x: 300, y: 465 }
+]
+let hop = 1
+let repair = false
+let restored = []
+
+function move(index) {
+  const from = stops[index - 1]
+  const to = stops[index]
+  restored = patches(from, to, repair)
+  for (const { x, y, width, height } of restored) {
+    ctx.drawImage(garden, x, y, width, height, x, y, width, height)
+  }
+  paintBee(ctx, to, to.x < from.x)
+}
+
+// Advancing one hop uses only move(). A new comparison needs a clean start.
+function replay() {
+  ctx.drawImage(garden, 0, 0)
+  paintBee(ctx, stops[0], false)
+  restored = []
+  for (let i = 1; i <= hop; i++) move(i)
+  report()
+}
+
+function trace() {
+  const description = 'A bee crossing a garden of poppies.'
+  const hint = outline.checked && restored.length ? ' Dashed boxes mark the restored patches.' : ''
+  document.querySelector('[data-scene]').setAttribute('aria-label', description + hint)
+  boxes.replaceChildren()
+  if (!outline.checked) return
+  for (const box of restored) {
+    const group = document.createElementNS(boxes.namespaceURI, 'g')
+    const rect = document.createElementNS(boxes.namespaceURI, 'rect')
+    for (const key of Object.keys(box)) rect.setAttribute(key, box[key])
+    group.append(rect, rect.cloneNode())
+    boxes.append(group)
+  }
+}
+
+function report() {
+  trace()
+  arrival.setAttribute('aria-pressed', !repair)
+  both.setAttribute('aria-pressed', repair)
+  back.disabled = hop === 0
+  next.disabled = hop === stops.length - 1
+  document.querySelector('#where').textContent = 'Hop ' + hop + ' of ' + (stops.length - 1)
+  const pixels = restored.reduce((total, box) => total + box.width * box.height, 0)
+  const percent = 100 * pixels / (canvas.width * canvas.height)
+  document.querySelector('#count').textContent = pixels.toLocaleString('en-US') + ' pixels'
+  document.querySelector('#area').textContent = Number(percent.toFixed(2)) + '% of the garden'
+  const ghosts = repair ? 0 : hop
+  document.querySelector('#marks').textContent = ghosts + (ghosts === 1 ? ' old image' : ' old images')
+  const note = document.querySelector('#explanation')
+  if (!hop) note.textContent = 'The bee starts on the left. No patches have changed yet.'
+  else if (repair) note.textContent = 'The first patch erases the old bee. The second gives it a clean place to land.'
+  else note.textContent = 'The arrival patch misses the last flower. Its bee stays on the canvas.'
+}
+
+const box = patch(stops[0], margin)
+document.querySelector('#math').textContent = 'Each patch measures ' + box.width + ' × ' + box.height +
+  ' pixels. Copying two of them restores ' + (2 * box.width * box.height).toLocaleString('en-US') +
+  ' of the 640,000 garden pixels. We then draw the bee once. This counts the background copies alone.'
+back.onclick = () => { hop--; replay() }
+next.onclick = () => { hop++; move(hop); report() }
+arrival.onclick = () => { repair = false; replay() }
+both.onclick = () => { repair = true; replay() }
+outline.onchange = trace
+replay()
+
+</script>
+</body>
+</html>
+
+<!--
+Free to Learn · pollen-route · Worked edit
+
+# Reusing this example
+
+Original code is MIT. Keep the notice below with copies or substantial portions of the code.
+
+Original lesson text and illustrations © 2026 Free to Learn, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit Free to Learn and describe modifications when sharing.
+
+MIT License
+
+Copyright (c) 2026 Free to Learn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->
