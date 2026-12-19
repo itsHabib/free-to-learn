@@ -1,5 +1,5 @@
 /* One unit is one paper square. Right is +x, down is +y, toward us is +z. */
-globalThis.projectPaper = function (fold, turn, tilt) {
+globalThis.projectPaper = function (fold, turn, tilt, nearOnTop = true) {
   const radians = Math.PI / 180
   const angle = fold * radians
   const c = Math.cos(angle), s = Math.sin(angle)
@@ -37,5 +37,6 @@ globalThis.projectPaper = function (fold, turn, tilt) {
 
   // This paper stays convex from 0° through 90°. At any overlapping point
   // the outside hides the inside. SVG paints (and picks) the last face on top.
-  return faces.sort((a, b) => (a.area < 0) - (b.area < 0))
+  const ordered = faces.sort((a, b) => (a.area < 0) - (b.area < 0))
+  return nearOnTop ? ordered : ordered.reverse()
 }

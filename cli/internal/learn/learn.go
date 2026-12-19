@@ -34,6 +34,23 @@ type View struct {
 }
 
 func Run(assets fs.FS, opts Options) (*View, error) {
+	view, err := load(assets, opts)
+	if err != nil {
+		return nil, err
+	}
+	// Withhold the walkthrough from both text and JSON in prediction mode.
+	if opts.Socratic && view.Module != nil {
+		m := view.Module
+		m.PredictionChallenge.WhyIntuitionFails = ""
+		m.OneVariableFlip = catalog.OneVariableFlip{}
+		m.TransferCheck = catalog.TransferCheck{}
+		m.Takeaways = nil
+		view.NextCommand = fmt.Sprintf("ftl learn %s --module %d", view.Slug, m.Number)
+	}
+	return view, nil
+}
+
+func load(assets fs.FS, opts Options) (*View, error) {
 	pack, err := catalog.BySlug(assets, opts.Slug)
 	if err != nil {
 		return nil, err

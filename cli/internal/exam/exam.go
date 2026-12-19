@@ -706,7 +706,7 @@ func FormatPartBHuman(v *PartBView) string {
 		fmt.Fprintf(&b, "  Tamper-Locked Invariants: %d\n", c.InvariantCount)
 		if c.WorkspaceDir != "" {
 			fmt.Fprintf(&b, "  Workspace: %s\n", c.WorkspaceDir)
-			fmt.Fprintf(&b, "  Verify:    ftl verify --dir %s\n", c.WorkspaceDir)
+			fmt.Fprintf(&b, "  Verify:    %s\n", jam.VerifyCommand(c.WorkspaceDir))
 		} else {
 			fmt.Fprintf(&b, "  Start Lab: %s\n", c.MaterializeCmd)
 		}

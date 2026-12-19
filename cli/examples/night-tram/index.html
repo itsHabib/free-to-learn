@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Brake the night trams · Free to Learn</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="rule.js"></script>
+  <script defer src="mesh.js"></script>
+  <script defer src="model.js"></script>
+  <script defer src="view.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Brake the <em>night trams</em></h1>
+    <p>Your game’s tram pulls ahead on a faster screen. Compare two runs at 30 and 60 frames per second (fps). Choose <b>By time</b> to match their distances from the double stripe.</p>
+  </header>
+  <div class="layout">
+    <section aria-label="Tram replay">
+      <div data-scene role="img" aria-describedby="gaps">
+        <canvas width="1500" height="956" id="rails"></canvas>
+        <canvas width="1500" height="956" id="glow"></canvas>
+        <svg hidden viewBox="0 0 800 510" aria-hidden="true">
+          <defs>
+            <g id="track">
+              <path stroke="#354060" stroke-width="66" d="M0 33h800"/>
+              <path stroke="#a0abca" stroke-width="6" d="M0 6h800M0 60h800"/>
+              <path stroke="#fff5cb" stroke-width="8" d="M690 -80V78m15 0V-80"/>
+              <path stroke="#8996b9" stroke-width="5" stroke-dasharray="5 25" d="M210 33h480"/>
+            </g>
+            <g id="tram">
+              <path fill="none" stroke="#ffdc92" stroke-width="5" d="M-117 -100l40 -29 40 29-40 26z"/>
+              <rect x="-170" y="-91" width="170" height="102" rx="17" fill="currentColor"/>
+              <path stroke="#1c2341" stroke-width="26" stroke-linecap="round" d="M-141 12h12m66 0h12"/>
+              <path stroke="#fff0b9" stroke-width="35" stroke-dasharray="25 9" d="M-160 -55h140"/>
+              <path stroke="#fff0b9" stroke-width="5" d="M-161 -23h154"/>
+              <circle cx="-13" cy="-10" r="6" fill="#fff0b9"/>
+            </g>
+          </defs>
+          <use href="#track" y="181"/>
+          <use href="#track" y="416"/>
+          <g id="far" color="#27d7de"><use href="#tram" y="181"/></g>
+          <g id="near" color="#ff633e"><use href="#tram" y="416"/></g>
+        </svg>
+      </div>
+      <div class="transport">
+        <button id="play">Replay</button>
+        <label for="time">Time</label>
+        <input type="range" id="time" min="0" max="60" value="30" step="1">
+        <span id="stamp"></span>
+      </div>
+    </section>
+    <section class="compare" aria-label="Compare braking rules">
+      <div class="bar">
+        <h2>Close the gap</h2>
+        <button id="reset">Reset</button>
+      </div>
+      <div role="group" aria-label="Braking rule">
+        <button id="frame" aria-pressed="true">Per frame</button>
+        <button id="elapsed" aria-pressed="false" data-fix>By time</button>
+      </div>
+      <p class="measure">Distance to the stripe</p>
+      <dl id="gaps">
+        <div>
+          <dt>Lower · 30 fps</dt>
+          <dd id="red"></dd>
+        </div>
+        <div>
+          <dt>Upper · 60 fps</dt>
+          <dd id="blue"></dd>
+        </div>
+      </dl>
+      <p id="result" role="status" aria-atomic="true"></p>
+    </section>
+  </div>
+  <details>
+    <summary>How far should one frame move the tram?</summary>
+    <p>Start 16 metres from the stripe. Give each tram <span class="half"></span> to close half the gap. After <span class="half"></span>, each should have 8 m left. After <span id="double"></span>, each should have 4 m left.</p>
+    <p><b>Per frame</b> treats every frame as 1/60 second. At 30 fps a frame takes twice as long. <b>By time</b> uses the time since the last frame. Try both rules at <span class="half"></span>.</p>
+    <p>In <code>rule.js</code>, <code>approach</code> multiplies the remaining gap by <code>0.5 ** (elapsed / halfTime)</code>. The <code>**</code> means “raised to the power of”. After two such intervals the fraction left is 0.5², or one quarter.</p>
+    <p>The slider’s rule passes <code>halfSeconds</code> into the slot called <code>halfTime</code>. With both times at 0.5 seconds, one update from 16 m leaves 16 × 0.5¹ = 8 m.</p>
+    <p>Try a halving time of 1 second. With <b>Per frame</b>, the slower screen counts only half a second during one real second. What fraction, multiplied by itself, makes 0.5? About 0.7071. So the first half leaves 16 × 0.7071 ≈ 11.31 m. The next leaves 8 m.</p>
+  </details>
+  <details>
+    <summary>Can the same rule move a menu highlight?</summary>
+    <p>You tap a different menu item while the highlight is moving. It is at 60 pixels, and its new target is 140 pixels. It closes half the gap every half second. The next two updates take 0.25 and 0.75 seconds. Where should it end up?</p>
+    <details>
+      <summary>Check the position</summary>
+      <p>Start at the current 60 pixels. The two updates span one second, so the 80-pixel gap halves twice. With 20 pixels left, the highlight reaches 120 pixels. One update lasting a full second would take it to the same spot.</p>
+    </details>
+  </details>
+</main>
+</body>
+</html>

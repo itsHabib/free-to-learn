@@ -3,9 +3,9 @@ import './fold.js'
 
 // With no tilt, a line through Sun's center crosses just the horizontal strip.
 // At 75° Moon already covers the middle of Sun. Turning over reverses the pick.
-function atCenter(fold, turn) {
+function atCenter(fold, turn, correct = true) {
   const x = turn === 0 ? 50 : -50
-  return projectPaper(fold, turn, 0).filter(({ matrix: [a, , , d, left, top] }) => {
+  return projectPaper(fold, turn, 0, correct).filter(({ matrix: [a, , , d, left, top] }) => {
     const u = (x - left) / a
     const v = (50 - top) / d
     return u > 0 && u < 100 && v > 0 && v < 100
@@ -13,6 +13,7 @@ function atCenter(fold, turn) {
 }
 
 assert.deepEqual(atCenter(0, 0), ['sun'])
+assert.deepEqual(atCenter(75, 0, false), ['moon', 'sun'])
 assert.deepEqual(atCenter(75, 0), ['sun', 'moon'])
 assert.deepEqual(atCenter(90, 180), ['moon', 'sun'])
 

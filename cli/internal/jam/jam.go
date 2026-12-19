@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -205,6 +206,21 @@ func writeRegularFileNoFollow(dest string, data []byte, perm os.FileMode) error 
 	return cErr
 }
 
+// Use literal paths in the shell shown in the install guide. Go string
+// syntax would double Windows separators and expand shell variables.
+func VerifyCommand(dir string) string {
+	return verifyCommand(dir, runtime.GOOS)
+}
+
+func verifyCommand(dir, platform string) string {
+	if platform == "windows" {
+		dir = strings.NewReplacer("'", "''", "‘", "‘‘", "’", "’’", "‚", "‚‚", "‛", "‛‛").Replace(dir)
+	} else {
+		dir = strings.ReplaceAll(dir, "'", `'\''`)
+	}
+	return "ftl verify --dir '" + dir + "'"
+}
+
 func renderLabMarkdown(pack *catalog.Pack, c *catalog.JamCase, caseNum int, wsFile, testFile, absDir string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# FTL Practical Lab · %s (Case %d · %s: %s)\n\n", pack.Title, caseNum, c.Tier, c.Title)
@@ -225,7 +241,7 @@ func renderLabMarkdown(pack *catalog.Pack, c *catalog.JamCase, caseNum int, wsFi
 		fmt.Fprintf(&b, "%d. %s\n", i+1, r)
 	}
 	b.WriteString("\n## Verify Your Implementation\n\n```sh\n")
-	fmt.Fprintf(&b, "ftl verify --dir %q\n```\n", absDir)
+	fmt.Fprintf(&b, "%s\n```\n", VerifyCommand(absDir))
 	return b.String()
 }
 
@@ -245,6 +261,6 @@ func FormatHuman(res *Result) string {
 		fmt.Fprintf(&b, "  %d. %s\n", i+1, r)
 	}
 	fmt.Fprintf(&b, "\nFiles materialized: %s (edit this), %s (SHA-256 locked), JAM.md\n", res.Metadata.WorkspaceFile, res.Metadata.TestFile)
-	fmt.Fprintf(&b, "Next step:          ftl verify --dir %s\n", res.Dir)
+	fmt.Fprintf(&b, "Next step:          %s\n", VerifyCommand(res.Dir))
 	return b.String()
 }

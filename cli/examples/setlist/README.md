@@ -13,6 +13,8 @@ Only **Play** starts sound. You can do the whole exercise in silence.
 3. Change **Show order** to **Title A–Z**. The encore moves to the second row.
    Check the moon, the check mark and the cursor halfway through **0:08**.
 
+Turn **Track the take** off. After sorting by title, row four is Sun Tea. The tick jumps to that row while the moon cover and time still belong to the encore. Turn it back on. The check mark follows the selected take to the second row.
+
 A search for “Honeybee” would find the opener. Remembering row four would now
 give you “Sun Tea”. Instead, each take keeps a unique ID. In
 [setlist.js](setlist.js), `Player.song` looks up `moon` and `cueSheet` sorts

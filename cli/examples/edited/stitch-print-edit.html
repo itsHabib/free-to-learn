@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A pattern in two yarns</title>
+  <style>
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background: #2e1a29;
+  color: #fff5e2;
+  font: 17px/1.48 system-ui, sans-serif;
+}
+main { width: min(92%, 1190px); margin: clamp(22px, 7vh, 80px) auto }
+.work { display: grid; grid-template-columns: minmax(295px, .9fr) minmax(0, 2.1fr); grid-template-rows: auto 1fr; gap: 1.2rem 4%; align-items: start }
+h1, figure, p { margin: 0 }
+h1 { font: 600 clamp(2.55rem, 4.4vw, 4.5rem)/1 Georgia, serif; letter-spacing: -.047em; text-wrap: balance; margin-bottom: .35em }
+em { display: block; color: #ffa7ae; font-weight: 400 }
+figure {
+  grid-area: 1 / 2 / 3;
+  align-self: center;
+  position: relative;
+  background: #e9dbb7;
+  border-radius: .6em;
+  overflow: hidden;
+  box-shadow: 0 12px 30px #13091355;
+}
+canvas { display: block; width: 100%; height: auto }
+.key {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  color: #352330;
+  font-size: clamp(.94rem, 2vw, 1.45rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -.025em;
+  left: 82.5%;
+}
+#pine { top: 42.6% }
+#berry { top: 88.8% }
+section { display: grid; gap: 1.15rem }
+.choices { border-block: 1px dashed #ba939b; padding-block: .35em }
+label, button, input, summary { cursor: pointer }
+label { display: flex; align-items: center; gap: .7em; min-height: 46px; font-weight: 650 }
+input { margin: 0; width: 1.45rem; height: 1.45rem; accent-color: #ffd1ae }
+.report { min-height: 5em }
+#count { font-size: 1.18em; color: #ffd4a5 }
+#reading { margin-top: .16em }
+.pattern { display: flex; gap: .6em }
+button {
+  min-height: 44px;
+  flex: auto;
+  border: 1px solid #d2a9af;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  padding: .35em .8em;
+  border-radius: 2em;
+  background: none;
+}
+button::before {
+  content: "";
+  display: inline-block;
+  width: .32em;
+  height: .64em;
+  border: solid currentColor;
+  border-width: 0 .14em .14em 0;
+  margin-right: .64em;
+  transform: rotate(45deg);
+  visibility: hidden;
+}
+button[aria-pressed=true]::before { visibility: visible }
+button[aria-pressed=true] { background: #ffe5bf; color: #35162a; border-color: #ffe5bf }
+button:hover, summary:hover { text-decoration: underline }
+details { border-top: 1px solid #927782; margin-block: .45em }
+details:first-of-type { margin-top: 2em }
+summary { padding: .7em 0; font-weight: 650; min-height: 46px }
+details p, ol { max-width: 64ch; margin: .35em 0 1em }
+:focus-visible { outline: 3px solid #ffdc80; outline-offset: 4px }
+@media (max-width: 835px) {
+  main { width: min(92%, 600px); margin: 1.5em auto }
+  .work { display: block }
+  em { display: inline }
+  h1 { font-size: clamp(2.1rem, 8vw, 3rem) }
+  figure { margin-block: 1.2em .8em }
+  section { gap: .8rem }
+  details:first-of-type { margin-top: 1.25em }
+}
+@media (min-width: 640px) and (max-width: 835px) {
+  main { width: 94%; margin: 1.1em auto }
+  .work { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 1.3rem 4% }
+  header { grid-column: 1 / -1 }
+  h1 { font-size: 2.5rem }
+  figure { grid-area: 2 / 1; margin: 0 }
+  section { grid-area: 2 / 2 }
+  #count { font-size: 1.07em }
+  .report { min-height: 5.5em }
+}
+
+</style>
+
+
+
+</head>
+<body>
+<main>
+  <div class="work">
+    <header>
+      <h1>A pattern in <em>two yarns</em></h1>
+      <p>Knitters use this chart to choose a yarn for each stitch. Can you tell the yarns apart on a black and white copy? Try <strong>Print in gray</strong>, then <strong>Mark each stitch</strong>.</p>
+    </header>
+    <figure data-scene>
+      <canvas width="1440" height="960" role="img" aria-label="A knitted heart beside two balls of yarn." aria-describedby="reading"></canvas>
+      <span class="key" id="pine">Pine</span>
+      <span class="key" id="berry">Berry</span>
+    </figure>
+    <section aria-label="Chart controls">
+      <div class="choices">
+        <label><input type="checkbox" id="print">Print in gray</label>
+        <label><input type="checkbox" data-fix id="marks">Mark each stitch</label>
+      </div>
+      <div class="report" role="status" aria-atomic="true">
+        <strong id="count"></strong>
+        <p id="reading"></p>
+      </div>
+      <div class="pattern" role="group" aria-label="Knitting chart">
+        <button aria-pressed="true" id="heart">Heart</button>
+        <button aria-pressed="false" id="tree">Fir tree</button>
+      </div>
+    </section>
+  </div>
+  <details>
+    <summary>Read the yarns row by row</summary>
+    <p>Read the picture from the top, left to right. Each row has 17 stitches. A number tells you how many times to use the same yarn in a row.</p>
+    <ol id="rows"></ol>
+  </details>
+  <details>
+    <summary>What does the printer keep?</summary>
+    <p>Our example printer mixes each color’s red, green and blue into one shade of gray. Both yarns land on shade 105 out of 255. Keep the marks on and switch patterns. Which part of the chart still tells you when to change yarn?</p>
+    <p>A chart needs a visible difference between its keys, the samples that stand for each yarn. Count the different combinations of color and mark. Check a copy at the size people will use. Very small marks may blur together.</p>
+  </details>
+</main>
+<script>
+// rule.js
+"use strict";
+
+const yarns = [
+  { name: "Pine", rgb: [18, 129, 118], mark: "ring" },
+  { name: "Berry", rgb: [235, 67, 100], mark: "cross" }
+];
+
+function grayscale([r, g, b]) {
+  const ink = Math.round(.2126 * r + .7152 * g + .0722 * b);
+  return [ink, ink, ink];
+}
+
+// A stitch and its key must use exactly the same visible cues.
+function printChart(gray, marked) {
+  const keys = yarns.map(yarn => ({
+    name: yarn.name,
+    color: gray ? grayscale(yarn.rgb) : yarn.rgb,
+    mark: marked ? yarn.mark : ""
+  }));
+  const signatures = keys.map(key => key.color.join(",") + "/" + key.mark);
+  return { keys, distinct: new Set(signatures).size };
+}
+
+</script>
+<script>
+// wool.js
+"use strict";
+
+function drawWool(canvas, rows, keys, gray) {
+  const c = canvas.getContext("2d");
+  canvas.style.filter = gray ? "grayscale(1)" : "none";
+  const rgb = key => "rgb(" + key.color.join(",") + ")";
+  const dark = gray ? "#191919" : "#290e28";
+  const cream = gray ? "#fff" : "#fff8e7";
+  c.lineJoin = c.lineCap = "round";
+
+  function stroke(path, ink, size) {
+    c.strokeStyle = ink;
+    c.lineWidth = size;
+    c.stroke(new Path2D(path));
+  }
+  function fill(path, ink) {
+    c.fillStyle = ink;
+    c.fill(new Path2D(path));
+  }
+  function shade(draw) {
+    c.save();
+    c.shadowBlur = 17;
+    c.shadowOffsetX = 5;
+    c.shadowOffsetY = 13;
+    c.shadowColor = "#16091a55";
+    draw();
+    c.restore();
+  }
+  function dot(x, y, r, ink) {
+    c.fillStyle = ink;
+    c.beginPath();
+    c.arc(x, y, r, 0, 2 * Math.PI);
+    c.fill();
+  }
+
+  // The same glyph sits on a ball of wool and every stitch using that yarn.
+  function mark(key, x, y, scale) {
+    if (!key.mark) return;
+    c.save();
+    c.translate(x, y);
+    c.scale(scale, scale);
+    if (key.mark === "ring") {
+      dot(0, 0, 19, dark);
+      dot(0, 0, 15, cream);
+      dot(0, 0, 7, dark);
+    }
+    if (key.mark !== "ring") {
+      const shape = key.mark === "cross" ? "M-12 0H12M0 -12V12" : "M-13 0H13";
+      stroke(shape, dark, 17);
+      stroke(shape, cream, 9);
+    }
+    c.restore();
+  }
+
+  function strand(path, key, size) {
+    stroke(path, dark + "77", size + 4);
+    stroke(path, rgb(key), size);
+    c.save();
+    c.translate(-size * .11, -size * .19);
+    stroke(path, "#ffffff4d", size * .24);
+    c.restore();
+  }
+
+  function skein(x, y, key, flip) {
+    c.save();
+    c.translate(x, y);
+    c.scale(flip, 1);
+    const wool = rgb(key);
+    shade(() => dot(0, 0, 151, wool));
+    c.save();
+    c.clip();
+    for (let i = -12; i <= 12; i++) {
+      const t = i * 16;
+      strand("M-181 " + (t - 55) + " Q20 " + (t + 66) + " 166 " + (t + 8), key, 15);
+    }
+    for (let i = 0; i < 12; i++) {
+      const t = i * 16;
+      strand("M" + (90 - t) + " -165 Q" + (16 - t) + " -2 " + (-166 - t / 2) + " " + (84 - t), key, 16);
+    }
+    for (let i = 0; i < 10; i++) {
+      const t = i * 13;
+      strand("M" + (184 - t) + " -141 Q" + (12 - t) + " -19 " + (-17 - t) + " 165", key, 15);
+    }
+    const light = c.createRadialGradient(-48, -54, 20, 0, 0, 151);
+    light.addColorStop(0, "#ffffff36");
+    light.addColorStop(.48, "#ffffff00");
+    light.addColorStop(.8, dark + "35");
+    light.addColorStop(1, dark + "98");
+    dot(0, 0, 152, light);
+    c.restore();
+    mark(key, 0, 0, 3.6);
+    c.restore();
+  }
+
+  function stitch(key, x, y) {
+    c.save();
+    c.translate(x, y);
+    const wool = rgb(key);
+    fill("M-25 -26Q-27 -35 0 -23Q26 -35 25 -26V17L0 32L-25 17Z", wool);
+    stroke("M-22 -22Q-10 -17 0 17Q10 -17 22 -22", dark + "90", 23);
+    for (const side of [1, -1]) {
+      c.save();
+      c.scale(side, 1);
+      stroke("M21 -23Q10 -12 8 14L3 23", wool, 21);
+      stroke("M20 -22Q8 -10 5 15", "#fff7d839", 5);
+      stroke("M24 -16Q15 -8 13 17", dark + "47", 5);
+      for (let j = 0; j < 6; j++) {
+        const yy = j * 6 - 18;
+        const xx = 13 + .63 * (j - 4) ** 2;
+        stroke("M" + xx + " " + yy + "l-12 2", dark + "39", 1.4);
+      }
+      c.restore();
+    }
+    c.restore();
+  }
+
+  c.fillStyle = gray ? "#e7e7e7" : "#f3dfb9";
+  c.fillRect(0, 0, 1440, 960);
+  for (let x = 0; x < 1440; x += 12) stroke("M" + x + " 0v960", "#31202e0b", 3);
+  for (let y = 0; y < 960; y += 12) stroke("M0 " + y + "h1440", "#fff9dd55", 3);
+  const top = keys[0];
+  const accent = keys[1];
+  shade(() => strand("M905 108C1001 104 965 388 1078 337Q1240 269 1283 317Q1338 350 1364 263", top, 18));
+  shade(() => strand("M872 861C1014 917 1030 819 988 784C925 731 979 665 1108 701", accent, 18));
+  shade(() => strand("M1216 657C1319 526 1406 563 1382 669Q1364 765 1381 828", accent, 18));
+
+  // Knitted swatch with a wooden needle through the top loops.
+  shade(() => fill("M63 114H909V863H63Z", dark));
+  for (let r = rows.length - 1; r >= 0; r--) {
+    for (let col = 0; col < rows[r].length; col++) {
+      const key = rows[r][col] === "#" ? accent : top;
+      stitch(key, 84 + col * 50.5, 143 + r * 58);
+    }
+  }
+  const wood = gray ? "#797979" : "#ad5427";
+  const tip = gray ? "#bbb" : "#ffc769";
+  shade(() => fill("M33 79H923L1008 93L923 108H33Z", wood));
+  fill("M33 82H918L993 92L925 93H33Z", tip);
+  dot(34, 93, 22, wood);
+  dot(28, 84, 8, tip);
+  for (let col = 0; col < rows[0].length; col++) {
+    const key = rows[0][col] === "#" ? accent : top;
+    const x = 84 + 50.5 * col;
+    strand("M" + (x - 9) + " 126q23 -32 13 -51", key, 22);
+  }
+  for (let r = 0; r < rows.length; r++) {
+    for (let col = 0; col < rows[r].length; col++) {
+      const key = rows[r][col] === "#" ? accent : top;
+      mark(key, 84 + col * 50.5, 143 + r * 58, 1);
+    }
+  }
+  skein(1188, 211, top, 1);
+  skein(1188, 653, accent, -1);
+}
+
+</script>
+<script>
+// app.js
+"use strict";
+
+const patterns = {
+  heart: [
+    "........#........",
+    "....###...###....",
+    "...#####.#####...",
+    "..#############..",
+    "..#############..",
+    "..#############..",
+    "...###########...",
+    ".#..#########..#.",
+    ".....#######.....",
+    "...#..#####..#...",
+    "..###..###..###..",
+    "...#....#....#...",
+    "................."
+  ],
+  tree: [
+    "........#........",
+    "...#...###...#...",
+    "......#####......",
+    ".#...#######...#.",
+    ".......###.......",
+    "......#####......",
+    ".....#######.....",
+    "....#########....",
+    "..#...#####...#..",
+    ".....#######.....",
+    "....#########....",
+    "...###########...",
+    ".......###......."
+  ]
+};
+const gray = document.querySelector("#print");
+const marked = document.querySelector("#marks");
+const chart = document.querySelector("canvas");
+const choices = document.querySelectorAll(".pattern button");
+let design = "heart";
+
+function stitchList(row, keys) {
+  return row.match(/#+|\.+/g).map(group => {
+    const yarn = keys[group[0] === "#" ? 1 : 0];
+    return group.length + " " + yarn.name;
+  }).join(", ");
+}
+
+function update() {
+  const { keys, distinct } = printChart(gray.checked, marked.checked);
+  const rows = patterns[design];
+  drawWool(chart, rows, keys, gray.checked);
+  for (const button of choices) button.setAttribute("aria-pressed", button.id === design);
+  const name = design === "heart" ? "Heart" : "Fir tree";
+  chart.setAttribute("aria-label", name + " chart with 13 rows and two yarn samples.");
+  let message = "Color alone tells the yarns apart. Try the gray copy.";
+  if (marked.checked) message = "Pine has a " + keys[0].mark + ". Berry has a " + keys[1].mark + ".";
+  if (distinct < keys.length) message = "Both yarns print the same gray. " +
+    (marked.checked ? "Both have the same mark too." : "Which stitch needs Berry?");
+  document.querySelector("#count").textContent = distinct + (distinct === 1 ? " visible style" : " visible styles") + " for 2 yarns";
+  document.querySelector("#reading").textContent = message;
+  document.querySelector("#rows").replaceChildren(...rows.map(row => {
+    const li = document.createElement("li");
+    li.textContent = stitchList(row, keys);
+    return li;
+  }));
+}
+gray.onchange = marked.onchange = update;
+for (const button of choices) button.onclick = () => {
+  design = button.id;
+  update();
+};
+update();
+
+</script>
+</body>
+</html>
+
+<!--
+Free to Learn · stitch-print · Worked edit
+
+# Reusing this example
+
+Original code is MIT. Keep the notice below with copies or substantial portions of the code.
+
+Original lesson text and illustrations © 2026 Free to Learn, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit Free to Learn and describe modifications when sharing.
+
+MIT License
+
+Copyright (c) 2026 Free to Learn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->

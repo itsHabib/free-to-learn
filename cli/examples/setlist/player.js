@@ -2,30 +2,39 @@ const player = new setlist.Player()
 const el = id => document.getElementById(id)
 const clock = seconds => '0:' + String(Math.floor(seconds)).padStart(2, '0')
 let audio, source, frame
+let oldRow = 0
+const follow = document.querySelector('[data-fix]')
 
 function showRows() {
   el('cues').replaceChildren()
-  for (const song of setlist.cueSheet(el('order').value)) {
+  const rows = setlist.cueSheet(el('order').value)
+  const marked = setlist.markedTake(rows, player.id, oldRow, follow.getAttribute('aria-pressed') === 'true')
+  for (const song of rows) {
     const row = el('cue').content.cloneNode(true)
     const button = row.querySelector('button')
     button.dataset.id = song.id
     button.className = song.id
-    button.setAttribute('aria-current', song.id === player.id)
+    button.setAttribute('aria-current', song.id === marked)
     button.querySelector('strong').textContent = song.title
     button.querySelector('small').textContent = song.take
     button.querySelector('.duration').textContent = clock(song.seconds)
     button.onclick = () => choose(song.id)
     el('cues').append(row)
   }
+  const row = rows.findIndex(song => song.id === marked)
+  const mode = follow.getAttribute('aria-pressed') === 'true' ? 'Following the take.' : 'Keeping the old row.'
+  el('comparison').textContent = mode + ' The tick marks ' + rows[row].take + ' in row ' + (row + 1) + '. The player has ' + player.song.take + '.'
+
 }
 
 function choose(id) {
   if (id !== player.id) stopSound()
   player.select(id)
   const song = player.song
-  for (const row of el('cues').querySelectorAll('button')) {
-    row.setAttribute('aria-current', row.dataset.id === player.id)
-  }
+  const buttons = [...el('cues').querySelectorAll('button')]
+  oldRow = buttons.findIndex(row => row.dataset.id === player.id)
+  for (const row of buttons) row.setAttribute('aria-current', row.dataset.id === player.id)
+  el('comparison').textContent = 'Selected ' + song.take + ' in row ' + (oldRow + 1) + '. Toggle Track the take and change the sort order.'
   el('sleeve').setAttribute('class', song.id)
   el('sleeve').setAttribute('aria-label', 'A bee plays guitar. The sky is ' + song.sky + '.')
   el('title').textContent = song.title
@@ -114,6 +123,10 @@ function paint() {
 }
 
 el('order').onchange = showRows
+follow.onclick = () => {
+  follow.setAttribute('aria-pressed', String(follow.getAttribute('aria-pressed') !== 'true'))
+  showRows()
+}
 el('play').onclick = () => {
   if (player.startedAt === null) return startSound()
   player.seek(player.position(audio.currentTime))

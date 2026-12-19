@@ -101,3 +101,18 @@ The contract checks exact packaging, JavaScript syntax, `node lab.mjs start proj
 ## Read the wire
 
 The Packet Analyser contract compares the archive with the learner tree, checks JavaScript syntax, and runs the first capture example. It starts the write route and checks that the untouched project reports zero of nine cases passing. After loading the supplied lesson 1 checkpoint, it requires all nine cases to pass. The other lessons and the Wireshark Lua capstone are outside this CI contract. The capture and figure source notes name generators kept in the authoring repository alongside the reference analyser and self-test.
+
+## Check the Windows preview
+
+When the CLI, installer, checkout rules or relevant CI files change, the Windows x64
+job builds the preview and runs the first three PowerShell blocks in the CLI guide.
+It supplies a local ZIP and checksums in place of downloads and checks the
+exported page without opening a browser. It checks that a bad checksum leaves
+no install, an existing copy survives a retry and the agent has a separate
+progress folder. It also runs the example test and the intentionally unfinished
+lab from a folder with spaces.
+
+To repeat the check on a trusted Windows checkout with Go 1.26+, Node 22+
+and PowerShell 7, run `pwsh -NoProfile -File .ci/windows-cli.ps1` in the
+repository root. The script executes the documented commands. The hosted
+download and ARM64 runtime require separate checks.

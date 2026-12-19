@@ -5,10 +5,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 CLI_DIR="$REPO_ROOT/cli"
 
-VERSION="${FTL_VERSION:-0.4.2-ui.1}"
+VERSION="${FTL_VERSION:-0.5.0-agents.1}"
 VERSION="${VERSION#v}"
 COMMIT="${FTL_COMMIT:-release-${VERSION}}"
-BUILD_DATE="${FTL_BUILD_DATE:-2026-12-16T00:00:00Z}"
+BUILD_DATE="${FTL_BUILD_DATE:-2026-12-18T00:00:00Z}"
 REPO_SLUG="${FTL_GITHUB_REPO:-itsHabib/free-to-learn}"
 DIST_DIR="${1:-$REPO_ROOT/dist/release/v${VERSION}}"
 
@@ -53,6 +53,7 @@ build_one() {
 
   cp "$CLI_DIR/README.md" "$stage_dir/README.md"
   cp "$CLI_DIR/LICENSE" "$stage_dir/LICENSE"
+  cp "$CLI_DIR/skills/ftl/SKILL.md" "$stage_dir/SKILL.md"
 
   if [ "$fmt" = "zip" ]; then
     local archive="ftl_${VERSION}_${goos}_${goarch}.zip"
@@ -61,9 +62,9 @@ import pathlib, stat, sys, zipfile
 stage = pathlib.Path(sys.argv[1])
 out_zip = pathlib.Path(sys.argv[2])
 bin_name = sys.argv[3]
-fixed_dt = (2026, 12, 16, 0, 0, 0)
+fixed_dt = (2026, 12, 18, 0, 0, 0)
 with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-    for name, mode in [(bin_name, 0o755), ("README.md", 0o644), ("LICENSE", 0o644)]:
+    for name, mode in [(bin_name, 0o755), ("README.md", 0o644), ("SKILL.md", 0o644), ("LICENSE", 0o644)]:
         zi = zipfile.ZipInfo(name, date_time=fixed_dt)
         zi.compress_type = zipfile.ZIP_DEFLATED
         zi.create_system = 3
@@ -77,11 +78,11 @@ import gzip, io, pathlib, sys, tarfile
 stage = pathlib.Path(sys.argv[1])
 out_tgz = pathlib.Path(sys.argv[2])
 bin_name = sys.argv[3]
-fixed_mtime = 1797379200
+fixed_mtime = 1797552000
 with out_tgz.open("wb") as raw_out:
     with gzip.GzipFile(filename="", mode="wb", fileobj=raw_out, compresslevel=9, mtime=fixed_mtime) as gz:
         with tarfile.open(mode="w", fileobj=gz, format=tarfile.PAX_FORMAT) as tf:
-            for name, mode in [(bin_name, 0o755), ("README.md", 0o644), ("LICENSE", 0o644)]:
+            for name, mode in [(bin_name, 0o755), ("README.md", 0o644), ("SKILL.md", 0o644), ("LICENSE", 0o644)]:
                 data = (stage / name).read_bytes()
                 ti = tarfile.TarInfo(name=name)
                 ti.size = len(data)
@@ -112,17 +113,21 @@ done
 python3 - "$CLI_DIR/examples" "$DIST_DIR/ftl_${VERSION}_examples.zip" <<'PY'
 import json, pathlib, stat, sys, zipfile
 root, output = map(pathlib.Path, sys.argv[1:])
-entries = ["index.html", "index.json", "README.md"]
+entries = ["index.html", "index.json", "README.md", "gallery.js", "gallery.css", "library.js"]
 for item in json.loads((root / "index.json").read_text(encoding="utf-8")):
     name = item["id"]
-    entries.append(f"preview/{name}.jpg")
+    entries.extend([f"preview/{name}.jpg", f"edited/{name}-edit.html"])
     entries.extend(f"{name}/{file}" for file in item["files"])
+if len(entries) != len({e.casefold() for e in entries}):
+    raise ValueError("Duplicate browser file")
 with zipfile.ZipFile(output, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
     for relative in entries:
         path = root / relative
-        if not path.resolve().is_relative_to(root.resolve()) or set(path.parts) & {".."} or path.is_symlink():
+        if (pathlib.PureWindowsPath(relative).drive or "\\" in relative
+                or any(p in ("", ".", "..") for p in relative.split("/"))
+                or path.resolve() != root.resolve() / relative or not path.is_file()):
             raise ValueError(f"Invalid example file: {relative}")
-        info = zipfile.ZipInfo(relative, date_time=(2026, 12, 16, 0, 0, 0))
+        info = zipfile.ZipInfo(relative, date_time=(2026, 12, 18, 0, 0, 0))
         info.create_system = 3
         info.external_attr = (stat.S_IFREG | 0o644) << 16
         info.compress_type = zipfile.ZIP_DEFLATED

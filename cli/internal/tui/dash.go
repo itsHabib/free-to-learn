@@ -68,10 +68,10 @@ func RenderDashboardForCols(packs []catalog.Pack, store *progress.Store, selecte
 
 	// Top Split-Pane Border with exact `┬` T-junction
 	topLeft := ansi.Pill("◆ FTL · SYSTEMS ENGINEERING STUDIO", colDark, colEmerald)
-	topRight := ansi.Pill(fmt.Sprintf("v%s · 20 PACKS · 43 COURSES · OFFLINE", ftl.Version), colWhite, colBadgeBG)
+	topRight := ansi.Pill(fmt.Sprintf("v%s · %d PACKS · %d COURSES", ftl.Version, len(packs), len(catalog.AllCatalogCourses())), colWhite, colBadgeBG)
 	sb.WriteString(ansi.Color(colBorder) + "╭" + splitRule(leftSpan, topLeft, "", colBorder) + "┬" + splitRule(rightSpan, "", topRight, colBorder) + "╮" + ansi.Reset + "\n")
 
-	// Build Left Pane Rows (20 courses + column header)
+	// Build Left Pane Rows (courses + column header)
 	leftRows := make([]string, 0, len(packs)+1)
 	hdr := ansi.Bold + ansi.Color(colMuted) + fmt.Sprintf("  %-3s %-20s %-7s %s", "#", "FLAGSHIP COURSE", "DOMAIN", "MASTERY") + ansi.Reset
 	leftRows = append(leftRows, ansi.FitCell(hdr, leftContentW))
@@ -220,7 +220,9 @@ func buildRightPaneRows(sel catalog.Pack, selProg *progress.CourseProgress, tick
 		ansi.Pill("✓ TAMPER SHIELD INTACT", colDark, colEmerald),
 		ansi.Color(colMuted), shaShort, ansi.Reset,
 	))
-	if _, hasPlay := play.CanonicalPlaygroundSlug(sel.Slug); hasPlay {
+	if len(sel.Practice) > 0 {
+		rows = append(rows, ansi.Color(colEmerald)+"  ftl practice "+sel.Slug+ansi.Reset)
+	} else if _, hasPlay := play.CanonicalPlaygroundSlug(sel.Slug); hasPlay {
 		rows = append(rows, fmt.Sprintf("  %sRun:%s ftl play %s  %s·%s  ftl watch %s",
 			ansi.Color(colMuted), ansi.Color(colEmerald), sel.Slug, ansi.Color(colMuted), ansi.Color(colCyan), sel.Slug)+ansi.Reset)
 	} else {
@@ -235,8 +237,8 @@ func renderCompactDashboard(packs []catalog.Pack, store *progress.Store, selecte
 	innerW := boxW - 4
 	var sb strings.Builder
 
-	topLeft := ansi.Pill(fmt.Sprintf("◆ FTL v%s · SYSTEMS ENGINEERING STUDIO", ftl.Version), colDark, colEmerald)
-	topRight := ansi.Pill("20·$0", colWhite, colBadgeBG)
+	topLeft := ansi.Pill("◆ FTL · SYSTEMS ENGINEERING STUDIO", colDark, colEmerald)
+	topRight := ansi.Pill(fmt.Sprintf("%d·$0", len(packs)), colWhite, colBadgeBG)
 	sb.WriteString(ansi.BoxTop(boxW, topLeft, topRight, colBorder) + "\n")
 
 	// Window of 7 courses centered around selectedIdx

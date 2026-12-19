@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Catch the crown</title>
+  <style>
+* { box-sizing: border-box }
+:root { color-scheme: dark; --gold: #ffcb51; --line: #574959 }
+body { margin: 0; background: #17101f; color: #fff5e7; font: 1.0625rem/1.5 system-ui, sans-serif }
+main { container-type: inline-size; max-width: 1300px; padding: clamp(1rem, 4.2vw, 3.5rem); margin: auto }
+header { display: flex; justify-content: space-between; align-items: center; gap: 2rem; margin-bottom: 2rem }
+h1, h2, p, figure { margin: 0 }
+h1 { font: italic 700 clamp(3.1rem, 5.55vw, 5rem)/1.02 Georgia, serif; letter-spacing: -.066em; color: var(--gold) }
+header p { max-width: 46ch }
+b { color: var(--gold) }
+.editor { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(20rem, 1fr); gap: 4vw }
+[data-scene] { position: relative }
+canvas { display: block; width: 100%; height: auto }
+.corners {
+  position: absolute;
+  inset: 4%;
+  border: 2px solid #fffbe1d9;
+  pointer-events: none;
+  mask: linear-gradient(#000 0 0) top / 100% 8% no-repeat, linear-gradient(#000 0 0) bottom / 100% 8% no-repeat;
+}
+.corners { clip-path: polygon(0 0, 6% 0, 6% 50%, 94% 50%, 94% 0, 100% 0, 100% 100%, 94% 100%, 94% 50%, 6% 50%, 6% 100%, 0 100%) }
+figcaption, label, .ends, .options { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem }
+figcaption { padding: .8rem 0; border-bottom: 1px solid var(--line); font: 600 1rem ui-monospace, monospace }
+#frame { font-size: 1.4rem }
+label, h2 { font-size: 1.0625rem; font-weight: 650 }
+label span, .ends { color: var(--gold); font: 700 1rem ui-monospace, monospace }
+input { display: block; margin: 0; min-height: 44px; width: 100%; min-width: 0; cursor: pointer; accent-color: var(--gold) }
+.strip { padding-bottom: 1.25rem; margin-bottom: 1.3rem; border-bottom: 1px solid var(--line) }
+#fullHint { color: #e8d0dd; font-size: 1rem }
+.options { margin: .65rem 0 1.5rem }
+button { min-height: 46px; font: 700 1rem system-ui, sans-serif; padding: .5rem .65rem; border: 1px solid #b69ea9; color: inherit; background: #24192f; flex: 1 0 auto; cursor: pointer; border-radius: .4rem }
+button[aria-pressed=true] { background: var(--gold); border-color: var(--gold); color: #181022 }
+button:hover { box-shadow: inset 0 0 0 2px currentColor }
+:focus-visible { outline: 3px solid #ff9fd3; outline-offset: 3px }
+.ruler { position: relative; padding-top: .3rem }
+.ruler::before { content: ""; position: absolute; pointer-events: none; inset: auto 7px 0; height: 10px; background: repeating-linear-gradient(90deg, #e7cacc 0 1.5px, transparent 1.5px 6.25%); border-right: 1px solid #e7cacc }
+.ends { color: #e8d0dd; margin-top: .2rem; font-size: .925rem }
+[role=status] { margin-top: 1.4rem }
+#distance { display: block; font-size: clamp(1.6rem, 2.35vw, 2.05rem); font-weight: 750; letter-spacing: -.03em; line-height: 1.2; color: var(--gold) }
+#why { margin-top: .5rem }
+details { margin-top: 1.8rem; border-block-start: 1px solid var(--line); padding-top: 1rem }
+summary { font-weight: 700; cursor: pointer; min-height: 44px }
+details p { max-width: 68ch; margin: .5rem 0 }
+@container (max-width: 55rem) {
+  header, .editor { display: block }
+  header p { margin-top: .9rem }
+  section { margin-top: 1rem }
+}
+@media (max-width: 62rem) {
+  main { max-width: 800px }
+  header, .editor { display: block }
+  header { margin-bottom: 1.1rem }
+  header p { margin-top: .8rem; max-width: 61ch }
+  section { margin-top: .9rem }
+  .strip { margin-bottom: .85rem; padding-bottom: .8rem }
+  .options { margin: .5rem 0 .8rem }
+  [role=status] { margin-top: .85rem }
+}
+@media (max-width: 480px) {
+  body { font-size: 1rem }
+  h1 { font-size: clamp(2.2rem, 11.4vw, 3.25rem) }
+  figcaption { padding: .5rem 0; font-size: .925rem }
+  #frame { font-size: 1.125rem }
+}
+
+</style>
+
+
+
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Catch the crown</h1>
+      <p>You need frame <b>125</b> for a poster. At its peak, the illustrated splash touches the dashed line. One tick on the lower slider takes you past it. Choose <b>One frame</b>, then use the slider to find the peak.</p>
+    </header>
+    <div class="editor">
+      <figure>
+        <div data-scene>
+          <canvas width="1920" height="1200" role="img" aria-describedby="frame" aria-label="A crown of gold droplets rises against a violet sky."></canvas>
+          <div class="corners" aria-hidden="true"></div>
+        </div>
+        <figcaption><span>Still frame <strong id="frame"></strong></span><span>Target <b>125</b></span></figcaption>
+      </figure>
+      <section aria-label="Choose a still frame">
+        <div class="strip">
+          <label for="clip">Full clip <span id="base"></span></label>
+          <input id="clip" type="range" min="0" value="120" aria-describedby="fullHint">
+          <p id="fullHint">Choose a starting frame in jumps of <span class="step"></span>.</p>
+        </div>
+        <h2>Each tick on the lower slider</h2>
+        <div class="options">
+          <button id="coarse" aria-pressed="true"><span class="step"></span> frames</button>
+          <button data-fix aria-pressed="false">One frame</button>
+        </div>
+        <label for="ticks">Adjust from start <span id="offset"></span></label>
+        <div class="ruler">
+          <input id="ticks" type="range" min="-8" max="8" step="1" value="1">
+        </div>
+        <div class="ends" aria-hidden="true"><span>−8</span><span>0</span><span>+8</span></div>
+        <div role="status" aria-atomic="true">
+          <strong id="distance"></strong>
+          <p id="why"></p>
+        </div>
+      </section>
+    </div>
+    <details>
+      <summary>Why did the slider skip the peak?</summary>
+      <p>Moving through a clip by dragging a control is called <b>scrubbing</b>. The first slider covers a second of illustration, from frame 0 to frame 240. Large jumps get you near the picture you want.</p>
+      <p>From frame 120 the next jump of <span class="step"></span> lands on <span id="jump"></span>. The smaller step reaches each drawing in between. If you start at <b>132</b>, how many ticks back will you need for frame 125? Try both step sizes. On a keyboard, use the left and right arrows to move one tick.</p>
+    </details>
+  </main>
+<script>
+// rule.js
+// One second of drawings, including both endpoints, numbered 0 to 240.
+const lastFrame = 240
+const stride = 6
+
+function scrub(coarse, ticks, fine) {
+  const step = fine ? 1 : stride
+  const wanted = coarse + ticks * step
+  const frame = Math.max(0, Math.min(lastFrame, wanted))
+  return { frame, step, atLimit: wanted !== frame }
+}
+
+</script>
+<script>
+// paint.js
+// A hand-keyed illustration. Interpolate between drawings of a falling
+// gold drop, a crown and the last rings. All positions are in picture units.
+function splashIllustrator(canvas) {
+  const c = canvas.getContext('2d')
+  c.scale(2, 2)
+  c.lineJoin = c.lineCap = 'round'
+  const backdrop = document.createElement('canvas')
+  backdrop.width = canvas.width
+  backdrop.height = canvas.height
+
+  function colour(g, stops) {
+    stops.forEach((tone, i) => g.addColorStop(i / (stops.length - 1), tone))
+    return g
+  }
+  function vertical(y1, y2, ...tones) {
+    return colour(c.createLinearGradient(0, y1, 0, y2), tones)
+  }
+  function glow(x, y, rx, ry, ...tones) {
+    c.save()
+    c.translate(x, y)
+    c.scale(rx, ry)
+    c.fillStyle = colour(c.createRadialGradient(0, 0, 0, 0, 0, 1), tones)
+    c.fillRect(-1, -1, 2, 2)
+    c.restore()
+  }
+  function path(d, fill, line, width = 2) {
+    const p = new Path2D(d)
+    if (fill) {
+      c.fillStyle = fill
+      c.fill(p)
+    }
+    if (!line) return
+    c.strokeStyle = line
+    c.lineWidth = width
+    c.stroke(p)
+  }
+  function ellipse(x, y, rx, ry, tone, turn = 0) {
+    c.fillStyle = tone
+    c.beginPath()
+    c.ellipse(x, y, rx, ry, turn, 0, 2 * Math.PI)
+    c.fill()
+  }
+  function studio() {
+    c.fillStyle = vertical(0, 600, '#1f153d', '#84294a', '#ec5048', '#f99c55', '#b73546', '#240e41')
+    c.fillRect(0, 0, 960, 600)
+    glow(460, 315, 460, 392, '#fffabc', '#ffaf3a', '#ff352c00')
+    glow(72, 166, 312, 408, '#cf297b8f', '#e8296400')
+    glow(886, 127, 278, 430, '#59236ade', '#8e1f5c00')
+    const halos = [[95, 263, 42], [828, 238, 57], [190, 185, 19], [535, 106, 60], [901, 86, 22], [700, 137, 10], [23, 82, 113], [303, 289, 50]]
+    for (const [x, y, r] of halos) {
+      glow(x, y, r, r, '#fff1c918', '#fff1c918', '#ffbb6d00')
+    }
+    c.fillStyle = vertical(330, 600, '#ffc43c00', '#d04b5f', '#861f61', '#200e3d')
+    c.fillRect(0, 330, 960, 270)
+    glow(459, 426, 602, 171, '#fffadd', '#ff9d2a', '#ff255500')
+    for (let i = 0; i < 80; i++) {
+      const x = 474 + 475 * Math.sin(i * 1.53)
+      const y = 366 + (i * 67 % 237)
+      ellipse(x, y, 4 + (i * 19 % 71), (i % 4 + 1) / 2, i % 3 ? '#ffa0492d' : '#ffeaa436')
+    }
+    backdrop.getContext('2d').drawImage(canvas, 0, 0)
+  }
+
+  function drop(x, y, r, stretch = 1, tilt = 0) {
+    if (r < .2) return
+    c.save()
+    c.translate(x, y)
+    c.rotate(tilt)
+    c.scale(r, r * stretch)
+    const glass = colour(c.createRadialGradient(.06, .38, .04, 0, 0, 1), [
+      '#fffbc9', '#ffca13', '#f3560e', '#8e1738', '#3c1642', '#ffa42a'
+    ])
+    ellipse(0, 0, 1, 1, glass)
+    path('M-.95 .12C-.95 -.68 -.38 -1.09 .39 -.86C-.4 -.9 -.83 -.47 -.95 .12', '#fffccc')
+    path('M-.81 -.13Q-.41 -.72 .74 -.42Q.21 -.81 -.28 -.71Q-.72 -.56 -.81 -.13', '#ff9c76')
+    path('M-.77 .57Q.09 1.01 .78 .42Q.16 1.36 -.77 .57', '#fff774')
+    ellipse(-.41, -.53, .32, .16, '#fffef2', -.52)
+    ellipse(.67, .05, .08, .21, '#ffeec8', -.13)
+    ellipse(.08, .61, .33, .11, '#ffffd4', -.26)
+    c.restore()
+  }
+  function rings(width, strength) {
+    c.save()
+    c.translate(480, 430)
+    c.globalAlpha = strength
+    for (const [i, tone] of ['#ffbd54', '#fad378', '#ff7b43', '#ff555c'].entries()) {
+      const radius = width + i * 62
+      c.save()
+      c.scale(radius / 300, (.9 * radius + 21) / 300)
+      path('M-300 0C-300 -67 299 -69 300 0C298 77 -302 77 -300 0Z', null, '#620e46', 13 - i * 2)
+      path('M-300 -3C-301 71 300 72 300 -3C299 83 -308 81 -300 -3', tone)
+      path('M-258 -27C-140 -69 155 -66 267 -26M-215 32Q-141 51 -47 51M124 48Q217 38 265 19', null, '#fff6aa', 3 - i * .56)
+      c.restore()
+    }
+    c.restore()
+  }
+
+  function crown(height, width) {
+    if (height < .01) return
+    c.save()
+    c.translate(480, 421)
+    c.scale(width / 270, height)
+    const rear = 'M-250 10Q-207 -57 -261 -187C-200 -94 -200 -143 -181 -278C-163 -139 -118 -139 -87 -263C-74 -138 -8 -155 8 -308C30 -173 83 -171 120 -266C137 -138 179 -137 214 -254Q187 -74 265 -194Q211 -121 242 1Z'
+    path(rear, vertical(-298, 3, '#ffe177', '#ff7822', '#bd2144', '#ff8629', '#741447'), '#ffef93', 6)
+    path('M-185 -238Q-173 -116 -128 -77Q-185 -108 -185 -238M-87 -229Q-67 -133 -34 -94Q-83 -115 -87 -229M9 -252Q19 -174 64 -133Q32 -128 9 -252M121 -237Q124 -166 150 -122Q112 -150 121 -237M211 -228Q192 -124 188 -108Q165 -123 211 -228', '#ffcb42')
+    path('M-242 -146Q-129 -91 -42 -141Q-4 -152 35 -143Q155 -88 235 -151L179 -34L-141 -33Z', '#fd9f33b0')
+    ellipse(0, -22, 222, 42, '#771642')
+    ellipse(-32, -28, 162, 28, '#a6233f')
+    ellipse(0, -14, 126, 12, '#401435')
+    const front = 'M-261 -187C-212 -66 -187 -67 -144 -171C-143 -44 -85 -21 -46 -138C-35 -40 36 -17 74 -151C66 -41 135 -38 169 -192Q167 -44 265 -194C221 -58 208 -28 263 3C172 87 -173 73 -274 0C-188 -18 -246 -112 -261 -187Z'
+    path(front, vertical(-188, 57, '#fff475', '#f76415', '#ae1646', '#5a0f48', '#e43622', '#ffba22', '#951338'), '#ffce46', 5)
+    path('M-242 -139Q-202 -36 -157 -135C-186 1 -204 -55 -226 -86Q-193 -15 -246 2Q-207 -38 -242 -139M-142 -137Q-102 -9 -58 -104Q-86 7 -110 -17Q-127 -32 -142 -137M-33 -110Q12 -2 61 -111Q11 16 -33 -110M84 -102Q108 -24 160 -143Q104 22 84 -102M169 -141Q181 -60 248 -156Q220 -90 198 -81Q167 -74 169 -141', '#ffb020')
+    path('M-218 -49Q-182 -2 -160 -109Q-183 -30 -166 -6Q-146 22 -216 -10ZM-40 -86Q-32 -41 -5 -24Q-58 -39 -55 -7Q-74 -27 -40 -86M75 -110Q67 -54 96 -32Q57 -46 39 6Q35 -27 75 -110M192 -63Q219 -86 236 -122Q196 -41 228 -24Q195 -40 186 -12Z', '#fff25c')
+    path('M-225 4Q-157 58 34 39C116 34 201 27 238 -11C197 13 119 22 77 20Q-101 4 -225 4', '#ff6815')
+    path('M-244 2Q-140 58 9 50Q167 50 255 0Q132 99 -142 55Q-230 33 -244 2', '#ffdf5a')
+    path('M-241 -146Q-201 -49 -148 -159M-142 -147Q-125 -31 -76 -88M-41 -112Q-17 -34 23 -70M76 -136Q87 -24 144 -108M170 -161Q178 -71 246 -164M-209 25Q-149 48 -40 52M82 49Q172 46 236 5', null, '#fff7bb', 5)
+    for (const [x, y, r] of [[-261,-187,11],[-181,-278,13],[-87,-263,9],[8,-308,12],[120,-266,9],[214,-254,13],[265,-194,13],[-144,-171,15],[-46,-138,9],[74,-151,12],[169,-192,10]]) {
+      drop(x, y, r, 1.1)
+    }
+    c.restore()
+  }
+
+  // Columns are frame, crown height, half width, drop centre and drop radius.
+  const poses = [
+    [0, 0, 0, 33, 28], [56, 0, 0, 213, 38], [84, 0, 0, 410, 37],
+    [88, .03, 65, 425, 0], [101, .42, 158, 420, 0], [116, .85, 232, 420, 0],
+    [125, 1, 270, 420, 0], [132, .90, 288, 420, 0], [149, .54, 329, 420, 0],
+    [168, .1, 383, 420, 0], [184, 0, 414, 420, 0], [240, 0, 560, 420, 0]
+  ]
+  function pose(frame) {
+    const i = Math.max(1, poses.findIndex(row => row[0] >= frame))
+    const from = poses[i - 1]
+    const to = poses[i]
+    const t = (frame - from[0]) / (to[0] - from[0])
+    return from.map((n, index) => n + (to[index] - n) * t)
+  }
+
+  function paint(frame) {
+    const [, height, width, y, radius] = pose(frame)
+    c.drawImage(backdrop, 0, 0, 960, 600)
+    if (width > 0) rings(width, Math.min(1, (frame - 84) / 12, (250 - frame) / 75))
+    const span = radius ? radius * 3 : width
+    glow(480, 439, span, 28, '#66163594', '#65123700')
+    if (radius) {
+      ellipse(480, 430, radius * 1.6, radius * .25, '#ffd852')
+      drop(480, y, radius, 1.04)
+    }
+    crown(height, width)
+    c.save()
+    c.setLineDash([6, 7])
+    path('M439 99.8H537', null, '#fff9ed', 2.8)
+    c.restore()
+    if (height < .04) return
+    for (let i = 0; i < 34; i++) {
+      // Leave room around the drops already attached to the crown.
+      if ([3, 10, 11, 28, 30].includes(i)) continue
+      const side = i % 2 ? 1 : -1
+      const x = 480 + side * width * (.15 + (i * 47 % 117) / 83)
+      const top = 421 - height * (54 + i * 71 % 311)
+      drop(x, top, (3 + (i * 7 % 11)) * height, 1.25, side * .54)
+    }
+  }
+  studio()
+  return paint
+}
+
+</script>
+<script>
+// app.js
+const canvas = document.querySelector('canvas')
+const paint = splashIllustrator(canvas)
+const clip = document.querySelector('#clip')
+const ticks = document.querySelector('#ticks')
+const coarse = document.querySelector('#coarse')
+const fine = document.querySelector('[data-fix]')
+const peak = 125
+let precise = false
+
+function distance(frame) {
+  const count = Math.abs(frame - peak)
+  if (!count) return 'On the peak'
+  return count + (count === 1 ? ' frame' : ' frames') + (frame > peak ? ' late' : ' early')
+}
+
+function explain(start, offset, { frame, step, atLimit }) {
+  const move = offset < 0 ? ' − ' : ' + '
+  const sum = start + move + Math.abs(offset) + ' × ' + step + ' = ' + (start + offset * step) + '. '
+  if (atLimit) return sum + 'The clip stops at frame ' + frame + '.'
+  if (frame === peak) return sum + 'The middle spike touches the dashed line.'
+  if (Math.abs(start - peak) > 8) return sum + 'Move Full clip closer to frame ' + peak + '.'
+  if (!precise) return sum + 'A jump of ' + step + ' skips frame ' + peak + '.'
+  return sum + 'Move the lower slider ' + (frame < peak ? 'right' : 'left') + ' to reach the peak.'
+}
+
+function render() {
+  const start = clip.valueAsNumber
+  const offset = ticks.valueAsNumber
+  const sample = scrub(start, offset, precise)
+  const frame = sample.frame
+  paint(frame)
+  const subject = frame <= 84 ? 'A falling gold drop' : frame >= 184 ? 'Rings on a pool' : 'A crown of gold droplets'
+  canvas.setAttribute('aria-label', subject + ' at frame ' + frame + '.')
+  coarse.setAttribute('aria-pressed', !precise)
+  fine.setAttribute('aria-pressed', precise)
+  clip.setAttribute('aria-valuetext', 'Frame ' + start)
+  document.querySelector('#base').textContent = 'Frame ' + start
+  document.querySelector('#frame').textContent = frame
+  const tickText = (offset > 0 ? '+' : '') + offset + (Math.abs(offset) === 1 ? ' tick' : ' ticks')
+  ticks.setAttribute('aria-valuetext', tickText)
+  document.querySelector('#offset').textContent = tickText
+  document.querySelector('#distance').textContent = distance(frame)
+  document.querySelector('#why').textContent = explain(start, offset, sample)
+}
+
+clip.max = lastFrame
+clip.step = stride
+clip.value = clip.defaultValue
+document.querySelectorAll('.step').forEach(node => node.textContent = stride)
+document.querySelector('#jump').textContent = scrub(120, 1, false).frame
+clip.oninput = ticks.oninput = render
+coarse.onclick = () => { precise = false; render() }
+fine.onclick = () => { precise = true; render() }
+render()
+
+</script>
+</body>
+</html>
+
+<!--
+Free to Learn · splash-cut · Worked edit
+
+# Reusing this example
+
+Original code is MIT. Keep the notice below with copies or substantial portions of the code.
+
+Original lesson text and illustrations © 2026 Free to Learn, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit Free to Learn and describe modifications when sharing.
+
+MIT License
+
+Copyright (c) 2026 Free to Learn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->

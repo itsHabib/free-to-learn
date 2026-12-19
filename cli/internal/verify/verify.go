@@ -10,10 +10,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -364,7 +366,7 @@ func Run(assets fs.FS, opts Options) (*Report, error) {
 
 	cmd := exec.CommandContext(ctx, binPath, cmdArgs...)
 	cmd.Dir = execDir
-	cmd.Env = sanitizedEnv()
+	cmd.Env = sanitizedEnv(runtime.GOOS)
 	cmd.WaitDelay = 2 * time.Second
 
 	combined := &limitedBuffer{max: maxCapturedOutBytes}
@@ -459,27 +461,46 @@ func matchExpectedInvariantSequence(got []InvariantResult, want []string) bool {
 	return true
 }
 
+// Node expects a module URL here. Drive letters, spaces and fragment characters
+// in a learner's temporary directory must survive the trip to the loader.
+func moduleURL(path string) string {
+	p := filepath.ToSlash(path)
+	u := url.URL{Scheme: "file", Path: p}
+	if strings.HasPrefix(p, "//") {
+		host, rest, _ := strings.Cut(p[2:], "/")
+		u.Host, u.Path = host, "/"+rest
+	} else if len(p) >= 2 && p[1] == ':' {
+		u.Path = "/" + p
+	}
+	return u.String()
+}
+
 func resolveRunnerCommand(runner, testFile, guardPath, tapReportPath string) (bin string, args []string, hint string, err error) {
 	switch strings.ToLower(strings.TrimSpace(runner)) {
 	case "", "node":
 		return "node", []string{
-			"--import=file://" + guardPath,
+			"--import=" + moduleURL(guardPath),
 			"--test",
 			"--test-reporter=tap",
 			"--test-reporter-destination=" + tapReportPath,
 			testFile,
-		}, "install Node.js 20+ via `brew install node`", nil
+		}, nodeInstall, nil
 	case "python", "python3":
-		return "python3", []string{testFile}, "install Python 3 via `brew install python`", nil
+		return "python3", []string{testFile}, pythonInstall, nil
 	case "go":
-		return "go", []string{"test", "-v", "./..."}, "install Go via `brew install go`", nil
+		return "go", []string{"test", "-v", "./..."}, goInstall, nil
 	default:
 		return "", nil, "", fmt.Errorf("unsupported runner %q", runner)
 	}
 }
 
-func sanitizedEnv() []string {
+func sanitizedEnv(platform string) []string {
 	keep := []string{"PATH", "HOME", "TMPDIR", "USER", "LANG", "LC_ALL", "GOCACHE", "GOPATH"}
+	// Windows runtimes discover system libraries, a writable temp directory
+	// and per-user files through these variables. Keep the allowlist narrow.
+	if platform == "windows" {
+		keep = append(keep, "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "PATHEXT", "COMSPEC")
+	}
 	env := make([]string, 0, len(keep)+4)
 	for _, k := range keep {
 		if v, ok := os.LookupEnv(k); ok {

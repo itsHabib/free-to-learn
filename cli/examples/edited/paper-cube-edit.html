@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Paper Cube · A folding puzzle</title>
+  <style>
+:root {
+  color-scheme: light;
+  --ink: #222346;
+  --page: #fff9ec;
+  --mat: #d9eeeb;
+  --line: #2725452b;
+  color: var(--ink);
+  background: var(--page);
+  font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+}
+
+* { box-sizing: border-box }
+body { width: min(1190px, 91%); margin: auto }
+button, input { font: inherit; color: inherit; cursor: pointer }
+button {
+  border: none;
+  padding: 0;
+  background: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+}
+button svg, .tools svg { width: 20px; height: 20px }
+button:not(.pick) svg, .tools svg, .slider svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+:focus-visible { outline: 3px solid #1358c5; outline-offset: 4px }
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 23px 0;
+  border-bottom: 1px solid var(--line);
+}
+h1 {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0;
+  font: 700 29px/1 Georgia, serif;
+  letter-spacing: -.055em;
+}
+main {
+  display: grid;
+  grid-template-columns: 36% 1fr;
+  column-gap: 6%;
+  grid-template-rows: 1fr 1fr;
+  padding: clamp(30px, 6vh, 74px) 0;
+}
+.question { align-self: end }
+.round {
+  font-weight: 700;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: .14em;
+  color: #665992;
+}
+h2 {
+  margin: 21px 0;
+  font: 700 clamp(40px, 4.14vw, 54px)/1.05 Georgia, serif;
+  letter-spacing: -.06em;
+}
+h2:focus { outline: none }
+em {
+  white-space: nowrap;
+  position: relative;
+  font-weight: 400;
+  padding-right: 6px;
+}
+em::after {
+  content: "";
+  z-index: -1;
+  position: absolute;
+  inset: auto 0 .05em 0;
+  height: .22em;
+  background: #ffcf4e;
+  border-radius: 50%;
+  transform: rotate(-3deg);
+}
+p { margin: 0; max-width: 37ch; color: #464761 }
+.play { padding-top: 27px; align-self: start }
+#picks { display: grid; grid-template-columns: repeat(5,1fr); gap: clamp(4px,.85vw,14px) }
+.pick { flex-direction: column; gap: 6px; font-size: 14px }
+.pick svg { width: 100%; height: auto; border-radius: 14%; border: 1px solid var(--line) }
+.pick[aria-pressed=true] svg { outline: 3px solid var(--ink); outline-offset: 2px }
+.pick[aria-pressed=true] { text-decoration: underline }
+#check {
+  background: var(--ink);
+  color: white;
+  margin-top: 25px;
+  width: 100%;
+  min-height: 54px;
+  border-radius: 14px;
+  font-size: 17px;
+}
+#check:disabled { background: #e7e4ee; color: #5e5971; cursor: auto }
+#feedback { margin-top: 16px; font-size: 16px }
+
+figure {
+  grid-area: 1 / 2 / 3 / 3;
+  min-width: 0;
+  width: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 19px 24px 24px;
+  margin: 0;
+  border-radius: 27px;
+  background: radial-gradient(#2a777f29 .8px, transparent 1px) center / 19px 19px, var(--mat);
+  height: clamp(520px, 75svh, 704px);
+  align-self: center;
+  color: #26475a;
+}
+.tools, .tools span, .slider { display: flex; align-items: center; gap: 8px }
+.tools { justify-content: space-between; font-size: 15px; font-weight: 550 }
+.tools button { background: #ffffff94; padding: 0 16px; border-radius: 22px }
+#stage {
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+  user-select: none;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  filter: drop-shadow(0 3px 0 #3a395538) drop-shadow(0 9px 7px #3a39552b);
+}
+#stage:active { cursor: grabbing }
+[data-print] { cursor: pointer }
+.rim { fill: none; stroke: var(--ink); stroke-width: 1; stroke-linejoin: round }
+.mark { fill: none; stroke-width: 3; stroke-dasharray: 6 4 }
+.chosen .mark { stroke: var(--ink) }
+.chosen[data-print=moon] .mark { stroke: #fff7d4 }
+@media (hover: hover) {
+  button:hover:not(:disabled) { text-decoration: underline }
+  [data-print]:hover .rim { stroke-width: 2.2 }
+}
+@media (hover: hover) and (min-width: 950px) {
+  .tools #hint::after { content: "or use arrow keys" }
+}
+.slider {
+  gap: 14px;
+  min-height: 58px;
+  padding: 7px 20px;
+  background: #fffdf7;
+  border-radius: 16px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+.slider svg { width: 26px; height: 26px }
+output { display: inline-block; width: 2.35em; font-variant-numeric: tabular-nums }
+input {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  appearance: none;
+  background: linear-gradient(var(--ink), var(--ink)) center / 100% 4px no-repeat;
+}
+input::-webkit-slider-thumb {
+  appearance: none;
+  background: #ffcc4c;
+  width: 26px;
+  height: 26px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+}
+input::-moz-range-thumb {
+  background: #ffcc4c;
+  width: 20px;
+  height: 20px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+}
+.prints { position: absolute }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+
+@media (max-width: 850px) {
+  body { max-width: 610px }
+  header { padding: 10px 0 }
+  h1 { font-size: 24px; gap: 7px }
+  h1 svg { width: 33px; height: 33px }
+  main { display: flex; flex-direction: column; gap: 19px; padding: 22px 0 }
+  .round { font-size: 12px }
+  h2 { font-size: clamp(31px, 7.1vw, 42px); margin: 6px 0 10px }
+  p { max-width: none; font-size: 16px; line-height: 1.4 }
+  .play { padding: 0 }
+  #picks { gap: 11px }
+  #check { min-height: 49px; margin-top: 19px }
+  figure { padding: 8px 12px 12px; border-radius: 20px; height: clamp(316px, 95vw, 520px); min-height: 0 }
+  .tools, .tools button { font-size: 14px }
+  .tools button { padding: 0 12px }
+  .slider { gap: 9px; min-height: 46px; padding: 0 12px; border-radius: 13px }
+  .slider svg { width: 22px; height: 22px }
+}
+
+@media (max-width: 365px) {
+  main { gap: 13px; padding: 15px 0 }
+  #picks { gap: 7px }
+  h2 { font-size: 29px }
+}
+
+@media (min-width: 640px) and (max-height: 560px) {
+  body { width: 94%; max-width: 1100px }
+  header { padding: 3px 0 }
+  main {
+    display: grid;
+    grid-template-columns: 43% 54%;
+    grid-template-rows: auto 1fr;
+    gap: 10px 3%;
+    padding: 12px 0;
+  }
+  figure { height: clamp(280px, 80svh, 430px); padding: 6px 12px 10px; align-self: start }
+  h2 { font-size: clamp(24px, 3.5vw, 34px); margin: 5px 0 8px }
+  .play { padding: 0 }
+  p { font-size: 16px; line-height: 1.3; max-width: none }
+  #picks { gap: 8px }
+  #check { min-height: 44px; margin-top: 9px }
+  #feedback { margin-top: 8px }
+}
+
+.question [data-fix]{background:#fff9e2;border:2px solid #26203c;color:#26203c;border-radius:1.6rem;padding:.54rem .92rem;font-size:.94rem}
+.question [data-fix][aria-pressed=true]{background:#26203c;color:#fff9e2}
+.question #layers {font-size:.94rem;line-height:1.4}
+
+</style>
+
+
+</head>
+<body>
+  <header>
+    <h1>
+      <svg viewBox="0 0 44 44" width="42" height="42" aria-hidden="true" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+        <path fill="#ffbb3f" d="M3 13 22 3 41 13 22 23Z"/>
+        <path fill="#ff866c" d="M3 13 22 23V42L3 32Z"/>
+        <path fill="#99ddcd" d="M41 13 22 23V42L41 32Z"/>
+        <path fill="#fffaf0" stroke="none" d="M12 21Q13 27 19 30Q13 28 12 34Q11 28 5 24Q11 26 12 21"/>
+      </svg>
+      Paper Cube
+    </h1>
+    <button id="restart">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 8"/></svg>
+      Start over
+    </button>
+  </header>
+  <main>
+    <section class="question">
+      <div class="round" id="round"></div>
+      <h2 tabindex="-1">What’s opposite <em>the <span id="target"></span>?</em></h2>
+      <p>Tap the paper or a picture button, then fold. Opposite faces never share an edge.</p>
+      <button type="button" data-fix aria-pressed="true">Near faces on top</button>
+      <p id="layers">Fold the paper and turn this off. Can a face at the back cover one at the front?</p>
+    </section>
+
+    <figure data-scene>
+      <div class="tools">
+        <span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9c-5 3-4 9 7 9 12 0 13-7 6-10M6 5l1 5-5 1M12 4v10" /></svg>
+          <span id="hint">Drag to turn</span>
+        </span>
+        <button id="flip">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M9 6 3 4v16l6-2zM15 6l6-2v16l-6-2z"/></svg>
+          Flip over
+        </button>
+      </div>
+      <svg id="stage" role="img" aria-label="Paper cube. Use arrow keys to turn the view." aria-describedby="layout" tabindex="0">
+        <g id="paper"></g>
+      </svg>
+      <figcaption id="layout" class="sr">
+        Flat paper has Fish, Sun, Cat and Moon in a row from left to right.
+        Daisy is above Sun and Berry is below Sun. The pictures show on both sides.
+        <span id="view" role="status"></span>
+      </figcaption>
+      <div class="slider">
+        <label for="fold">Fold <output id="angle" for="fold" aria-hidden="true"></output></label>
+        <input type="range" id="fold" min="0" max="90" value="0">
+        <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M3 8 14 2 25 8v12l-11 6-11-6zM3 8l11 6 11-6M14 14v12"/></svg>
+      </div>
+    </figure>
+
+    <section class="play" aria-label="Your prediction">
+      <div id="picks" role="group" aria-label="Pick a picture"></div>
+      <button id="check" disabled>
+        <span>Fold &amp; check</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M13 5l7 7-7 7"/></svg>
+      </button>
+      <p id="feedback" role="status"></p>
+    </section>
+  </main>
+
+  <!-- Each 100 × 100 print is shared by the paper and its choice button. -->
+  <svg width="0" height="0" class="prints" aria-hidden="true">
+    <defs>
+      <path id="star" d="M0-6Q1-1 6 0Q1 1 0 6Q-1 1-6 0Q-1-1 0-6"/>
+      <g id="smile" fill="#232447">
+        <ellipse cx="-9" cy="-2" rx="1.8" ry="3.2"/>
+        <ellipse cx="9" cy="-2" rx="1.8" ry="3.2"/>
+        <path d="M-4 3Q0 8 4 3" fill="none" stroke="#232447" stroke-width="1.7" stroke-linecap="round"/>
+        <path stroke="#fe8162" stroke-width="4" stroke-linecap="round" d="M-13 4h3M10 4h3"/>
+      </g>
+      <g id="sun">
+        <path fill="#ffca41" d="M0 0H100V100H0Z"/>
+        <path fill="#f66538" d="M50 6 57 22 71 12 70 30 88 29 78 43 94 50 78 57 88 71 70 70 71 88 57 78 50 94 43 78 29 88 30 70 12 71 22 57 6 50 22 43 12 29 30 30 29 12 43 22Z"/>
+        <circle fill="#ffea80" cx="50" cy="50" r="24"/>
+        <path d="M33 43Q36 35 45 33" stroke="ivory" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <use href="#smile" x="50" y="50"/>
+        <g fill="#fff7c9">
+          <use href="#star" x="15" y="15"/><use href="#star" x="85" y="15"/>
+          <use href="#star" x="15" y="85"/><use href="#star" x="85" y="85"/>
+        </g>
+      </g>
+      <g id="moon">
+        <path fill="#3f48a7" d="M0 0H100V100H0Z"/>
+        <g fill="#ffcc53">
+          <use href="#star" x="15" y="22"/><use href="#star" x="86" y="14"/>
+          <use href="#star" x="18" y="82"/><use href="#star" x="71" y="85"/>
+          <path d="M64 18 67 27 77 27 69 33 72 43 64 37 56 43 59 33 51 27 61 27Z"/>
+        </g>
+        <path fill="#fff1b2" d="M43 15a34 34 0 1 0 42 39Q57 68 42 45Q34 33 43 15"/>
+        <path stroke="#262543" stroke-width="2" stroke-linecap="round" fill="none" d="M28 47q4 6 9 0M45 62q3 4 7 1"/>
+        <ellipse fill="#fc9986" cx="33" cy="56" rx="5" ry="3"/>
+        <path stroke="#c5cfff" stroke-width="3" stroke-linecap="round" d="M25 13h0M86 38h0M49 89h0M81 75h0M10 63h0M50 46h0"/>
+      </g>
+      <g id="fish">
+        <path fill="#79d8ef" d="M0 0H100V100H0Z"/>
+        <path id="ripples" fill="none" stroke="#45b8de" stroke-width="3" d="M9 16q10 8 20 0t20 0t20 0t20 0"/>
+        <use href="#ripples" y="65"/>
+        <path fill="#ffb735" d="M47 38Q53 16 67 27L68 43 64 71Q51 81 47 66"/>
+        <path fill="#fa633d" d="M11 33Q24 34 33 43Q61 17 85 52Q65 84 32 60Q23 69 11 69Q21 51 11 33"/>
+        <path fill="#fff3bf" d="M40 38Q32 52 40 65L48 68Q39 51 49 34Z"/>
+        <path fill="#ffb735" d="M58 54Q39 40 49 60Q53 64 58 54"/>
+        <circle fill="#fff7dd" cx="69" cy="47" r="6"/>
+        <circle fill="#252245" cx="70" cy="47" r="3.4"/>
+        <path d="M74 54Q78 59 82 55" fill="none" stroke="#252245" stroke-width="1.6" stroke-linecap="round"/>
+        <g fill="none" stroke="#edffff" stroke-width="2">
+          <circle cx="83" cy="32" r="4"/><circle cx="90" cy="23" r="2"/>
+          <circle cx="27" cy="28" r="3"/><circle cx="20" cy="76" r="2"/>
+        </g>
+      </g>
+      <g id="cat">
+        <path fill="#c5adfa" d="M0 0H100V100H0Z"/>
+        <path fill="#282744" d="M21 47 24 18Q26 16 40 30Q50 27 60 30Q74 16 76 18L79 47C94 96 6 96 21 47"/>
+        <path fill="#ff9ca2" d="M25 37 27 24 36 33M75 37 73 24 64 33"/>
+        <g fill="#ffdd63">
+          <ellipse cx="37" cy="52" rx="7" ry="8"/>
+          <ellipse cx="63" cy="52" rx="7" ry="8"/>
+        </g>
+        <path stroke="#282744" stroke-width="5" stroke-linecap="round" d="M39 49v6M65 49v6"/>
+        <path d="M44 62q3 4 6-1 3 5 6 1" fill="none" stroke="#fff8e7" stroke-width="1.6" stroke-linecap="round"/>
+        <path fill="#ff9ca2" d="M46 57H54L50 61Z"/>
+        <path d="M7 55 26 60M9 67 26 64M93 55 74 60M91 67 74 64" fill="none" stroke="#282744" stroke-width="1.8" stroke-linecap="round"/>
+        <g fill="#fff7d4">
+          <use href="#star" x="12" y="35"/><use href="#star" x="50" y="14"/>
+          <use href="#star" x="87" y="30"/><use href="#star" x="24" y="83"/><use href="#star" x="76" y="83"/>
+        </g>
+      </g>
+      <g id="daisy">
+        <path fill="#7ed8ae" d="M0 0H100V100H0Z"/>
+        <path fill="#258965" d="M45 52Q13 52 10 37Q34 28 45 52M58 57Q75 36 92 46Q84 64 58 57M54 60Q48 79 66 92Q76 74 54 60"/>
+        <g fill="#fff9e3">
+          <ellipse id="petal" cx="50" cy="50" rx="11" ry="38"/>
+          <use href="#petal" transform="rotate(45 50 50)"/>
+          <use href="#petal" transform="rotate(90 50 50)"/>
+          <use href="#petal" transform="rotate(135 50 50)"/>
+        </g>
+        <circle fill="#ffbe3a" cx="50" cy="50" r="16"/>
+        <use href="#smile" transform="translate(50 50) scale(.78)"/>
+        <g fill="#fcf48f">
+          <use href="#star" x="14" y="14"/><use href="#star" x="86" y="14"/>
+          <use href="#star" x="14" y="86"/><use href="#star" x="86" y="86"/>
+        </g>
+      </g>
+      <g id="berry">
+        <path fill="#ffb3b5" d="M0 0H100V100H0Z"/>
+        <path fill="#f3434e" d="M50 33C4 15 19 69 46 86Q50 89 54 86C81 69 96 15 50 33Z"/>
+        <path fill="#207f60" d="M49 30Q39 15 26 21L39 32 27 39Q38 42 46 37L52 47 56 37 72 40 62 31 73 21Q61 17 53 29L57 13 51 13Z"/>
+        <path stroke="#ffe58c" stroke-width="3.5" stroke-linecap="round" d="M32 48v2M41 47v2M59 47v2M68 48v2M37 58v2M46 57v2M55 57v2M64 58v2M43 67v2M57 67v2M50 75v2"/>
+        <g fill="#fff8e1">
+          <use href="#star" x="14" y="29"/><use href="#star" x="86" y="29"/>
+          <use href="#star" x="22" y="74"/><use href="#star" x="78" y="74"/>
+        </g>
+      </g>
+    </defs>
+  </svg>
+<script>
+// fold.js
+/* One unit is one paper square. Right is +x, down is +y, toward us is +z. */
+globalThis.projectPaper = function (fold, turn, tilt, nearOnTop = true) {
+  const radians = Math.PI / 180
+  const angle = fold * radians
+  const c = Math.cos(angle), s = Math.sin(angle)
+  const right = [1, 0, 0], down = [0, 1, 0]
+
+  // Each print has a top left corner and two unit edges. Moon rides Cat's
+  // far edge and turns again on its own crease, so its angle is doubled.
+  const prints = [
+    ['sun',   [0, 0, 0],   right,      down],
+    ['fish',  [-c, 0, s],  [c, 0, -s], down],
+    ['cat',   [1, 0, 0],   [c, 0, s],  down],
+    ['moon',  [1+c, 0, s], [Math.cos(2*angle), 0, Math.sin(2*angle)], down],
+    ['daisy', [0, -c, s],  right,      [0, c, -s]],
+    ['berry', [0, 1, 0],   right,      [0, c, s]],
+  ]
+
+  // Turn the paper, tilt it, then look straight down the z axis.
+  const yaw = turn * radians, pitch = tilt * radians
+  function screen([x, y, z]) {
+    const depth = z * Math.cos(yaw) - x * Math.sin(yaw)
+    return [
+      x * Math.cos(yaw) + z * Math.sin(yaw),
+      y * Math.cos(pitch) - depth * Math.sin(pitch),
+    ]
+  }
+
+  const faces = prints.map(([id, origin, across, along]) => {
+    const [x, y] = screen(origin)
+    const [ux, uy] = screen(across)
+    const [vx, vy] = screen(along)
+    // Our SVG prints are 100 by 100. A flipped outline presents its outside.
+    const matrix = [ux, uy, vx, vy, 100*x, 100*y]
+    return { id, matrix, area: ux*vy - uy*vx }
+  })
+
+  // This paper stays convex from 0° through 90°. At any overlapping point
+  // the outside hides the inside. SVG paints (and picks) the last face on top.
+  const ordered = faces.sort((a, b) => (a.area < 0) - (b.area < 0))
+  return nearOnTop ? ordered : ordered.reverse()
+}
+
+</script>
+<script>
+// game.js
+const byId = id => document.getElementById(id)
+const nearOnTop = document.querySelector('[data-fix]')
+nearOnTop.onclick = () => {
+  const correct = nearOnTop.getAttribute('aria-pressed') !== 'true'
+  nearOnTop.setAttribute('aria-pressed', String(correct))
+  byId('layers').textContent = correct ? 'A near face covers a far face again.' : 'Far faces cover near ones where they overlap. Slide to 90° to see the change.'
+  draw()
+}
+const stage = byId('stage')
+const paper = byId('paper')
+const fold = byId('fold')
+const check = byId('check')
+const feedback = byId('feedback')
+const names = ['fish', 'daisy', 'cat', 'moon', 'berry', 'sun']
+const puzzles = [
+  ['moon', 'sun', 'The moon closes over the sun. Flip the cube to find the sun underneath.'],
+  ['fish', 'cat', 'The fish and cat rise from opposite edges of the sun.'],
+  ['daisy', 'berry', 'The daisy and berry stand up on opposite sides of the sun.'],
+]
+
+let round, turn, tilt, pick, checked, animation
+const attempts = []
+
+// Keep a stable name on each SVG group. Only its position and paint order change.
+const faces = new Map()
+for (const id of names) {
+  const group = document.createElementNS(stage.namespaceURI, 'g')
+  group.dataset.print = id
+  group.innerHTML = `
+    <use href="#${id}"/>
+    <rect class="rim" width="100" height="100"/>
+    <rect class="mark" x="4" y="4" width="92" height="92"/>`
+  faces.set(id, group)
+}
+
+function draw() {
+  const angle = fold.valueAsNumber
+  byId('angle').value = angle + '°'
+  fold.setAttribute('aria-valuetext', angle + ' degrees')
+  const prints = projectPaper(angle, turn, tilt, nearOnTop.getAttribute("aria-pressed") === "true")
+  for (const { id, matrix, area } of prints) {
+    const face = faces.get(id)
+    face.setAttribute('transform', 'matrix(' + matrix.join(' ') + ')')
+    face.querySelector('.rim').style.fill = `rgb(34 26 68 / ${.19 * (1 - Math.abs(area))})`
+    face.classList.toggle('chosen', id === pick)
+    paper.append(face)
+  }
+  // SVG takes care of fitting this view and the pointer targets on every resize.
+  const { x, y, width, height } = paper.getBBox()
+  const gap = .065 * Math.max(width, height)
+  stage.setAttribute('viewBox', [x-gap, y-gap, width+2*gap, height+2*gap].join(' '))
+
+  byId('hint').textContent = width < 12 ? 'Edge on. Keep turning.' : 'Drag to turn'
+  const view = byId('view')
+  let description = angle === 0 ? 'Flat paper.' : 'Partly folded.'
+  if (angle === 90) {
+    const visible = prints.filter(face => nearOnTop.getAttribute("aria-pressed")==="true" ? face.area < -1e-8 : face.area > 1e-8).map(face => face.id)
+    description = 'The cube shows ' + visible.join(', ') + '.'
+  }
+  if (view.textContent !== description) view.textContent = description
+}
+
+function choose(id) {
+  if (!id) return
+  if (id === puzzles[round][0]) {
+    if (!pick) feedback.textContent = 'Pick one of the other five pictures.'
+    return
+  }
+  cancelAnimationFrame(animation)
+  pick = id
+  checked = false
+  for (const button of byId('picks').children) {
+    button.setAttribute('aria-pressed', button.value === id)
+  }
+  check.disabled = false
+  check.firstElementChild.textContent = 'Fold & check'
+  feedback.textContent = 'You picked the ' + id + '.'
+  if (fold.valueAsNumber < 90) feedback.textContent += ' Slide to 90° to check.'
+  draw()
+}
+
+function start(index) {
+  cancelAnimationFrame(animation)
+  round = index
+  turn = 26
+  tilt = -29
+  fold.value = 0
+  pick = null
+  checked = false
+  const target = puzzles[round][0]
+  byId('round').textContent = `Puzzle ${round+1} of ${puzzles.length}`
+  byId('target').textContent = target
+  byId('picks').innerHTML = names.filter(id => id !== target).map(id => `
+    <button class="pick" value="${id}" aria-pressed="false">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#${id}"/></svg>
+      ${id[0].toUpperCase() + id.slice(1)}
+    </button>`).join('')
+  check.disabled = true
+  check.firstElementChild.textContent = 'Fold & check'
+  feedback.textContent = ''
+  draw()
+}
+
+function showResult() {
+  const [target, other, reason] = puzzles[round]
+  checked = true
+  attempts.push({ target, pick, correct: pick === other })
+  const verdict = pick === other
+    ? `Yes, the ${pick} is opposite the ${target}.`
+    : `The ${pick} shares an edge with the ${target}. The ${other} is opposite.`
+  feedback.textContent = verdict + ' ' + reason
+  check.firstElementChild.textContent = round + 1 === puzzles.length ? 'Play again' : 'Next puzzle'
+  feedback.scrollIntoView({ block: 'nearest' })
+}
+
+function foldAndCheck() {
+  const from = fold.valueAsNumber
+  const start = performance.now()
+  const instant = matchMedia('(prefers-reduced-motion: reduce)').matches
+  function step(now) {
+    const progress = instant || from === 90 ? 1 : Math.min((now - start) / 720, 1)
+    fold.value = from + progress * (90 - from)
+    draw()
+    if (progress === 1) showResult()
+    else animation = requestAnimationFrame(step)
+  }
+  animation = requestAnimationFrame(step)
+}
+
+byId('picks').onclick = event => choose(event.target.closest('button')?.value)
+check.onclick = () => {
+  cancelAnimationFrame(animation)
+  if (!checked) return foldAndCheck()
+  start((round + 1) % puzzles.length)
+  document.querySelector('h2').focus()
+}
+byId('restart').onclick = () => start(0)
+byId('flip').onclick = () => {
+  turn += 180
+  tilt = -tilt
+  draw()
+}
+fold.oninput = () => {
+  cancelAnimationFrame(animation)
+  draw()
+}
+fold.onchange = () => {
+  if (fold.valueAsNumber === 90 && pick && !checked) showResult()
+}
+
+// A tap selects the browser's topmost print. A drag only changes the view.
+let press
+stage.onpointerdown = event => {
+  if (!event.isPrimary || event.button !== 0) return
+  const id = event.target.closest('[data-print]')?.dataset.print
+  press = { id, x: event.clientX, y: event.clientY, turn, tilt }
+  stage.setPointerCapture(event.pointerId)
+}
+stage.onpointermove = event => {
+  if (!press || !event.isPrimary) return
+  const dx = event.clientX - press.x, dy = event.clientY - press.y
+  if (!press.moved && Math.hypot(dx, dy) < 5) return
+  press.moved = true
+  turn = press.turn + dx / 2
+  tilt = Math.max(-80, Math.min(80, press.tilt - dy / 2))
+  draw()
+}
+stage.onpointerup = event => {
+  if (event.isPrimary && press && !press.moved) choose(press.id)
+}
+stage.onlostpointercapture = () => { press = null }
+stage.onkeydown = event => {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
+  event.preventDefault()
+  if (event.key === 'ArrowLeft') turn -= 15
+  if (event.key === 'ArrowRight') turn += 15
+  if (event.key === 'ArrowUp') tilt = Math.min(80, tilt + 15)
+  if (event.key === 'ArrowDown') tilt = Math.max(-80, tilt - 15)
+  draw()
+}
+
+start(0)
+
+</script>
+</body>
+</html>
+
+<!--
+Free to Learn · paper-cube · Worked edit
+
+# Reusing this example
+
+Original code is MIT. Keep the notice below with copies or substantial portions of the code.
+
+Original lesson text and illustrations © 2026 Free to Learn, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit Free to Learn and describe modifications when sharing.
+
+MIT License
+
+Copyright (c) 2026 Free to Learn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->

@@ -56,4 +56,8 @@ class Player {
 }
 
 // The local Node check uses the same code as the browser.
-globalThis.setlist = { Player, cueSheet }
+// Compare a permanent ID with the old row number after a sort.
+function markedTake(rows, id, oldRow, byTake) {
+  return byTake ? id : rows[oldRow].id
+}
+globalThis.setlist = { Player, cueSheet, markedTake }
