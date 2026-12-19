@@ -12,13 +12,15 @@ A customer books one seat and the page takes two. Give one agent permission to f
 
 ### [Git & GitHub](https://freetolearn.world/git-github.html)
 
-The venue confirms 9 PM. You just saved the new time, but the copy you selected for your next commit still says 8 PM. [Predict which time Git records](https://freetolearn.world/git-github.html#01). Follow the edit through a branch, a pull request and a conflict. Finish by reviewing a ticket limit.
+The venue confirms 9 PM. You save the new time in your file. The copy you selected for your next **commit**, a snapshot of the changes you chose, still says 8 PM. [Predict which time Git records](https://freetolearn.world/git-github.html#01). Follow the edit through a branch, a pull request and a conflict. Finish by reviewing a ticket limit.
+
+In the separate [branch lab](https://freetolearn.world/git-github.html#git), two people start with the same 7 PM poster. One adds a balloon and the other changes the time to 9 PM. Why did the balloon disappear when they combined their work?
 
 [![A balloon appears on one branch of the poster. The later print has the right time but loses the balloon.](cli/examples/preview/branch-posters.jpg)](https://freetolearn.world/git-github.html#git)
 
 [Try the visual branch lab](https://freetolearn.world/git-github.html#git). Keep both the new time and the balloon.
 
-Both courses are free, with no account or installation required. Use the globe to switch languages. English is the original. Ten AI translations cover the eight Git chapters and the final project. Those languages also have exercises in all 12 short Agent Team guides. The full Agent Team classroom is in English. The translations await fluent review.
+Both courses are free, with no account or installation required. Use the globe to switch languages. English is the original. In the ten languages below, you can finish all eight Git chapters and the final project. You can also try the exercises in all 12 short Agent Team guides and read feedback in your language. The full Agent Team classroom and the separate poster lab are in English. These AI translations await review by fluent readers.
 
 [हिन्दी](https://freetolearn.world/learn/git-github/hi.html) · [বাংলা](https://freetolearn.world/learn/git-github/bn.html) · [தமிழ்](https://freetolearn.world/learn/git-github/ta.html) · [తెలుగు](https://freetolearn.world/learn/git-github/te.html) · [اردو](https://freetolearn.world/learn/git-github/ur.html) · [简体中文](https://freetolearn.world/learn/git-github/zh-Hans.html) · [繁體中文](https://freetolearn.world/learn/git-github/zh-Hant.html) · [Español](https://freetolearn.world/learn/git-github/es.html) · [العربية](https://freetolearn.world/learn/git-github/ar.html) · [Português do Brasil](https://freetolearn.world/learn/git-github/pt-BR.html)
 
@@ -36,11 +38,13 @@ Free to Learn’s local program (FTL) gives your agent working code, a short exp
 
 ### Give a coding assistant one job on Windows
 
-The radio needle and the underline on a row of tabs have the same problem. A second tap can make them jump. Ask your assistant, “Can you run Windows commands in PowerShell and edit a new practice folder here?” If it can, paste the request below. If it only chats, [open the workshop](https://freetolearn.world/courses/agent-team/examples/radio-dial/workshop.html), expand **Give one job to an agent** and copy the task into chat.
+The radio needle and the underline on a row of tabs have the same problem. A second tap can make them jump. Ask your assistant, “Can you run Windows commands in PowerShell and edit a new practice folder here?” If it can, paste the request below. If it only chats, choose [Catch a jump](https://freetolearn.world/courses/agent-team/examples/radio-dial/workshop.html) in the example gallery. Expand **Give one job to an agent** and choose **Copy one job**.
 
-> Use https://github.com/itsHabib/free-to-learn/blob/main/cli/README.md#windows to install or reuse FTL 0.5.0-agents.1 and save the program path in the PowerShell variable `$ftl`. Check the version. Use `& $ftl tips 'animation jump' --pattern` to get the short rule. Run `& $ftl example radio-dial --out dial-study` in a new location. Read the job in `dial-study/HANDOFF.md`. In the copy, change only `tabStart`, the function in `job.js` that decides where the underline starts moving again. Open `workshop.html` and choose **Your file**. The underline slides evenly from 10 to 110 pixels. At 40% and 70%, does its next move start at 50 and 80 pixels? Show me what you checked.
+Try **Your file** at **40%**. The position changes from 50 to 110 pixels at the tap. That’s a 60-pixel jump. Choose **Worked version** to see a smooth tap. After the repair, **Your file** should show zero jump at both timings.
 
-[Find another course](START-HERE.md) · [Open the full catalog](https://freetolearn.world/#courses)
+> Use https://github.com/itsHabib/free-to-learn/blob/main/cli/README.md#windows to install or reuse FTL 0.5.0-agents.1 and run the first three lines under “Use it in a new shell” in a separate PowerShell window. This keeps your progress separate from mine. Check the version. Use `ftl tips 'animation jump' --pattern` to get the short rule. Run `ftl example radio-dial --out dial-study` in a new location. Read the job in `dial-study/HANDOFF.md`. In the copy, change only `tabStart`, the function in `job.js` that decides where the underline starts moving again. Open `workshop.html` and choose **Your file**. The underline slides evenly from 10 to 110 pixels. At 40% and 70%, does its next move start at 50 and 80 pixels? Report **Before**, **After** and **Jump** for both taps.
+
+[Run a course from a local clone](START-HERE.md) · [Open the full catalog](https://freetolearn.world/#courses)
 
 <details>
 <summary>For developers who already use Git · Course source, test instructions and advanced projects</summary>

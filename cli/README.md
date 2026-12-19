@@ -57,7 +57,7 @@ go to [using it in a new shell](#use-it-in-a-new-shell).
 
 Look for `0.5.0-agents.1` and `windows/amd64` or `windows/arm64`, then
 **Keep the encore selected while sorting**. Its last line, `ftl example setlist`, gives you the example ID, `setlist`. The program is portable.
-The shell variable `$ftl` holds its path. The `ftl` alias lets you paste the short commands it prints. It takes precedence over other copies of FTL in this PowerShell session only.
+In this PowerShell window, `ftl version` and `& $ftl version` run the same file. The alias `ftl` is a shortcut to the path in `$ftl`. It takes precedence over other copies of FTL only in this session. The examples below use the shortcut.
 
 ### Use it in a new shell
 
@@ -67,16 +67,16 @@ For your **own lessons**, use the first two lines below to find the program. For
 $ftl = Join-Path $env:LOCALAPPDATA 'Programs\FreeToLearn\0.5.0-agents.1\ftl.exe'
 Set-Alias -Name ftl -Value $ftl
 $env:FTL_HOME = Join-Path $env:LOCALAPPDATA 'FreeToLearn\Agent'
-& $ftl tips 'sort song' --json
-& $ftl example setlist
-& $ftl example setlist --file setlist.js
+ftl tips 'sort song' --json
+ftl example setlist
+ftl example setlist --file setlist.js
 ```
 
 To play, run this once in a writable directory. Choose a fresh folder name
 if `Encore demo` already exists. The last line opens the page.
 
 ```powershell
-& $ftl example setlist --out 'Encore demo'
+ftl example setlist --out 'Encore demo'
 if ($LASTEXITCODE -eq 0) { Start-Process '.\Encore demo\index.html' }
 ```
 
@@ -89,15 +89,15 @@ and the cursor stays halfway across the track. You can do this in silence.
 Paste this message into a coding assistant with access to PowerShell and a fresh working folder. A new PowerShell window needs the three setup lines above.
 
 > Follow the Windows steps at https://github.com/itsHabib/free-to-learn/blob/main/cli/README.md#windows
-> to install or reuse the FTL preview. Work in a new copy of the setlist
+> to install or reuse the FTL preview. In a separate PowerShell window run all three setup lines under “Use it in a new shell” so the demo has its own progress folder. Work in a new copy of the setlist
 > example. Read the guide in SKILL.md and the player code in setlist.js. Add “Shortest first” to the
-> sort menu. Show me that the encore moves to row one and stays paused at
-> 0:04. Tell me which value holds the selection and what you actually checked.
+> sort menu. Check that the encore stays paused at 0:04. Report the new order with durations and tell me which value holds the selection.
+
+The new order should be **Honeybee · Encore** (8 seconds), **Marigold · Duet** (12), **Honeybee · Opener** (16), **Sun Tea · Solo** (20). The moon should still be on the cover.
 
 ## Agent tools
 
-Any agent that can run commands can use the examples. In PowerShell replace
-`ftl` below with `& $ftl`. Ask for the guide first, then read one small file.
+Any agent that can run commands can use the examples. In a new PowerShell window, [set up the shortcut](#use-it-in-a-new-shell) first. Ask for the guide, then read one small file.
 
 | Task | Command |
 | --- | --- |
@@ -172,7 +172,7 @@ In another MCP client use the full executable path as the program, `mcp` as its 
 
 ## First course
 
-[Your first AI agent team](https://freetolearn.world/agent-team.html) includes 12 browser chapters. The shorter terminal pack has five modules and 24 practice questions. Browser progress and terminal progress are separate. In PowerShell, use `& $ftl` in place of `ftl`.
+[Your first AI agent team](https://freetolearn.world/agent-team.html) includes 12 browser chapters. The shorter terminal pack has five modules and 24 practice questions. Browser progress and terminal progress are separate.
 
 ```sh
 ftl play agent-team
@@ -269,7 +269,7 @@ make build
 
 Use `ftl list` for the 22 embedded course packs and `ftl catalog` for all 46 entries, including browser resources. Use `ftl info agent-team` to compare the two formats. `ftl viz agent-team` draws the branch graph in your terminal.
 
-On Windows the dashboard prints a snapshot and exits. Use the commands below for practice.
+Run `ftl dash` to see course progress. On Windows it prints a snapshot and exits. Use the commands below for practice.
 
 The examples and guided reading need only FTL. For the code labs, use a fresh folder and [Node.js 22 or newer](https://nodejs.org/). After installing Node, open a new terminal, repeat the shell setup and run `ftl doctor`. Each pack has three cases. The starter intentionally fails. Read the failure, change `solution.mjs`, then repeat the last command. Leave the tests intact.
 
