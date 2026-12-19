@@ -1,18 +1,26 @@
 # Free to Learn
 
-Two seats left. You get one ticket, but both seats disappear. Can you lead two AI helpers to fix the page so your friend can book the other seat?
+[Windows setup](cli/README.md#windows) · [macOS and Linux](cli/README.md#macos-and-linux) · [Examples for coding agents](cli/examples/README.md) · [All courses](https://freetolearn.world/#courses)
 
-## Start the free course in a browser
+## Two free courses you can start in a browser
 
-**[Your first AI agent team](https://freetolearn.world/agent-team.html)** · [Offline course ZIP](https://freetolearn.world/courses/agent-team/Agent-team-and-Night-Owl.zip)
+### [Your first AI agent team](https://freetolearn.world/agent-team.html)
 
-No account or programming experience needed. For the offline version, extract the whole ZIP and open `Start.html`.
+A customer books one seat and the page takes two. Give one agent permission to fix the count. Ask a second to test the same version without changing it. Decide whether the evidence is enough to accept the repair.
 
-Try [combining two edits with Git](https://freetolearn.world/agent-team.html#git). Git keeps track of saved versions. One helper adds a balloon to a poster. Another changes the time. Which edit goes missing if the cinema prints the last file it receives?
+[Assign the two roles](https://freetolearn.world/agent-team.html#01) · [Try the guide in 简体中文](https://freetolearn.world/learn/agent-team/zh-Hans/01.html) · [Español](https://freetolearn.world/learn/agent-team/es/01.html)
 
-[![The artist added a balloon, but the 9 PM print on the right has lost it](cli/examples/preview/branch-posters.jpg)](https://freetolearn.world/agent-team.html#git)
+### [Git & GitHub](https://freetolearn.world/git-github.html)
 
-In this print, the 9 PM time survived but the balloon is gone. [Try the merge](https://freetolearn.world/agent-team.html#git) to keep both edits on the poster. Use the same idea to bring the seat counter and sign back together on the ticket page.
+The venue confirms 9 PM. You just saved the new time, but the copy you selected for your next commit still says 8 PM. [Predict which time Git records](https://freetolearn.world/git-github.html#01). Follow the edit through a branch, a pull request and a conflict. Finish by reviewing a ticket limit.
+
+[![A balloon appears on one branch of the poster. The later print has the right time but loses the balloon.](cli/examples/preview/branch-posters.jpg)](https://freetolearn.world/git-github.html#git)
+
+[Try the visual branch lab](https://freetolearn.world/git-github.html#git). Keep both the new time and the balloon.
+
+Both courses are free, with no account or installation required. Use the globe to switch languages. English is the original. Ten AI translations cover the eight Git chapters and the final project. Those languages also have exercises in all 12 short Agent Team guides. The full Agent Team classroom is in English. The translations await fluent review.
+
+[हिन्दी](https://freetolearn.world/learn/git-github/hi.html) · [বাংলা](https://freetolearn.world/learn/git-github/bn.html) · [தமிழ்](https://freetolearn.world/learn/git-github/ta.html) · [తెలుగు](https://freetolearn.world/learn/git-github/te.html) · [اردو](https://freetolearn.world/learn/git-github/ur.html) · [简体中文](https://freetolearn.world/learn/git-github/zh-Hans.html) · [繁體中文](https://freetolearn.world/learn/git-github/zh-Hant.html) · [Español](https://freetolearn.world/learn/git-github/es.html) · [العربية](https://freetolearn.world/learn/git-github/ar.html) · [Português do Brasil](https://freetolearn.world/learn/git-github/pt-BR.html)
 
 ## Try a working example
 

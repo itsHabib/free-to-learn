@@ -47,7 +47,10 @@ Give it the existing function signature, allowed file, units, a worked example, 
 
 ## Coach one decision
 
-Use `ftl list` for 22 local packs, `ftl catalog` for the directory and `ftl info agent-team` for the browser link and first terminal lesson. Each pack has five terminal modules. `ftl play agent-team`, `ftl play git` and `ftl play jobs` open the longer browser lessons. Use `--no-open` for a link. Browser notes and terminal progress are separate.
+Use `ftl list` for 22 local packs, `ftl catalog` for the directory and `ftl info agent-team` for the browser link and first terminal lesson. Each pack has five terminal modules. Browser notes and terminal progress are separate.
+
+- For roles and handoffs, use `ftl play agent-team --no-open`. For branch history and pull requests, use `ftl play git --no-open`. Use `ftl play git-lab --no-open` for the visual merge exercise and `ftl play jobs --no-open` for the four workshops.
+- Give the learner a link in the language they choose. For example, `ftl play git --lang hi --no-open` points to the Hindi course. `ftl play agent-team --lang zh-Hans --no-open` points to the Simplified Chinese guide. The other draft tags are `bn`, `ta`, `te`, `ur`, `zh-Hant`, `es`, `ar`, and `pt-BR`. Describe these as AI translations of the Git course or the shorter Agent Team guides. English is the original. The terminal material is in English.
 
 1. Run `ftl learn agent-team --module 1 --socratic --json`. Show the situation and diagram. Ask for a prediction. Wait. Then run the same command without `--socratic` to get the explanation. Change one input and ask what would happen. Use `ftl learn agent-team --complete 1` only after the learner has demonstrated the idea and wants it recorded.
 2. Run `ftl practice agent-team --question 1 --json`. Present options in A, B, C order. Wait for the learner's actual choice, then repeat with `--answer LETTER` using that letter. Add `--assisted` if you gave help. A wrong choice returns feedback and exit code 1. Use that feedback and allow a retry.

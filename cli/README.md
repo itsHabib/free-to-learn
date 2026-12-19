@@ -175,15 +175,36 @@ In another MCP client use the full executable path as the program, `mcp` as its 
 [Your first AI agent team](https://freetolearn.world/agent-team.html) includes 12 browser chapters. The shorter terminal pack has five modules and 24 practice questions. Browser progress and terminal progress are separate. In PowerShell, use `& $ftl` in place of `ftl`.
 
 ```sh
-ftl play git
+ftl play agent-team
 ftl learn agent-team --module 1 --socratic
 ftl practice agent-team --question 1
 ftl status agent-team
 ```
 
-`ftl play git` opens a poster with two proposed edits, a new time and a balloon. In Git a branch is a name that moves as you save versions. Which branch would you start from if the second edit needs the first? Run `ftl play jobs` to try the four workshops or `ftl play agent-team` for the course. These open the website. Add `--no-open` to print a link. For the [offline course ZIP](https://freetolearn.world/courses/agent-team/Agent-team-and-Night-Owl.zip), extract the whole folder and open `Start.html`.
+Use `ftl play jobs` for the four workshops. For a local copy of the English browser course, [download the course](https://freetolearn.world/courses/agent-team/Agent-team-and-Night-Owl.zip), extract the whole folder and open `Start.html`.
 
 For the terminal lesson, make your prediction and then omit `--socratic` to see the explanation. For a practice question, choose a letter and follow the printed answer command. Add `--assisted` if you had help. A wrong answer gives feedback and exit code 1. Use `ftl status agent-team` to find the next unanswered question. FTL saves practice answers in `practice.json` and lesson and exam progress in `progress.json`. Use `ftl status agent-team --json` for both paths. Each file appears when you first save that kind of progress. For 12 more questions about framing an image on different screens, try `ftl practice interface-studio`.
+
+### Open a course in your language
+
+A concert time is wrong. [Git & GitHub](https://freetolearn.world/git-github.html) lets you stage the correction, see which branch changed and review a teammate’s proposal. This is a separate online course. The visual lab lets you merge a new time and a balloon onto one poster.
+
+```sh
+ftl play git
+ftl play git-lab
+ftl play git --lang hi
+ftl play agent-team --lang zh-Hans --no-open
+```
+
+Add `--no-open` to print the link without opening a browser. An agent can share the exact link with the learner. `--lang en` opens the English course. For a translated link, choose a tag below.
+
+| Tag | Language |
+| --- | --- |
+| `hi` · `bn` · `ta` · `te` · `ur` | हिन्दी · বাংলা · தமிழ் · తెలుగు · اردو |
+| `zh-Hans` · `zh-Hant` | 简体中文 · 繁體中文 |
+| `es` · `ar` · `pt-BR` | Español · العربية · Português do Brasil |
+
+These ten AI drafts await fluent review. For Git they cover eight chapters, seven practice cases and the final ticket review. For Agent Team the link opens the first of 12 interactive guides. The full Agent Team classroom, poster lab and terminal packs are in English. Use the globe on the website to see other available material.
 
 ## macOS and Linux
 
@@ -246,7 +267,7 @@ make build
 
 ## More terminal practice
 
-Use `ftl list` for the 22 embedded course packs and `ftl catalog` for all 45 entries, including browser resources. Use `ftl info agent-team` to compare the two formats. `ftl viz agent-team` draws the branch graph in your terminal.
+Use `ftl list` for the 22 embedded course packs and `ftl catalog` for all 46 entries, including browser resources. Use `ftl info agent-team` to compare the two formats. `ftl viz agent-team` draws the branch graph in your terminal.
 
 On Windows the dashboard prints a snapshot and exits. Use the commands below for practice.
 
