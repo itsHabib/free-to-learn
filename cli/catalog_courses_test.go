@@ -18,8 +18,8 @@ func TestCatalogAllCoursesAndSeamlessRepoDiscovery(t *testing.T) {
 	t.Setenv("FTL_HOME", filepath.Join(t.TempDir(), "ftl-home"))
 
 	entries := catalog.AllCatalogCourses()
-	if len(entries) != 45 {
-		t.Fatalf("expected 45 Free to Learn catalog courses, got %d", len(entries))
+	if len(entries) != 46 {
+		t.Fatalf("expected 46 Free to Learn catalog courses, got %d", len(entries))
 	}
 
 	embeddedCount := 0
@@ -53,7 +53,7 @@ func TestCatalogAllCoursesAndSeamlessRepoDiscovery(t *testing.T) {
 		}
 	}
 	if embeddedCount != 22 {
-		t.Fatalf("expected 22 embedded packs in 45-course catalog, got %d", embeddedCount)
+		t.Fatalf("expected 22 embedded packs in 46-course catalog, got %d", embeddedCount)
 	}
 
 	// Verify `ftl catalog --json` and `ftl list --all --json`
@@ -67,17 +67,22 @@ func TestCatalogAllCoursesAndSeamlessRepoDiscovery(t *testing.T) {
 		BrowserProjectCount int `json:"browser_project_count"`
 		LocalCoursesFound   int `json:"local_courses_found"`
 		Courses             []struct {
-			Order     int    `json:"order"`
-			Slug      string `json:"slug"`
-			LocalPath string `json:"local_path"`
-			URL       string `json:"url"`
+			Order       int    `json:"order"`
+			Slug        string `json:"slug"`
+			LocalPath   string `json:"local_path"`
+			URL         string `json:"url"`
+			PlayCommand string `json:"play_command"`
 		} `json:"courses"`
 	}
 	if err := json.Unmarshal(catOut.Bytes(), &payload); err != nil {
 		t.Fatalf("parse ftl list --all --json: %v", err)
 	}
-	if payload.CatalogCourseCount != 45 || payload.EmbeddedPackCount != 22 || payload.BrowserProjectCount != 23 || len(payload.Courses) != 45 {
+	if payload.CatalogCourseCount != 46 || payload.EmbeddedPackCount != 22 || payload.BrowserProjectCount != 24 || len(payload.Courses) != 46 {
 		t.Fatalf("unexpected catalog counts: %+v", payload)
+	}
+	if payload.Courses[43].Slug != "agent-team" || payload.Courses[44].Slug != "interface-studio" ||
+		payload.Courses[45].Slug != "git-github" || payload.Courses[45].PlayCommand != "ftl play git" {
+		t.Fatalf("unexpected catalog tail: %+v", payload.Courses[43:])
 	}
 
 	// When located inside the unified Free to Learn site/course repository, verify exact parity for the 43 existing courses. A new browser course can also be listed.
@@ -99,6 +104,28 @@ func TestCatalogAllCoursesAndSeamlessRepoDiscovery(t *testing.T) {
 		}
 		if payload.LocalCoursesFound < len(matches) {
 			t.Fatalf("expected all listed courses to resolve locally in parent repository, got %d", payload.LocalCoursesFound)
+		}
+	}
+}
+
+func TestBrowserCourseInfo(t *testing.T) {
+	for _, tc := range []struct{ query, slug, command, activity, scope string }{
+		{"git", "git-github", "ftl play git", "ftl play git-lab", "draft translation"},
+		{"github", "git-github", "ftl play git", "ftl play git-lab", "draft translation"},
+		{"agent-team", "agent-team", "ftl play agent-team", "ftl play jobs", "exercise guide"},
+	} {
+		raw := practiceCLI(t, ftl.Assets, 0, "info", tc.query, "--json")
+		var course catalog.CatalogCourse
+		if err := json.Unmarshal([]byte(raw), &course); err != nil ||
+			course.Slug != tc.slug || course.PlayCommand != tc.command || course.ActivityCommand != tc.activity ||
+			len(course.LanguageTags) != 11 || course.EmbeddedPack != (tc.slug == "agent-team") {
+			t.Fatalf("incorrect browser commands for %q: %s", tc.query, raw)
+		}
+		human := practiceCLI(t, ftl.Assets, 0, "info", tc.query)
+		for _, want := range []string{tc.command, tc.activity, tc.scope, "--lang en", "zh-Hant", "ftl play git-lab"} {
+			if !strings.Contains(human, want) {
+				t.Fatalf("missing %q for %s: %s", want, tc.query, human)
+			}
 		}
 	}
 }

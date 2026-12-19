@@ -1,6 +1,6 @@
 // Package packs implements `ftl packs`: it explains what the core binary
-// embeds (3-part packs) and stages the remaining 23 catalog
-// courses as opt-in local packs under $FTL_HOME/packs/<slug>.
+// embeds (3-part packs) and stages optional catalog manifests
+// under $FTL_HOME/packs/<slug>.
 //
 // Security invariant: the embedded packs are immutable. Nothing under
 // $FTL_HOME/packs may shadow or replace an embedded slug.
@@ -392,7 +392,7 @@ func FormatStatusHuman(r *StatusReport) string {
 	fmt.Fprintf(&b, "  The %d embedded courses are full 3-part offline terminal packs\n", r.EmbeddedPackCount)
 	b.WriteString("  (learn modules, Part A exam, locked Part B labs, Part C design).\n")
 	fmt.Fprintf(&b, "  The other %d are browser or GitHub-project courses, so they stay\n", r.OptInCatalogCourses)
-	b.WriteString("  opt-in: `ftl packs pull <slug>` stages them locally and adds\n")
+	b.WriteString("  opt-in. `ftl packs pull <slug>` saves a local manifest and adds\n")
 	b.WriteString("  0 B to the core static binary.\n\n")
 
 	fmt.Fprintf(&b, "Cache directory:   %s\n", r.CacheDir)

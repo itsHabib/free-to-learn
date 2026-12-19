@@ -6,8 +6,22 @@ import (
 	"strings"
 )
 
+// BrowserCommands describes the browser routes available from ftl play.
+type BrowserCommands struct {
+	PlayCommand     string   `json:"play_command,omitempty"`
+	ActivityCommand string   `json:"activity_command,omitempty"`
+	LanguageHint    string   `json:"language_hint,omitempty"`
+	LanguageTags    []string `json:"language_tags,omitempty"`
+}
+
+// LessonLanguages returns the canonical spellings used in online lesson URLs.
+func LessonLanguages() []string {
+	return []string{"en", "es", "ar", "pt-BR", "hi", "bn", "ta", "te", "ur", "zh-Hans", "zh-Hant"}
+}
+
 // CatalogCourse describes a project, browser course or offline terminal pack.
 type CatalogCourse struct {
+	BrowserCommands
 	Order        int      `json:"order"`
 	Slug         string   `json:"slug"`
 	RepoDir      string   `json:"repo_dir,omitempty"`
@@ -62,8 +76,13 @@ var courses = []CatalogCourse{
 	{Order: 41, Slug: "agent-evals", RepoDir: "eval-lab", Aliases: []string{"eval-lab"}, Title: "Build an Eval for an AI Agent", Format: "Browser course", EmbeddedPack: false},
 	{Order: 42, Slug: "problem-solving-with-ai", RepoDir: "problem-solving-with-ai", Title: "Problem-Solving with AI", Format: "Browser course", EmbeddedPack: false},
 	{Order: 43, Slug: "library-learning", RepoDir: "library-learning", Title: "Library Learning", Format: "Browser course", EmbeddedPack: false},
-	{Order: 44, Slug: "agent-team", RepoDir: "agent-team", Title: "Your first agent team", Format: "Browser course", EmbeddedPack: true},
+	{Order: 44, Slug: "agent-team", RepoDir: "agent-team", Title: "Your first agent team", Format: "Browser course", EmbeddedPack: true,
+		BrowserCommands: BrowserCommands{PlayCommand: "ftl play agent-team", ActivityCommand: "ftl play jobs",
+			LanguageHint: "Use --lang <tag> for the online exercise guide. Use --lang en for the full English course."}},
 	{Order: 45, Slug: "interface-studio", RepoDir: "interface-studio", Title: "Design a wildlife tracker", Format: "Terminal pack", URL: "https://freetolearn.world/courses/agent-team/examples/index.html#fox-frame", EmbeddedPack: true},
+	{Order: 46, Slug: "git-github", Aliases: []string{"git", "github"}, Title: "Git & GitHub", Format: "Browser course",
+		BrowserCommands: BrowserCommands{PlayCommand: "ftl play git", ActivityCommand: "ftl play git-lab",
+			LanguageHint: "Use --lang <tag> for a draft translation of the full course. Use --lang en for the English original."}},
 }
 
 // AllCatalogCourses returns a copy in directory order.
@@ -74,6 +93,9 @@ func AllCatalogCourses() []CatalogCourse {
 			c.URL = "https://freetolearn.world/" + c.Slug + ".html"
 		}
 		c.Aliases = append([]string(nil), c.Aliases...)
+		if c.PlayCommand != "" {
+			c.LanguageTags = LessonLanguages()
+		}
 		out[i] = c
 	}
 	return out

@@ -271,14 +271,8 @@ func runList(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 }
 
 type catalogCourseItem struct {
-	Order        int    `json:"order"`
-	Slug         string `json:"slug"`
-	RepoDir      string `json:"repo_dir,omitempty"`
-	Title        string `json:"title"`
-	Format       string `json:"format"`
-	EmbeddedPack bool   `json:"embedded_pack"`
-	LocalPath    string `json:"local_path,omitempty"`
-	URL          string `json:"url"`
+	catalog.CatalogCourse
+	LocalPath string `json:"local_path,omitempty"`
 }
 
 func runCatalog(assets fs.FS, args []string, stdout, stderr io.Writer) int {
@@ -303,16 +297,7 @@ func runCatalog(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 		if loc != "" {
 			localCnt++
 		}
-		items = append(items, catalogCourseItem{
-			Order:        c.Order,
-			Slug:         c.Slug,
-			RepoDir:      c.RepoDir,
-			Title:        c.Title,
-			Format:       c.Format,
-			EmbeddedPack: c.EmbeddedPack,
-			LocalPath:    loc,
-			URL:          c.URL,
-		})
+		items = append(items, catalogCourseItem{CatalogCourse: c, LocalPath: loc})
 	}
 
 	if *asJSON {
@@ -389,8 +374,14 @@ func runInfo(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 		"url":           entry.URL,
 		"embedded_pack": entry.EmbeddedPack,
 	}
-	if entry.Slug == "agent-team" {
-		payload["play_command"] = "ftl play agent-team"
+	if entry.PlayCommand != "" {
+		payload["play_command"] = entry.PlayCommand
+		payload["activity_command"] = entry.ActivityCommand
+		payload["language_hint"] = entry.LanguageHint
+		payload["language_tags"] = entry.LanguageTags
+	}
+	if len(entry.Aliases) != 0 {
+		payload["aliases"] = entry.Aliases
 	}
 	if localPath != "" {
 		payload["local_path"] = localPath
@@ -416,13 +407,21 @@ func runInfo(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 
 	fmt.Fprintf(stdout, "#%02d · %s (%s)\n", entry.Order, entry.Title, entry.Format)
 	fmt.Fprintf(stdout, "Slug:      %s\n", entry.Slug)
-	if entry.Slug == "interface-studio" {
+	if entry.PlayCommand != "" {
+		fmt.Fprintf(stdout, "Course:    %s\n", entry.URL)
+		fmt.Fprintf(stdout, "Browser:   %s (add --no-open to print the URL)\n", entry.PlayCommand)
+		if entry.Slug == "agent-team" {
+			fmt.Fprintf(stdout, "Activity:  %s\n", entry.ActivityCommand)
+			fmt.Fprintln(stdout, "Poster:    ftl play git-lab")
+		} else {
+			fmt.Fprintf(stdout, "Poster:    %s\n", entry.ActivityCommand)
+		}
+		fmt.Fprintf(stdout, "Language:  %s\n", entry.LanguageHint)
+		fmt.Fprintf(stdout, "Tags:      %s\n", strings.Join(entry.LanguageTags, ", "))
+	} else if entry.Slug == "interface-studio" {
 		fmt.Fprintf(stdout, "Example:   %s\n", entry.URL)
 	} else {
 		fmt.Fprintf(stdout, "Live Lab:  %s\n", entry.URL)
-	}
-	if cmd, ok := payload["play_command"]; ok {
-		fmt.Fprintf(stdout, "Browser:   %s (or ftl play git / ftl play jobs)\n", cmd)
 	}
 	if localPath != "" {
 		fmt.Fprintf(stdout, "Repo Path: %s\n", localPath)
@@ -436,6 +435,8 @@ func runInfo(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 		} else {
 			fmt.Fprintf(stdout, "Start:     ftl learn %s\n", entry.Slug)
 		}
+	} else if entry.PlayCommand != "" {
+		fmt.Fprintln(stdout, "CLI Pack:  Online browser course only")
 	} else {
 		fmt.Fprintf(stdout, "CLI Pack:  Browser / GitHub project course (open %s)\n", entry.URL)
 	}
@@ -502,12 +503,21 @@ func runJam(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	forceFlag := fsSet.Bool("force", false, "overwrite existing ftl workspace")
 	asJSON := fsSet.Bool("json", false, "output JSON")
 
-	ordered := reorderFlagsFirst(args, map[string]bool{"force": true, "json": true})
+	bools := map[string]bool{"force": true, "json": true}
+	if err := validateNoFlagSwallow(args, bools); err != nil {
+		fmt.Fprintf(stderr, "ftl jam: %v\n", err)
+		return 2
+	}
+	ordered := reorderFlagsFirst(args, bools)
 	if err := fsSet.Parse(ordered); err != nil {
 		return 2
 	}
 	if fsSet.NArg() < 1 {
 		fmt.Fprintln(stderr, "usage: ftl jam <slug> [--case 1|2|3] [--dir <target-dir>] [--force] [--json]")
+		return 2
+	}
+	if fsSet.NArg() > 1 {
+		fmt.Fprintln(stderr, `ftl jam: unexpected extra argument. Quote folders with spaces, e.g. ftl jam agent-team --dir "First lab".`)
 		return 2
 	}
 
@@ -536,12 +546,27 @@ func runVerify(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	dirFlag := fsSet.String("dir", ".", "Practical Lab workspace directory containing .ftl-jam.json")
 	asJSON := fsSet.Bool("json", false, "output structured JSON report")
 
-	ordered := reorderFlagsFirst(args, map[string]bool{"json": true})
+	bools := map[string]bool{"json": true}
+	if err := validateNoFlagSwallow(args, bools); err != nil {
+		fmt.Fprintf(stderr, "ftl verify: %v\n", err)
+		return 2
+	}
+	ordered := reorderFlagsFirst(args, bools)
 	if err := fsSet.Parse(ordered); err != nil {
 		return 2
 	}
 	targetDir := *dirFlag
-	if targetDir == "." && fsSet.NArg() > 0 {
+	if fsSet.NArg() > 0 {
+		dirSet := false
+		fsSet.Visit(func(f *flag.Flag) {
+			if f.Name == "dir" {
+				dirSet = true
+			}
+		})
+		if dirSet || fsSet.NArg() > 1 {
+			fmt.Fprintln(stderr, `ftl verify: unexpected extra argument. Quote folders with spaces, e.g. ftl verify --dir "First lab".`)
+			return 2
+		}
 		targetDir = fsSet.Arg(0)
 	}
 
@@ -1070,10 +1095,25 @@ func runPlay(assets fs.FS, args []string, stdin io.Reader, stdout, stderr io.Wri
 	snapshotFlag := fsSet.Bool("snapshot", false, "alias for --once")
 	framesFlag := fsSet.Int("frames", 0, "maximum frames to render in TTY loop")
 	colsFlag := fsSet.Int("cols", 0, "override terminal width in columns")
-	listFlag := fsSet.Bool("list", false, "list all 60fps interactive playgrounds")
+	listFlag := fsSet.Bool("list", false, "list browser lessons and interactive terminal playgrounds")
 	asJSON := fsSet.Bool("json", false, "output structured telemetry and ASCII snapshot as JSON")
 
-	noOpen := fsSet.Bool("no-open", false, "print the URL for agent-team, git or jobs without opening it")
+	noOpen := fsSet.Bool("no-open", false, "print the URL for git, git-lab, agent-team or jobs without opening it")
+	var lang string
+	tags := catalog.LessonLanguages()
+	fsSet.Func("lang", "online Git course or Agent Team exercise guide ("+strings.Join(tags, ", ")+")", func(value string) error {
+		if lang != "" {
+			return fmt.Errorf("use --lang only once")
+		}
+		for _, tag := range tags {
+			// Tags are ASCII. Unicode case folding alone would also accept e.g. eſ.
+			if len(value) == len(tag) && strings.EqualFold(value, tag) {
+				lang = tag
+				return nil
+			}
+		}
+		return fmt.Errorf("choose a language tag from %s", strings.Join(tags, ", "))
+	})
 	playBools := map[string]bool{
 		"no-open":  true,
 		"once":     true,
@@ -1097,10 +1137,17 @@ func runPlay(assets fs.FS, args []string, stdin io.Reader, stdout, stderr io.Wri
 	if fsSet.NArg() > 0 {
 		slug = fsSet.Arg(0)
 	}
-	if lesson := strings.ToLower(strings.TrimSpace(slug)); lesson == "agent-team" || lesson == "git" || lesson == "jobs" {
+	lesson := strings.ToLower(strings.TrimSpace(slug))
+	exe, _ := os.Executable()
+	link := browserLessonURL(exe, lesson, lang)
+	if lang != "" && link == "" {
+		fmt.Fprintln(stderr, "ftl play: --lang requires git or agent-team.")
+		return 2
+	}
+	if link != "" {
 		var badFlag string
 		fsSet.Visit(func(f *flag.Flag) {
-			if f.Name != "no-open" {
+			if f.Name != "no-open" && f.Name != "lang" {
 				badFlag = f.Name
 			}
 		})
@@ -1108,8 +1155,6 @@ func runPlay(assets fs.FS, args []string, stdin io.Reader, stdout, stderr io.Wri
 			fmt.Fprintf(stderr, "ftl play %s: unsupported option --%s. Try ftl play %s --no-open.\n", lesson, badFlag, lesson)
 			return 2
 		}
-		exe, _ := os.Executable()
-		link := agentLessonURL(exe, lesson)
 		if _, err := fmt.Fprintln(stdout, link); err != nil {
 			fmt.Fprintf(stderr, "ftl play: cannot print URL: %v\n", err)
 			return 1
@@ -1123,12 +1168,13 @@ func runPlay(assets fs.FS, args []string, stdin io.Reader, stdout, stderr io.Wri
 		return 0
 	}
 	if *noOpen {
-		fmt.Fprintln(stderr, "ftl play: --no-open requires agent-team, git or jobs.")
+		fmt.Fprintln(stderr, "ftl play: --no-open requires git, git-lab, agent-team or jobs.")
 		return 2
 	}
 	if (*listFlag || slug == "") && !*asJSON {
 		fmt.Fprintln(stdout, "Browser lessons · add --no-open to print the link")
-		fmt.Fprintln(stdout, "  ftl play agent-team    ftl play git    ftl play jobs")
+		fmt.Fprintln(stdout, browserLessonHelp)
+		fmt.Fprintln(stdout, "  Language tags: "+strings.Join(tags, ", "))
 		fmt.Fprintln(stdout)
 	}
 	return play.Run(assets, play.Options{
@@ -1207,7 +1253,7 @@ func runPacks(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	statusFlag := fsSet.Bool("status", false, "show binary size breakdown and embedded vs opt-in pack status")
 	listFlag := fsSet.Bool("list", false, "list all catalog courses grouped by embedded vs opt-in packs")
 	pullFlag := fsSet.Bool("pull", false, "stage an opt-in course pack into $FTL_HOME/packs/<slug>")
-	allFlag := fsSet.Bool("all", false, "stage all 23 opt-in catalog course manifests")
+	allFlag := fsSet.Bool("all", false, "stage all opt-in catalog course manifests")
 	dryRunFlag := fsSet.Bool("dry-run", false, "preview opt-in pack staging without writing files")
 	fromFlag := fsSet.String("from", "", "optional local pack directory to validate and import")
 	repoFlag := fsSet.String("repo", "", "optional path to local Free to Learn repository")
@@ -1310,15 +1356,22 @@ func runPacks(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	}, stdout, stderr)
 }
 
+const browserLessonHelp = `  ftl play git                Open Git & GitHub online (also github or git-github)
+  ftl play git-lab            Merge two changes to a poster
+  ftl play agent-team         Open the full English course on working with agents
+  ftl play jobs               Give two agents their tasks and check the result
+  ftl play git --lang <tag>   Read a draft translation of the full Git course
+  ftl play agent-team --lang <tag>   Open the translated exercise guide
+  Use --lang en for the original English course online.`
+
 func printUsage(w io.Writer) {
 	fmt.Fprintf(w, `ftl — Free to Learn Interactive Systems Studio, MCP Server & 3-Part Certification CLI (v%s)
 
 Usage:
   ftl                         Launch interactive Split-Pane Truecolor Studio (TTY)
   ftl play [<slug>]           Launch 60fps interactive terminal playground (GPU/Raft/BBR/PQC)
-  ftl play agent-team         Open the course in your browser (add --no-open for the URL)
-  ftl play git                See what a branch keeps and what a merge combines
-  ftl play jobs               Give two agents their tasks and check the result
+%s
+  Add --no-open to print a browser link. See ftl play --list for language tags.
   ftl tips [words] [--json]   Find local code examples (also ftl tip or ftl examples)
   ftl tips <symptom> --pattern [--json]   Get one matching pattern or narrower choices
   ftl example <id> --pattern [--json]   Read one rule, code and expected result
@@ -1360,5 +1413,5 @@ Examples:
   ftl mcp --setup claude
   ftl packs --status
   ftl watch tiny-gpu
-`, ftl.Version)
+`, ftl.Version, browserLessonHelp)
 }

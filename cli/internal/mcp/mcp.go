@@ -535,7 +535,7 @@ func toolDefinitions() []toolDef {
 		{
 			Name:        "ftl_catalog",
 			Title:       "Free to Learn catalog",
-			Description: "Search the Free to Learn catalog. Reports which courses are embedded as 3-part terminal packs (learn modules, Part A exam, Part B labs, Part C challenges) and which have an interactive `ftl play` playground.",
+			Description: "Search the Free to Learn catalog for browser courses and language options, embedded terminal packs and interactive playgrounds. Use play_command with --no-open for a browser URL.",
 			InputSchema: objectSchema(map[string]any{
 				"query":         map[string]any{"type": "string", "description": "Case-insensitive match on slug, title, format, or summary."},
 				"embedded_only": map[string]any{"type": "boolean", "description": "Only return the embedded 3-part packs."},
@@ -824,9 +824,9 @@ func (s *server) toolExamples(args toolArgs) (any, error) {
 // ---- ftl_catalog --------------------------------------------------------
 
 type catalogCourse struct {
+	catalog.BrowserCommands
 	PracticeQuestions int      `json:"practice_questions,omitempty"`
 	PracticeCommand   string   `json:"practice_command,omitempty"`
-	PlayCommand       string   `json:"play_command,omitempty"`
 	Order             int      `json:"order"`
 	Slug              string   `json:"slug"`
 	Title             string   `json:"title"`
@@ -869,13 +869,14 @@ func buildCatalog(assets fs.FS) ([]catalogCourse, error) {
 	out := make([]catalogCourse, 0, len(all))
 	for _, c := range all {
 		cc := catalogCourse{
-			Order:         c.Order,
-			Slug:          c.Slug,
-			Title:         c.Title,
-			Format:        c.Format,
-			URL:           c.URL,
-			Aliases:       c.Aliases,
-			HasPlayground: isPlayground(c.Slug),
+			BrowserCommands: c.BrowserCommands,
+			Order:           c.Order,
+			Slug:            c.Slug,
+			Title:           c.Title,
+			Format:          c.Format,
+			URL:             c.URL,
+			Aliases:         c.Aliases,
+			HasPlayground:   isPlayground(c.Slug),
 		}
 		if pk, ok := bySlug[c.Slug]; ok {
 			cc.EmbeddedPack = true
@@ -885,13 +886,10 @@ func buildCatalog(assets fs.FS) ([]catalogCourse, error) {
 				cc.PracticeQuestions = n
 				cc.PracticeCommand = "ftl practice " + pk.Slug
 			}
-			if pk.Slug == "agent-team" {
-				cc.PlayCommand = "ftl play agent-team"
-			}
 			cc.PartAQuestions = len(pk.PartA.Questions)
 			cc.PartBLabs = len(pk.Cases)
 			cc.PartCChallenges = len(pk.PartC.Challenges)
-		} else {
+		} else if c.PlayCommand == "" {
 			cc.InstallHint = "ftl packs pull " + c.Slug
 		}
 		out = append(out, cc)
@@ -1320,7 +1318,7 @@ func RenderViz(assets fs.FS, slug string, tick, cols int, format string) (*vizRe
 		Telemetry:  telemetryFor(kind, pk.Slug, tick),
 		NextCommands: func() []string {
 			if pk.Slug == "agent-team" {
-				return []string{"ftl play git", "ftl play jobs", "ftl practice agent-team"}
+				return []string{"ftl play git-lab", "ftl play jobs", "ftl practice agent-team"}
 			}
 			if pk.Slug == "interface-studio" {
 				return []string{"ftl example fox-frame --pattern", "ftl practice interface-studio"}
@@ -1708,9 +1706,9 @@ func resourceTemplates() []resourceTemplateDef {
 }
 
 type courseSyllabus struct {
+	catalog.BrowserCommands
 	PracticeQuestions int               `json:"practice_questions,omitempty"`
 	PracticeCommand   string            `json:"practice_command,omitempty"`
-	PlayCommand       string            `json:"play_command,omitempty"`
 	Slug              string            `json:"slug"`
 	Title             string            `json:"title"`
 	Summary           string            `json:"summary"`
@@ -1775,8 +1773,8 @@ func buildSyllabus(pk *catalog.Pack) *courseSyllabus {
 		syl.PracticeQuestions = n
 		syl.PracticeCommand = "ftl practice " + pk.Slug
 	}
-	if pk.Slug == "agent-team" {
-		syl.PlayCommand = "ftl play agent-team"
+	if course, ok := catalog.LookupCatalogCourse(pk.Slug); ok {
+		syl.BrowserCommands = course.BrowserCommands
 	}
 	for _, m := range pk.LearnModules {
 		syl.LearnModules = append(syl.LearnModules, syllabusModule{

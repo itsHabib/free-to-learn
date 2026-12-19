@@ -249,7 +249,7 @@ func TestServeStdioNewlineSession(t *testing.T) {
 		} `json:"contents"`
 	}
 	cat := decode[contents](t, msgs[5].Result)
-	if cat.Contents[0].MimeType != "application/json" || !strings.Contains(cat.Contents[0].Text, `"catalog_course_count": 45`) {
+	if cat.Contents[0].MimeType != "application/json" || !strings.Contains(cat.Contents[0].Text, `"catalog_course_count": 46`) {
 		t.Fatalf("ftl://catalog = %+v", cat.Contents[0].MimeType)
 	}
 	skill := decode[contents](t, msgs[6].Result)
@@ -413,7 +413,7 @@ func TestToolCatalog(t *testing.T) {
 		t.Fatal(full.Text)
 	}
 	st := full.Structured
-	if st["catalog_course_count"].(float64) != 45 || st["embedded_pack_count"].(float64) != 22 || st["match_count"].(float64) != 45 {
+	if st["catalog_course_count"].(float64) != 46 || st["embedded_pack_count"].(float64) != 22 || st["match_count"].(float64) != 46 {
 		t.Fatalf("catalog counts = %v %v %v", st["catalog_course_count"], st["embedded_pack_count"], st["match_count"])
 	}
 	pg := st["interactive_playgrounds"].([]any)
@@ -451,6 +451,17 @@ func TestToolCatalog(t *testing.T) {
 	oc := optIn.Structured["course"].(map[string]any)
 	if oc["embedded_pack"] != false || oc["install_hint"] != "ftl packs pull jit-compiler" {
 		t.Fatalf("opt-in course = %v", oc)
+	}
+
+	for _, slug := range []string{"git", "github", "git-github"} {
+		result := s.call("ftl_catalog", map[string]any{"slug": slug})
+		git, ok := result.Structured["course"].(map[string]any)
+		if !ok || git["slug"] != "git-github" || git["embedded_pack"] != false || git["has_playground"] != false ||
+			git["play_command"] != "ftl play git" || git["activity_command"] != "ftl play git-lab" ||
+			git["url"] != "https://freetolearn.world/git-github.html" || git["install_hint"] != nil ||
+			git["practice_command"] != nil || git["language_tags"] == nil || git["language_hint"] == nil {
+			t.Fatalf("Git browser course for %q = %v", slug, result.Text)
+		}
 	}
 }
 
@@ -855,7 +866,7 @@ func TestCoursePreviewMatchesTeachingExample(t *testing.T) {
 		frame, err := RenderViz(ftl.Assets, "agent-team", tick, 68, "ascii")
 		if err != nil || frame.Visualizer != "git-merge" || frame.Telemetry["focus"] != expected ||
 			!strings.Contains(frame.ASCIISnapshot, "fix/count") || !strings.Contains(frame.ASCIISnapshot, "fix/sign") ||
-			!strings.Contains(frame.ASCIISnapshot, "ftl play git") {
+			!strings.Contains(frame.ASCIISnapshot, "ftl play git-lab") || len(frame.NextCommands) == 0 || frame.NextCommands[0] != "ftl play git-lab" {
 			t.Fatalf("incorrect merge diagram at %d: %+v %v", tick, frame, err)
 		}
 		var forks []int

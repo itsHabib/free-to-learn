@@ -220,7 +220,7 @@ func RenderFrameForCols(pk *catalog.Pack, tick, cols int) string {
 	case "agent-team":
 		body = append(MiniPreviewLines(pk.Slug, tick), "",
 			"Which commit would you test before the demo?",
-			"Try the merge yourself with ftl play git.")
+			"Try the merge yourself with ftl play git-lab.")
 	case "interface-studio":
 		body = append(MiniPreviewLines(pk.Slug, tick), "",
 			"When should the window stop sliding?",
