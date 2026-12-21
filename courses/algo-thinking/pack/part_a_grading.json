@@ -1,0 +1,137 @@
+{
+  "slug": "algo-thinking",
+  "questions": [
+    {
+      "id": "Q01",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Folding mirror reflections into the key merges physically incompatible chiral connectors, violating soundness by reporting distinct mirror parts as duplicates.",
+        "B": "Sorting pin heights discards cyclic adjacency around the connector, causing non-equivalent pin orderings to collide on the same sorted tuple.",
+        "C": "Minimizing strictly across the 6 physical clockwise rotations unifies every legal orientation (completeness) while keeping mirror-flipped and reordered parts distinct (soundness).",
+        "D": "Arithmetic sums and maxima lose positional structure and suffer frequent collisions across unrelated 6-pin configurations."
+      },
+      "invariant_rationale": "A canonical signature must minimize over the exact symmetry group permitted by the physical domain—here C_6 rotations without mirror reflections."
+    },
+    {
+      "id": "Q02",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Parity-dependent target tweaks break odd and even arrays unpredictably and violate the stated 50-packet contract.",
+        "B": "Keeping strict `>` still skips shrinking when `windowSum === 50`, and `<=` overwrites earliest ties with later windows.",
+        "C": "Inclusive `windowSum >= target` enters the shrink loop on exact-50 bursts (`[18, 32]` and `[25, 25]`), while strict `len < bestLen` retains the earliest start `[0, 1]`.",
+        "D": "Resetting `left = 0` destroys pointer monotonicity and degrades runtime back to O(N²)."
+      },
+      "invariant_rationale": "With strictly positive entries, inclusive `windowSum >= target` shrinks every valid threshold window in at most 2N pointer moves while `<` tie-breaking preserves earliest indices."
+    },
+    {
+      "id": "Q03",
+      "correct": "A",
+      "option_explanations": {
+        "A": "At `right = 2`, `60 - 50 + 100 = 110 >= 100`; advancing `left` once leaves `-50 + 100 = 50 < 100`, halting the `while` loop before `left` can step past `-50` to reach `[100]`.",
+        "B": "The outer `right` loop scans all indices `0..2` unconditionally regardless of running sum sign.",
+        "C": "Tie-break comparison `<=` vs `<` is never reached for `[100]` because `left` stops at index 1.",
+        "D": "Index arithmetic remains exact; the failure is entirely due to non-monotonic partial sums stopping `left` at index 1."
+      },
+      "invariant_rationale": "Two-pointer sum shrinking relies on monotonic decrease as `left` advances (`xs[i] > 0`). Signed deltas require a monotonic prefix-sum deque."
+    },
+    {
+      "id": "Q04",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Each recurrence branch still adds only `items[idx].gain` for suffixes `>= idx`, so gain totals are not doubled.",
+        "B": "Hash maps handle medium-length string keys in linear time per character; the timeout comes from exponential entry count, not hash mechanics.",
+        "C": "The base case `idx === N` still returns suffix gain `0` regardless of key text.",
+        "D": "Appending path history gives two branches reaching `(idx, rem)` via different prefixes distinct keys, destroying DAG collapse and restoring `O(2^N)` states."
+      },
+      "invariant_rationale": "A memoization key must be a minimal Markov boundary containing only coordinates that constrain future suffix transitions (`idx` and `rem`)."
+    },
+    {
+      "id": "Q05",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Lexicographic array order compares element 0 first (`[0, 3, 4] < [1]`), not array length first.",
+        "B": "Because `gain > 0` and all item gains are positive, `skip.pick` must be non-empty with `skip.pick[0] >= idx + 1`, so `take.pick[0] = idx` is strictly smaller at index 0.",
+        "C": "Evaluation order favors `skip`, which starts at `>= idx + 1` and produces a lexicographically later index list `[1, 2]` instead of `[0, 1]`.",
+        "D": "Reordering items changes their original indices and still leaves equal-gain subset combinations capable of tying."
+      },
+      "invariant_rationale": "Lexicographic index preference satisfies optimal substructure: at `idx`, taking `idx` prepends an index strictly smaller than any index available in `idx + 1 .. N - 1`."
+    },
+    {
+      "id": "Q06",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Because the `rem = 5` branch ran first, `memo.get(1)` cached a generous high-budget suffix rather than `0`.",
+        "B": "`memo.get(1)` returns `[1, 2]` (computed under `rem = 5`), which the `rem = 2` branch prepends `#0` onto—producing `[0, 1, 2]` with total cost `8 > 5`!",
+        "C": "Sorting item costs cannot rescue an under-specified state key when two branches arrive at `idx` with different remaining budgets.",
+        "D": "`idx` still increases strictly toward `items.length`, so execution terminates quickly—with an illegal over-budget schedule."
+      },
+      "invariant_rationale": "Omitting a future-constraining coordinate (`rem`) from a DP key aliases incompatible subproblems and violates feasibility invariants."
+    },
+    {
+      "id": "Q07",
+      "correct": "D",
+      "option_explanations": {
+        "A": "The valid path `0 -> 1 -> 2 -> 1 -> 0 -> 4 -> 5` requires 6 edges (strictly exceeding the 5-step cap), and unvisited DFS neither finds shortest paths cleanly nor avoids cycles cheaply.",
+        "B": "Wiping `visited` globally loses cross-branch deduplication and breaks BFS wave monotonicity when multiple badges exist.",
+        "C": "Backward search without badge state in the vertex still cannot know whether a path visiting `0 -> 4` also detoured to `2` to acquire the badge.",
+        "D": "Lifting vertices to `(room, badgesMask)` treats `(1, 0)` and `(1, 2)` as distinct states in a unit-step FIFO graph of at most `6 * 2^K` vertices."
+      },
+      "invariant_rationale": "When traversal mutates capabilities, shortest-path BFS operates on the Cartesian product graph `V x CapabilityState`."
+    },
+    {
+      "id": "Q08",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Expanding Node 0 pushes `(3, 18)` and sets `visited[3] = true` immediately, blocking Node 2 from later pushing the cheaper `(3, 5)` relaxation.",
+        "B": "Heap ordering determines pop order, not what Node 0 pushes during its very first adjacency scan.",
+        "C": "The blocked relaxation is ignored rather than added onto `18`.",
+        "D": "Skipping a visited neighbor simply leaves `(3, 18)` in the heap without throwing."
+      },
+      "invariant_rationale": "In weighted graphs (`w >= 0`), first discovery is not minimum cost; finality holds only when a vertex is popped from the min-heap."
+    },
+    {
+      "id": "Q09",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Uniform `+10` per edge charges `+10` to 1-hop `0 -> 2` (`2 + 10 = 12`) and `+20` to 2-hop `0 -> 1 -> 2` (`-5 + 20 = 15`), flipping the winner to the suboptimal 1-hop edge!",
+        "B": "Even on a 3-node DAG with zero cycles, hop-count-dependent shifts change relative path rankings.",
+        "C": "Zero-weight edges on a DAG terminate cleanly without cycles.",
+        "D": "Once Dijkstra picks `0 -> 2`, subtracting `10` yields `2`, still missing optimal `-5`."
+      },
+      "invariant_rationale": "Uniformly adding `+C` per edge adds `k * C` to a `k`-edge path, altering shortest-path rankings whenever competing paths have different hop counts."
+    },
+    {
+      "id": "Q10",
+      "correct": "C",
+      "option_explanations": {
+        "A": "`splice(0, 1)` removes only one element (`9`); advancing `i` to `1` immediately steps over the newly shifted `4` at index `0`.",
+        "B": "Removing `6` causes `[4, 8]` to pass (`fails([4, 8]) === false`), so `6` is preserved at `i = 1`.",
+        "C": "Splicing index `0` shifts `4` into slot `0` while `i` advances to `1`, skipping `4` permanently and returning `[4, 6]` where deleting `4` still fails (`isOneMinimal === false`).",
+        "D": "`cur.length` is re-evaluated on every `for` check, so `i` stops cleanly after index `2` without throwing."
+      },
+      "invariant_rationale": "In-place mutation without restarting skips shifted indices; `while (changed)` restarts until a full sweep proves zero single-element deletions still fail."
+    },
+    {
+      "id": "Q11",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Multi-element bugs (such as sorting inversions or two-event protocol races) cannot trigger on 1-element inputs; their true minimal witness has length >= 2.",
+        "B": "Deleting both events removes the crash (`!fails([])`), which confirms rather than refutes that the events are needed.",
+        "C": "`while (changed)` sets `changed = true` only when a strictly shorter array still fails, bounding total restarts by `N`.",
+        "D": "1-minimality means `fails(cur)` holds and for every single index `i`, `fails(cur \\ {i})` is false—here both events are individually indispensable."
+      },
+      "invariant_rationale": "A witness `cur` is 1-minimal under deletion iff `fails(cur)` holds and removing any single element extinguishes the failure."
+    },
+    {
+      "id": "Q12",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Shrinking on validity alone without re-checking failure erases every counterexample down to the smallest valid input `[B]`.",
+        "B": "On `[B]`, `ahead(-1)` is `B` (dry land), so the loop takes 0 passes and `Serve` hits the Bell (`DELIVERED_TO_BELL`, no bug!). Thus `[I, B]` is the exact 1-minimal counterexample.",
+        "C": "`dry_ahead` is immediately true for `B`, so the `Until` loop takes 0 passes rather than 32.",
+        "D": "Every legal Rung-2 river map must end with terminal Bell `B` (`requires` rejects `[I]`)."
+      },
+      "invariant_rationale": "Every shrink step must preserve both input validity (`requires`) and failure reproduction (`fails`)."
+    }
+  ]
+}

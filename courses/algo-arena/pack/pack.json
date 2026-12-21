@@ -1,0 +1,536 @@
+{
+  "schema_version": 2,
+  "slug": "algo-arena",
+  "order": 26,
+  "title": "Crystal Arena & Graph Rule Hacker",
+  "summary": "Break three playable game engines by exploiting standing triggers, queue jumpers, and lava-blind pathfinders—then repair their invariants and shrink minimal counterexamples.",
+  "url": "algo/arena/index.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-level-vs-edge",
+      "title": "Beat the arena by standing still (Level vs. Edge State)",
+      "read_minutes": 5,
+      "stakes_hook": "You are designing a grid game with ordinary ground (.) and a glowing crystal pad (A). Stepping onto A should award 1 crystal. Your first loop checks where the player stands at the end of every beat and adds 1 whenever here !== '.'. Before shipping, ask: how many crystals can a player earn with a single move?",
+      "diagram_ascii": "Beat:       0 (start)    1 (move)    2 (wait)    3 (wait)    4 (wait)\nSquare:        .     ->     A     ->    A     ->    A     ->    A\nLevel rule:                +1          +1          +1          +1  (= 4)\nEdge rule:                 +1          +0          +0          +0  (= 1)",
+      "mental_model": [
+        {
+          "label": "Level check vs. transition check",
+          "explanation": "A level check asks only 'am I standing on a pad right now?' (here !== '.'). Standing still satisfies that test on every single beat. An edge check compares two instants—prev and here—so a reward fires only when the square changes (here !== '.' && here !== prev)."
+        },
+        {
+          "label": "Why 'pay once ever' breaks fair play",
+          "explanation": "Many first-time designers fix standing-farming by storing every visited pad in a permanent set for the whole match. That stops A, A, A, A—but it also breaks A -> . -> A, punishing a player who genuinely leaves to ground and fights back onto Pad A."
+        },
+        {
+          "label": "State is the minimum memory of the past",
+          "explanation": "You do not need to store the entire 10,000-beat replay to stop standing-farming. Keeping one variable, prev (initialized to '.'), separates 'just entered A' from 'still waiting on A'."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Route from ground (.):  A, A, ., A, A\nRule X: pay 1 if here !== '.'\nRule Y: pay 1 if here !== '.' and pad never paid in match\nRule Z: pay 1 if here !== '.' and here !== prev",
+        "question": "Write the three total crystal scores (X, Y, Z) for route A, A, ., A, A.",
+        "why_intuition_fails": "Rule X pays on all four A beats (score 4). Rule Y pays on beat 1 and silently swallows the return after ground on beat 4 (score 1). Only Rule Z pays on beat 1 and beat 4 while ignoring the two stationary waits (score 2)."
+      },
+      "one_variable_flip": {
+        "change": "Initialize prev to 'A' instead of '.' before reading the route ['A', '.', 'A'].",
+        "before_after": "With prev = '.', the route scores 2. With prev = 'A', beat 1 looks like standing still and scores 0, dropping total score to 1.",
+        "mental_model_check": "What physical starting fact does the initial value of prev represent?",
+        "expected_insight": "The initial state must match where the player actually stood before beat 1. Wrong initial state corrupts the first transition check."
+      },
+      "transfer_check": {
+        "prompt": "A door chime reads a magnetic reed switch 10 times per second:OPEN or CLOSED. A naive loop rings the bell whenever state === 'OPEN'. What happens when a delivery worker props the door open for 6 seconds, and what 1-variable check fixes it?",
+        "answer_key": "The naive loop rings 60 times over 6 seconds. Tracking prevState (initialized to 'CLOSED') and ringing only when state === 'OPEN' && prevState !== 'OPEN' rings once per door opening and resets as soon as the door closes."
+      },
+      "takeaways": [
+        "Whenever a loop runs once per frame or tick, ask whether the reward belongs to a state (being there) or a transition (arriving there).",
+        "Test every anti-cheat patch against a legitimate return trip (A -> . -> A) so you never confuse 'once per visit' with 'once forever'.",
+        "Open the playable board anytime with 'ftl play arena' (World 1) to watch Buggy Level, Pay-Once-Ever, Edge, and Excursion timelines side by side."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-excursion-outage",
+      "title": "Two touching pads and the printer outage pager (Excursion Sets)",
+      "read_minutes": 5,
+      "stakes_hook": "Your edge rule (here !== prev) defeated standing still and preserved A -> . -> A. Next, a level builder places Pad B directly beside Pad A with no ground between them. A player steps A -> B -> A -> B -> A -> B. How many crystals does your edge rule pay without the player ever touching ordinary ground?",
+      "diagram_ascii": "Arena layout:   [ . ] [ A ] [ B ]   (A and B touch directly!)\nPlayer paces:     A  ->  B  ->  A  ->  B   (never touches '.')\nEdge (here!=prev): +1    +1     +1     +1  = 4 crystals farmed!\nExcursion set:     {A}  {A,B}  seen!  seen! = 2 crystals until '.'",
+      "mental_model": [
+        {
+          "label": "Why single-step memory loses to a 2-cycle",
+          "explanation": "Variable prev remembers only 1 beat back. Alternating between two touching pads A and B changes here on every beat (A !== B and B !== A), fooling here !== prev forever."
+        },
+        {
+          "label": "The Excursion Set rule (reset on ground)",
+          "explanation": "Define one excursion (or lap) as a trip away from ordinary ground '.'. Maintain a small set seen of pads rewarded during the current excursion. When here === '.', call seen.clear(). When here is a pad not in seen, pay 1 crystal and add here to seen."
+        },
+        {
+          "label": "Exact isomorphism to production outage alerts",
+          "explanation": "Replace '.' with 'OK' and pads A, B with fault codes 'PAPER_OUT' and 'OVERHEAT'. While a machine stays unhealthy, you want at most one pager alert per distinct fault code—and a fresh alert only after the machine recovers to 'OK'."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Route:  A, B, A, B, ., A\nCompare Edge Trigger (here !== prev)\nagainst Excursion Set (clear seen on '.').",
+        "question": "What score does Edge Trigger give, and what score does Excursion Set give?",
+        "why_intuition_fails": "Edge Trigger pays on every beat except '.', scoring 5. Excursion Set pays on beat 1 (A) and beat 2 (B), ignores beats 3 and 4 because seen holds {A, B}, clears seen on beat 5 ('.'), and pays again on beat 6 (A), scoring 3."
+      },
+      "one_variable_flip": {
+        "change": "Replace seen.clear() on '.' with seen.delete(prev).",
+        "before_after": "On route A, B, ., A, when stepping from B onto '.', prev is B—so only B is deleted while A remains stuck in seen! Beat 4 (A) then wrongly scores 0.",
+        "mental_model_check": "Why must returning to '.' clear the entire excursion set rather than just the last pad?",
+        "expected_insight": "Touching ground ends the entire excursion. Every pad visited before recovery must become eligible again on the next excursion."
+      },
+      "transfer_check": {
+        "prompt": "A cluster monitor polls every minute and logs: DISK_FULL, NET_SLOW, DISK_FULL, OK, DISK_FULL. Using excursion-set deduplication (reset on OK), on which 0-based indices should pages fire?",
+        "answer_key": "Pages fire at index 0 (DISK_FULL), index 1 (NET_SLOW), and index 4 (DISK_FULL after index 3 OK cleared the active fault set). Index 2 is suppressed as a duplicate within the first incident."
+      },
+      "takeaways": [
+        "1-step memory (prev) blocks 1-node loops (A -> A); an excursion set cleared on baseline '.' blocks multi-node loops (A <-> B) until genuine reset.",
+        "Game exploit patches and distributed monitoring deduplicators solve the exact same state-transition problem.",
+        "Try 'ftl jam algo-arena --case 1' to repair both scoreEdge, scoreExcursion, and deduplicateAlerts."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-fifo-conservation",
+      "title": "The runaway pizza counter (FIFO Queues & Non-Negative Invariants)",
+      "read_minutes": 5,
+      "stakes_hook": "Two warm slices sit on a pizza counter. Mia arrives first and orders 3 slices. Leo arrives ten seconds later and orders 1 slice. A rushed counter script writes: if (stock >= order.slices) serve(order). Who walks out eating pizza first, and what happens to Mia when the oven bakes 1 slice at a time?",
+      "diagram_ascii": "Start: stock = 2 slices    Waiting Queue (FIFO: head -> tail)\n1. Mia orders 3 (2 < 3) -> [ #1 Mia (3) ]         stock = 2\n2. Leo orders 1         -> [ #1 Mia (3), #2 Leo(1)] (NO jumping!)\n3. Oven bakes +2        -> stock = 4 -> Mia(-3), Leo(-1) -> stock = 0",
+      "mental_model": [
+        {
+          "label": "Invariant 1: Non-negative conservation (stock >= 0)",
+          "explanation": "Physical slices cannot go negative. Subtracting 3 from 2 produces -1 'air slices'—corrupting future bakes by silently absorbing real pizza into debt. Every serve operation requires stock >= needed."
+        },
+        {
+          "label": "Invariant 2: Head-of-line FIFO fairness (queue.length === 0)",
+          "explanation": "Even when stock >= order.slices holds (2 >= 1 for Leo), serving a newcomer while queue.length > 0 lets small orders jump ahead of waiting families and drains the exact slices Mia was saving toward."
+        },
+        {
+          "label": "Drain with while, never a single if",
+          "explanation": "When an 8-slice tray comes out of the oven, stock += 8 may cover three waiting customers in a row. A while (queue.length > 0 && stock >= queue[0].slices) loop drains consecutive head-of-line orders in strict arrival order."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Initial stock = 2\n1. ORDER Mia 3\n2. ORDER Leo 1\n3. BAKE 1",
+        "question": "Compare Queue-Jumping (checks stock >= slices only) against Fair FIFO (requires queue.length === 0). Who is served after step 3 in each counter?",
+        "why_intuition_fails": "Under Queue-Jumping, Leo takes 1 slice at step 2 (stock drops to 1), so step 3's +1 bake leaves stock = 2 and Mia STILL starves! Under Fair FIFO, Leo queues behind Mia (stock stays 2), so +1 bake reaches 3 and serves Mia first."
+      },
+      "one_variable_flip": {
+        "change": "In the BAKE handler, change while (queue.length > 0 && stock >= queue[0].slices) to a single if.",
+        "before_after": "On initial stock 2 with waiting queue [Mia(3), Leo(1)] and BAKE 2, Mia gets her 3 slices (stock 4 -> 1), and Leo stays stuck waiting even though 1 slice is sitting right on the rack!",
+        "mental_model_check": "When can a stalled queue item remain unserved despite stock >= queue[0].slices?",
+        "expected_insight": "Whenever no further BAKE events arrive! A single if leaves valid work stranded in the buffer after batch refills."
+      },
+      "transfer_check": {
+        "prompt": "A cloud GPU scheduler has 2 free GPUs. Job A arrives requesting 4 GPUs and queues. Job B, C, D arrive one per minute requesting 2 GPUs each, running for 1 minute. If newcomers bypass the queue whenever free >= req, when does Job A run?",
+        "answer_key": "Never (indefinite starvation). Every time 2 GPUs free up, another 2-GPU newcomer grabs them before 4 free GPUs can accumulate for head-of-line Job A."
+      },
+      "takeaways": [
+        "Guard instant service with BOTH preconditions together: queue.length === 0 && stock >= order.slices.",
+        "Always pair batch replenishment with a while loop checking queue[0] so head-of-line fairness and throughput both hold.",
+        "Practice repairing all three counter bugs in 'ftl jam algo-arena --case 2'."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-bfs-wavefront",
+      "title": "Why greedy bots get trapped and how BFS ripples work",
+      "read_minutes": 5,
+      "stakes_hook": "A bot at Start (0,0) wants to reach Goal (2,3). A Greedy Manhattan bot always steps to an unvisited neighbor that shrinks |goalR - r| + |goalC - c|. Build one U-shaped wall pocket facing Start and watch Greedy march straight inside and freeze while an open hallway one row down leads cleanly to Goal.",
+      "diagram_ascii": "Col:    0     1     2     3\nRow 0: [S:0] [ 0 ] [ 0 ] [ # ]  <- Greedy marches right to (0,2) & traps!\nRow 1: [ 0 ] [ # ] [ # ] [ 0 ]\nRow 2: [ 0 ] [ 0 ] [ 0 ] [G:0]  <- BFS wave ripples down Col 0 -> 5 steps",
+      "mental_model": [
+        {
+          "label": "Greedy's local-distance blinders",
+          "explanation": "Manhattan distance |dr| + |dc| assumes walls do not exist. A hallway pointing toward Goal looks locally optimal until its far end is bricked shut—and without systematic frontier exploration, Greedy gets stuck."
+        },
+        {
+          "label": "Breadth-First Search (BFS) expands in distance rings",
+          "explanation": "BFS uses a FIFO queue starting with [(0,0)] at step 0. It explores every reachable 1-step cell before any 2-step cell, and every k-step cell before any (k+1)-step cell—like concentric ripples on water."
+        },
+        {
+          "label": "Why first touch wins in unweighted graphs",
+          "explanation": "Because every passable move adds +1 step and the FIFO queue is sorted by step count, the very first time the ripple touches (r, c) is guaranteed to be via the minimum possible number of steps."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Grid (3x3, # = wall -1):\n[S, 0, 0]\n[0, #, #]\n[0, 0, G]",
+        "question": "Where does Greedy (tie-breaking Right before Down) end up, and what minimum step count does BFS return?",
+        "why_intuition_fails": "At (0,0), Right (0,1) and Down (1,0) both have Manhattan distance 3 to (2,2). Greedy steps Right to (0,1) then (0,2) (Manhattan 2), where walls below and visited (0,1) behind trap it! BFS explores both branches in rings and reaches G via (1,0)->(2,0)->(2,1)->(2,2) in 4 steps."
+      },
+      "one_variable_flip": {
+        "change": "Replace queue.shift() (FIFO) in unweighted search with stack.pop() (LIFO) while keeping early visited marking.",
+        "before_after": "On an open 4x4 grid (neighbor order Right, Down, Left, Up), push-visited LIFO plunges down Column 0 and across Row 3 first, labeling interior cell (2,2) at 6 steps where FIFO BFS finds 4 steps.",
+        "mental_model_check": "Does 'visits every reachable square eventually' imply 'finds minimum steps'?",
+        "expected_insight": "No. Reachability works with any container, but shortest-step optimality depends specifically on FIFO ring order."
+      },
+      "transfer_check": {
+        "prompt": "In a social-network graph where every friendship edge counts as 1 hop, you want the minimum introductions from Alice to Priya. Should you explore one friend-of-a-friend chain 15 hops deep first, or expand hop ring 1, then hop ring 2?",
+        "answer_key": "Expand hop ring 1, then hop ring 2 (unweighted BFS). Going 15 hops deep first might discover Priya through a long detour while missing a direct 2-hop mutual friend."
+      },
+      "takeaways": [
+        "To break any purely greedy movement rule, build a corridor that improves the local score right before hitting a wall or penalty.",
+        "Unweighted BFS guarantees fewest hops because a FIFO queue keeps the frontier strictly ordered by hop count.",
+        "Next question: what happens when one step crosses free stone (0) and another step crosses molten lava (9)?"
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-dijkstra-tolls",
+      "title": "When fewer steps burn you alive (Weighted Dijkstra Priority Queues)",
+      "read_minutes": 5,
+      "stakes_hook": "Now every square carries a toll from 0 (cool stone) to 9 (molten lava). A top corridor reaches Goal in 3 steps across a 9-lava tile (cost 9 + 1 + 1 = 11). A bottom road reaches Goal in 3 or 5 steps across 1-cost stone (cost 3). Unweighted BFS treats lava and stone identically! How must our queue change when steps have unequal costs?",
+      "diagram_ascii": "Grid tolls:     [S:0] --(+9 lava)--> [ 9 ] --(+1)--> [ 1 ]\n                  |                                    |\n                (+1)                                 (+1)\n                  v                                    v\n                [ 1 ] -------------(+1)------------> [G:1]\nTop path: 3 steps, toll = 11   |   Bottom path: 3 steps, toll = 3!",
+      "mental_model": [
+        {
+          "label": "Why locking a cell on first push fails with weights",
+          "explanation": "In weighted grids, reaching square (1,2) through a lava shortcut (0,1)[9] -> (0,2)[1] -> (1,2)[1] costs 11, whereas a detour (1,0)[1] -> (1,1)[1] -> (1,2)[1] reaches (1,2) at cumulative cost 3. Locking visited the moment (1,2) is first seen freezes the cost-11 mistake forever."
+        },
+        {
+          "label": "Edge relaxation (cost + toll < bestCost[nr][nc])",
+          "explanation": "Store bestCost[r][c] = Infinity initially (0 at Start). Whenever a newly discovered path achieves cur.cost + grid[nr][nc] < bestCost[nr][nc], update bestCost[nr][nc] and push { cost: nextCost, r: nr, c: nc }."
+        },
+        {
+          "label": "Pop minimum cumulative cost first (Dijkstra)",
+          "explanation": "Because all tile tolls are non-negative (0..9), the unsettled frontier entry with the smallest cumulative cost cannot possibly be beaten by going around through a already-more-expensive unsettled square. Settling popMin() guarantees true minimum cost."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Grid (3x4):\n[0, 9, 9, 1]\n[0, #, #, 1]\n[0, 0, 0, 0]",
+        "question": "Start is (0,0), Goal is (2,3). What is BFS minSteps (and its top-route toll), versus Dijkstra minCost (and its step count)?",
+        "why_intuition_fails": "Both top-right and down-right routes take 5 steps here! Top-right pays 9 + 9 + 1 + 1 + 0 = 20 lava damage, while going down Col 0 and across Row 2 pays 0 + 0 + 0 + 0 + 0 = 0! If Row 2 had a 2-step detour wall, BFS would strictly pick the 5-step 20-lava route over a 7-step 0-toll road."
+      },
+      "one_variable_flip": {
+        "change": "Write const toll = grid[nr][nc] || 1 when relaxing neighbors in JavaScript.",
+        "before_after": "Every 0-cost stone tile is silently charged 1 toll because 0 is falsy in JS! A 7-step free stone detour now looks like cost 7 instead of cost 0.",
+        "mental_model_check": "Why is || dangerous on numeric domain values where 0 is valid?",
+        "expected_insight": "Zero is a real measurement, not a missing value. Use grid[nr][nc] directly (or nullish ?? only for null/undefined) so free roads cost 0."
+      },
+      "transfer_check": {
+        "prompt": "A packet router chooses paths across cables with latencies in milliseconds (all >= 0). Path A crosses 2 satellite links (280 ms + 280 ms). Path B crosses 6 fiber hops (8 ms each). Which algorithm finds Path B, and what cost does it settle?",
+        "answer_key": "Weighted Dijkstra ordered by cumulative milliseconds settles Path B at 48 ms (6 x 8 ms), whereas unweighted hop-count BFS picks Path A (2 hops, 560 ms—over 11x slower)."
+      },
+      "takeaways": [
+        "Use unweighted BFS when every edge costs 1; switch to Dijkstra's min-cost priority queue whenever non-negative edge costs vary.",
+        "Never mark a weighted node permanently settled on push—settle it when popped as the minimum cumulative cost, and skip stale higher-cost heap entries.",
+        "Complete the capstone repair in 'ftl jam algo-arena --case 3' and craft a 3x-toll Double-Breaker map in 'ftl play arena' (World 3)."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "State transitions and excursion sets"
+      },
+      {
+        "id": "D2",
+        "title": "FIFO queues and conservation invariants"
+      },
+      {
+        "id": "D3",
+        "title": "Greedy traps and BFS wavefronts"
+      },
+      {
+        "id": "D4",
+        "title": "Weighted Dijkstra and counterexample design"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "One move, six beats",
+        "scenario": "A player starts on ordinary ground '.' before beat 1, steps onto glowing Pad A on beat 1, and stays still through beat 6 (route: A, A, A, A, A, A). What pair of scores do the Level Check (here !== '.') and Edge Check (here !== '.' && here !== prev) produce?",
+        "options": {
+          "A": "Level Check scores 6 across all six non-ground beats; Edge Check scores 1 on initial entry.",
+          "B": "Level Check scores 6 across all beats; Edge Check scores 0 overall.",
+          "C": "Level Check scores 1; Edge Check scores 6 on repeated beats.",
+          "D": "Both rules score 1 because only one distinct glowing pad label ('A') appears anywhere along the 6-beat path."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "Breaking 'pay once ever'",
+        "scenario": "To stop standing-farming, a teammate keeps a match-long Set called ever and pays 1 crystal whenever here !== '.' && !ever.has(here). Which minimal 3-beat route proves their patch breaks legitimate gameplay compared with Fair Excursion scoring?",
+        "options": {
+          "A": "['A', '.', 'A']",
+          "B": "['A', 'A', 'A'] (standing stationary on Pad A for three ticks)",
+          "C": "['.', 'A', 'B'] (two distinct pads once)",
+          "D": "['.', '.', 'A'] (single late entry)"
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "Adjacent pads without ground",
+        "scenario": "Pads A and B touch directly. Starting from '.', a player records the 6-beat route ['A', 'B', 'A', 'B', '.', 'B']. What scores do Edge Trigger (here !== prev) and Excursion Set (reset on '.') award?",
+        "options": {
+          "A": "Edge Trigger awards 5 transitions; Excursion Set awards 2 across the whole run.",
+          "B": "Edge Trigger awards 5 transitions (.->A->B->A->B, .->B); Excursion Set awards 3 after clearing on beat 5's ground.",
+          "C": "Edge Trigger: 4; Excursion Set: 3.",
+          "D": "Both rules award 3 crystals because touching ordinary ground '.' on beat 5 resets earlier totals."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D1",
+        "title": "Printer outage deduplication",
+        "scenario": "A warehouse printer reports every minute: ['PAPER_OUT', 'PAPER_OUT', 'TONER_LOW', 'PAPER_OUT', 'OK', 'PAPER_OUT']. An alert engine uses excursion-set deduplication where 'OK' acts like ordinary ground '.'. On which 0-based beats do pager alerts fire?",
+        "options": {
+          "A": "Beats 0, 2, 3, and 5 (every change of status token fires).",
+          "B": "Beats 0 and 2 only (once per fault type ever).",
+          "C": "Beats 0, 1, 2, 3, and 5 (every non-OK status minute fires a pager alert).",
+          "D": "Beats 0, 2, and 5 (incident set clears on beat 4's OK recovery before beat 5 fires)."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "The 1-slice queue jumper",
+        "scenario": "A pizza counter starts with 2 slices. Event 1: Mia orders 3. Event 2: Leo orders 1. Event 3: Oven bakes 1 slice. Under strict Fair FIFO (no queue jumping, no negative stock), what is the state after Event 3?",
+        "options": {
+          "A": "stock: 2, served: ['Leo'], waiting: ['Mia'] (1-slice newcomer jumps ahead).",
+          "B": "stock: 0, served: ['Leo', 'Mia'], waiting: [].",
+          "C": "stock: 0, served: ['Mia'], waiting: ['Leo'] (FIFO head).",
+          "D": "stock: 3, served: [], waiting: ['Mia', 'Leo'] (nobody dequeues)."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "Single-if oven bug",
+        "scenario": "A counter starts with 0 slices. Three guests queue in order: Zoe (2 slices), Kai (1 slice), Sam (2 slices). Next, one BAKE event adds 6 slices. If the BAKE handler mistakenly uses a single 'if' instead of a 'while' loop to check queue[0], what state results?",
+        "options": {
+          "A": "stock: 1, served: ['Zoe', 'Kai', 'Sam'], waiting: [] (all three queued orders drain in one pass).",
+          "B": "stock: 4, served: ['Zoe'], waiting: ['Kai', 'Sam'] (1 dequeue).",
+          "C": "stock: 0, served: ['Zoe', 'Kai'], waiting: ['Sam'] (two orders served).",
+          "D": "stock: -1, served: ['Zoe', 'Kai', 'Sam'], waiting: []."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D2",
+        "title": "Grace-slice off-by-one",
+        "scenario": "A developer writes canServe(stock, qLen, req) as 'qLen === 0 && stock - req >= -1'. Starting from stock = 1, Mia orders 2 slices, then the oven bakes 2 slices, then Leo orders 2 slices. What inventory corruption occurs across these three events?",
+        "options": {
+          "A": "Leo jumps ahead of waiting Mia inside the queue and drains every remaining slice from stock.",
+          "B": "The oven BAKE handler skips adding new slices whenever the counter's current stock balance is negative.",
+          "C": "Stock traces 1 -> -1 (Mia) -> 1 (+2 bake) -> -1 (Leo), borrowing phantom slices.",
+          "D": "Stock stays pinned at 1 because negative integers clamp automatically to zero inside JavaScript IEEE-754 arithmetic."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "Trapping a Greedy Manhattan bot",
+        "scenario": "On a 3x4 grid from S=(0,0) to G=(2,3), Row 0 is [0, 0, 0, -1], Row 1 is [2, -1, -1, 0], and Row 2 is [0, 0, 0, 0]. Greedy steps to unvisited neighbors minimizing Manhattan distance to G (tie-breaking by lower tile toll). Why does Greedy fail while BFS succeeds?",
+        "options": {
+          "A": "Greedy refuses to step onto the 2-mud tile even when every other square around Start is completely walled off.",
+          "B": "Unweighted BFS skips walls (-1) automatically whenever a direct top-row corridor hits a dead end.",
+          "C": "Goal (2,3) is unreachable from Start (0,0) under orthogonal 4-neighbor grid movement rules.",
+          "D": "Greedy tie-breaks to 0-toll (0,1), marches to (0,2), and dead-ends against walls with (0,1) visited."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "BFS ripple guarantee",
+        "scenario": "An unweighted 4-neighbor BFS explores a maze with walls (-1) and passable tiles (0..9). When the FIFO queue pops Goal (R-1, C-1) at distance d = 6, what can you certify without inspecting the remaining queue?",
+        "options": {
+          "A": "No path reaches Goal in < 6 steps, though a 7+ step detour may pay lower tolls.",
+          "B": "The 6-step path is also guaranteed to minimize the cumulative sum of all tile tolls from 0 through 9.",
+          "C": "Every non-wall cell anywhere in the R x C grid has shortest-path hop distance at most 6.",
+          "D": "Greedy Manhattan search also reaches Goal in at most 6 steps."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "Early-visited lock bug in weighted search",
+        "scenario": "On the 2x3 grid [[0, 8, 1], [2, 2, 1]], Start is (0,0) and Goal is (1,2). A buggy solver explores Right before Down in FIFO order and locks visited[nr][nc] = true the first time a neighbor is pushed. What cost does it report for Goal (1,2), versus Dijkstra's true minimum cost?",
+        "options": {
+          "A": "Both solvers report cumulative cost 5 because top-right and down-right routes take 3 steps.",
+          "B": "Locking visited on push always matches Dijkstra's minimum-cost path whenever every grid tile toll in the maze is non-negative.",
+          "C": "Dijkstra reports cost 10 while early-lock FIFO settles cost 5.",
+          "D": "Early-lock FIFO locks Goal via (0,2) at cost 10, whereas Dijkstra pops Row 1 first and settles cost 5."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "Falsy zero-toll bug in JavaScript",
+        "scenario": "In a JavaScript Dijkstra loop, a coder writes 'const w = grid[nr][nc] || 2;' before relaxing 'cur.cost + w < best[nr][nc]'. On a map where a 6-step free stone detour consists entirely of 0-toll tiles and Goal has toll 1, what cost does this buggy expression charge the detour?",
+        "options": {
+          "A": "Cost 1, because JavaScript's '0 || 2' preserves numeric 0 weights.",
+          "B": "Cost 7, because each 0-toll tile coerces to boolean 1.",
+          "C": "Cost 11, because JavaScript's logical OR treats 0 as falsy so all five 0-toll tiles evaluate '0 || 2' to 2 (5 x 2 + 1 = 11).",
+          "D": "Infinity, because combining numeric 0 with JavaScript's logical OR throws a runtime TypeError inside priority relaxation."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "Designing a 3x BFS-vs-Dijkstra counterexample",
+        "scenario": "You want a small grid where unweighted BFS provably pays at least 3x more lava toll than Dijkstra regardless of BFS neighbor tie-breaking order. Which structural rule guarantees EVERY unweighted shortest path overpays?",
+        "options": {
+          "A": "Give the high-lava corridor and the low-toll stone road the exact same minimum hop count between Start and Goal.",
+          "B": "Make the lava corridor strictly fewer steps than every low-toll detour.",
+          "C": "Place an impassable wall (-1) directly on Goal (R-1, C-1) so unweighted BFS terminates immediately with null.",
+          "D": "Assign the exact same uniform toll 9 to every passable non-wall square across the entire R x C grid."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "tier": "Core Mechanism Lab",
+      "title": "Crystal Pad Edge & Excursion Scorer",
+      "pager_alert": "Players in Crystal Arena are farming 5 crystals in 1 move by standing still on Pad A—and the hotfix broke legitimate return trips while our ops pager drops second outages after recovery!",
+      "observable_symptom": "Running scoreEdge(['A','A','A','A','A']) returns 5 instead of 1, while scoreExcursion(['A','.','A']) returns 1 instead of 2 and deduplicateAlerts(['PAPER_OUT','OK','PAPER_OUT']) misses the second incident.",
+      "socratic_rules": [
+        "Open solution.mjs. Keep all three exports (scoreEdge, scoreExcursion, deduplicateAlerts) pure and leave input arrays unchanged.",
+        "In scoreEdge, initialize prev to ordinary ground '.' and reward only transitions onto a non-ground pad.",
+        "In scoreExcursion and deduplicateAlerts, clear the active excursion set whenever the baseline token ('.' or 'OK') appears."
+      ],
+      "socratic_nudges": [
+        "What changes between beat 1 ('A') and beat 2 ('A') when a player stands still?",
+        "Why does A -> B -> A -> B fool a single prev variable without touching '.'?",
+        "In deduplicateAlerts, which status token plays the exact same role as ordinary ground '.'?"
+      ],
+      "invariants": [
+        "[INV-1] M1. Ordinary ground and quiet status logs emit zero rewards or alerts",
+        "[INV-2] M1. Stepping onto a single pad or single outage fires once on entry",
+        "[INV-3] M1. Standing still on a glowing pad pays only on the entering beat",
+        "[INV-4] M2. Returning to ground resets the excursion set for legitimate return trips",
+        "[INV-5] M2. Pacing between adjacent pads without touching ground pays once per pad"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "08d87d7503f1cefb74f2cc75e3f3b6945fd0494defc754def84b3c9e6f5cc361"
+    },
+    {
+      "id": "case-2",
+      "tier": "Fault Diagnosis Lab",
+      "title": "Runaway Pizza FIFO Queue",
+      "pager_alert": "The pizza counter is serving -1 imaginary 'grace' slices, letting 1-slice newcomers jump ahead of waiting families, and stalling when a big tray comes out of the oven!",
+      "observable_symptom": "On initialSlices = 2 with Mia(3), Leo(1), and Bake(2), the starter serves Leo before Mia and leaves waiting orders stranded after multi-slice bakes.",
+      "socratic_rules": [
+        "Work in solution.mjs. Preserve both exports (canServeNow and runPizzaCounter) and leave the events array untouched.",
+        "Immediate service on ORDER is legal only when the waiting queue is empty AND stock covers the requested slices.",
+        "On BAKE, add the fresh slices first, then drain consecutive head-of-line orders while stock covers queue[0].slices."
+      ],
+      "socratic_nudges": [
+        "If stock is 2 and orderSlices is 3, what does stock - orderSlices >= -1 permit?",
+        "When Mia is waiting for 3 slices and stock is 2, why must Leo's 1-slice order join the back of the queue?",
+        "If an oven tray adds 5 slices and two 2-slice orders sit at the head of the queue, how many iterations must the BAKE drain perform?"
+      ],
+      "invariants": [
+        "[INV-1] M3. Orders within available stock and an empty line serve immediately",
+        "[INV-2] M3. A single waiting order stays queued until baking covers its slices",
+        "[INV-3] M3. Stock guard rejects every request that would drop slices below zero",
+        "[INV-4] M3. New small orders never jump ahead of a waiting guest in the FIFO line",
+        "[INV-5] M3. A fresh oven tray drains every consecutive head-of-line order it can cover"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "87663786e14d47a8ea3f1ffb4ca03b7ed61c779a54a16bd646776608a2647859"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Lava-Toll Weighted Dijkstra vs. BFS",
+      "pager_alert": "Our delivery bot charges straight through 9-damage lava shortcuts and overcharges 0-cost stone roads! Separate minimum-step unweighted BFS from minimum-cost weighted Dijkstra.",
+      "observable_symptom": "cheapestTollDijkstra locks neighbors on their first FIFO visit and treats 0-cost tiles as cost 1, reporting cost 21 instead of 0 on a free detour around lava.",
+      "socratic_rules": [
+        "Keep both exports (shortestStepsBfs and cheapestTollDijkstra) self-contained in solution.mjs with zero imports and zero input mutation.",
+        "Keep shortestStepsBfs as exact unweighted 4-neighbor step count (returning null when Goal is unreachable).",
+        "In cheapestTollDijkstra, pop the unsettled cell with minimum cumulative cost, add grid[nr][nc] directly (so 0 adds 0), and relax bestCost[nr][nc] whenever a cheaper route arrives."
+      ],
+      "socratic_nudges": [
+        "Why does 'grid[nr][nc] || 1' corrupt every 0-toll free road tile in JavaScript?",
+        "If cell (0,2) is reached in 2 steps at cost 9 and later in 4 steps at cost 2, what happens if visited[0][2] was locked on the first push?",
+        "When Goal is unreachable due to -1 walls, what three fields must cheapestTollDijkstra return?"
+      ],
+      "invariants": [
+        "[INV-1] M4. Unweighted BFS finds fewest steps around dead-end wall pockets",
+        "[INV-2] M4. Sealed wall barriers report unreachable with null step and cost",
+        "[INV-3] M5. Zero-cost free stone tiles add zero toll to cumulative path cost",
+        "[INV-4] M5. Weighted Dijkstra detours around high-toll lava when longer roads cost less",
+        "[INV-5] M5. Late-discovered cheaper paths relax and supersede expensive early paths",
+        "[INV-6] M5. Equal-grid comparison separates minimum-step BFS from minimum-cost Dijkstra"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "85fa1547526e450ba7b0ae21ecd734f1d0b9b02655f797ab2ad5d42d9205789a"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · Counterexample Shrinking & State Machines",
+        "prompt": "On a 4-neighbor orthogonal grid (Up, Down, Left, Right—no diagonal moves), a game studio patches Crystal Arena with a 2-slot transition buffer [prev2, prev1] (initialized to ['.', '.']): whenever the player moves onto a different square (here !== prev1), it pays 1 crystal if here !== '.' && here !== prev2, and then shifts [prev2, prev1] = [prev1, here] (stationary STAY beats do not shift the buffer). Construct the smallest 3-pad orthogonal arena layout and 9-beat route that still farms extra crystals without touching ordinary ground '.', compare its 9-beat score with Fair Excursion Set (and contrast with a 4-pad 2x2 cycle), and state the exact memory size required for k glowing pads.",
+        "required_insights": [
+          "Because a 4-neighbor orthogonal grid is bipartite (no odd 3-cycles), 3 pads form an adjacent chain or L-shape A - B - C; pacing A -> B -> C -> B -> A -> B -> C -> B -> A shifts [prev2, prev1] to [C, B] on C -> B (scoring 0 on B), which forgets A so B -> A scores 1 again.",
+          "Over 9 beats on 3 orthogonal pads (A,B,C,B,A,B,C,B,A), the 2-slot transition buffer pays on beats 1(A), 2(B), 3(C), 5(A), 7(C), and 9(A) for 6 crystals versus Fair Excursion Set's 3 crystals (and on a 4-pad 2x2 square [[A,B],[D,C]], cycling A->B->C->D... pays on all 9 beats: 9 vs 4).",
+          "Any fixed-window transition history of size w < k - 1 (or w < k on even cycles) fails to prevent zero-ground farming; tracking an excursion set of size at most k (or a k-bit bitmask cleared on '.') closes all pad cycles."
+        ],
+        "common_handwaves_to_probe": [
+          "Assuming 3 orthogonal squares can form a direct triangle A -> B -> C -> A violates 4-neighbor bipartite grid parity (every cycle has even length).",
+          "Shifting the buffer on stationary STAY beats makes it even weaker (broken by just 2 pads via A -> B -> B -> A).",
+          "Clearing the set after N beats instead of on '.' breaks long legitimate multi-pad runs."
+        ],
+        "socratic_follow_up": "Suppose pads are numbered 0..7 on an 8-bit microcontroller with zero heap allocation. How do you represent the excursion set and the '.' reset in one byte?",
+        "cross_domain_mapping": "Fixed-window log deduplication ('suppress if identical to last 2 distinct codes') still floods pagers whenever 3+ services oscillate during one incident.",
+        "passing_bar": "Respect 4-neighbor grid adjacency (no illegal 3-pad triangle), compute exact 9-beat scores (6 vs. 3 on 3 pads A-B-C-B-A..., or 9 vs. 4 on 4-pad 2x2), and prove why an excursion set or bitmask cleared on '.' is necessary and sufficient."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Queue Starvation Autopsy",
+        "prompt": "An online concert ticket counter holds 3 seats from initial inventory, receives Order A (4 seats), Order B (2 seats), Order C (1 seat), and Release (+3 returned seats). Customers complain Order A never filled even though 6 total seats existed across initial stock plus returns. Reconstruct the exact bug in the ORDER/RELEASE logic, compare the buggy trace against strict Fair FIFO step-by-step, and specify a bounded-skip policy if business rules later permit skipping at most once.",
+        "required_insights": [
+          "Under queue-jumping (missing queue.length === 0 guard), Order A(4) queues (stock 3), Order B(2) jumps (stock 3 -> 1), and Order C(1) jumps (stock 1 -> 0); Release +3 raises stock to only 0 + 3 = 3 < 4, starving Order A(4) despite 3 + 3 = 6 total seats.",
+          "Under strict Fair FIFO: initial 3 -> A(4), B(2), and C(1) all queue in order (stock stays 3); Release +3 raises stock to 6 -> while-drain serves A(4, stock->2) AND B(2, stock->0), leaving only C(1) waiting.",
+          "If bounded out-of-order service is ever introduced, attach a skipBudget or reservation counter to queue[0] so escrowed capacity is never drained below what head-of-line needs."
+        ],
+        "common_handwaves_to_probe": [
+          "Claiming total supply was insufficient ignores that 3 + 3 = 6 covers both A(4) and B(2).",
+          "Checking stock >= 0 alone prevents negative seats but says nothing about starvation.",
+          "Sorting the queue smallest-first maximizes count served at the cost of permanent large-order starvation."
+        ],
+        "socratic_follow_up": "If Order A cancels while sitting at index 0 of the waiting queue, what single loop must immediately run even though stock did not change?",
+        "cross_domain_mapping": "Read-write locks where incoming readers bypass a waiting writer starve the writer indefinitely under steady read traffic.",
+        "passing_bar": "Show both exact step-by-step traces (buggy starvation vs. FIFO serving A and B with 0 remainder), identify the missing queue.length === 0 guard, and handle head cancellation drain."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Minimal Grid Counterexample Engineering",
+        "prompt": "Construct a 5x5 grid (Start (0,0) = 0, Goal (4,4) >= 0, cells in -1..9) that simultaneously defeats BOTH Bot 1 (Greedy Manhattan tie-breaking Right, Down, Left, Up after Manhattan distance and lower next-step toll) AND Bot 2 (Unweighted BFS), such that Greedy gets trapped or overpays AND every minimum-step path pays at least 4x Dijkstra's minimum toll. Provide the 5x5 matrix and trace all three bots.",
+        "required_insights": [
+          "Place a 0-cost bait square at (0,1) leading into an 8-step 9-lava corridor along Row 0 and Col 4 (e.g., [[0,0,9,9,1],[2,-1,-1,-1,1],[0,-1,0,0,0],[0,-1,0,-1,1],[0,0,0,-1,1]]), while starting a 12-step low-cost snake detour via (1,0) = 2 around internal -1 wall columns.",
+          "Ensure the low-cost snake detour steps UP at least twice around an internal wall barrier (making total steps 12 vs. 8) so EVERY 8-step shortest path must cross the lava corridor (a 4x4 grid is too narrow to separate a chordless detour from a 6-step path!).",
+          "Verify exact numbers: 8-step top-right corridor pays 0 + 9 + 9 + 1 + 1 + 0 + 1 + 1 = 22 while 12-step snake detour pays 2 + 0..0 + 1 + 1 = 4 (ratio 5.5x >= 4x), with Dijkstra settling the cost-4 detour first."
+        ],
+        "common_handwaves_to_probe": [
+          "Attempting a 4x4 grid fails because any reachable path on 4x4 has a 6-step monotone chord or shares cells within 6 steps.",
+          "If the safe detour also takes 8 steps (only moving Right and Down), one BFS neighbor order can tie-break onto the safe route.",
+          "Using negative tile tolls (-2) breaks Dijkstra's settled-node monotonicity assumption."
+        ],
+        "socratic_follow_up": "Now add one golden key square K: stepping onto Lava costs 9 without the key, or 0 after visiting K. What becomes a 'node' in Dijkstra's priority queue?",
+        "cross_domain_mapping": "State-space Dijkstra lifts graph vertices from (r, c) to (r, c, hasKey), doubling the state space to 2 * R * C while keeping edge weights non-negative.",
+        "passing_bar": "Give an explicit legal 5x5 grid, prove strictly fewer steps on the lava path than any low-toll detour, and verify >= 4x cost ratio."
+      }
+    ]
+  }
+}

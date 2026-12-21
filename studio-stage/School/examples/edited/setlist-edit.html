@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Pollen Club · Backyard concert</title>
+  <style>
+:root {
+  --ink: #242039;
+  --paper: #fffdf0;
+  --petals: #ff836c;
+  color: var(--ink);
+  background: #f4f1df;
+  font: 100%/1.4 "Trebuchet MS", Arial, sans-serif;
+}
+* { box-sizing: border-box }
+body {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: radial-gradient(#27223826 .8px, transparent 1px) 0 0 / 12px 12px;
+}
+main { width: min(55rem, 94vw); padding: 3rem 0 }
+h1, h2, p, ol { margin: 0 }
+h1, h2 { font-family: Georgia, "Times New Roman", serif; letter-spacing: -.055em; line-height: 1.05 }
+h1 { font-size: clamp(2.4rem, 8.8vw, 4.6rem); font-style: italic }
+h2 { font-size: 2rem }
+.billing {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font: bold .82rem/1.3 "Courier New", monospace;
+  text-transform: uppercase;
+  letter-spacing: .14em;
+}
+header p { margin: .75rem 0 1.6rem; font-size: 1.1rem; text-wrap: pretty }
+header b { white-space: nowrap }
+.ticket {
+  display: grid;
+  grid-template-columns: 1.04fr 1fr;
+  background: var(--paper);
+  border: 2px solid;
+  border-radius: 1.2rem;
+  box-shadow: .35rem .4rem 0;
+}
+section { min-width: 0; padding: clamp(.875rem, 3vw, 1.75rem); container-type: inline-size }
+.line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem }
+button, input, select { cursor: pointer; font: inherit; color: inherit }
+button { border: 0; padding: 0; background: none }
+button:focus-visible, select:focus-visible, .rail:focus-within { outline: 3px solid #6136da; outline-offset: 3px }
+
+.art { position: absolute }
+.sun  { --sky: #ffc04e; --hill: #ff855f; --jacket: #b4a1fd; --petals: #fff4ba }
+.mint { --sky: #87e3be; --hill: #459c91; --jacket: #ff8769; --petals: #ff9869 }
+.rose { --sky: #ffaca5; --hill: #ed7569; --jacket: #8decce; --petals: #fff6dd }
+.moon { --sky: #9883ee; --hill: #6d57a6; --jacket: #7ce6ce; --petals: #ff9f99; --moon: 1 }
+#sleeve { display: block; width: 100%; border: 2px solid; border-radius: .65rem }
+.player { display: flex; flex-direction: column; justify-content: space-between }
+.player > .line { margin: 1rem 0 .8rem }
+#take {
+  background: #ffdb64;
+  font-weight: bold;
+  border: 1.5px solid;
+  padding: .12rem .65rem;
+  border-radius: 3px;
+  transform: rotate(-3deg);
+}
+.transport { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem; align-items: center }
+#play {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  background: var(--ink);
+  border-radius: 50%;
+}
+#play:hover { background: #493b79 }
+#play svg { width: 50%; fill: var(--paper) }
+#play[aria-label="Play"] #bars, #play[aria-label="Pause"] #triangle { display: none }
+.times, .duration { font: bold .94rem/1.3 "Courier New", monospace; font-variant-numeric: tabular-nums }
+
+/* The native slider supplies pointer and keyboard input. The notes show position. */
+.rail { position: relative; display: block; padding-inline: .35rem }
+#notes { display: flex; align-items: center; gap: 1px; height: 2.6rem; position: relative }
+#notes i { flex: 1; border-radius: 3px; background: #746d82 }
+#notes::before, #notes::after { content: ""; position: absolute }
+#notes::before { inset: 0 auto 0 0; width: var(--cursor); background: #b93016; mix-blend-mode: lighten }
+#notes::after {
+  left: var(--cursor);
+  transform: translateX(-50%);
+  height: 85%;
+  width: .42rem;
+  background: #ff8067;
+  border: 2px solid var(--ink);
+  border-radius: 1rem;
+}
+#seek { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0 }
+.times { margin-top: .35rem }
+#error { margin-top: 1rem }
+
+.sheet { border-left: 2px dashed #b6b09e; display: flex; flex-direction: column; gap: 1rem }
+select {
+  border: 1.5px solid;
+  border-radius: .4rem;
+  padding: .45rem .65rem;
+  background: var(--paper);
+  font-size: .94rem;
+}
+select:hover { background: #f9ecc4 }
+ol { grid-template-columns: minmax(0, 1fr); list-style: none; padding: 0; display: grid; gap: .35rem; flex: 1 }
+li button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .8rem;
+  padding: .5rem .75rem;
+  text-align: left;
+  width: 100%;
+  height: 100%;
+  border: 2px solid transparent;
+  border-radius: .6rem;
+}
+li svg { width: 3.2rem; border: 1.5px solid; border-radius: .4rem }
+li strong, li small { display: block; overflow-wrap: anywhere }
+li strong { font-size: 1.125rem }
+li small { font-size: .875rem }
+li button:hover { background: #eee9d7 }
+li [aria-current="true"] { border-color: var(--ink); background: #ffdf74 }
+li [aria-current="true"] small::after { content: " ✓"; font-weight: bold }
+@media (max-width: 46rem) {
+  main { width: min(27rem, 92vw); padding: 1.2rem 0 }
+  h1 { font-size: 2.45rem }
+  h2 { font-size: 1.55rem }
+  header p { font-size: 1rem; margin: .45rem 0 .95rem }
+  .ticket { grid-template-columns: minmax(0, 1fr); box-shadow: .22rem .26rem 0 }
+  .sheet { border: 0; border-top: 2px dashed #b6b09e; gap: .6rem }
+  .player > .line { margin: .6rem 0 .4rem }
+  #play { width: 3rem; height: 3rem }
+  li button { padding: .36rem .48rem; gap: .65rem }
+  li strong { font-size: 1rem }
+  li svg { width: 2.55rem }
+  ol { gap: 0 }
+}
+
+/* Let large text wrap without squeezing the title between artwork and time. */
+@container (max-width: 15.5rem) {
+  li button { grid-template-columns: 1fr auto }
+  li svg { display: none }
+  .transport { grid-template-columns: 1fr }
+  #play { justify-self: center }
+}
+@container (max-width: 12rem) {
+  h2 { font-size: 1.25rem }
+  li button { grid-template-columns: 1fr; gap: .1rem }
+  select { max-width: 100% }
+}
+
+.match {display: grid; gap:.6rem; font-size:.91rem; line-height:1.4}
+.match button {border:2px solid currentColor; border-radius:.6rem; font-weight:bold; padding:.68rem .9rem}
+.match button[aria-pressed=true] {background:#34214d; color:#fff5d9; border-color:#34214d}
+
+</style>
+
+
+</head>
+<body>
+  <!-- A single ink drawing. Each take supplies its own sky, jacket and light. -->
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" class="art">
+    <defs>
+      <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse">
+        <circle cx="2" cy="2" r="1" fill="currentColor"/>
+      </pattern>
+      <path id="spark" d="M0 -13Q2 -2 10 0Q2 2 0 13Q-2 2 -10 0Q-2 -2 0 -13Z"/>
+      <g id="flower" stroke="currentColor" stroke-width="3">
+        <path fill="var(--petals)" d="M-8 -13C-13 -38 12 -38 8 -13C28 -31 38 -10 15 0C40 8 25 29 8 13C12 38 -12 38 -8 13C-28 30 -38 9 -15 0C-38 -10 -28 -31 -8 -13Z"/>
+        <circle r="9" fill="#ffcf43"/>
+      </g>
+      <g id="cover">
+        <rect width="480" height="256" fill="var(--sky)"/>
+        <circle cx="377" cy="83" r="47" fill="#ffedab"/>
+        <circle cx="395" cy="68" r="41" fill="var(--sky)" opacity="var(--moon,0)"/>
+        <path d="M0 198Q87 120 215 203Q354 135 480 168V256H0" fill="var(--hill)"/>
+        <path d="M0 202Q87 124 215 207Q354 139 480 172V256H0" fill="url(#dots)" opacity=".32"/>
+        <g fill="#fff9db">
+          <use href="#spark" x="116" y="99"/><use href="#spark" x="440" y="111"/>
+          <use href="#spark" x="323" y="62"/><use href="#spark" x="44" y="132"/>
+        </g>
+        <g stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="#fff9db">
+          <!-- Festoon lights and the silhouettes at the edge of the lawn. -->
+          <path d="M-4 19Q107 83 216 -8M274 -8Q372 54 486 7" fill="none"/>
+          <circle cx="28" cy="41" r="8"/><circle cx="85" cy="50" r="8"/>
+          <circle cx="145" cy="42" r="8"/><circle cx="331" cy="24" r="8"/>
+          <circle cx="413" cy="34" r="8"/><circle cx="464" cy="24" r="8"/>
+          <path fill="currentColor" d="M0 158Q30 148 51 215Q52 165 102 155Q115 191 72 232Q102 199 143 232L146 256H0ZM480 141Q452 145 446 190Q419 150 385 166Q390 204 424 217Q381 195 350 234L344 256H480Z"/>
+          <use href="#flower" transform="translate(26 209) scale(1.3)"/>
+          <use href="#flower" transform="translate(113 232) scale(.8)"/>
+          <use href="#flower" transform="translate(448 219) rotate(20) scale(1.6)"/>
+          <use href="#flower" transform="translate(383 217) scale(.68)"/>
+          <!-- Wings, boots, jacket. -->
+          <ellipse cx="234" cy="239" rx="88" ry="5" fill="currentColor"/>
+          <path d="M185 149C120 146 98 77 133 70Q169 63 185 149C126 102 112 169 151 166Q171 165 185 149Z"/>
+          <path d="M196 182L190 224M236 187L263 220" stroke-width="12" fill="none"/>
+          <path d="M177 214H202Q225 209 228 230L176 233ZM248 219L270 206Q290 188 299 209L256 235Z"/>
+          <path d="M158 131Q145 186 187 204Q224 220 249 175L227 118Z" fill="#ffcd39"/>
+          <path d="M162 135Q151 174 192 202M175 128Q163 161 208 191" stroke-width="12" fill="none"/>
+          <path fill="var(--jacket)" d="M201 108Q166 128 184 165L238 185L259 136L240 110Z"/>
+          <!-- Antennae, round face and headphones. -->
+          <path d="M203 55Q190 18 165 21M227 47Q233 15 257 14" fill="none" stroke-width="5"/>
+          <circle cx="165" cy="21" r="7" fill="currentColor"/>
+          <circle cx="257" cy="14" r="7" fill="currentColor"/>
+          <path d="M173 76C181 21 260 24 273 77C286 125 236 140 192 122Q162 113 173 76Z" fill="#ffcf44"/>
+          <path d="M172 87C154 38 223 13 255 51" stroke-width="9" fill="none"/>
+          <rect x="156" y="74" width="32" height="45" rx="14" transform="rotate(-13 172 96)" fill="var(--jacket)"/>
+          <path d="M170 86L174 104M209 83Q217 71 225 82M251 79Q257 68 263 77M230 98Q239 110 248 95" fill="none"/>
+          <ellipse cx="211" cy="99" rx="9" ry="5" fill="#ff8069" stroke="none"/>
+          <!-- A small electric guitar and two mittens. -->
+          <g transform="translate(242 168) rotate(-24)">
+            <path d="M-5 -24Q-48 -52 -53 -9C-64 25 -31 40 -4 26Q22 21 37 28Q49 8 30 0Q58 -9 42 -31Q19 -18 -5 -24Z" fill="#ff785a"/>
+            <path d="M2 -6H100L108 -13L137 -6V5L107 12L100 6H2Z" fill="#fff6c8"/>
+            <circle r="12" fill="currentColor"/>
+            <path d="M-22 -9V9M44 -6V6M64 -6V6M84 -6V6M113 -11V-16M126 -7V-12"/>
+          </g>
+          <path d="M189 138Q180 156 205 164Q210 181 222 175Q232 173 229 161Q230 153 209 151L207 141M290 143Q283 158 298 159Q317 157 308 138Q303 126 295 137Z"/>
+        </g>
+        <path d="M56 108V73L90 67V97M298 93V71L312 68" stroke="currentColor" stroke-width="5" fill="none"/>
+        <g fill="currentColor">
+          <ellipse cx="49" cy="108" rx="10" ry="7"/><ellipse cx="83" cy="97" rx="10" ry="7"/>
+          <ellipse cx="292" cy="93" rx="8" ry="6"/>
+        </g>
+      </g>
+    </defs>
+  </svg>
+
+  <main>
+    <header>
+      <div class="billing">
+        <svg width="24" height="24" viewBox="-33 -33 66 66" aria-hidden="true"><use href="#flower"/></svg>
+        Backyard concert
+      </div>
+      <h1>The Pollen Club</h1>
+      <p>“Honeybee” plays twice. Cue the encore at <b>0:04</b>, then sort by title. Which take stays selected?</p>
+    </header>
+
+    <div class="ticket">
+      <section class="player" aria-label="Music player">
+        <svg data-scene id="sleeve" viewBox="0 0 480 256" role="img"><use href="#cover"/></svg>
+        <div class="line" aria-live="polite" aria-atomic="true">
+          <h2 id="title"></h2><span id="take"></span>
+        </div>
+        <div class="transport">
+          <button id="play" aria-label="Play">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <path id="triangle" d="M8 3L29 16L8 29Z"/>
+              <path id="bars" d="M6 4H13V28H6ZM19 4H26V28H19Z"/>
+            </svg>
+          </button>
+          <div>
+            <label class="rail">
+              <span id="notes" aria-hidden="true"></span>
+              <input type="range" id="seek" min="0" step="1" value="0" aria-label="Seek in song">
+            </label>
+            <div class="line times"><span id="elapsed"></span><span id="length"></span></div>
+          </div>
+        </div>
+        <p role="alert" id="error" hidden></p>
+      </section>
+
+      <section class="sheet" aria-labelledby="cue-heading">
+        <div class="line">
+          <h2 id="cue-heading">Cue sheet</h2>
+          <select id="order" aria-label="Sort cue sheet">
+            <option value="show">Show order</option>
+            <option value="title">Title A–Z</option>
+            <option value="short">Shortest first</option>
+          </select>
+        </div>
+        <ol id="cues"></ol>
+        <div class="match">
+          <button type="button" data-fix aria-pressed="true">Track the take</button>
+          <span id="comparison" aria-live="polite">Turn this off to see what happens if the tick stays in its old row.</span>
+        </div>
+        <template id="cue">
+          <li>
+            <button>
+              <svg viewBox="118 0 256 256" aria-hidden="true"><use href="#cover"/></svg>
+              <span><strong></strong><small></small></span>
+              <span class="duration"></span>
+            </button>
+          </li>
+        </template>
+      </section>
+    </div>
+  </main>
+<script>
+// setlist.js
+// Each number is a pitch in semitones. A note lasts a quarter of a second.
+const honeybee = [7, 12, 14, 16, 19, 16, 14, 12]
+const tracks = [
+  { id: 'sun', title: 'Honeybee', take: 'Opener', sky: 'sunny yellow',
+    riff: honeybee, roots: [0, 0, 5, 0, -3, 5, 7, 0] },
+  { id: 'mint', title: 'Marigold', take: 'Duet', sky: 'mint green',
+    riff: [12, 7, 9, 12, 4, 7, 4, 0], roots: [0, 5, 0, -3, 7, 0] },
+  { id: 'rose', title: 'Sun Tea', take: 'Solo', sky: 'rose pink',
+    riff: [0, 4, 7, 11, 12, 11, 7, 4], roots: [0, 5, 0, 7, -3, 5, 0, 5, 7, 0] },
+  { id: 'moon', title: 'Honeybee', take: 'Encore', sky: 'purple with a crescent moon',
+    riff: honeybee, roots: [5, 0, 7, 0] },
+]
+
+for (const track of tracks) {
+  track.notes = track.roots.flatMap(root => track.riff.map(pitch => root + pitch))
+  track.seconds = track.notes.length / 4
+}
+
+// Sort a copy. The buttons can move without changing the selected ID.
+function cueSheet(order) {
+  const rows = [...tracks]
+  if (order === 'title') rows.sort((a, b) => a.title.localeCompare(b.title))
+  if (order === 'short') rows.sort((a, b) => a.seconds - b.seconds)
+  return rows
+}
+
+class Player {
+  id = tracks[0].id
+  offset = 0
+  startedAt = null
+
+  get song() {
+    return tracks.find(track => track.id === this.id)
+  }
+
+  select(id) {
+    if (id === this.id) return
+    this.id = id
+    this.seek(0)
+  }
+
+  // Only the audio clock supplies "now". Pausing saves the time we reached.
+  position(now) {
+    const elapsed = this.startedAt === null ? 0 : now - this.startedAt
+    return Math.min(this.song.seconds, this.offset + elapsed)
+  }
+
+  play(now) {
+    if (this.offset >= this.song.seconds) this.offset = 0
+    this.startedAt = now
+  }
+
+  seek(seconds) {
+    this.offset = Math.max(0, Math.min(seconds, this.song.seconds))
+    this.startedAt = null
+  }
+}
+
+// The local Node check uses the same code as the browser.
+// Compare a permanent ID with the old row number after a sort.
+function markedTake(rows, id, oldRow, byTake) {
+  return byTake ? id : rows[oldRow].id
+}
+globalThis.setlist = { Player, cueSheet, markedTake }
+
+</script>
+<script>
+// player.js
+const player = new setlist.Player()
+const el = id => document.getElementById(id)
+const clock = seconds => '0:' + String(Math.floor(seconds)).padStart(2, '0')
+let audio, source, frame
+let oldRow = 0
+const follow = document.querySelector('[data-fix]')
+
+function showRows() {
+  el('cues').replaceChildren()
+  const rows = setlist.cueSheet(el('order').value)
+  const marked = setlist.markedTake(rows, player.id, oldRow, follow.getAttribute('aria-pressed') === 'true')
+  for (const song of rows) {
+    const row = el('cue').content.cloneNode(true)
+    const button = row.querySelector('button')
+    button.dataset.id = song.id
+    button.className = song.id
+    button.setAttribute('aria-current', song.id === marked)
+    button.querySelector('strong').textContent = song.title
+    button.querySelector('small').textContent = song.take
+    button.querySelector('.duration').textContent = clock(song.seconds)
+    button.onclick = () => choose(song.id)
+    el('cues').append(row)
+  }
+  const row = rows.findIndex(song => song.id === marked)
+  const mode = follow.getAttribute('aria-pressed') === 'true' ? 'Following the take.' : 'Keeping the old row.'
+  el('comparison').textContent = mode + ' The tick marks ' + rows[row].take + ' in row ' + (row + 1) + '. The player has ' + player.song.take + '.'
+
+}
+
+function choose(id) {
+  if (id !== player.id) stopSound()
+  player.select(id)
+  const song = player.song
+  const buttons = [...el('cues').querySelectorAll('button')]
+  oldRow = buttons.findIndex(row => row.dataset.id === player.id)
+  for (const row of buttons) row.setAttribute('aria-current', row.dataset.id === player.id)
+  el('comparison').textContent = 'Selected ' + song.take + ' in row ' + (oldRow + 1) + '. Toggle Track the take and change the sort order.'
+  el('sleeve').setAttribute('class', song.id)
+  el('sleeve').setAttribute('aria-label', 'A bee plays guitar. The sky is ' + song.sky + '.')
+  el('title').textContent = song.title
+  el('take').textContent = song.take
+  el('length').textContent = clock(song.seconds)
+  el('seek').max = song.seconds
+  el('notes').replaceChildren(...song.notes.map(pitch => {
+    const bar = document.createElement('i')
+    bar.style.height = (20 + pitch * 3) + '%'
+    return bar
+  }))
+  paint()
+}
+
+// Each bar on the slider is one plucked note. Reuse the sound when seeking.
+function music(song) {
+  if (song.buffer) return song.buffer
+  const rate = audio.sampleRate
+  const buffer = audio.createBuffer(1, rate * song.seconds, rate)
+  const samples = buffer.getChannelData(0)
+  song.notes.forEach((pitch, n) => {
+    const frequency = 261.63 * 2 ** (pitch / 12)
+    const root = song.roots[Math.floor(n / song.riff.length)]
+    const bass = 130.81 * 2 ** (root / 12)
+    const start = Math.round(n * rate / 4)
+    for (let i = 0; i < rate / 4; i++) {
+      const t = i / rate
+      const envelope = Math.min(1, 180 * t) * Math.exp(-19 * t) * (1 - 4 * t)
+      const low = n % 2 === 0 && song.id !== 'rose' ? Math.sin(2 * Math.PI * bass * t) : 0
+      const high = Math.sin(2 * Math.PI * frequency * t)
+      samples[start + i] = envelope * (0.19 * high + 0.13 * low)
+    }
+  })
+  song.buffer = buffer
+  return buffer
+}
+
+function stopSound() {
+  cancelAnimationFrame(frame)
+  source?.stop()
+  source = null
+}
+
+function startSound() {
+  try {
+    audio ??= new AudioContext()
+    audio.resume().catch(audioError)
+    const clip = audio.createBufferSource()
+    clip.buffer = music(player.song)
+    clip.connect(audio.destination)
+    player.play(audio.currentTime)
+    clip.start(player.startedAt, player.offset)
+    source = clip
+    el('error').hidden = true
+    paint()
+  } catch {
+    audioError()
+  }
+}
+
+function audioError() {
+  stopSound()
+  player.seek(player.offset)
+  el('error').textContent = 'Sound unavailable. You can still select a take and move the slider.'
+  el('error').hidden = false
+  paint()
+}
+
+function paint() {
+  cancelAnimationFrame(frame)
+  const time = player.position(audio?.currentTime ?? 0)
+  if (time === player.song.seconds) {
+    player.seek(time)
+    stopSound()
+  }
+  const playing = player.startedAt !== null
+  const label = playing ? 'Pause' : 'Play'
+  if (el('play').ariaLabel !== label) el('play').ariaLabel = label
+  if (el('elapsed').textContent !== clock(time)) {
+    el('elapsed').textContent = clock(time)
+    el('seek').value = Math.floor(time)
+    el('seek').setAttribute('aria-valuetext', el('seek').value + ' seconds')
+  }
+  el('notes').style.setProperty('--cursor', (time / player.song.seconds) * 100 + '%')
+  if (playing) frame = requestAnimationFrame(paint)
+}
+
+el('order').onchange = showRows
+follow.onclick = () => {
+  follow.setAttribute('aria-pressed', String(follow.getAttribute('aria-pressed') !== 'true'))
+  showRows()
+}
+el('play').onclick = () => {
+  if (player.startedAt === null) return startSound()
+  player.seek(player.position(audio.currentTime))
+  stopSound()
+  paint()
+}
+el('seek').oninput = event => {
+  const playing = player.startedAt !== null
+  stopSound()
+  player.seek(event.target.valueAsNumber)
+  if (playing && player.offset < player.song.seconds) startSound()
+  else paint()
+}
+
+showRows()
+choose(player.id)
+
+</script>
+</body>
+</html>
+
+<!--
+Free to Learn · setlist · Worked edit
+
+# Reusing this example
+
+Original code is MIT. Keep the notice below with copies or substantial portions of the code.
+
+Original lesson text and illustrations © 2026 Free to Learn, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit Free to Learn and describe modifications when sharing.
+
+MIT License
+
+Copyright (c) 2026 Free to Learn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->

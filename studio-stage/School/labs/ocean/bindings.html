@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Which part moved? · Ocean Lab</title>
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="lab/studio.css">
+<link rel="stylesheet" href="lab/compare.css">
+<link rel="stylesheet" href="lab/bindings.css">
+<script defer src="lab/local-bindings.js"></script>
+</head>
+<body>
+<a class="skip" href="#fields">Go to the four settings</a>
+<header class="container compare-bar">
+  <a class="identity" href="index.html"><img src="mark.svg" width="42" alt=""><div><strong>Ocean Lab</strong><small>Free to Learn</small></div></a>
+  <a href="compare.html">Compare attempts</a>
+</header>
+<main class="container" id="compare">
+  <div class="question">
+    <div><p class="kicker">One recording · 32 possible setups</p><h1>Which part moved?</h1></div>
+    <p>A small model picked four settings for a camera replay. Can you catch a bad choice before it misleads the next viewer? Change a setting to predict what the replay will say. Reveal a measurement to test it.</p>
+  </div>
+  <p id="message" role="status">Loading the recordings…</p>
+  <section id="bench" hidden>
+    <div class="switches">
+      <label>Camera <select id="task"><option value="parcel">Parcel belt</option><option value="canopy">Stage canopy</option><option value="sail">Sailboat</option><option value="drum">Spinning drum</option></select></label>
+      <label>Model attempt <select id="attempt"></select></label>
+      <button class="guide" id="reset">Restore attempt</button>
+    </div>
+    <p class="figcap">A seed sets the starting point for random choices in each pair of runs. Brief uses the request alone. Guide adds the <a href="skills/replay-kit/SKILL.md" download>model’s field instructions</a>.  The small model has about a billion adjustable numbers, hence “1B”.</p>
+    <div class="pair app">
+      <section aria-label="Calibration recording">
+        <div class="pairhead">Check a known motion <span>300 × 200 pixels</span></div>
+        <div id="stage2" class="diagram"></div>
+        <div class="scrub"><button id="back" class="secondary">Earlier</button><label>Frame <input type="range" min="0" max="2" step="1" value="1" id="moment"></label><button id="forth" class="secondary">Later</button></div>
+        <p id="live" role="status"></p><p id="dots"></p>
+        <p class="figcap">The orange line connects the replay’s answer to your chosen point. Dotted paths join all three frames for each point. A green ring marks the measured position on frame 2 when you reveal it. The bottom tick shows time.</p>
+        <details id="inputs"><summary>Read the three frames</summary><div id="samples"></div></details>
+      </section>
+      <section>
+        <p id="story"></p><p class="figcap">Picture x grows rightward. Picture y grows upward. Pixel rows count from the top, so a move from row 80 to row 20 is 60 pixels up. “Positive means” tells the viewer how to translate a rise on the chosen axis into a direction in the room.</p>
+        <div id="fields"></div>
+        <p id="prediction"></p><h2 id="count"></h2>
+        <p class="figcap">Two points × two axes × four ways to label an increase × two clocks give 32 setups to check.</p>
+        <ol id="observations"></ol>
+        <p id="decision" role="status" tabindex="-1"></p>
+        <div class="actions"><button class="primary" id="add">Add one observation</button><button class="secondary" id="apply" hidden>Use verified settings</button><button class="guide" id="clear">Clear observations</button></div>
+      </section>
+    </div>
+    <section id="new-move" hidden aria-labelledby="next-title">
+      <div>
+        <p class="kicker">Same camera · another recording</p>
+        <h2 id="next-title" tabindex="-1">Will your settings travel?</h2>
+        <p id="reading"></p>
+        <div id="next-samples"></div>
+      </div>
+      <form id="forecast">
+        <p>At frame 2, which way did the part move in the room? How far should the tick be along the recording?</p>
+        <label>Direction from 1 to 2
+          <select id="move" required>
+            <option value="">Choose a direction</option><option>up</option><option>down</option><option>left</option><option>right</option><option>still</option>
+          </select>
+        </label>
+        <label>Time at frame 2
+          <select id="elapsed" required>
+            <option value="">Choose a fraction</option><option value="20">20%</option><option value="40">40%</option><option value="50">50%</option><option value="60">60%</option><option value="80">80%</option>
+          </select>
+        </label>
+        <button class="primary" type="submit">Check my reading</button>
+        <p id="verdict" role="status" tabindex="-1"></p>
+      </form>
+      <div id="labels" hidden>
+        <h3>Could the one remaining setup be wrong?</h3>
+        <p>The technician copied the time at frame 2 from another device. Would any setups fit that report? Would the tick still land in the right place here?</p>
+        <button class="secondary" type="button" id="swap" aria-pressed="false">Try the other clock</button>
+        <div id="comparison" role="status"></div>
+      </div>
+    </section>
+    <div class="session"><button class="secondary" id="save-run">Download my attempts</button><p class="figcap">The file keeps your choices, the measurements you revealed and any corrections you used. It covers this tab since the last reload.</p></div>
+    <details><summary>What the 1B model actually got right</summary>
+      <p>Llama 3.2 1B received four new camera descriptions on five seeds. Each seed had a request with the replay kit guide and another without it. A working program did the geometry. The model supplied the four settings. It never saw these calibration frames or the 45 checks for each camera.</p>
+      <div id="summary-data"></div>
+      <p>Only one of the 40 model attempts passed all 45 checks for its camera. We counted completely correct frames in each pair. With the guide, the model got more frames right in three pairs, fewer in six and the same number in eleven. For a comparison, we took the first point and first clock listed for each camera, the x axis and the direction right. This default passed no whole recording. The manually chosen settings passed all four.</p>
+      <p>When you add observations, the program checks all 32 possible setups against those measurements. With all four observations it identified one setup per camera. Each then passed all 45 checks on a different recording. This correction worked without a model. It gives the model no additional wins.</p>
+      <p>These checks assume fixed meanings for the fields and a camera that keeps its orientation. Cover the camera, change the zoom during calibration or mix two clocks in a single field and you may have to ask for another observation.</p></details>
+    <details><summary>What changed when the models saw measurements?</summary>
+      <p>For eight more cameras we tried the same request on five seeds with two assistants. We gave each one a second chance, with and without observations from a practice recording. A setup had to keep the pin, time, direction, label and keyboard steps right on all 54 new views for that camera.</p>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Retries passing all checks"><table><thead><tr><th>Model</th><th>First try</th><th>Review alone</th><th>Review with readings</th></tr></thead><tbody>
+      <tr><td>Llama 3.2 1B</td><td>7/40</td><td>0/40</td><td>0/40</td></tr>
+      <tr><td>Qwen 2.5 7B</td><td>12/40</td><td>3/40</td><td>15/40</td></tr></tbody></table></div>
+      <p>With the readings Qwen kept its twelve good setups and fixed three. Review alone lost all twelve and fixed the same three. All fifteen successes with readings came from just three of the eight cameras. Llama lost all seven on both retries. These are repeated tests of eight made-up stories. A different camera or another model could go differently.</p>
+      <p>The program could also check the settings directly. Of 240 saved answers from three versions of the original request, it kept 44 and changed 196. The resulting settings passed every check. Then we swapped one clock reading for the wrong one. The program still found a single setup for each camera, but each passed only 18 of 54 views. Which clock could you check at the camera before you trusted the replay?</p>
+    </details>
+    <details><summary>Use this kit in a different project</summary>
+      <p><a href="project.html">Try a local project →</a> Measure a label on a shrinking window, then check a function from a file you choose.</p>
+      <p>Give the assistant the <a href="skills/replay-kit/SKILL.md" download>short guide</a> and the field names. Keep the observations separate. Compare its four settings with two short recordings you can label by hand. If several choices agree, look for a movement that separates them.</p>
+      <p>The <a href="skills/replay-kit/measurements.mjs" download>measurement report</a>, <a href="skills/replay-kit/host.mjs" download>viewer code</a> and <a href="skills/replay-kit/calibrate.mjs" download>calibration check</a> are plain JavaScript. Save all three in one folder. In the whole project, run <code>node skills/replay-kit/scripts/check.mjs</code> to test a third example offline.</p>
+    </details>
+  </section>
+</main>
+</body>
+</html>

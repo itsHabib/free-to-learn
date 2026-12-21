@@ -1,0 +1,175 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Learn from zero what Raft distributed consensus is, why Kubernetes and cloud databases rely on it, and how clusters survive crashes without split-brain.">
+  <meta name="theme-color" content="#008080">
+  <title>Raft Consensus: What It Is &amp; How Clusters Agree — Free to Learn</title>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="courses/agent-track-card.css">
+  
+  <link rel="stylesheet" href="courses/course-front-door.css">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="./library.css"></head>
+<body data-ftl-course="raft-consensus-lab" class="book-page"><nav class="shelf" aria-label="School">
+    <a class="shelf-home" href="../index.html"><img width="31" height="31" src="mark.svg" alt="">Free to Learn</a>
+    <a href="#included-files">Files ↓</a><a href="index.html#raft-consensus-lab">← Course library</a></nav><a class="shelf-skip" href="#main">Skip to content</a><svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="folder" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M1 7h12l3 3h15v19H1z"></path><path fill="#ffff80" d="M2 8h10l3 3h15v17H2z"></path><path fill="#808000" d="M3 12h27v16H3z"></path><path fill="#000" d="M5 14h26v15H1z"></path><path fill="#ffff80" d="M6 15h24l-3 13H2z"></path><path fill="#fff" d="M6 15h24v1H6z"></path><path fill="#c0c000" d="M29 16h1l-3 12H3v-1h23z"></path></g></symbol>
+    <symbol id="note" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M5 1h19l5 5v24H5z"></path><path fill="#fff" d="M6 2h17v5h5v22H6z"></path><path fill="#c0c0c0" d="M24 3l3 3h-3zM7 3h2v25H7z"></path><path fill="#000080" d="M12 10h12v1H12zM12 14h12v1H12zM12 18h12v1H12zM12 22h8v1h-8z"></path></g></symbol>
+    <symbol id="globe" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M10 1h12v2h4v4h3v5h2v10h-3v5h-5v3H10v-2H5v-5H2V10h3V5h5z"></path><path fill="#00f" d="M10 2h12v2h4v4h2v5h2v8h-3v5h-5v3H11v-2H6v-5H3V11h3V6h4z"></path><path fill="#0ff" d="M10 3h10v2H9v3H7v6H4v-3h2V7h4z"></path><path fill="#0f0" d="M15 4h6v3h5v5h-5v3h-5v-4h-5V7h4zM6 15h7v4h6v4h-4v5h-4v-5H8v-4H6zM23 20h4v4h-4z"></path></g></symbol>
+    <symbol id="arcade" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M6 1h20v6h-2v11l3 4v9H5v-9l3-4V7H6z"></path><path fill="#000080" d="M9 7h14v12H9zM6 23h20v7H6z"></path><path fill="#8080ff" d="M9 7h2v11H9zM6 23h2v7H6z"></path><path fill="#ff8000" d="M7 2h18v4H7zM9 19h14l2 3H7z"></path><path fill="#ffff80" d="M8 2h16v1H8zM10 4h4v1h-4zM17 4h4v1h-4z"></path><path fill="#c0c0c0" d="M11 8h11v9H11z"></path><path fill="#000" d="M12 9h9v7h-9zM11 18h1v3h-1zM17 25h4v4h-4z"></path><path fill="#00ff80" d="M14 11h1v1h3v-1h1v3h-1v1h-1v-1h-2v1h-1z"></path><path fill="#ff0000" d="M10 17h3v2h-3zM18 20h2v1h-2z"></path><path fill="#fff" d="M21 20h2v1h-2zM18 26h2v1h-2z"></path></g></symbol>
+      <symbol id="ftl-dos" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M2 4h28v24H2z"></path><path fill="#c0c0c0" d="M3 5h26v22H3z"></path><path fill="#fff" d="M3 5h25v1H4v20H3z"></path><path fill="#808080" d="M28 6h1v21H4v-1h24zM5 12h22v1H6v11H5z"></path><path fill="#000080" d="M5 7h22v4H5z"></path><path fill="#fff" d="M6 8h5v1H6z"></path><path fill="#c0c0c0" d="M21 8h2v2h-2zM24 8h2v2h-2z"></path><path fill="#000" d="M6 13h21v12H6z"></path><path fill="#00ff80" d="M8 15h2v1H8zM9 16h2v1H9zM10 17h2v1h-2zM11 18h2v1h-2zM10 19h2v1h-2zM9 20h2v1H9zM8 21h2v1H8zM14 21h6v2h-6z"></path></g></symbol>
+      <symbol id="youtube" viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="4" fill="#c00"></rect><path d="m10 8 7 4-7 4z" fill="#fff"></path></symbol>
+  </defs></svg><main id="main" tabindex="-1" class="webpage">
+      
+      
+      <header class="overview-heading"><p class="eyebrow">Distributed Systems · Zero Background Needed · Visual Primer + 9 Interactive Labs · Free</p><h1>Raft Consensus: How Cloud Databases Agree Without Split-Brain</h1>
+        <div class="course-offer" data-course-overview="">
+          <div><span>Free interactive course · In your browser</span><strong>Count the votes after a network splits and decide which server can promise a booking.</strong></div>
+          <a data-course-start="" href="courses/raft-consensus-lab/index.html">Open the course guide <span aria-hidden="true">→</span></a>
+        </div><p>If your app stores data on one computer, a single power failure takes everything offline. If you copy data across two computers and a cut network cable splits them into two disconnected islands, both sides might accept conflicting writes—a disaster called <strong>split-brain</strong>. <strong>Distributed consensus</strong> is the rulebook that lets a group of computers act like one unbreakable machine, and <strong>Raft</strong> is the algorithm inside <strong>Kubernetes's cluster database (<code>etcd</code>)</strong>, <strong>CockroachDB</strong>, <strong>Consul</strong>, and production cloud databases that elects one leader, requires a <strong>quorum</strong> (minimum agreeing majority, such as 3 of 5) before confirming writes, and keeps every copy identical even as machines crash or cables break.</p><p class="action-row"> <a class="classic-button" href="https://freetolearn.world/live-tutor.html?lesson=raft-consensus-lab" rel="noreferrer noopener" title="Opens online">3D Watch &amp; Poke walkthrough <span aria-hidden="true">»</span> <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a> <a class="classic-button" href="courses/raft-consensus-lab/watch-and-poke/index.html">5-rung Watch &amp; Poke studio <span aria-hidden="true">»</span></a> <a class="classic-button" href="#agent-track">5-Rung Agent Track <span aria-hidden="true">»</span></a></p></header>
+      <section class="ns-front-door" id="course-front-door" aria-label="Course overview and contents">
+        <p class="ns-pitch">Imagine a cluster of five database servers whose network cable gets cut, splitting them into two islands. If a server on each island believes it is the primary and keeps accepting writes, both sides confirm different answers to different clients, and when the cable heals one side’s committed writes are silently overwritten. Raft prevents this with three ideas. Every leadership reign gets a monotonic term number, so an old leader can always be recognised as stale. A write only counts once a quorum, a majority such as 3 of 5 servers, has stored it. And a candidate can only win an election if its log is at least as complete as its voters’ logs. Together they keep one linear history.</p>
+        <div class="ns-aside"><p class="ns-section-kicker">What you’ll build</p><p>Randomized leader elections, majority quorum vote rules, log replication &amp; conflict backtracking, Raft’s Figure-8 commit rule, and a split-brain network fault injector.</p></div>
+        <div class="ns-diagram" aria-labelledby="raft-flow-heading">
+          <div class="ns-map-head">
+            <h3 class="ns-map-title" id="raft-flow-heading">How One Write Travels Through Raft</h3>
+            <p class="ns-map-caption">Four stages turn a client request into a committed, applied entry.</p>
+          </div>
+          <ol class="ns-flow">
+            <li class="ns-flow-step">
+              <strong>1. Randomized Timeout &amp; Term Election</strong>
+              <span>A silent follower bumps its <code>term</code>, asks for votes, and wins with a majority.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>2. Leader Log Broadcast</strong>
+              <span>The leader appends the entry and sends it to every follower with <code>AppendEntries</code>.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>3. Majority Quorum Ack</strong>
+              <span>The entry is safe once <code>3 of 5</code> servers, the leader included, have stored it.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>4. Commit &amp; Apply</strong>
+              <span>The leader advances <code>commitIndex</code>, every server applies the entry to its state machine, and the client gets its answer.</span>
+            </li>
+          </ol>
+          <p class="ns-flow-caption">
+            A leader that cannot reach a majority never reaches stage 4, so a cut cable can stall writes but never confirm two conflicting ones.
+          </p>
+        </div>
+        <nav class="ns-toc-box" aria-label="Table of contents">
+          <div class="ns-toc-head"><h2 class="ns-toc-title">Contents</h2><span class="ns-toc-meta">9 chapters</span></div>
+          <ol class="ns-toc-list">
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/raft-consensus-lab/index.html"><span class="ns-toc-num">1.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Can the client count on nine?</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/raft-consensus-lab/index.html"><span class="ns-toc-num">2.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Break an election tie</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/raft-consensus-lab/index.html"><span class="ns-toc-num">3.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Count the votes on each side</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/raft-consensus-lab/index.html"><span class="ns-toc-num">4.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Find the first mismatched slot</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/raft-consensus-lab/index.html"><span class="ns-toc-num">5.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Three copies from an older term</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/raft-consensus-lab/index.html"><span class="ns-toc-num">6.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Distinguish a late packet from a lost one</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/raft-consensus-lab/index.html"><span class="ns-toc-num">7.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Catch up from a saved state</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/raft-consensus-lab/index.html"><span class="ns-toc-num">8.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Change the voting roster</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/raft-consensus-lab/index.html"><span class="ns-toc-num">9.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Recover the booking desk</span></span></a></li>
+          </ol>
+        </nav>
+        <div class="ns-quick-jumps">
+          <a class="ns-jump-btn ns-jump-primary" href="courses/raft-consensus-lab/index.html">Open Interactive Course (9 Chapters) →</a>
+          <a class="ns-jump-btn" href="#agent-track">5-Rung Coding-Agent Track ↓</a>
+        </div>
+      </section><!-- /ns-front-door -->
+      <div class="ns-worked-walkthrough" id="worked-walkthrough">
+        <h2>Worked example: a 5-server partition</h2>
+        <p>Five servers A, B, C, D and E are healthy. B leads in <code>term 1</code>. Then a cable cut isolates A and B from C, D and E.</p>
+        <ol class="ns-worked-steps">
+          <li>B, still the leader of <code>term 1</code>, accepts a client write and appends it to its log. It can reach only A, so it holds 2 copies of the entry. A majority needs 3 of 5, so B can never commit it.</li>
+          <li>C, D and E stop hearing heartbeats. After a randomized timeout, C raises its <code>term</code> to 2 and requests votes. D and E vote yes because C’s log is at least as complete as theirs. That is 3 of 5, so C leads <code>term 2</code>.</li>
+          <li>C appends a new entry and replicates it to D and E. Three servers have stored it, so C advances <code>commitIndex</code> and every one of the three applies the entry. The client gets a confirmed answer.</li>
+          <li>The cable heals. B sends an <code>AppendEntries</code> still stamped <code>term 1</code>. C, D and E reject it because their <code>term</code> is higher, and the rejection reply carries term 2.</li>
+          <li>B sees term 2 is greater than its own, so it steps down to follower. A and B then delete their uncommitted entry and copy C’s log. No client was ever told B’s write was safe, so nothing confirmed was lost.</li>
+        </ol>
+      </div>
+      <section class="course-at-glance" aria-label="Course at a glance"><dl>
+        <div><dt>Zero background needed</dt><dd>Opens with a visual Start Here primer explaining why 1 or 2 servers fail, how majority quorums (3 of 5 agreeing servers) prevent split-brain, and what every term on screen means.</dd></div>
+        <div><dt>Real teaching before every trace</dt><dd>Every chapter explains the concept in plain English and walks through a concrete step-by-step example before you predict, step packets, and inject faults.</dd></div>
+        <div><dt>Zero setup</dt><dd>Runs completely offline in your browser with interactive 2D/3D cluster views, or run all 32 Node tests locally with zero dependencies.</dd></div>
+      </dl></section>
+      <section class="ns-guide-questions" id="guide-questions" aria-labelledby="raft-guide-heading">
+        <h2 id="raft-guide-heading">Four Engineering Guide Questions</h2>
+        <p class="ns-guide-intro">The worked partition above shows every idea you need. Answer each one in your head before opening it.</p>
+        <ol class="ns-guide-list">
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why could the old leader in <code>term 1</code> never commit its write while cut off with only one follower?</summary>
+              <div class="ns-guide-a"><p>Committing needs a quorum, which is a majority of the whole cluster. With 5 servers that is 3. B and A together hold only 2 copies, so B never reaches a majority and the client is never told the write succeeded.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">How can C’s side elect a leader for <code>term 2</code> without A or B?</summary>
+              <div class="ns-guide-a"><p>Election also needs only a majority. C, D and E form 3 of 5 servers, so after a randomized timeout C raises its term and collects 3 votes. Each voter grants one vote per term and only to a candidate whose log is at least as complete.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">When the link heals, what makes the stale leader step down instead of overwriting C’s committed entry?</summary>
+              <div class="ns-guide-a"><p>Every message carries a term number, and a server that sees a higher term immediately becomes a follower. Followers in term 2 reject B’s term 1 <code>AppendEntries</code>, and the rejection tells B to step down and adopt C’s log.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why does the log-completeness voting rule guarantee that a committed entry survives every future election?</summary>
+              <div class="ns-guide-a"><p>A committed entry sits on a majority of servers, and any election majority overlaps that group in at least one server. That server refuses to vote for a candidate missing the entry, so only a candidate holding it can win.</p></div>
+            </details>
+          </li>
+        </ol>
+      </section>
+          <section class="agent-track-card" id="agent-track" aria-labelledby="agent-track-title">
+      <p class="agent-track-eyebrow">Three Ways In · Layer 3 of 3 · ftl v0.3.0 BYO-Agent CLI + Node.js 22+</p>
+      <h2 id="agent-track-title">Build With Your Coding Agent — 5 Rungs + Planted Traps</h2>
+      <nav class="three-ways-strip" aria-label="Three ways into this course">
+        <a href="courses/raft-consensus-lab/watch-and-poke/index.html">1 · 5-Step Watch &amp; Poke Studio</a>
+        <a href="courses/raft-consensus-lab/index.html">2 · 9 Interactive Lessons</a>
+        <span class="three-ways-active">3 · 5-Rung Agent Track</span>
+      </nav>
+      <p class="agent-track-lead">Build a single-node Raft consensus state machine tested inside a deterministic packet fault-injector with your coding agent across five rungs: split-vote elections &amp; log freshness, conflict-safe AppendEntries backtracking, the Figure 8 current-term commit rule, read-index quorum leases, and crash-safe persistence + log compaction. Each rung gives you an architect prompt for Claude Code, Codex, or Cursor, a planted bug that unguided agents write, and a deterministic test suite that catches it.</p>
+      <ol class="agent-track-rungs">
+        <li><strong>Terms &amp; elections:</strong> Term step-down, single vote per term, and <code>(lastLogTerm, lastLogIndex)</code> freshness check <span class="agent-track-trap">— Planted trap: Comparing log length before last log term, or forgetting to clear <code>votedFor</code> on a higher term.</span></li>
+        <li><strong>Log replication:</strong> Idempotent <code>AppendEntries</code> matching and fast conflict backtracking <span class="agent-track-trap">— Planted trap: Blindly truncating the suffix on a delayed duplicate <code>AppendEntries</code> and deleting newer entries.</span></li>
+        <li><strong>Figure 8 commit rule:</strong> Advancing <code>commitIndex</code> only via entries from the leader's current term <span class="agent-track-trap">— Planted trap: Committing an old-term entry as soon as it sits on a majority, allowing a later leader to overwrite it.</span></li>
+        <li><strong>Linearizable reads:</strong> Heartbeat quorum round (<code>ReadIndex</code>) before serving leader reads <span class="agent-track-trap">— Planted trap: Serving reads locally whenever <code>role === 'leader'</code>, returning stale data during a network partition.</span></li>
+        <li><strong>Crash-safe state &amp; snapshots:</strong> Synchronous persistence before outbound messages plus <code>InstallSnapshot</code> compaction <span class="agent-track-trap">— Planted trap: Sending <code>RequestVote</code> or <code>AppendEntries</code> replies before flushing <code>(currentTerm, votedFor, log)</code>.</span></li>
+      </ol>
+      
+      <details class="agent-track-zip-steps"><summary>Or run the standalone 5-rung Node.js suite from the project ZIP</summary><pre class="agent-track-cmd"><code>unzip agent-track.zip &amp;&amp; cd raft-consensus-lab/agent-track
+node --test test/*.test.mjs
+mkdir -p src/mine
+RAFT_IMPL=src/mine/raft.mjs node --test test/rung-01.test.mjs</code></pre></details>
+      <p class="agent-track-actions">
+        
+        <a class="agent-track-btn agent-track-btn-primary" href="courses/raft-consensus-lab/agent-track.zip" download="">Download 5-Rung Agent Track (agent-track.zip)</a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/raft-consensus-lab/AGENT-TRACK.md" rel="noreferrer noopener" title="Opens online">Read AGENT-TRACK.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/raft-consensus-lab/agent-track/README.md" rel="noreferrer noopener" title="Opens online">Open agent-track/README.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+      </p>
+    </section>
+      <div class="overview-body"><section><h2>Inside the course</h2><ul><li><strong>Start Here — What &amp; Why:</strong> Why naive replication double-books data, how majority quorums and numbered election rounds stop split-brain, and a plain-English map of the lab screen.</li><li><strong>1–3 Elections &amp; split brain:</strong> uncommitted client writes, randomized election timers that break 2–2 ties, and why stale minority leaders cannot confirm writes.</li><li><strong>4–6 Replication &amp; faults:</strong> log backtracking after crashes, why old-round entries need a current-round anchor (the Figure 8 safety rule), and live packet drops/delays.</li><li><strong>7–9 Production transitions:</strong> compacting old logs into snapshots, swapping voting servers safely in two steps, and a split-brain recovery exam.</li></ul><h2>Local test &amp; source checkout</h2><pre class="project-commands"><code>git clone https://github.com/itsHabib/free-to-learn.git
+cd free-to-learn
+git switch --detach eddb03d042089bb317728773b6702850c8a1d399
+cd courses/raft-consensus-lab
+node --test</code></pre><p><a href="https://github.com/itsHabib/free-to-learn/tree/eddb03d042089bb317728773b6702850c8a1d399/courses/raft-consensus-lab" rel="noreferrer noopener" title="Opens online">Browse the pinned source on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a> · <a href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/LICENSE.md" rel="noreferrer noopener" title="Opens online">Reuse terms <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></p></section><figure class="notepad"><figcaption><svg aria-hidden="true"><use href="#note"></use></svg>cluster-trace.txt - Notepad</figcaption><div class="notepad-content"><p>A, B split from C, D, E.<br>Leader B logs slot 2 (X=9) locally.<br>Network split cuts before a majority acknowledgment.</p><p class="verdict">C wins term 2 and writes X=4.</p><p>Step packets, trigger election.<br>Prove what committed vs overwritten.</p></div></figure></div>
+    </main><section class="shelf-files" id="included-files" tabindex="-1" aria-label="Included files">
+    <h2>Files for this course</h2>
+    <ul><li><a href="courses/raft-consensus-lab/agent-track.zip" download="">agent-track.zip</a></li></ul>
+    </section><div class="shelf-end"><a href="index.html#raft-consensus-lab">← Course library</a><a href="../index.html">School home</a></div></body></html>

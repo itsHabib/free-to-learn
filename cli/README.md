@@ -1,238 +1,97 @@
-# Free to Learn for coding agents
+# Free to Learn for Windows and Mac
 
-A tab underline jumps when you tap a second time. Where should the next slide start? FTL gives you a working animation, the few lines that keep it smooth and a way to try the change with your agent.
+You tap twice before a radio needle stops moving. It jumps to a station you never reached. In the local school you can pause the dial, inspect one JavaScript function, and see what happens when two small AI models try the same idea on a concert spotlight.
 
-**[Windows](#windows)** · [macOS and Linux](#macos-and-linux) · [Agent tools](#agent-tools) · [First course](#first-course) · [Browse examples](https://freetolearn.world/courses/agent-team/examples/index.html)
+## Open this edition
 
-Use the **[0.5.0-agents.1 preview](https://github.com/itsHabib/free-to-learn/releases/tag/v0.5.0-agents.1)** for all 42 examples and 22 offline course packs. Use `ftl tips` to search and `ftl example` to read or copy one result. The stable 0.4.1 release predates those commands. One program includes the code, worked edits, guides and terminal practice. A connected coding agent is optional.
+Use the local Studio archive with the `School` folder for the full collection. An older installed program can have different commands. Check the ZIP against the supplied checksum, extract the whole folder and use the executable beside `School`. The builds are unsigned. Only run them where permitted.
 
-## Windows
-
-If you want just the examples, [download ftl_0.5.0-agents.1_examples.zip](https://github.com/itsHabib/free-to-learn/releases/download/v0.5.0-agents.1/ftl_0.5.0-agents.1_examples.zip).
-Extract it and open `index.html` in a browser. Search for **radio** and choose **The jumping dial**. At **400 ms**, choose **Old target** and **Show the tap**. The needle reached 98 but the new slide starts at the old destination, 106. Look for an 8 MHz jump. Switch to **Live needle**. The jump should drop to zero. A sliding tab underline can use the same trick, starting its next move where it is right now. This route works on computers that restrict unsigned programs.
-
-### Install once with PowerShell
-
-Paste the whole block into PowerShell. It selects the x64 or ARM64 ZIP, checks
-the file’s digital fingerprint (SHA-256) against the published list and extracts it under your user account.
-It leaves earlier installs and the folders Windows searches for commands (PATH) alone. If you already installed this version,
-go to [using it in a new shell](#use-it-in-a-new-shell).
+For Windows, use Settings → System → About. Choose `windows_amd64` for x64 or `windows_arm64` for a 64-bit ARM processor. In File Explorer, open the folder with `ftl.exe`, type `powershell` in its address bar and press Enter.
 
 ```powershell
-. {
-    $version = '0.5.0-agents.1'
-    $cpu = $env:PROCESSOR_ARCHITEW6432
-    if (-not $cpu) { $cpu = $env:PROCESSOR_ARCHITECTURE }
-    if ($cpu -notin 'AMD64','ARM64') { throw "Expected Windows x64 or ARM64. Found $cpu." }
-    $name = 'ftl_{0}_windows_{1}.zip' -f $version, $cpu.ToLowerInvariant()
-    $base = "https://github.com/itsHabib/free-to-learn/releases/download/v$version"
-    $folder = Join-Path $env:LOCALAPPDATA "Programs\FreeToLearn\$version"
-    $ftl = Join-Path $folder 'ftl.exe'
-    if (Test-Path -LiteralPath $folder) { throw "Already present. Check $folder before continuing." }
-    $tmp = Join-Path $env:TEMP ("ftl-" + [guid]::NewGuid().ToString())
-    $stage = "$folder-" + [guid]::NewGuid().ToString()
-    $zip = "$tmp.zip"
-    $checks = "$tmp.txt"
-    try {
-        Invoke-WebRequest -UseBasicParsing -Uri "$base/$name" -OutFile $zip -ErrorAction Stop
-        Invoke-WebRequest -UseBasicParsing -Uri "$base/checksums.txt" -OutFile $checks -ErrorAction Stop
-        $expected = @(Get-Content -LiteralPath $checks -ErrorAction Stop | ForEach-Object {
-            $pair = $_ -split '\s+'
-            if ($pair[1] -ceq $name) { $pair[0] }
-        })
-        $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256 -ErrorAction Stop).Hash
-        if ($expected.Count -ne 1 -or $actual -ne $expected[0]) { throw "Checksum failed for $name." }
-        Expand-Archive -LiteralPath $zip -DestinationPath $stage -ErrorAction Stop
-        if (!(Test-Path -LiteralPath (Join-Path $stage 'ftl.exe') -PathType Leaf)) { throw 'Missing ftl.exe.' }
-        [System.IO.Directory]::Move($stage, $folder)
-    } finally {
-        Remove-Item -LiteralPath $zip,$checks -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
-    }
-    Set-Alias -Name ftl -Value $ftl
-    & $ftl version
-    & $ftl tips 'sort song'
-}
+.\ftl.exe version
+.\ftl.exe play school
 ```
 
-Look for `0.5.0-agents.1` and `windows/amd64` or `windows/arm64`, then
-**Keep the encore selected while sorting**. Its last line, `ftl example setlist`, gives you the example ID, `setlist`. The program is portable.
-In this PowerShell window, `ftl version` and `& $ftl version` run the same file. The alias `ftl` is a shortcut to the path in `$ftl`. It takes precedence over other copies of FTL only in this session. The examples below use the shortcut.
-
-### Use it in a new shell
-
-For your **own lessons**, use the first two lines below to find the program. For an **agent demonstration**, open a separate PowerShell window and run the whole block. The third line puts that window’s progress in a separate folder. Close it to return to your usual profile. Looking up examples leaves course progress alone. Add `--json` for results an agent can read as data.
-
-```powershell
-$ftl = Join-Path $env:LOCALAPPDATA 'Programs\FreeToLearn\0.5.0-agents.1\ftl.exe'
-Set-Alias -Name ftl -Value $ftl
-$env:FTL_HOME = Join-Path $env:LOCALAPPDATA 'FreeToLearn\Agent'
-ftl tips 'sort song' --json
-ftl example setlist
-ftl example setlist --file setlist.js
-```
-
-To play, run this once in a writable directory. Choose a fresh folder name
-if `Encore demo` already exists. The last line opens the page.
-
-```powershell
-ftl example setlist --out 'Encore demo'
-if ($LASTEXITCODE -eq 0) { Start-Process '.\Encore demo\index.html' }
-```
-
-Choose **Honeybee · Encore**, move to **0:04**, then change **Show order** to
-**Title A–Z**. The check mark moves to row two. The moon stays on the cover
-and the cursor stays halfway across the track. You can do this in silence.
-
-### Give your agent its first task
-
-Paste this message into a coding assistant with access to PowerShell and a fresh working folder. A new PowerShell window needs the three setup lines above.
-
-> Follow the Windows steps at https://github.com/itsHabib/free-to-learn/blob/main/cli/README.md#windows
-> to install or reuse the FTL preview. In a separate PowerShell window run all three setup lines under “Use it in a new shell” so the demo has its own progress folder. Work in a new copy of the setlist
-> example. Read the guide in SKILL.md and the player code in setlist.js. Add “Shortest first” to the
-> sort menu. Check that the encore stays paused at 0:04. Report the new order with durations and tell me which value holds the selection.
-
-The new order should be **Honeybee · Encore** (8 seconds), **Marigold · Duet** (12), **Honeybee · Opener** (16), **Sun Tea · Solo** (20). The moon should still be on the cover.
-
-## Agent tools
-
-Any agent that can run commands can use the examples. In a new PowerShell window, [set up the shortcut](#use-it-in-a-new-shell) first. Ask for the guide, then read one small file.
-
-| Task | Command |
-| --- | --- |
-| Find a relevant example | `ftl tips "3d label" --json` |
-| Read the guide and file list | `ftl example orrery` |
-| Read the camera code | `ftl example orrery --file optics.js` |
-| Copy a complete working example | `ftl example orrery --out moon-demo` |
-| Find the shortest relevant example | `ftl tips "animation jump" --pattern` |
-| Get the interruption rule by name | `ftl example radio-dial --pattern` |
-| Compare a worked edit in a new folder | `ftl example radio-dial --edited --out dial-edit` |
-| Give the agent just one function to write | `ftl example radio-dial --file HANDOFF.md` |
-| Try a different project with the same rule | `ftl example radio-dial --file NEXT.md` |
-| List all 42 examples | `ftl tips` |
-| Find courses and read a lesson | `ftl list` then `ftl learn frame-perfect --module 1 --json` |
-| Read the agent guide | `ftl skill print` |
-| List the seven tools an assistant can connect to and which can write files | `ftl mcp --inspect` |
-
-`--out` creates a new folder, copies the listed files and stops. For the optional `node check.mjs` checks across all 42 examples, use [Node.js 22 or newer](https://nodejs.org/). Open
-`index.html` as well to check the interaction. Checks describe the original. A deliberate edit can change their expected results.
-
-In a new folder from `ftl example radio-dial --out dial-study`, open `workshop.html`. Give your agent just `HANDOFF.md`. Replace `tabStart`, the function in `job.js` that decides where the second slide starts, with the answer. Reload the page, choose **Your file**, and compare with **Worked version**. Here `node check.mjs` tests the original dial in `rule.js`. To check your new function, use the workshop. A line moving from 10 to 110 should start its next move at 50 after 40% and 80 after 70%. The other three workshops are `branch-posters`, `night-tram` and `moonrise` (a concert timing exercise called Encore, separate from the song player).
-
-<details>
-<summary>Check your tab repair from the terminal</summary>
-
-In `dial-study`, save the following as `check-tab.mjs`. It runs `rule.js` and `job.js`, so read both first. Run `node check-tab.mjs` before and after replacing `tabStart`.
-
-```js
-import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { runInNewContext } from 'node:vm'
-
-const source = ['rule.js', 'job.js'].map(file => readFileSync(file, 'utf8')).join('\n')
-const tabStart = runInNewContext(source + '\ntabStart')
-const right = { from: 10, to: 110, start: 0, duration: 1000 }
-const left = { from: 210, to: 10, start: 300, duration: 800 }
-assert.equal(tabStart(right, 400), 50)
-assert.equal(tabStart(right, 700), 80)
-assert.equal(tabStart(left, 500), 160)
-assert.equal(tabStart(left, 100), 210)
-assert.equal(tabStart(left, 1200), 10)
-console.log('All five positions match.')
-```
-
-The starter returns 110 on the first tap. That would jump 60 pixels past the current position. A repair should print `All five positions match.` Check the movement in the browser too.
-
-</details>
-
-The optional teaching skill is a set of instructions for an assistant. Read it with `ftl skill print`. To install it for a specific assistant, run `ftl skill install --target codex`, replacing `codex` with `claude`, `cursor` or `antigravity` as needed. Check existing local changes if the installer stops.
-
-### Connect Claude Code on Windows
-
-This is optional. An assistant with terminal access can use the commands above directly. The Model Context Protocol (MCP) lets an assistant call FTL tools by name. The program starts that connection when called with the argument `mcp`. It uses standard input and output (`stdio`) to talk to a local program.
-
-With Claude Code already installed, open PowerShell in the project where you want FTL. Use the Windows setup above to set `$ftl`. Run these lines once. They register the tools for you in this project. That setting controls where the connection appears. Check the assistant’s file access and permissions separately.
-
-```powershell
-$agentHistory = Join-Path $env:LOCALAPPDATA 'FreeToLearn\Agent'
-claude mcp add --env "FTL_HOME=$agentHistory" --transport stdio --scope local ftl -- "$ftl" mcp
-claude mcp get ftl
-```
-
-Look for **Connected**. If the name already exists, inspect it with the last line before making any changes. See [Claude Code’s MCP guide](https://code.claude.com/docs/en/mcp) for connection settings.
-
-In a new chat for this project, try this request.
-
-> Use the read-only `ftl_examples` tool with `{"query":"animation jump","file":"PATTERN.md"}`. Tell me where the needle should start after a second tap. Leave the project files alone.
-
-Expect `radio-dial` and the rule to start from the current position. Try `{"id":"radio-dial","file":"HANDOFF.md"}` for a single function to write. The other tools include actions that can write files or progress. Use `ftl mcp --inspect` to see which ones.
-
-In another MCP client use the full executable path as the program, `mcp` as its only argument and `stdio` as the connection type. Set its `FTL_HOME` environment variable to a separate folder for agent demonstrations.
-
-## First course
-
-[Your first AI agent team](https://freetolearn.world/agent-team.html) includes 12 browser chapters. The shorter terminal pack has five modules and 24 practice questions. Browser progress and terminal progress are separate.
+On Mac, choose About This Mac. Use `darwin_arm64` for an Apple chip or `darwin_amd64` for an Intel processor. In Terminal, type `cd` followed by a space, drag the extracted folder in, then press Return.
 
 ```sh
-ftl play agent-team
-ftl learn agent-team --module 1 --socratic
-ftl practice agent-team --question 1
-ftl status agent-team
+./ftl version
+./ftl play school
 ```
 
-Use `ftl play jobs` for the four workshops. For a local copy of the English browser course, [download the course](https://freetolearn.world/courses/agent-team/Agent-team-and-Night-Owl.zip), extract the whole folder and open `Start.html`.
+Keep the player open. Ctrl+C stops it. The printed address opens in your browser. For a quick look you can also open `School/index.html` directly. A few code checkers require the player. Direct files and the local address can keep different browser notebooks.
 
-For the terminal lesson, make your prediction and then omit `--socratic` to see the explanation. For a practice question, choose a letter and follow the printed answer command. Add `--assisted` if you had help. A wrong answer gives feedback and exit code 1. Use `ftl status agent-team` to find the next unanswered question. FTL saves practice answers in `practice.json` and lesson and exam progress in `progress.json`. Use `ftl status agent-team --json` for both paths. Each file appears when you first save that kind of progress. For 12 more questions about framing an image on different screens, try `ftl practice interface-studio`.
+## A first job for a small model
 
-### Open a course in your language
+You want a tab to change direction without jumping. The model only needs to decide where the next slide starts. At 40% of a move from 10 to 110 px the line has reached 50. Starting at 110 would skip 60 px.
 
-A concert time is wrong. [Git & GitHub](https://freetolearn.world/git-github.html) lets you stage the correction, see which branch changed and review a teammate’s proposal. This is a separate online course. The visual lab lets you merge a new time and a balloon onto one poster.
+In the extracted Studio folder, open PowerShell on Windows. On Mac replace `.\ftl.exe` with `./ftl` in Terminal.
+
+```powershell
+.\ftl.exe tips "switch tabs mid slide" --pattern
+.\ftl.exe example radio-dial --file HANDOFF.md
+.\ftl.exe play jobs
+```
+
+`tips "switch tabs mid slide" --pattern` finds one example and prints the rule, working code, expected output and a different use. If several lessons tie, describe what went wrong more precisely or pick an ID with `example radio-dial --pattern`. Add `--json` for the ID and the exact example text. `HANDOFF.md` includes the task and that rule in one message. Paste just that message into a fresh chat. In the concert guide, use **Give one job to an agent** to get a practice ZIP and see which lines to keep. Check both 40% and 70%. The jumps should be zero.
+
+Use `branch-posters` to combine edits and `night-tram` to make a game move consistently at different frame rates. For a cluttered app, use `moonrise` to decide which time a singer needs first. These four examples include `HANDOFF.md` and `workshop.html`. To see what two branches mean, stop the player with Ctrl+C, then run `.\ftl.exe play git`.
+
+For an existing project, choose **Agent guide → Use in my project** on any example. Describe one change and one check. Copy the preview into the chat you chose. Keep private code out of it.
+
+## Borrow one of 42 examples
+
+Open `School/tools.html` for a task you can copy into an agent chat. In a second terminal in the same folder, use `.\ftl.exe` in PowerShell or `./ftl` on Mac in place of `ftl` below.
 
 ```sh
-ftl play git
-ftl play git-lab
-ftl play git --lang hi
-ftl play agent-team --lang zh-Hans --no-open
+ftl tips "animation jump"
+ftl example radio-dial --pattern
+ftl example radio-dial --file SKILL.md
+ftl example radio-dial --file rule.js
+ftl example radio-dial --file NEXT.md
+ftl example radio-dial --out "$HOME/first-dial"
+ftl example radio-dial --edited --out "$HOME/changed-dial"
 ```
 
-Add `--no-open` to print the link without opening a browser. An agent can share the exact link with the learner. `--lang en` opens the English course. For a translated link, choose a tag below.
+Choose fresh folder names outside a managed installation. Open the copies’ `index.html` files. In the changed version, the needle reaches 100 MHz at 400 milliseconds. **Old target** jumps 6 MHz and **Live needle** jumps zero. To try the same idea on stage, open **Follow the solo** in the school or stop your player and run `ftl play spotlight`. One direction can pass while the other fails.
 
-| Tag | Language |
-| --- | --- |
-| `hi` · `bn` · `ta` · `te` · `ur` | हिन्दी · বাংলা · தமிழ் · తెలుగు · اردو |
-| `zh-Hans` · `zh-Hant` | 简体中文 · 繁體中文 |
-| `es` · `ar` · `pt-BR` | Español · العربية · Português do Brasil |
+When a page feels cluttered, try `ftl tips "visual hierarchy" --pattern`. The photographer needs to leave by 7:42 pm. At the lookout, the same information should draw their eye to setup at 8:06 pm. `ftl example moonrise --file NEXT.md` applies the idea to a concert.
 
-These ten AI drafts await fluent review. For Git they cover eight chapters, seven practice cases and the final ticket review. For Agent Team the link opens the first of 12 interactive guides. The full Agent Team classroom, poster lab and terminal packs are in English. Use the globe on the website to see other available material.
+Describe a symptom in your own words. Try `ftl tips "my camera lags behind when i turn"` or `ftl tips "soft shadows"`. Each of the 42 examples has a `NEXT.md` assignment. After trying the radio, borrow its rule for a concert guide. The underline should stay at 50 pixels when a tap interrupts the first slide at 40%. Try 70% as well.
 
-## macOS and Linux
+Run `ftl play cinema` to use the radio rule on a real day selector. Book one of the last two tickets for your friends. Try a real AI reply and split the count, sign, selected time and moving underline between writers. Open **Get project** for a complete practice folder and the six jobs, including the lead and reviewer.
 
-For the same preview, install into a separate folder. The installer checks
-the archive against the release checksums. The PATH change lasts for this shell.
+For a game, use `ftl play midnight`. Watch two taps and compare the courier’s catch with the displayed score. **Get project** includes the starter files and separate instructions for two helpers. Try `ftl example lantern-hop --file rule.js` to see how one earlier game saved a jump. Keep the folder for your own copy outside the installation.
 
-```sh
-base=https://github.com/itsHabib/free-to-learn/releases/download/v0.5.0-agents.1
-dir="$HOME/.local/ftl/0.5.0-agents.1"
-mkdir -p "$HOME/.local/ftl" && (
-  installer=$(mktemp) || exit 1
-  trap 'rm -f "$installer"' EXIT
-  curl -fsSL "$base/install.sh" -o "$installer" || exit 1
-  mkdir "$dir" || exit 1
-  trap 'rm -f "$installer"; rmdir "$dir" 2>/dev/null || :' EXIT
-  trap 'exit 1' HUP INT TERM
-  FTL_INSTALL_DIR="$dir" sh "$installer" || exit 1
-) && export PATH="$dir:$PATH" && ftl version && ftl tips "3d label"
-```
+`ftl mcp --inspect` lists the local tools and what they can change. For read-only example lookup, call `ftl_examples` once with `{"query":"animation jump","file":"PATTERN.md"}`. For a known example use `{"id":"radio-dial","file":"PATTERN.md"}`. A listed `HANDOFF.md` gives a complete small job through the same tool. A one-off lookup needs no agent configuration. See [the agent guide](skills/ftl/SKILL.md) for optional setup and the teaching commands.
 
-The install stops if that version folder already exists. To use an existing
-copy in a new shell, run `export PATH="$HOME/.local/ftl/0.5.0-agents.1:$PATH"`
-and check `ftl version`.
+## Inside the program
 
-## Other install options
+The core terminal app and Studio share a 48-course catalog. 25 packs include five guided modules each, 300 Part A questions in total, 75 Part B labs, and 75 Part C challenges. The school browser and terminal exercises have different scopes. Use `ftl list` for embedded packs, `ftl catalog` for all entries and `ftl packs --status` for sizes. `ftl dash`, `ftl viz` and `ftl watch` show terminal diagrams and changes as you edit.
 
-The stable downloads below can have different commands. Use the preview
-above or build from this checkout for `ftl tips` and `ftl example`.
+Use `ftl practice agent-team --question 1` to try the first of 24 decisions. Interface Studio has 12. Practice keeps tries and help separate from mastery. `ftl status agent-team` reports practice after the first submission.
+
+This edition uses `practice.json` for attempts and `progress.json` for mastery under `~/.ftl` or `FTL_HOME`. With preview records, run this edition's `ftl status` before an earlier player uses the same folder. Use this edition alone to record practice after the switch. If both copies have different new answers, keep both files. Use separate `FTL_HOME` folders for the two editions. Stop the programs before backing up the whole folder. Reset commands can remove data. Use this edition for resets so both files are covered. A reset interrupted between writes may leave one file unchanged.
+
+## Pair a browser lab with a terminal lesson
+
+Use the Studio archive for the browser commands. Both local builds include the terminal lessons. A previously released binary can have an earlier catalog. Run `ftl list` to check yours.
+
+| Start here | Browser | Terminal |
+| --- | --- | --- |
+| Lead two agents on a ticket problem | `ftl play agent-team` | `ftl learn agent-team` |
+| Follow a fox across screens | `ftl play interface-studio` | `ftl learn interface-studio` |
+| Predict which board will touch the water first | `ftl play ocean` | `ftl learn ocean-lab` |
+| Decide when to pay for another clue | `ftl play workshop` | `ftl learn specialist-cascade-lab` |
+| Settle a photo finish when the screens disagree | `ftl play replay-booth` | `ftl learn replay-booth` |
+| Explain why a school of fish changed course | `ftl play living-coast` | `ftl learn living-coast` |
+
+Use `--socratic` with `ftl learn` to pause before the explanation.
+
+## Install the core CLI
+
+The following routes are for the public core program. Use the local ZIP above for this school preview.
 
 ### Homebrew (macOS & Linux)
 
@@ -265,36 +124,99 @@ make build
 ./dist/ftl version
 ```
 
-## More terminal practice
+> **Note:** `ftl`, `ftl dash`, `ftl viz`, `ftl learn`, `ftl exam --part a|c`, and `ftl catalog` run with zero external runtimes. `ftl verify` and `ftl watch` execute `.mjs` Practical Lab verification suites using local Node.js 20+.
 
-Use `ftl list` for the 22 embedded course packs and `ftl catalog` for all 46 entries, including browser resources. Use `ftl info agent-team` to compare the two formats. `ftl viz agent-team` draws the branch graph in your terminal.
-
-Run `ftl dash` to see course progress. On Windows it prints a snapshot and exits. Use the commands below for practice.
-
-The examples and guided reading need only FTL. For the code labs, use a fresh folder and [Node.js 22 or newer](https://nodejs.org/). After installing Node, open a new terminal, repeat the shell setup and run `ftl doctor`. Each pack has three cases. The starter intentionally fails. Read the failure, change `solution.mjs`, then repeat the last command. Leave the tests intact.
+## Quickstart Commands
 
 ```sh
-ftl jam agent-team --case 1 --dir first-lab
-ftl verify --dir first-lab
+# 1. Launch 60fps interactive Truecolor physics playgrounds (v0.4.1)
+ftl play decision-cascades
+ftl play tiny-gpu
+ftl play raft-consensus-lab
+ftl play tcp-bbr-lab
+ftl play post-quantum-cryptography
+
+# 2. Connect the zero-config built-in MCP server to your coding agent (v0.4.0)
+claude mcp add ftl -- ftl mcp
+ftl skill install --mcp
+ftl mcp --inspect
+
+# 3. Launch the interactive Truecolor Split-Pane Studio & inspect binary/pack sizing
+ftl
+ftl dash --select tiny-gpu
+ftl packs --status
+ftl watch tiny-gpu
+
+# 4. Browse 25 embedded packs or all 48 catalog courses
+ftl list
+ftl catalog
+ftl info rule-lab-masterclass
+
+# 5. Study guided zero-jargon first-principles modules (5 modules per course)
+ftl learn one-file-world --module 1
+ftl learn one-file-world --complete 1
+
+# 6. Part A: 12-Question Scenario & Trade-Off Exam (>= 10/12 = >= 80% pass)
+ftl exam rule-lab-masterclass --part a
+ftl exam rule-lab-masterclass --part a --submit B,C,A,D,B,A,D,C,A,C,D,B
+
+# 7. Part B: 3 Progressive Practical Application Labs (SHA-256 tamper-locked)
+ftl jam raft-consensus-lab --case 1
+ftl verify --dir ./ftl-jam-raft-consensus-lab-case-1
+
+# 8. Part C: Open-Ended Design, Failure-Autopsy & Cross-Domain Transfer Exam
+ftl exam tiny-gpu --part c
+ftl exam tiny-gpu --part c --examiner-rubric
+ftl exam tiny-gpu --part c --complete
+
+# 9. Track certification progress, verify local environment & install BYO-Agent SKILL.md
+ftl status
+ftl doctor
+ftl skill install
 ```
 
-For an optional assessment, run `ftl exam agent-team --part a` and submit your own 12 choices as prompted. Part B uses the three coding labs. Use `ftl exam agent-team --part c` for the open questions and `ftl status agent-team` to see your progress. Practice answers and exam results are tracked separately.
+## Deterministic Anti-Spoiler & Tamper-Guard Architecture (`$0.00` Server Cost)
 
-Check the embedded packs and your local setup with `ftl packs --status` and `ftl doctor`. The program checks its own expected files and test hashes. Progress is saved under your chosen `FTL_HOME` or in the default user profile.
+- **Anti-Spoiler Seal (`embed.go` + `part_a.sealed`):** Plaintext Part A grading keys (`part_a_grading.json`) and Part B reference solutions (`reference_solution.mjs`) are excluded from `//go:embed` globs so inspecting embedded assets or running `strings` on the compiled `ftl` binary never spoils answers during study.
+- **Fail-Closed Verification (`ftl verify`):** Validates canonical SHA-256 digests from the binary against workspace test files (`exit 3` on tamper), stages `solution.mjs` into an isolated temporary workspace, blocks external/filesystem imports, freezes `node:assert` and `process.exit` via preload guard, and verifies exact `[INV-1..N]` invariant output in `< 250 ms`.
 
 ## Build, Test & Cross-Compile Release Archives
 
-For maintainers building from source, `RELEASE_DIST` sets the new output folder for the archives.
+With the prepared school folder, run `python3 packaging/release/studio.py --school /path/to/School /path/to/new-output` from the checkout root. This creates Studio ZIP files for the selected platforms. The older four-lab profile uses the command below.
+
+### Studio
+
+From the checkout root, use Go 1.26 and Python 3.9+ with a prepared directory of course files. Include `ocean/index.html` and `workshop/index.html` with their assets. The optional `replay-booth` and `living-coast` folders follow the same convention. Review those directories before packaging. Use an empty or new output folder.
+
+```sh
+packaging/release/build-studio.sh "/path/to/labs" "/path/to/archives"
+```
+
+The builder uses `CGO_ENABLED=0 go build -tags studio` for x64 and ARM64 on Windows, macOS and Linux. It produces ZIPs for Windows, tarballs for macOS and Linux, a local PowerShell installer, a Windows rehearsal script and SHA-256 checksums. Set `FTL_TARGETS='windows_amd64 windows_arm64'` to build just the Windows pair. Use `FTL_VERSION`, `FTL_COMMIT` and `FTL_BUILD_DATE` to pin build metadata. These are local, unsigned artifacts.
+
+```sh
+cd cli
+go test -tags studio ./...
+go vet -tags studio ./...
+# Set GOOS to windows, darwin or linux and GOARCH to amd64 or arm64.
+GOOS=windows GOARCH=arm64 CGO_ENABLED=0 go build -tags studio -o ./dist/ftl.exe ./cmd/ftl
+```
+
+For a full rehearsal with a four-lab ZIP, see [Optional Windows rehearsal](STUDIO.md#optional-windows-rehearsal). For the installer checks alone, run `.\packaging\windows\installer.test.ps1 -Archive 'path to the matching Studio ZIP'` from the checkout root. The test uses a temporary profile directory and never runs the packaged executable. Separately, confirm that the edition, browser, terminal controls, replay updates and progress work on the target PC.
+
+### Core
+
+Run `go test ./...` and `go test -tags studio ./...` from `cli/`. The learner tree verifies every sealed key, starter and locked suite. The new packs keep author corrections and grading notes outside this repository. To run their additional checks, set `FTL_AUTHOR_PACKS_DIR` to the matching trusted author pack directory before testing. The tests compare the learner files byte for byte and execute the reference solutions in temporary workspaces.
 
 ```sh
 cd cli
 make test
 make build
 
-# Cross-compile darwin/arm64, darwin/amd64, linux/amd64, linux/arm64, windows/amd64, windows/arm64 + checksums.txt
-make release  # use a new RELEASE_DIST directory each time
+# Cross-compile darwin/arm64, darwin/amd64, linux/amd64, linux/arm64, windows/amd64 + checksums.txt
+make release
 ```
 
 ## License
 
-Original code is [MIT](LICENSE). Free to Learn lesson text and illustrations use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the [repository license guide](https://github.com/itsHabib/free-to-learn/blob/main/LICENSE.md) for attribution and exceptions.
+CLI Go code uses [MIT](LICENSE). Original course prose, questions and illustrations use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the repository's LICENSE.md and THIRD-PARTY-NOTICES.md for scope and exceptions.

@@ -84,60 +84,60 @@ func TestPracticeEmbeddedChoicesAndHistory(t *testing.T) {
 	}
 }
 
-// Test practice on an embedded pack without requiring a particular pack size.
+// Test practice on an existing Studio lab without requiring a particular pack size.
 func TestPracticeDiscoveryRetryAndResume(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("FTL_HOME", dir)
-	const manifest = `{"slug":"agent-team","practice":[
+	const manifest = `{"slug":"ocean-lab","practice":[
 		{"id":"q1","prompt":"First?","options":["one","two","three"],"answer":1,"feedback":["Try two","Yes","Other option"]},
 		{"id":"q2","prompt":"Second?","options":["up","down","still"],"answer":0,"feedback":["Right","No","Look again"]}
 	]}`
-	assets := fstest.MapFS{"packs/agent-team/pack.json": {Data: []byte(manifest)}}
+	assets := fstest.MapFS{"packs/ocean-lab/pack.json": {Data: []byte(manifest)}}
 	run := func(want int, args ...string) string {
 		t.Helper()
 		return practiceCLI(t, assets, want, args...)
 	}
-	info := run(0, "info", "agent-team", "--json")
-	if !strings.Contains(info, "ftl play agent-team") || !strings.Contains(info, "ftl practice agent-team") || !strings.Contains(info, `"practice_questions": 2`) {
+	info := run(0, "info", "ocean", "--json")
+	if !strings.Contains(info, "ftl play ocean") || !strings.Contains(info, "ftl practice ocean-lab") || !strings.Contains(info, `"practice_questions": 2`) {
 		t.Fatal(info)
 	}
-	prompt := run(0, "practice", "agent-team")
+	prompt := run(0, "practice", "ocean")
 	if !strings.Contains(prompt, "Practice 1/2") || !strings.Contains(prompt, "--answer LETTER") || strings.Contains(prompt, "Try two") {
 		t.Fatal(prompt)
 	}
 	for _, args := range [][]string{{"--answer", "D"}, {"--answer", "AB"}, {"--answer="}, {"--assisted"}, {"--answer", "--json"}, {"--question", "0"}, {"--question", "3"}, {"--answer", "B", "extra"}} {
-		run(2, append([]string{"practice", "agent-team"}, args...)...)
+		run(2, append([]string{"practice", "ocean"}, args...)...)
 	}
 	for _, name := range []string{progress.Filename, progress.PracticeFilename} {
 		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
 			t.Fatal("viewing a prompt or a usage error wrote progress")
 		}
 	}
-	wrong := run(1, "practice", "agent-team", "--answer", "a")
+	wrong := run(1, "practice", "ocean", "--answer", "a")
 	if !strings.Contains(wrong, "Try two") || !strings.Contains(wrong, "B is correct. Yes") || strings.Contains(wrong, "Other option") {
 		t.Fatal(wrong)
 	}
-	run(0, "practice", "--answer=b", "agent-team", "--assisted")
-	status := run(0, "status", "agent-team")
+	run(0, "practice", "--answer=b", "ocean", "--assisted")
+	status := run(0, "status", "ocean")
 	if !strings.Contains(status, "IN PROGRESS") || !strings.Contains(status, "Practice answers saved: 2") ||
-		!strings.Contains(status, "ftl practice agent-team --question 2") {
+		!strings.Contains(status, "ftl practice ocean-lab --question 2") {
 		t.Fatal(status)
 	}
 	store, _, err := progress.Load("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	history := store.Courses["agent-team"].Practice
+	history := store.Courses["ocean-lab"].Practice
 	if len(history) != 2 || history[0].Answer != "A" || history[0].Assisted || history[1].Answer != "B" || !history[1].Assisted {
 		t.Fatal(history)
 	}
-	last := run(0, "practice", "agent-team", "--question", "2", "--answer", "A")
-	if !strings.Contains(last, "ftl status agent-team") {
+	last := run(0, "practice", "ocean", "--question", "2", "--answer", "A")
+	if !strings.Contains(last, "ftl status ocean-lab") {
 		t.Fatal(last)
 	}
 	// A new question with an old ID is still unanswered.
-	assets["packs/agent-team/pack.json"].Data = []byte(strings.Replace(manifest, "First?", "Revised?", 1))
-	if status := run(0, "status", "agent-team"); !strings.Contains(status, "ftl practice agent-team --question 1") {
+	assets["packs/ocean-lab/pack.json"].Data = []byte(strings.Replace(manifest, "First?", "Revised?", 1))
+	if status := run(0, "status", "ocean"); !strings.Contains(status, "ftl practice ocean-lab --question 1") {
 		t.Fatal(status)
 	}
 }
@@ -183,14 +183,14 @@ func TestPracticeRefusesUnsavableSubmission(t *testing.T) {
 
 func TestLearnPauseWithholdsWalkthrough(t *testing.T) {
 	t.Setenv("FTL_HOME", t.TempDir())
-	hidden := practiceCLI(t, ftl.Assets, 0, "learn", "agent-team", "--socratic", "--json")
-	revealed := practiceCLI(t, ftl.Assets, 0, "learn", "agent-team", "--json")
+	hidden := practiceCLI(t, ftl.Assets, 0, "learn", "ocean", "--socratic", "--json")
+	revealed := practiceCLI(t, ftl.Assets, 0, "learn", "ocean", "--json")
 	for _, key := range []string{"why_intuition_fails", "one_variable_flip", "transfer_check", "takeaways"} {
 		if strings.Contains(hidden, key) || !strings.Contains(revealed, key) {
 			t.Errorf("incorrect disclosure of %q", key)
 		}
 	}
-	if !strings.Contains(hidden, "prediction_challenge") || !strings.Contains(hidden, "ftl learn agent-team --module 1") {
+	if !strings.Contains(hidden, "prediction_challenge") || !strings.Contains(hidden, "ftl learn ocean-lab --module 1") {
 		t.Fatal(hidden)
 	}
 }

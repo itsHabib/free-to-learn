@@ -45,7 +45,7 @@ func TestStatusJSONByteMetrics(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("rc=%d stderr=%s", rc, stderr)
 	}
-	if st.EmbeddedPackCount != 22 || st.CatalogTotalCourses != 46 || st.OptInCatalogCourses != 24 {
+	if st.EmbeddedPackCount != 27 || st.CatalogTotalCourses != 50 || st.OptInCatalogCourses != 23 {
 		t.Fatalf("counts = %d/%d/%d", st.EmbeddedPackCount, st.CatalogTotalCourses, st.OptInCatalogCourses)
 	}
 	if st.EmbeddedRawBytes <= 1_000_000 || st.EmbeddedGzipBytes <= 0 || st.EmbeddedGzipBytes >= st.EmbeddedRawBytes {
@@ -54,11 +54,11 @@ func TestStatusJSONByteMetrics(t *testing.T) {
 	if st.ProjectedAllRawBytes <= st.EmbeddedRawBytes || st.ProjectedAllGzipBytes <= st.EmbeddedGzipBytes {
 		t.Fatalf("projection raw=%d gzip=%d", st.ProjectedAllRawBytes, st.ProjectedAllGzipBytes)
 	}
-	if st.ProjectedAllRawBytes != st.EmbeddedRawBytes*46/22 || st.ProjectedAllGzipBytes != st.EmbeddedGzipBytes*46/22 ||
-		st.ProjectedAll43RawBytes != st.EmbeddedRawBytes*43/22 || st.ProjectedAll43GzipBytes != st.EmbeddedGzipBytes*43/22 {
+	if st.ProjectedAllRawBytes != st.EmbeddedRawBytes*50/27 || st.ProjectedAllGzipBytes != st.EmbeddedGzipBytes*50/27 ||
+		st.ProjectedAll43RawBytes != st.EmbeddedRawBytes*43/27 || st.ProjectedAll43GzipBytes != st.EmbeddedGzipBytes*43/27 {
 		t.Fatal("unexpected catalog or compatibility projection")
 	}
-	if len(st.PerPack) != 22 {
+	if len(st.PerPack) != 27 {
 		t.Fatalf("per_pack = %d entries", len(st.PerPack))
 	}
 	var sum int64
@@ -85,7 +85,7 @@ func TestStatusJSONByteMetrics(t *testing.T) {
 	if rc := Run(ftl.Assets, Options{Action: "status", HomeDir: home}, &out, &errBuf); rc != 0 {
 		t.Fatalf("human rc=%d", rc)
 	}
-	for _, want := range []string{"22 of 46", "MiB raw", "gzipped", "Why are some courses opt-in?", "ftl packs pull", "0 B"} {
+	for _, want := range []string{"27 of 50", "MiB raw", "gzipped", "Why are some courses opt-in?", "ftl packs pull", "0 B"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("human status missing %q:\n%s", want, out.String())
 		}
@@ -154,7 +154,7 @@ func TestPullDryRunWritesNothing(t *testing.T) {
 	}
 
 	all, rc, _ := runJSON[PullReport](t, Options{Action: "pull", All: true, DryRun: true, HomeDir: home, RepoDir: t.TempDir()})
-	if rc != 0 || len(all.Results) != 24 {
+	if rc != 0 || len(all.Results) != 23 {
 		t.Fatalf("--all dry run = rc %d, %d results", rc, len(all.Results))
 	}
 	if files := listFiles(t, home); len(files) != 0 {
@@ -198,7 +198,7 @@ func TestPullInstallsManifestAndShowsInstalled(t *testing.T) {
 		t.Fatalf("status installed = %+v", st.InstalledOptInPacks)
 	}
 	ls, _, _ := runJSON[ListReport](t, Options{Action: "list", HomeDir: home})
-	if ls.CatalogTotalCourses != 46 || ls.EmbeddedCount != 22 || ls.InstalledCount != 1 || ls.OptInCount != 24 {
+	if ls.CatalogTotalCourses != 50 || ls.EmbeddedCount != 27 || ls.InstalledCount != 1 || ls.OptInCount != 23 {
 		t.Fatalf("list counts = %+v", ls)
 	}
 	for _, c := range ls.Courses {

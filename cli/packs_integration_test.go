@@ -42,42 +42,73 @@ var expectedSlugs = []string{
 	"anti-cheat-engineering",
 	"rule-lab-masterclass",
 	"one-file-world",
-	"agent-team", "interface-studio",
+	"ocean-lab", "replay-booth", "living-coast", "agent-team", "interface-studio",
+	"algo-arena", "algo-thinking",
 }
 
 var (
 	retiredBuzzwordsRe = regexp.MustCompile(`(?i)\b(chaos\s+jam|oral\s+defense)\b`)
 )
 
-// The new packs ship only material for learners. Existing course
-// fixtures remain mandatory for the original grading and repair checks.
-func learnerPack(slug string) bool {
-	return slug == "agent-team" || slug == "interface-studio"
+// Only these packs are published without author fixtures in the checkout.
+// A private author run can compare the projection and verify all corrections.
+func localPack(slug string) bool {
+	return slug == "ocean-lab" || slug == "replay-booth" || slug == "living-coast" || slug == "agent-team" || slug == "interface-studio" || slug == "algo-arena" || slug == "algo-thinking"
 }
 
-func TestLearnerPackFiles(t *testing.T) {
-	for _, slug := range []string{"agent-team", "interface-studio"} {
+func fixtureRoot(slug string) string {
+	if localPack(slug) {
+		return os.Getenv("FTL_AUTHOR_PACKS_DIR")
+	}
+	return "packs"
+}
+
+func TestStudioPackProjection(t *testing.T) {
+	for _, slug := range []string{"specialist-cascade-lab", "ocean-lab", "replay-booth", "living-coast", "agent-team", "interface-studio", "algo-arena", "algo-thinking"} {
 		want := map[string]bool{"pack.json": true, "part_a.sealed": true}
 		for _, id := range []string{"case-1", "case-2", "case-3"} {
 			want["cases/"+id+"/buggy.mjs"] = true
 			want["cases/"+id+"/verify.test.mjs"] = true
 		}
-		for _, tree := range []fs.FS{os.DirFS("."), ftl.Assets} {
+		check := func(tree fs.FS, author string) {
+			t.Helper()
 			base := "packs/" + slug
 			found := 0
 			err := fs.WalkDir(tree, base, func(path string, d fs.DirEntry, err error) error {
-				if err != nil || d.IsDir() {
+				if err != nil {
 					return err
 				}
-				if !want[strings.TrimPrefix(path, base+"/")] {
+				if d.IsDir() {
+					return nil
+				}
+				rel := strings.TrimPrefix(path, base+"/")
+				if !want[rel] {
 					t.Errorf("unexpected learner file %s", path)
+					return nil
 				}
 				found++
+				if author != "" {
+					source, err := os.ReadFile(filepath.Join(author, slug, filepath.FromSlash(rel)))
+					if err != nil {
+						return err
+					}
+					actual, err := fs.ReadFile(tree, path)
+					if err != nil {
+						return err
+					}
+					if !bytes.Equal(source, actual) {
+						t.Errorf("%s differs from its source", path)
+					}
+				}
 				return nil
 			})
 			if err != nil || found != len(want) {
-				t.Fatalf("%s contains %d of %d learner files: %v", slug, found, len(want), err)
+				t.Fatalf("%s projection contains %d of %d learner files: %v", slug, found, len(want), err)
 			}
+		}
+		check(ftl.Assets, os.Getenv("FTL_AUTHOR_PACKS_DIR"))
+		if localPack(slug) {
+			check(os.DirFS("."), "")
 		}
 	}
 }
@@ -137,10 +168,11 @@ func checkNoSiblingRepairLeak(t *testing.T, slug, srcCase, siblingCase string) {
 	if err != nil {
 		t.Fatalf("read %s/%s buggy: %v", slug, srcCase, err)
 	}
-	if learnerPack(slug) {
+	root := fixtureRoot(slug)
+	if root == "" {
 		return
 	}
-	refBytes, err := os.ReadFile(filepath.Join("packs", slug, "cases", srcCase, "reference_solution.mjs"))
+	refBytes, err := os.ReadFile(filepath.Join(root, slug, "cases", srcCase, "reference_solution.mjs"))
 	if err != nil {
 		t.Fatalf("read %s/%s ref: %v", slug, srcCase, err)
 	}
@@ -186,8 +218,8 @@ func TestAllLearnModulesSchemaAndProgressState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadAll: %v", err)
 	}
-	if len(packs) != 22 {
-		t.Fatalf("expected 22 embedded course packs, got %d", len(packs))
+	if len(packs) != 27 {
+		t.Fatalf("expected 27 embedded course packs, got %d", len(packs))
 	}
 
 	totalModules := 0
@@ -201,7 +233,7 @@ func TestAllLearnModulesSchemaAndProgressState(t *testing.T) {
 			t.Errorf("pack %s expected sorted order %d, got %d", pk.Slug, i+1, pk.Order)
 		}
 		wantURL := "https://freetolearn.world/" + pk.Slug + ".html"
-		if entry, ok := catalog.LookupCatalogCourse(pk.Slug); ok && learnerPack(pk.Slug) {
+		if entry, ok := catalog.LookupCatalogCourse(pk.Slug); ok && localPack(pk.Slug) {
 			wantURL = entry.URL
 		}
 		if pk.URL != wantURL {
@@ -225,8 +257,8 @@ func TestAllLearnModulesSchemaAndProgressState(t *testing.T) {
 			}
 		}
 	}
-	if totalModules != 110 {
-		t.Fatalf("expected 110 total learn modules across 22 packs, got %d", totalModules)
+	if totalModules != 135 {
+		t.Fatalf("expected 135 total learn modules across 27 packs, got %d", totalModules)
 	}
 	for _, want := range expectedSlugs {
 		if !gotSlugs[want] {
@@ -298,8 +330,8 @@ func TestAllPartAScenarioExamsAntiLeakAndDeterministicGrading(t *testing.T) {
 		if err != nil || len(grading.Questions) != len(pk.PartA.Questions) {
 			t.Fatalf("sealed grading for %s: %v", pk.Slug, err)
 		}
-		if !learnerPack(pk.Slug) {
-			rawKey, err := os.ReadFile(filepath.Join("packs", pk.Slug, "part_a_grading.json"))
+		if root := fixtureRoot(pk.Slug); root != "" {
+			rawKey, err := os.ReadFile(filepath.Join(root, pk.Slug, "part_a_grading.json"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -400,12 +432,12 @@ func TestAllPartAScenarioExamsAntiLeakAndDeterministicGrading(t *testing.T) {
 		}
 	}
 
-	if totalQuestions != 264 {
-		t.Fatalf("expected 264 total Part A questions, got %d", totalQuestions)
+	if totalQuestions != 324 {
+		t.Fatalf("expected 324 total Part A questions, got %d", totalQuestions)
 	}
 	for _, letter := range []string{"A", "B", "C", "D"} {
-		if globalDist[letter] != 66 {
-			t.Errorf("expected global Part A key count 66 for %s, got %d", letter, globalDist[letter])
+		if globalDist[letter] != 81 {
+			t.Errorf("expected global Part A key count 81 for %s, got %d", letter, globalDist[letter])
 		}
 	}
 }
@@ -426,8 +458,8 @@ func TestAllPracticalLabsBuggyFailTamperRejectAndReferencePass(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadAll: %v", err)
 	}
-	if len(packs) != 22 {
-		t.Fatalf("expected 22 packs, got %d", len(packs))
+	if len(packs) != 27 {
+		t.Fatalf("expected 27 packs, got %d", len(packs))
 	}
 
 	totalCases := 0
@@ -524,7 +556,8 @@ func TestAllPracticalLabsBuggyFailTamperRejectAndReferencePass(t *testing.T) {
 
 				// 5. Verify author corrections when available. Starter failures and
 				// both tamper checks above are required for all learner packs.
-				if learnerPack(pk.Slug) {
+				root := fixtureRoot(pk.Slug)
+				if root == "" {
 					return
 				}
 				if _, err := jam.Materialize(ftl.Assets, jam.Options{
@@ -536,7 +569,7 @@ func TestAllPracticalLabsBuggyFailTamperRejectAndReferencePass(t *testing.T) {
 					t.Fatalf("re-materialize clean workspace: %v", err)
 				}
 
-				refSourcePath := filepath.Join("packs", pk.Slug, "cases", jc.ID, "reference_solution.mjs")
+				refSourcePath := filepath.Join(root, pk.Slug, "cases", jc.ID, "reference_solution.mjs")
 				refBytes, err := os.ReadFile(refSourcePath)
 				if err != nil {
 					t.Fatalf("read repo reference solution %s: %v", refSourcePath, err)
@@ -561,8 +594,8 @@ func TestAllPracticalLabsBuggyFailTamperRejectAndReferencePass(t *testing.T) {
 		}
 	}
 
-	if totalCases != 66 {
-		t.Fatalf("expected 66 total Practical Labs across 22 packs, got %d", totalCases)
+	if totalCases != 81 {
+		t.Fatalf("expected 81 total Practical Labs across 27 packs, got %d", totalCases)
 	}
 }
 
@@ -616,8 +649,8 @@ func TestAllPartCChallengesAntiLeakAndExaminerRubric(t *testing.T) {
 		}
 	}
 
-	if totalChallenges != 66 {
-		t.Fatalf("expected 66 total Part C challenges across 22 courses, got %d", totalChallenges)
+	if totalChallenges != 81 {
+		t.Fatalf("expected 81 total Part C challenges across 27 courses, got %d", totalChallenges)
 	}
 }
 
@@ -790,8 +823,8 @@ func TestCLISubcommandsListSkillDoctorStatusAndVersion(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &listPayload); err != nil {
 		t.Fatalf("parse ftl list --json: %v", err)
 	}
-	if listPayload.CourseCount != 22 || listPayload.TotalLearnModules != 110 ||
-		listPayload.TotalPartAQuestions != 264 || listPayload.TotalPracticalLabs != 66 || listPayload.TotalPartCChallenges != 66 {
+	if listPayload.CourseCount != 27 || listPayload.TotalLearnModules != 135 ||
+		listPayload.TotalPartAQuestions != 324 || listPayload.TotalPracticalLabs != 81 || listPayload.TotalPartCChallenges != 81 {
 		t.Fatalf("unexpected counts in ftl list --json: %+v", listPayload)
 	}
 

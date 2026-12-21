@@ -1,0 +1,880 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The long way round · Free to Learn</title>
+  <style>
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body {
+  margin: 0;
+  background: #fcf2d9;
+  color: #193940;
+  font: 1rem/1.55 system-ui, sans-serif;
+}
+main { width: min(72rem, 93%); margin: clamp(1rem, 3vw, 2.6rem) auto 3rem }
+h1, h2 { margin: 0; font: 500 1.6rem/1.09 Georgia,serif; letter-spacing: -0.03em }
+h1 { font-size: clamp(2rem, 5.3vw, 4rem); letter-spacing: -0.045em }
+em, b, #stamp { color: #9c4020 }
+p { margin: 0.55rem 0 0; max-width: 46rem }
+header { margin-bottom: 1.25rem }
+.layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(18rem,1fr); gap: 3.5% }
+[data-scene] {
+  position: relative;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: linear-gradient(#ffefd1, #ffce99);
+  box-shadow: inset 0 0 0 1px #71451f28;
+}
+svg, canvas { display: block; width: 100%; height: auto }
+#glow { position: absolute; inset: 0 }
+[data-scene] span {
+  position: absolute;
+  transform: translate(-50%,-100%);
+  padding: 0.22em 0.57em;
+  white-space: nowrap;
+  border-radius: 0.32em;
+  font-size: clamp(0.75rem,1.55vw,1.1rem);
+  font-weight: 650;
+  line-height: 1.28;
+  color: #fff8da;
+  background: #17323b;
+}
+[data-scene].map #a { transform: translate(-100%,-50%) }
+[data-scene].map #b { transform: translate(0,-50%) }
+[data-scene] #north {
+  color: #fff9dd;
+  background: #8e361b;
+  padding: 0.2em 0.38em;
+  text-align: center;
+}
+.transport, .bar, .pair { display: flex; align-items: center; gap: 0.68rem }
+.transport { margin-top: 0.72rem }
+.bar { justify-content: space-between; margin-bottom: 0.9rem }
+button, input { font: inherit; cursor: pointer; min-height: 44px; min-width: 0 }
+button {
+  background: #fff8e8;
+  color: #193940;
+  font-weight: 650;
+  line-height: 1.25;
+  padding: 0.55rem 0.82rem;
+  border: 1px solid #6d7368;
+  border-radius: 0.64rem;
+}
+button:hover { background: #fde2b1; border-color: #193940 }
+button[aria-pressed=true] { background: #184850; border-color: #184850; color: #fff8df }
+:focus-visible { outline: 3px solid #803414; outline-offset: 3px }
+button:active { transform: translateY(1px) }
+.pair button { flex: 1; align-self: stretch }
+#play { min-width: 5.65rem }
+#time { margin: 0; flex: 1; accent-color: #9c4020 }
+#stamp { min-width: 3.8rem; font-weight: 650; font-variant-numeric: tabular-nums; text-align: end }
+#report { margin-top: 1.3rem; border-top: 1px solid #c4ae88; padding-top: 1rem }
+#lit { color: #93371c; font: 500 clamp(1.55rem,2.8vw,2rem)/1.15 Georgia, serif }
+#lit.received { color: #006152 }
+#reset { background: transparent; text-decoration: underline; border: 0; margin-top: 0.4rem; padding-left: 0.1rem }
+details { max-width: 47rem; margin-top: 0.85rem; border-top: 1px solid #c4ae88; padding: 0.38rem 0 }
+summary { cursor: pointer; padding: 0.6rem 0; font-weight: 650 }
+@media (max-width: 53rem) {
+  .layout { grid-template-columns: minmax(0,1.35fr) minmax(15.2rem,1fr) }
+  .bar { margin-bottom: 0.55rem }
+  .transport { gap: 0.43rem }
+  h2 { font-size: 1.33rem }
+  button { padding: 0.42rem }
+  #play { min-width: 4.9rem }
+  #report { margin-top: 0.9rem; padding-top: 0.69rem }
+}
+@media (max-width: 39rem) {
+  main { max-width: 31rem }
+  .layout { display: block }
+  header { margin-bottom: 0.94rem }
+  .controls { margin-top: 0.75rem }
+  [data-scene] { border-radius: 0.7rem }
+}
+
+</style>
+
+
+
+
+
+</head>
+<body>
+<main>
+  <header>
+    <h1>The <em>long way</em> round</h1>
+    <p>Your game gives the searchlight half a second to turn from tower A to tower B. It swings away from B. Try <b>Short turn</b>. Can the beam line up with B in time?</p>
+  </header>
+  <div class="layout">
+    <section aria-label="Searchlight replay">
+      <div data-scene role="img" aria-describedby="report">
+        <canvas id="valley" width="1500" height="956"></canvas>
+        <canvas id="glow" width="1500" height="956"></canvas>
+        <svg hidden viewBox="0 0 800 510" aria-hidden="true">
+          <circle cx="400" cy="256" r="183" fill="#b86536" stroke="#e29a51" stroke-width="11"/>
+          <circle cx="400" cy="256" r="168" fill="#163642" stroke="#ffe7a0" stroke-width="3"/>
+          <circle cx="400" cy="256" r="151" fill="none" stroke="#d2a85f" stroke-dasharray="5 8.18" stroke-width="15"/>
+          <g fill="none" stroke-width="17">
+            <path id="route" stroke="#fe8757"/>
+            <path id="travel" stroke="#39f6e4"/>
+          </g>
+          <path id="ray" d="M400 256V48" stroke="#37e7db" stroke-width="17"/>
+          <circle cx="400" cy="256" r="28" stroke="#ffa757" fill="#fff2ce" stroke-width="10"/>
+          <circle id="aLamp" r="15" stroke="#da7e3e" stroke-width="8"/>
+          <circle id="bLamp" r="15" stroke="#da7e3e" stroke-width="8"/>
+        </svg>
+        <span id="a"></span><span id="b"></span><span id="north">N · 0°</span>
+      </div>
+      <div class="transport">
+        <button id="play">Replay</button>
+        <label for="time">Time</label>
+        <input id="time" type="range" min="0" max="250" step="1" value="50">
+        <span id="stamp"></span>
+      </div>
+    </section>
+    <section class="controls" aria-label="Aim between towers">
+      <div class="bar">
+        <h2 id="path"></h2>
+        <button id="reverse">Swap towers</button>
+      </div>
+      <div class="pair" role="group" aria-label="Turn rule">
+        <button id="direct" aria-pressed="true">Subtract</button>
+        <button id="short" aria-pressed="false" data-fix>Short turn</button>
+      </div>
+      <div id="report" role="status" aria-atomic="true">
+        <div id="lit"></div>
+        <p id="reason"></p>
+      </div>
+      <button id="reset">Reset</button>
+    </section>
+  </div>
+  <details>
+    <summary>How do you take the short turn?</summary>
+    <p>Angles go clockwise from north. A full turn is 360°, so 360° and 0° point the same way. The searchlight turns 120° each second. It can cover 60° in half a second.</p>
+    <p id="worked"></p>
+    <p>Follow the band around the dial. The bright part shows the turn so far. Orange shows what remains. Choose <b>Swap towers</b> and try both rules going back.</p>
+  </details>
+  <details>
+    <summary>Try it on a compass needle</summary>
+    <p>A map app shows a needle at 8°. A new reading puts it at 352°. Which way should it turn? If it moves 4° per update, how many updates will it take?</p>
+    <details>
+      <summary>Check the turn</summary>
+      <p>Going clockwise would take 352° − 8° = 344°. Subtract one full turn to get −16°. The needle goes 16° counterclockwise, so four updates are enough.</p>
+    </details>
+  </details>
+</main>
+<script>
+// rule.js
+// Compass angles are in degrees. Positive turns go clockwise.
+function heading(degrees) {
+  return ((degrees % 360) + 360) % 360
+}
+
+function shortTurn(from, to) {
+  const clockwise = heading(to - from)
+  return clockwise > 180 ? clockwise - 360 : clockwise
+}
+
+// Two fixed receivers. Start at the first and aim for the second.
+const left = 330
+const right = 60
+const speed = 120 // degrees per second
+
+function aim(from, to, seconds, useShortTurn) {
+  const turn = useShortTurn ? shortTurn(from, to) : to - from
+  const distance = Math.abs(turn)
+  const covered = Math.min(distance, speed * seconds)
+  const angle = heading(from + Math.sign(turn) * covered)
+  return { angle, turn, leftToGo: distance - covered, lit: covered === distance }
+}
+
+</script>
+<script>
+// mesh.js
+// Each polygon becomes a fan of triangles. Every vertex carries its
+// position, the face normal, a paint colour and an amount of emitted light.
+function unit([x, y, z]) {
+  const scale = 1 / Math.hypot(x, y, z)
+  return [x * scale, y * scale, z * scale]
+}
+
+function cross([x, y, z], [i, j, k]) {
+  return [y * k - z * j, z * i - x * k, x * j - y * i]
+}
+
+class Mesh {
+  vertices = []
+
+  face(points, paint, glow = 0) {
+    const [a, b, c] = points
+    const edge = p => p.map((v, k) => v - a[k])
+    const normal = unit(cross(edge(b), edge(c)))
+    const rgb = [paint >> 16, paint >> 8 & 255, paint & 255].map(c => c / 255)
+    const put = p => this.vertices.push(...p, ...normal, ...rgb, glow)
+    for (let i = 2; i < points.length; i++) {
+      put(a)
+      put(points[i - 1])
+      put(points[i])
+    }
+  }
+
+  join(low, high, paint, glow) {
+    for (let i = 0; i < low.length; i++) {
+      const next = (i + 1) % low.length
+      this.face([low[i], low[next], high[next], high[i]], paint, glow)
+    }
+  }
+
+  box(x, y, z, width, height, depth, paint, glow) {
+    const ring = h => [[-1,-1], [1,-1], [1,1], [-1,1]].map(
+      ([i, j]) => [x + i * width / 2, h, z + j * depth / 2]
+    )
+    const low = ring(y - height / 2)
+    const high = ring(y + height / 2)
+    this.join(low, high, paint, glow)
+    this.face(low, paint, glow)
+    this.face(high, paint, glow)
+  }
+
+  rod(a, b, radius, paint, glow = 0, sides = 8) {
+    const axis = unit(b.map((v, i) => v - a[i]))
+    const reference = Math.abs(axis[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]
+    const u = unit(cross(axis, reference))
+    const v = cross(u, axis)
+    const ring = p => Array.from({ length: sides }, (_, i) => {
+      const angle = 2 * Math.PI * i / sides
+      return p.map((c, j) => c + radius * (u[j] * Math.cos(angle) + v[j] * Math.sin(angle)))
+    })
+    const low = ring(a)
+    const high = ring(b)
+    this.join(low, high, paint, glow)
+    this.face(low, paint, glow)
+    this.face(high, paint, glow)
+  }
+}
+
+// Move rigid meshes with uniforms. Only upload their triangles once.
+function painter(gl, camera, shade) {
+  const program = gl.createProgram()
+  function compile(stage, source) {
+    const shader = gl.createShader(stage)
+    gl.shaderSource(shader, source)
+    gl.compileShader(shader)
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      throw Error(gl.getShaderInfoLog(shader))
+    }
+    gl.attachShader(program, shader)
+    gl.deleteShader(shader)
+  }
+
+  const inputs = `
+    precision highp float;
+    varying vec3 point, normal;
+    varying vec4 paint;
+    uniform vec3 eye;
+    uniform vec4 state;
+  `
+  compile(gl.VERTEX_SHADER, inputs + `
+    attribute vec3 position, face;
+    attribute vec4 colour;
+    uniform mat3 view;
+    uniform vec2 lens;
+    uniform vec4 pose;
+
+    void main() {
+      mat2 turn = mat2(pose.z, pose.w, -pose.w, pose.z);
+      point = position;
+      point.xz = turn * position.xz + pose.xy;
+      normal = face;
+      normal.xz = turn * face.xz;
+      paint = colour;
+      vec3 local = view * (point - eye);
+      float depth = -local.z;
+      gl_Position = vec4(local.xy * lens, depth * 1.01 - 2.01, depth);
+    }
+  `)
+  compile(gl.FRAGMENT_SHADER, inputs + shade)
+  gl.linkProgram(program)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw Error(gl.getProgramInfoLog(program))
+  }
+  gl.useProgram(program)
+  gl.enable(gl.DEPTH_TEST)
+
+  const { centre, distance, yaw, pitch, width } = camera
+  const right = [Math.cos(yaw), 0, -Math.sin(yaw)]
+  const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)]
+  const up = cross(back, right)
+  const eye = centre.map((c, i) => c + distance * back[i])
+  const view = [0, 1, 2].flatMap(i => [right[i], up[i], back[i]])
+  const lens = 2 * distance / width
+  const uniform = name => gl.getUniformLocation(program, name)
+  gl.uniformMatrix3fv(uniform("view"), false, view)
+  gl.uniform3fv(uniform("eye"), eye)
+  gl.uniform2f(uniform("lens"), lens, lens * gl.canvas.width / gl.canvas.height)
+
+  // Project a world point for the matching halo on the clear overlay.
+  function project(x, y, z) {
+    const p = [x, y, z].map((v, i) => v - eye[i])
+    const dot = a => a[0] * p[0] + a[1] * p[1] + a[2] * p[2]
+    const scale = -gl.canvas.width * lens / (2 * dot(back))
+    return [gl.canvas.width / 2 + dot(right) * scale, gl.canvas.height / 2 - dot(up) * scale, scale]
+  }
+
+  const pose = uniform("pose")
+  const state = uniform("state")
+  const attributes = ["position", "face", "colour"].map(name => gl.getAttribLocation(program, name))
+  function upload(mesh) {
+    const buffer = gl.createBuffer()
+    const vertices = new Float32Array(mesh.vertices)
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+    gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
+    return function draw(x = 0, z = 0, angle = 0) {
+      gl.uniform4f(pose, x, z, Math.cos(angle), Math.sin(angle))
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+      attributes.forEach((index, i) => {
+        gl.enableVertexAttribArray(index)
+        gl.vertexAttribPointer(index, i === 2 ? 4 : 3, gl.FLOAT, false, 40, i * 12)
+      })
+      gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 10)
+    }
+  }
+
+  function begin(values) {
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    gl.uniform4fv(state, values)
+  }
+  return { begin, upload, project }
+}
+
+</script>
+<script>
+// model.js
+// The compass lies in the x,z plane. Up is y, north is negative z.
+// Rotating a point clockwise from north gives x = sin(a), z = -cos(a).
+const radians = degrees => degrees * Math.PI / 180
+const radius = 7.8
+const beamHeight = 2.31
+const brass = 0xefa94e
+const edge = 0xffde90
+const teal = 0x196270
+const ink = 0x183549
+const copper = 0xae523a
+
+function polar(r, a, y) {
+  return [r * Math.sin(a), y, -r * Math.cos(a)]
+}
+
+function ring(r, y, sides = 64) {
+  return Array.from({ length: sides }, (_, i) => polar(r, 2*Math.PI*i/sides, y))
+}
+
+// Stack tapered layers or leave the centre open for a raised rim.
+function tier(mesh, y, r, top, upper, paint, sides = 64) {
+  const upperRing = ring(upper, top, sides)
+  mesh.join(ring(r, y, sides), upperRing, paint)
+  mesh.face(upperRing, paint)
+}
+
+function plinth() {
+  const base = new Mesh()
+  tier(base, -5.1, 4.1, -1.09, 5.03, ink, 16)
+  tier(base, -1.06, 5.08, -0.83, 5.22, brass, 32)
+  tier(base, -0.82, 5.17, -0.35, 5.29, copper, 32)
+  tier(base, -0.32, 5.36, -0.14, 5.39, edge)
+  tier(base, -0.13, 5.38, 0, 5.26, teal)
+  tier(base, 0.01, 5.02, 0.08, 4.9, ink)
+  tier(base, 0.09, 3.53, 0.16, 3.47, teal)
+  for (const r of [1.76, 3.18, 3.48, 4.15, 4.84, 5.17]) {
+    const h = r < 3.48 ? 0.18 : r <= 4.84 ? 0.092 : 0.014
+    base.join(ring(r, h), ring(r + 0.045, h), brass)
+  }
+  // Give the shader a separate band for the chosen arc and its progress.
+  base.join(ring(4.24, 0.12, 144), ring(4.74, 0.12, 144), ink, -2)
+  for (let i = 0; i < 72; i++) {
+    const a = radians(i * 5)
+    const major = i % 6 === 0
+    base.rod(polar(major ? 3.61 : 3.87, a, 0.11), polar(4.05, a, 0.11),
+      major ? 0.063 : 0.028, major ? edge : brass, 0, 5)
+    if (!major) continue
+    const north = i === 0
+    const p = polar(5.105, a, 0.02)
+    base.rod(p, [p[0], 0.127, p[2]], 0.108, brass)
+    const point = polar(north ? 3.48 : 2.84, a, 0.22)
+    const foot = polar(1.37, a, 0.22)
+    base.face([foot, point, polar(2.15,a-0.11,0.2)], north ? 0xff7047 : brass)
+    base.face([foot, point, polar(2.15,a+0.11,0.2)], north ? 0xffd09a : copper)
+  }
+  for (const target of [left,right]) {
+    const [x,,z] = polar(4.49,radians(target),0)
+    base.rod([x,0.1,z], [x,0.22,z], 0.205, edge, 0, 12)
+    base.rod([x,0.22,z], [x,0.26,z], 0.121, ink, 0, 12)
+  }
+  tier(base, 0.21, 1.77, 0.48, 1.62, ink)
+  tier(base, 0.49, 1.59, 0.65, 1.49, brass)
+  tier(base, 0.66, 1.45, 0.87, 1.37, teal)
+  tier(base, 0.88, 1.38, 0.98, 1.36, edge)
+  return base
+}
+
+function lantern() {
+  const lamp = new Mesh()
+  const h = beamHeight
+  tier(lamp, 0.99, 1.22, 1.26, 1.07, ink)
+  for (const side of [-1, 1]) {
+    lamp.box(side * 0.89, 1.81, 0, 0.26, 1.23, 0.62, copper)
+    lamp.box(side * 1.04, 1.71, 0, 0.08, 0.83, 0.28, brass)
+    lamp.rod([0,h,0],[side*1.17,h,0], 0.44, edge, 0, 24)
+    lamp.rod([side*1.16,h,0],[side*1.24,h,0], 0.29, teal, 0, 16)
+    lamp.rod([side*1.24,h,0],[side*1.31,h,0], 0.17, brass)
+  }
+  function tube(a, b, r, colour, glow = 0) {
+    lamp.rod([0,h,a], [0,h,b], r, colour, glow, 36)
+  }
+  tube(1.49, 0.98, 0.52, brass)
+  tube(1.31, -1.34, 0.78, teal)
+  tube(1.39, 1.19, 0.83, edge)
+  tube(1.52, 1.38, 0.68, copper)
+  tube(1.54, 1.51, 0.4, ink)
+  for (let i = 0; i < 16; i++) {
+    const a = i * Math.PI / 8
+    const x = Math.sin(a) * 0.78
+    const y = h + Math.cos(a) * 0.78
+    lamp.rod([x,y,1.26], [x,y,-1.22], 0.043, i%2 ? ink : brass)
+  }
+  tube(0.81, 0.67, 0.83, brass)
+  tube(-0.63, -0.86, 0.87, brass)
+  tube(-1.1, -1.63, 1.03, ink)
+  tube(-1.21, -1.32, 1.07, brass)
+  tube(-1.6, -1.89, 1.12, edge)
+  tube(-1.88, -1.95, 0.93, teal)
+  tube(-1.94, -2, 0.83, 0xbbfff2, 1)
+  return lamp
+}
+
+function beam() {
+  const cone = new Mesh()
+  function end(z, r) {
+    return ring(r, z, 48).map(([x, depth, y]) => [x, beamHeight + y, -depth])
+  }
+  cone.join(end(2, 0.82), end(radius, 1.14), 0x6affef, -3)
+  cone.join(end(2, 0.29), end(radius, 0.31), 0xeaffec, -3)
+  return cone
+}
+
+function receiver() {
+  const tower = new Mesh()
+  tier(tower, -4, 0.97, -0.39, 1.32, copper, 8)
+  tier(tower, -0.38, 1.37, -0.26, 1.42, edge, 8)
+  tier(tower, -0.25, 1.43, -0.14, 1.39, ink, 8)
+  tier(tower, -0.12, 0.94, 0.14, 0.76, brass, 8)
+  tier(tower, 0.15, 0.63, 1.08, 0.49, teal, 8)
+  tier(tower, 1.09, 0.6, 1.27, 0.88, copper, 16)
+  tier(tower, 1.28, 0.95, 1.49, 0.86, edge, 16)
+  for (const x of [-0.79, 0.79]) {
+    tower.rod([x*0.68,1.41,0],[x,2.42,0],0.078,ink)
+    tower.rod([x,2.42,0],[x*0.67,3.07,0],0.076,brass)
+  }
+  // The receiver's crystal changes from dark glass to a light source.
+  const equator = ring(0.64, beamHeight, 6)
+  tower.join(ring(0.1,1.51,6), equator, teal, -1)
+  tower.join(equator, ring(0.03,3.28,6), ink, -1)
+  return tower
+}
+
+// Build overlapping terraces and trees with a fixed seed for the replay.
+function canyon() {
+  const rocks = new Mesh()
+  let seed = 1417
+  function random() {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+  function pillar(x, z, height, size, paint) {
+    const sides = 8
+    const profile = ring(size, 0, sides).map(([i,,j]) => {
+      const factor = 0.72 + 0.56 * random()
+      return [factor*i, factor*j]
+    })
+    function layer(y, scale, dx = 0) {
+      return profile.map(([i, j]) => [x + i*scale + dx, y, z + j*scale])
+    }
+    const base = layer(-10, 1.5, -0.24)
+    const middle = layer(height - 1.65, 1.025, 0.03)
+    const ridge = layer(height - 1.48, 1.08, 0.06)
+    const rim = layer(height - 0.13, 1)
+    const top = layer(height, 0.87)
+    rocks.join(base, middle, paint)
+    rocks.join(middle, ridge, 0xb8775e)
+    rocks.join(ridge, rim, paint)
+    rocks.join(rim, top, 0xedbd94)
+    rocks.face(top, 0xdda282)
+  }
+  function crown(x, y, z, size, colour) {
+    function band(r, h) {
+      return ring(size*r, h, 7).map(([i,,j]) => [x+i, y+size*h, z+j])
+    }
+    const rim = band(1, 0)
+    rocks.join(band(0.46,-0.48), rim, colour)
+    rocks.join(rim, band(0.56,0.49), colour)
+    rocks.face(band(0.56,0.49), colour)
+  }
+  function tree(x, y, z, size) {
+    const root = [x, y - 0.12, z]
+    const fork = [x - size*0.17, y + size*1.1, z]
+    rocks.rod(root, fork, 0.105*size, 0x693340)
+    const paints = [0xbd2d31,0xd33925,0xf2611a,0xff9426]
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4
+      const u = x + Math.sin(a)*size*1.09
+      const v = z + Math.cos(a)*size*0.82
+      const h = y + size*(1.59 + 0.79*random())
+      rocks.rod(fork, [u,h,v], 0.057*size, 0x693340)
+      crown(u, h, v, size*(0.5 + random()*0.42), paints[i%3])
+    }
+    crown(x, y+size*2.4, z, size*0.96, paints[3])
+  }
+  rocks.box(0, -10.2, 0, 160, 0.15, 160, 0xffd2a6)
+  for (let i = 0; i < 37; i++) {
+    const x = -24 + random()*48
+    const z = -9 - random()*15
+    pillar(x, z, random()*7 - 3, random()*2.3+1, 0x9a6473)
+  }
+  for (let i = 0; i < 26; i++) {
+    const a = 2 * Math.PI * i / 26
+    const [x,,z] = polar(10 + random()*2.5, a, 0)
+    const h = random()*2.2 - 4.6
+    pillar(x, z, h, 1.5 + random(), 0x9f4c45)
+    if (i%3 === 0) tree(x, h, z, 0.72+random()*0.44)
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 6; i++) {
+      const x = side * (6.1 + i * 0.69)
+      const y = -1.97 + i * 0.32
+      const z = 3.8 - random()*2.5
+      pillar(x, z, y, 1.3, 0xb35549)
+      if (i%2 === 1) tree(x, y, z, 0.88 + 0.22*random())
+    }
+  }
+  return rocks
+}
+
+</script>
+<script>
+// view.js
+// The lamp rotates in the mesh, the trail fills on the dial and the
+// receiving crystal lights up. All three read the same result from aim().
+const sunset = `
+  void main() {
+    vec3 look = normalize(eye - point);
+    vec3 n = faceforward(normal, -look, normal);
+    float r = length(point.xz);
+    float turn = state.y;
+    float side = sign(turn);
+    float heading = state.x + side * state.z;
+    vec2 toward = vec2(sin(heading), -cos(heading));
+    float along = dot(point.xz, toward);
+    float across = abs(dot(point.xz, vec2(toward.y, -toward.x)));
+
+    if (paint.a < -2.5) {
+      // Add both sides of the translucent cone. Fade toward the tip.
+      float centre = abs(dot(n, look));
+      float ray = (0.17 + 0.37*centre) * (1.0 - smoothstep(2.1, 9.2, r));
+      gl_FragColor = vec4(paint.rgb, ray);
+      return;
+    }
+
+    vec3 sun = normalize(vec3(-0.69, 0.91, 0.27));
+    vec3 light = vec3(0.51, 0.45, 0.54) + max(dot(n,sun),0.) * vec3(0.78, 0.74, 0.65);
+    vec3 colour = paint.rgb * light;
+    float shine = pow(max(dot(n, normalize(look + sun)),0.), 17.);
+    float rim = pow(1. - clamp(dot(n,look),0.,1.), 3.);
+    colour += vec3(0.47,0.31,0.16)*shine + vec3(0.18,0.09,0.05)*rim;
+
+    if (paint.a < -1.5) {
+      float arc = mod(side*(atan(point.x,-point.z) - state.x), 6.2831853);
+      colour = vec3(0.065,0.13,0.18);
+      if (arc <= abs(turn)) colour = vec3(1.,0.42,0.19);
+      if (arc <= state.z) colour = vec3(0.22,1.,0.89);
+    } else if (paint.a < -0.5) {
+      if (state.w * point.x > 0.) {
+        colour = vec3(0.37,1.,0.91) + 0.36 * light;
+      } else {
+        colour = paint.rgb * light + 0.46*shine + vec3(0.28,0.2,0.21)*rim;
+      }
+    } else {
+      colour = mix(colour, paint.rgb, paint.a);
+      if (point.y > -0.2 && point.y < 0.28 && r < 5.47) {
+        float shadow = length(point.xz - vec2(0.84,-0.36));
+        float post = 1. - smoothstep(1.28, 2.09, shadow);
+        float lamp = (1. - smoothstep(0.84, 1.43, abs(across-0.65))) *
+                      (1. - smoothstep(1.2, 2.9, abs(along)));
+        colour *= 1. - 0.57 * max(post,lamp);
+      }
+    }
+    if (along > 1.2 && r < 8.65) {
+      float pool = exp(-0.48*across*across - 0.21*abs(point.y-2.2));
+      colour += vec3(0.10,0.59,0.62)*pool*exp(-0.13*(r-2.));
+    }
+
+    // Depth softens peaks into a pale sky. Low parts fade into the clouds.
+    float far = smoothstep(6.4, 14., -point.z);
+    if (r > 9.) {
+      colour *= vec3(0.87,0.83,0.84);
+      colour = mix(colour, vec3(0.63,0.40,0.42), 0.17);
+    }
+    float low = smoothstep(0.5, 5.6, -point.y);
+    float mist = clamp(0.74*far + low, 0., 1.);
+    vec3 fog = mix(vec3(1.,0.68,0.52), vec3(1.,0.92,0.74), far*0.6 + low*0.4);
+    colour = mix(colour, fog, mist);
+    vec2 screen = gl_FragCoord.xy / vec2(1500., 956.) - 0.5;
+    colour *= 1.0 - 0.34*dot(screen, screen);
+    gl_FragColor = vec4(colour, 1.);
+  }
+`
+
+function relayView(gl, overlay) {
+  const camera = { centre: [0,1.09,-1.24], yaw: 0, pitch: 0.79, distance: 33, width: 21.8 }
+  const { begin, project, upload } = painter(gl, camera, sunset)
+  const valley = upload(canyon())
+  const dial = upload(plinth())
+  const tower = upload(receiver())
+  const lamp = upload(lantern())
+  const beamOfLight = upload(beam())
+  const light = overlay.getContext("2d")
+  const [ax,,az] = polar(radius, radians(left), 0)
+  const [bx,,bz] = polar(radius, radians(right), 0)
+  function place(id, x, y, z) {
+    const [u,v] = project(x,y,z)
+    const label = document.getElementById(id)
+    label.style.left = u * 100 / overlay.width + "%"
+    label.style.top = "max(1.9em, " + v * 100 / overlay.height + "%)"
+  }
+  place("a", ax, 3.38, az)
+  place("b", bx, 3.38, bz)
+  place("north", 0, 0.1, -5.57)
+
+  function glow(x, y, z, size) {
+    const [u,v,scale] = project(x,y,z)
+    const r = size * scale
+    const halo = light.createRadialGradient(u,v,0,u,v,r)
+    halo.addColorStop(0,"#fcffe1")
+    halo.addColorStop(0.18,"#96fff4da")
+    halo.addColorStop(0.46,"#35fff68c")
+    halo.addColorStop(1,"#84fffb00")
+    light.fillStyle = halo
+    light.fillRect(u-r, v-r, 2*r, 2*r)
+  }
+
+  return function draw(from, result) {
+    const { turn, angle, leftToGo, lit } = result
+    const end = from === left ? 1 : -1
+    const active = lit ? end : angle === from ? -end : 0
+    begin([radians(from), radians(turn), radians(Math.abs(turn) - leftToGo), active])
+    valley()
+    dial()
+    tower(ax,az)
+    tower(bx,bz)
+    lamp(0,0,radians(angle))
+    gl.enable(gl.BLEND)
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
+    gl.depthMask(false)
+    beamOfLight(0,0,radians(angle))
+    gl.depthMask(true)
+    gl.disable(gl.BLEND)
+    light.clearRect(0,0,overlay.width,overlay.height)
+    light.globalCompositeOperation = "screen"
+    if (active) glow(...polar(radius,radians(angle),beamHeight), 2.12)
+    glow(...polar(2.04,radians(angle),beamHeight), 1.68)
+  }
+}
+
+</script>
+<script>
+// app.js
+const $ = id => document.getElementById(id)
+const scene = document.querySelector("[data-scene]")
+const time = $("time")
+const reduced = matchMedia("(prefers-reduced-motion: reduce)")
+const degrees = number => String(Number(number.toFixed(1))).replace("-", "−") + "°"
+let short = false
+let reverse = false
+let animation = null
+let resume = false
+let render
+
+// The overhead map keeps the same angles when WebGL is unavailable.
+function point(angle, r) {
+  return [400 + Math.sin(radians(angle)) * r, 256 - Math.cos(radians(angle)) * r]
+}
+
+function arc(start, turn) {
+  const [x, y] = point(start, 122)
+  const [u, v] = point(start + turn, 122)
+  const large = Math.abs(turn) > 180 ? 1 : 0
+  const clockwise = turn > 0 ? 1 : 0
+  return "M" + x + " " + y + " A122 122 0 " + large + " " + clockwise + " " + u + " " + v
+}
+
+function map(from, result) {
+  const { turn, angle, lit, leftToGo } = result
+  $("ray").setAttribute("transform", "rotate(" + angle + " 400 256)")
+  $("route").setAttribute("d", arc(from, turn))
+  $("travel").setAttribute("d", arc(from, turn - Math.sign(turn)*leftToGo))
+  for (const [id, bearing] of [["a", left], ["b", right]]) {
+    const [x,y] = point(bearing, 208)
+    const lamp = $(id + "Lamp")
+    lamp.setAttribute("cx", x)
+    lamp.setAttribute("cy", y)
+    lamp.setAttribute("fill", (lit || from === angle) && bearing === angle ? "#88ffff" : "#17323b")
+    $(id).style.left = (x + (id === "a" ? -35 : 35)) / 8 + "%"
+    $(id).style.top = y / 5.1 + "%"
+  }
+  $("north").style.left = "50%"
+  $("north").style.top = "15%"
+}
+
+function setView(draw) {
+  render = draw
+  $("valley").hidden = $("glow").hidden = draw === map
+  scene.classList.toggle("map", draw === map)
+  scene.querySelector("svg").toggleAttribute("hidden", draw !== map)
+  if (animation === null) stop(resume)
+  else drawFrame()
+}
+
+function start() {
+  try {
+    const gl = $("valley").getContext("webgl", { antialias: true })
+    if (gl) return setView(relayView(gl, $("glow")))
+  } catch (error) {
+    console.warn("Using the compass map.", error)
+  }
+  setView(map)
+}
+
+function drawFrame() {
+  const from = reverse ? right : left
+  const to = reverse ? left : right
+  const seconds = Number(time.value) / 100
+  const result = aim(from, to, seconds, short)
+  const stamp = seconds.toFixed(2) + " s"
+  const direction = degrees(result.angle)
+  render(from, result)
+  $("stamp").textContent = stamp
+  time.setAttribute("aria-valuetext", stamp + ". Beam at " + direction + ".")
+  scene.setAttribute("aria-label", "Compass with A at " + degrees(left) + " and B at " + degrees(right) +
+    ". The beam points at " + direction + ".")
+  return result
+}
+
+function explain({ angle, turn, lit, leftToGo }) {
+  const to = reverse ? "A" : "B"
+  const way = turn > 0 ? "clockwise" : "counterclockwise"
+  const duration = Math.abs(turn) / speed
+  $("direct").setAttribute("aria-pressed", !short)
+  $("short").setAttribute("aria-pressed", short)
+  $("path").textContent = reverse ? "B to A" : "A to B"
+  $("lit").classList.toggle("received", lit)
+  $("lit").textContent = "Tower " + to + (lit ? " is lit" : " is dark")
+  const where = "The beam points at " + degrees(angle) + (lit ? ". " : ", with " + degrees(leftToGo) + " left. ")
+  const path = short
+    ? "Crossing 0° takes it " + degrees(Math.abs(turn)) + " " + way + ". "
+    : degrees(reverse ? left : right) + " − " + degrees(reverse ? right : left) + " gives " +
+      degrees(turn) + ", a " + way + " turn. "
+  const late = lit && duration > 0.5 ? " It missed the half-second limit." : ""
+  $("reason").textContent = where + path + "At 120° per second that takes " + duration.toFixed(2) + " s." + late
+}
+
+function stop(keepPlace) {
+  cancelAnimationFrame(animation)
+  animation = null
+  const result = drawFrame()
+  resume = keepPlace && !result.lit && +time.value < +time.max
+  $("play").textContent = reduced.matches ? "Step" : resume ? "Resume" : "Replay"
+  explain(result)
+}
+
+function play() {
+  if (animation !== null) return stop(true)
+  if (reduced.matches) {
+    time.value = +time.value >= +time.max ? 0 : +time.value + 5
+    return stop(false)
+  }
+  const offset = resume ? +time.value : 0
+  const finish = Math.abs(aim(left, right, 0, short).turn) / speed * 100
+  time.value = offset
+  drawFrame()
+  const start = performance.now()
+  $("play").textContent = "Pause"
+  $("lit").textContent = "Half speed"
+  $("reason").textContent = "Pause to read the angle. Watch the bright band grow around the dial."
+  function frame(now) {
+    const next = Math.min(finish, offset + Math.max(0, Math.floor((now - start) / 20)))
+    if (next !== +time.value) {
+      time.value = next
+      if (next >= finish) return stop(false)
+      drawFrame()
+    }
+    animation = requestAnimationFrame(frame)
+  }
+  animation = requestAnimationFrame(frame)
+}
+
+$("a").textContent = "A · " + degrees(left)
+$("b").textContent = "B · " + degrees(right)
+$("worked").textContent = "From A to B, subtracting gives " + degrees(right) + " − " + degrees(left) +
+  " = −" + degrees(left - right) + ". That sends the beam counterclockwise. Add 360° and the turn becomes " +
+  degrees(shortTurn(left, right)) + " clockwise across north."
+$("time").oninput = () => stop(true)
+$("direct").onclick = () => { short = false; stop(animation !== null || resume) }
+$("short").onclick = () => { short = true; stop(animation !== null || resume) }
+$("reverse").onclick = () => { reverse = !reverse; stop(animation !== null || resume) }
+$("reset").onclick = () => { short = false; reverse = false; time.value = time.defaultValue; stop(false) }
+$("play").onclick = play
+reduced.onchange = () => stop(animation !== null || resume)
+document.onvisibilitychange = () => { if (document.hidden && animation !== null) stop(true) }
+$("valley").addEventListener("webglcontextlost", event => {
+  event.preventDefault()
+  setView(map)
+})
+$("valley").addEventListener("webglcontextrestored", start)
+start()
+
+</script>
+</body>
+</html>
+
+<!--
+Free to Learn · relay-lights · Worked edit
+
+# Reusing this example
+
+Original code is MIT. Keep the notice below with copies or substantial portions of the code.
+
+Original lesson text and illustrations © 2026 Free to Learn, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit Free to Learn and describe modifications when sharing.
+
+MIT License
+
+Copyright (c) 2026 Free to Learn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->

@@ -1,0 +1,7 @@
+# Writing & Plain-Words Pass (`ba45760` — Algorithmic Thinking Lab)
+
+Audited all six numbered Markdown lessons (`lessons/01.md` through `lessons/06.md`), bespoke SVG diagrams (`lessons/figures/01-ring-signatures.svg` through `06-shrinking-counterexample.svg`), and the matching interactive cream-paper browser book (`public/chapters.mjs`):
+
+1. **Concrete stakes & early action (`first-action <= 79` words):** Every lesson opens with a concrete production failure mode (`50,000` rotated sensor rings, exact-threshold latency bursts, tied DP schedules, room-only `visited[0]` deadlocks, `18 ms` 1-hop BFS traps, and `5`-item fuzz crashes) and places a runnable prediction challenge within `75–79` words.
+2. **Plain-words & rhythm (`longShare = 0`, `median <= 17`, `rareShare <= 0.039`, `0` `course-prose.mjs` hits):** Replaced abstract academic phrasing with direct active sentences, explicit concrete traces, and phone-legible geometric SVGs (`>= 14.5px` at `360px` width).
+3. **Blind cold-read & uniform length/position anti-test-gaming:** Verified Lesson 01 via an isolated blind reader (`course-qa/cold/lesson-01.json`, canary `quarl` caught, `knewAt` on the worked trace opening, read to the end) and enforced uniform aperiodic length-rank balance across `pack.json` Part A (`[3, 3, 3, 3]` across all 4 length ranks) and uniform length-rank + option-position `[4, 4, 4]` balance across `chapters.mjs` guiding engineering questions (gated behind Step-1 prediction in both live clicks and restored `localStorage` state).

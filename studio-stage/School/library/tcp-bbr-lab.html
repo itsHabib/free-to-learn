@@ -1,0 +1,179 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Learn from zero how internet congestion control works, why oversized router buffers freeze video calls, and how Google BBR paces traffic smoothly.">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>TCP Congestion &amp; BBR Bufferbloat Lab — Free to Learn</title>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    
+  <link rel="icon" href="favicon.svg">
+  <link rel="stylesheet" href="courses/tcp-bbr-lab/stage.css">
+  <link rel="stylesheet" href="courses/agent-track-card.css">
+  
+  <link rel="stylesheet" href="courses/course-front-door.css">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="./library.css"></head>
+<body data-ftl-course="tcp-bbr-lab"><nav class="shelf" aria-label="School">
+    <a class="shelf-home" href="../index.html"><img width="31" height="31" src="mark.svg" alt="">Free to Learn</a>
+    <a href="#included-files">Files ↓</a><a href="index.html#tcp-bbr-lab">← Course library</a></nav>
+<div class="studio" id="studio" data-lessons="courses/tcp-bbr-lab/index.html?lessons">
+
+      <section class="ns-front-door ns-standalone-front" id="course-front-door" aria-label="Course overview and contents">
+        <p class="ns-eyebrow">8 Chapters · Free &amp; Open Source</p>
+        <h1 class="ns-book-title">Why video calls freeze</h1>
+        <div class="course-offer" data-course-overview="">
+          <div><span>Free interactive course · In your browser</span><strong>Change a router’s queue length and watch what happens to a video call during an upload.</strong></div>
+          <a data-course-start="" href="courses/tcp-bbr-lab/index.html">Try the queue simulator <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="ns-pitch">A gigabit fibre line, a video call, and one person starting a large upload: the call freezes for seconds even though the link is nowhere near full. The cause is a router buffer that can hold hundreds of packets. Loss-based TCP keeps sending until that buffer overflows, so every packet, including the call’s, waits in a standing queue behind the upload. That queue is bufferbloat, and a bigger buffer only makes it worse.</p>
+        <p class="ns-pitch">BBR measures two numbers apart, the bottleneck bandwidth <code>BtlBw</code> and the shortest round-trip time <code>RTprop</code>, and paces packets so the data in flight equals their product, the bandwidth-delay product (<code>BDP</code>). In this course you build the router queue, watch the Reno sawtooth fill it, and write the BBR pacing state machine that keeps it empty.</p>
+        <div class="ns-diagram" aria-labelledby="bbr-flow-heading">
+          <div class="ns-map-head">
+            <h2 class="ns-map-title" id="bbr-flow-heading">From Bufferbloat to BBR in Four Stages</h2>
+            <p class="ns-map-caption">Each stage changes how much data waits in the router queue.</p>
+          </div>
+          <ol class="ns-flow">
+            <li class="ns-flow-step"><strong>1. Bottleneck Link &amp; Router Queue</strong><span>A <code>50 Mbit/s</code> link with a <code>400</code>-packet buffer. Anything beyond what the pipe holds waits in the queue.</span></li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step"><strong>2. Reno Sawtooth Fills the Buffer</strong><span>Loss-based TCP grows its window until the buffer overflows, then halves it, so the queue stays nearly full.</span></li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step"><strong>3. <code>BtlBw</code> × <code>RTprop</code> = <code>BDP</code></strong><span>Measure peak delivery rate and minimum round-trip time separately. Their product is the right amount to keep in flight.</span></li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step"><strong>4. BBR Pacing State Machine</strong><span>Startup, Drain, ProbeBW and <code>ProbeRTT</code>: pace at <code>BtlBw</code>, cap in-flight data at 2 × <code>BDP</code>, and keep the queue near zero.</span></li>
+          </ol>
+          <p class="ns-flow-caption">The link never gets faster. BBR only stops the sender from parking extra packets in the buffer.</p>
+        </div>
+        <div class="ns-aside"><p class="ns-section-kicker">What you’ll build</p><p>A packet-switched bottleneck &amp; router-queue simulator, Bandwidth-Delay Product (BDP) analyzer, TCP Reno/Cubic loss sawtooth models, and a full BBR pacing state machine.</p></div>
+        <nav class="ns-toc-box" aria-label="Table of contents">
+          <div class="ns-toc-head"><h2 class="ns-toc-title">Contents</h2><span class="ns-toc-meta">8 chapters</span></div>
+          <ol class="ns-toc-list">
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/tcp-bbr-lab/index.html"><span class="ns-toc-num">1.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Why doubling router RAM freezes video calls</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/tcp-bbr-lab/index.html"><span class="ns-toc-num">2.</span><span class="ns-toc-body"><span class="ns-toc-chapter">The pipe versus the queue</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/tcp-bbr-lab/index.html"><span class="ns-toc-num">3.</span><span class="ns-toc-body"><span class="ns-toc-chapter">The Reno sawtooth: why halving still leaves a queue</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/tcp-bbr-lab/index.html"><span class="ns-toc-num">4.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Cubic's window: fast far from the edge, slow near it</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/tcp-bbr-lab/index.html"><span class="ns-toc-num">5.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Bursts make micro-queues</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/tcp-bbr-lab/index.html"><span class="ns-toc-num">6.</span><span class="ns-toc-body"><span class="ns-toc-chapter">BBR's operating point: two numbers, measured apart</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/tcp-bbr-lab/index.html"><span class="ns-toc-num">7.</span><span class="ns-toc-body"><span class="ns-toc-chapter">BBR's four states</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/tcp-bbr-lab/index.html"><span class="ns-toc-num">8.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Sharing a bottleneck: who wins?</span></span></a></li>
+          </ol>
+        </nav>
+        <div class="ns-quick-jumps">
+          <a class="ns-jump-btn ns-jump-primary" href="courses/tcp-bbr-lab/index.html">Open Interactive Course (8 Chapters) →</a>
+          <a class="ns-jump-btn" href="#agent-track">5-Rung Coding-Agent Track ↓</a>
+        </div>
+      </section><!-- /ns-front-door -->
+<main>
+<h1>TCP Congestion &amp; BBR Bufferbloat Lab</h1>
+      <section class="ns-worked-walkthrough" id="bbr-worked-example">
+        <h2>Worked Example: One BtlBw × RTprop Window</h2>
+        <p>A home router has a bottleneck of <code>50 Mbit/s</code>, which is <code>6,250,000</code> bytes per second, and a propagation round trip of <code>40 ms</code>. Packets are <code>1,500</code> bytes. We compute how much data the pipe holds, then what each algorithm does with it.</p>
+        <ol class="ns-worked-steps">
+          <li><strong>Pipe size is <code>BtlBw</code> × <code>RTprop</code>.</strong> <code>6,250,000 × 0.040 = 250,000</code> bytes, so the <code>BDP</code> is about <code>167</code> packets. Anything beyond that cannot be on the wire and must wait.</li>
+          <li><strong>Reno keeps growing until the buffer overflows.</strong> With a <code>400</code>-packet buffer its window peaks near <code>167 + 400 = 567</code> packets, and the queue holds <code>400 × 1,500 = 600,000</code> bytes.</li>
+          <li><strong>That queue is delay.</strong> The router drains <code>6,250,000</code> bytes per second, so <code>600,000</code> bytes take <code>96 ms</code>. The round trip becomes <code>40 + 96 = 136 ms</code>, and the video call suffers every millisecond of it.</li>
+          <li><strong>BBR paces at <code>BtlBw</code>.</strong> Sending <code>6,250,000</code> bytes per second with about one <code>BDP</code> in flight leaves the queue near zero, so the round trip stays near <code>40 ms</code>. The safety cap of 2 × <code>BDP</code> is <code>500,000</code> bytes.</li>
+          <li><strong>Compare.</strong> The same link delivers the same <code>50 Mbit/s</code>, but the round trip drops from <code>136 ms</code> to about <code>40 ms</code>.</li>
+        </ol>
+        <p>Throughput is identical. Delay differs by the size of the queue each algorithm chooses to build.</p>
+      </section>
+<nav class="studio-rungs" id="rungs" aria-label="Studio steps"></nav>
+<section class="studio-panel" aria-labelledby="rung-title">
+  <div class="intro"><span class="part-label" id="part-number">Part 1 of 5</span>
+    <h2 id="rung-title">Why did the call freeze?</h2><p id="setup"></p></div>
+  <figure aria-labelledby="picture-caption"><figcaption id="picture-caption"></figcaption><svg id="path-picture" viewBox="0 0 328 154" role="img" aria-label="Packet path"></svg><p id="model"></p></figure>
+  <div class="experiment">
+    <div class="input-row"><label id="input-label" for="knob">Packets already waiting</label><output for="knob" id="setting"></output></div>
+    <input type="range" id="knob">
+    <details id="edit-rule"><summary>Edit the experiment</summary><label for="program">Change the number or use the slider above.</label><input id="program" spellcheck="false" autocomplete="off" aria-describedby="edit-error"><p id="edit-error" role="alert"></p></details>
+    <fieldset><legend id="question"></legend><div class="answer-row"><button id="answer-a" type="button"></button><button id="answer-b" type="button"></button></div></fieldset>
+  </div>
+  <section id="outcome" role="status" hidden=""><span id="verdict" class="verdict"></span><strong id="reading"></strong><p id="explanation"></p><p id="repair"></p></section>
+</section>
+<p id="history-status" role="status"></p>
+<details><summary id="attempt-count">Prediction history</summary><ol id="attempts"></ol></details>
+<nav class="links" aria-label="Continue learning"><a id="deep-lesson" href="courses/tcp-bbr-lab/index.html?lessons#bufferbloat">Explore this lesson</a><a href="courses/tcp-bbr-lab/index.html?lessons#start-here">All eight lessons</a><a href="courses/tcp-bbr-lab/agent-track.zip" download="">Download the coding project (.zip)</a></nav>
+<noscript><p>This studio needs JavaScript to run trials. Use the project link for the offline experiments.</p></noscript>
+      <section class="ns-guide-questions" id="bbr-guide-questions" aria-labelledby="bbr-guide-heading">
+        <h2 id="bbr-guide-heading">Guide Questions</h2>
+        <p class="ns-guide-intro">Four questions, each answered by the four-stage map or the worked example above. Say your answer aloud before opening it.</p>
+        <ol class="ns-guide-list">
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why does a loss-based sender leave a standing queue of about <code>400</code> packets in the router?</summary>
+              <div class="ns-guide-a">Reno treats packet loss as its only signal, so it keeps raising its window until the buffer is full and a packet is dropped. A deep buffer delays that drop, which lets the queue sit near full, adding about 96 milliseconds to every packet that waits behind it.</div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">How is the <code>BDP</code> computed, and why is it <code>250,000</code> bytes here?</summary>
+              <div class="ns-guide-a">The bandwidth-delay product is the bottleneck bandwidth multiplied by the shortest round-trip time. Here 6,250,000 bytes per second times 0.040 seconds gives 250,000 bytes, or about 167 packets. That is exactly how much data the pipe can hold before extra packets must queue.</div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why does BBR measure <code>BtlBw</code> and <code>RTprop</code> separately instead of from one run?</summary>
+              <div class="ns-guide-a">You cannot observe both at once. Seeing the highest delivery rate needs enough data in flight to keep the link busy, which builds a queue and inflates round-trip time, while seeing the true minimum round trip needs the queue empty. BBR therefore keeps a running maximum of rate and a running minimum of delay.</div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">What does <code>ProbeRTT</code> do, and why does BBR stop to run it?</summary>
+              <div class="ns-guide-a">Occasionally BBR cuts its data in flight to a few packets for a short time. That lets the queue drain, so the next round-trip measurements show the real propagation delay. Without these pauses the RTprop estimate would stay inflated by other flows’ queues and BBR would overestimate the pipe.</div>
+            </details>
+          </li>
+        </ol>
+      </section>
+      <section class="agent-track-card" id="agent-track" aria-labelledby="agent-track-title">
+      <p class="agent-track-eyebrow">Three Ways In · Layer 3 of 3 · ftl v0.3.0 BYO-Agent CLI + Node.js 22+</p>
+      <h2 id="agent-track-title">Build With Your Coding Agent — 5 Rungs + Planted Traps</h2>
+      <nav class="three-ways-strip" aria-label="Three ways into this course">
+        <a href="#rungs">1 · 5-Step Bufferbloat Studio</a>
+        <a href="courses/tcp-bbr-lab/index.html?lessons#start-here">2 · 8 Interactive Lessons</a>
+        <span class="three-ways-active">3 · 5-Rung Agent Track</span>
+      </nav>
+      <p class="agent-track-lead">Build a bottleneck simulator and BBR-style congestion controller with your coding agent across five rungs: queue-delay wire tracing, app-limited delivery-rate estimation, ProbeBW gain cycling (`1.25x` / `0.75x` / `1.0x`), smooth inter-packet pacing, and periodic `ProbeRTT` min-RTT refresh. Each rung gives you an architect prompt for Claude Code, Codex, or Cursor, a planted bug that unguided agents write, and a deterministic test suite that catches it.</p>
+      <ol class="agent-track-rungs">
+        <li><strong>Bottleneck queue clock:</strong> Packet arrival, service-start, serialization, and standing-queue latency trace <span class="agent-track-trap">— Planted trap: Starting wire transmission at arrival time even when an earlier packet is still occupying the link.</span></li>
+        <li><strong>App-limited delivery rate:</strong> Windowed max-bandwidth filter censoring idle/application-starved samples <span class="agent-track-trap">— Planted trap: Letting a quiet pause between user keystrokes overwrite the bottleneck bandwidth estimate downward.</span></li>
+        <li><strong>ProbeBW drain phase:</strong> 8-phase gain cycle following every <code>1.25x</code> probe with a <code>0.75x</code> queue-drain round <span class="agent-track-trap">— Planted trap: Cruising at <code>1.0x</code> immediately after probing <code>1.25x</code>, leaving standing queue delay behind.</span></li>
+        <li><strong>Smooth packet pacer:</strong> Per-packet departure scheduling spacing sends evenly across the round trip <span class="agent-track-trap">— Planted trap: Dumping the entire <code>cwnd - inflight</code> allowance in one zero-millisecond microburst.</span></li>
+        <li><strong>ProbeRTT coexistence:</strong> Expiring 10-second <code>minRTT</code> window + brief <code>4</code>-packet drain so late joiners see true propagation delay <span class="agent-track-trap">— Planted trap: Keeping an all-time minimum RTT forever so a second flow mistakes standing queue for physical distance.</span></li>
+      </ol>
+      
+      <details class="agent-track-zip-steps"><summary>Or run the standalone 5-rung Node.js suite from the project ZIP</summary><pre class="agent-track-cmd"><code>unzip agent-track.zip &amp;&amp; cd tcp-bbr-lab/agent-track
+node --test test/*.test.mjs
+mkdir -p src/mine
+BBR_CANDIDATE=src/mine node --test test/rung-01.test.mjs</code></pre></details>
+      <p class="agent-track-actions">
+        
+        <a class="agent-track-btn agent-track-btn-primary" href="courses/tcp-bbr-lab/agent-track.zip" download="">Download 5-Rung Agent Track (agent-track.zip)</a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tcp-bbr-lab/AGENT-TRACK.md" rel="noreferrer noopener" title="Opens online">Read AGENT-TRACK.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tcp-bbr-lab/agent-track/README.md" rel="noreferrer noopener" title="Opens online">Open agent-track/README.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+      </p>
+    </section>
+  </main>
+<footer><details><summary>Eight-lesson source on GitHub</summary><p>This checkout contains the original interactive lessons. Download the coding project above.</p><pre><code>git clone https://github.com/itsHabib/free-to-learn.git
+cd free-to-learn
+git switch --detach eddb03d042089bb317728773b6702850c8a1d399
+cd courses/tcp-bbr-lab
+node --test tests/tcp-bbr.test.mjs</code></pre><a href="https://github.com/itsHabib/free-to-learn/tree/eddb03d042089bb317728773b6702850c8a1d399/courses/tcp-bbr-lab" rel="noreferrer noopener" title="Opens online">Browse the pinned eight-lesson source <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a> · <a href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/LICENSE.md" rel="noreferrer noopener" title="Opens online">Reuse terms <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></details>
+<nav class="links" aria-label="Free to Learn"><a href="index.html#courses">Course directory</a><a href="https://freetolearn.world/live-tutor.html" rel="noreferrer noopener" title="Opens online">Audio walkthrough <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></nav></footer>
+</div>
+<script defer="" src="courses/tcp-bbr-lab/studio.js"></script>
+
+  
+
+
+<section class="shelf-files" id="included-files" tabindex="-1" aria-label="Included files">
+    <h2>Files for this course</h2>
+    <ul><li><a href="courses/tcp-bbr-lab/agent-track.zip" download="">agent-track.zip</a></li></ul>
+    </section><div class="shelf-end"><a href="index.html#tcp-bbr-lab">← Course library</a><a href="../index.html">School home</a></div></body></html>

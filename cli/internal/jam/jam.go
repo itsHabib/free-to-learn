@@ -60,6 +60,20 @@ func CanonicalPackageJSONSHA256() string {
 	return hex.EncodeToString(sum[:])
 }
 
+// DefaultDir uses the resolved pack and case IDs, even when the CLI received an alias.
+func DefaultDir(slug, caseID string) string {
+	return fmt.Sprintf("./ftl-jam-%s-%s", slug, caseID)
+}
+
+// QuoteDir formats a literal directory for PowerShell on Windows or a POSIX shell.
+func QuoteDir(dir string) string {
+	escaped := "'\\''"
+	if runtime.GOOS == "windows" {
+		escaped = "''"
+	}
+	return "'" + strings.ReplaceAll(dir, "'", escaped) + "'"
+}
+
 func Materialize(assets fs.FS, opts Options) (*Result, error) {
 	pack, err := catalog.BySlug(assets, opts.Slug)
 	if err != nil {
@@ -81,7 +95,7 @@ func Materialize(assets fs.FS, opts Options) (*Result, error) {
 
 	targetDir := strings.TrimSpace(opts.Dir)
 	if targetDir == "" {
-		targetDir = fmt.Sprintf("./ftl-jam-%s-%s", pack.Slug, jamCase.ID)
+		targetDir = DefaultDir(pack.Slug, jamCase.ID)
 	}
 	absDir, err := filepath.Abs(targetDir)
 	if err != nil {
@@ -102,7 +116,7 @@ func Materialize(assets fs.FS, opts Options) (*Result, error) {
 			hasValidMeta := metaErr == nil && metaSt.Mode().IsRegular()
 			if !opts.Force {
 				if hasValidMeta {
-					return nil, fmt.Errorf("practical lab workspace already exists at %s (pass --force to reset or --dir <new-dir>)", absDir)
+					return nil, fmt.Errorf("practical lab workspace already exists at %s. Resume with ftl watch --dir %s or choose a new --dir for a fresh copy", absDir, QuoteDir(absDir))
 				}
 				return nil, fmt.Errorf("target directory %s is not empty and is not an ftl workspace (choose a new --dir to avoid overwriting files)", absDir)
 			}
@@ -206,28 +220,13 @@ func writeRegularFileNoFollow(dest string, data []byte, perm os.FileMode) error 
 	return cErr
 }
 
-// Use literal paths in the shell shown in the install guide. Go string
-// syntax would double Windows separators and expand shell variables.
-func VerifyCommand(dir string) string {
-	return verifyCommand(dir, runtime.GOOS)
-}
-
-func verifyCommand(dir, platform string) string {
-	if platform == "windows" {
-		dir = strings.NewReplacer("'", "''", "‘", "‘‘", "’", "’’", "‚", "‚‚", "‛", "‛‛").Replace(dir)
-	} else {
-		dir = strings.ReplaceAll(dir, "'", `'\''`)
-	}
-	return "ftl verify --dir '" + dir + "'"
-}
-
 func renderLabMarkdown(pack *catalog.Pack, c *catalog.JamCase, caseNum int, wsFile, testFile, absDir string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# FTL Practical Lab · %s (Case %d · %s: %s)\n\n", pack.Title, caseNum, c.Tier, c.Title)
 	fmt.Fprintf(&b, "- **Course Lab:** %s\n", pack.URL)
 	fmt.Fprintf(&b, "- **Tier:** %s (`%s`)\n", c.Tier, c.ID)
 	fmt.Fprintf(&b, "- **Implementation Target:** `%s`\n", wsFile)
-	fmt.Fprintf(&b, "- **Tamper-Locked Suite:** `%s` (SHA-256 verified by `ftl verify`)\n\n", testFile)
+	fmt.Fprintf(&b, "- **Check file** `%s`. Leave it as supplied so `ftl verify` can compare it with the original.\n\n", testFile)
 	b.WriteString("## Production Scenario\n\n")
 	b.WriteString(strings.TrimSpace(c.PagerAlert) + "\n\n")
 	b.WriteString("## Observable Symptom\n\n")
@@ -241,7 +240,7 @@ func renderLabMarkdown(pack *catalog.Pack, c *catalog.JamCase, caseNum int, wsFi
 		fmt.Fprintf(&b, "%d. %s\n", i+1, r)
 	}
 	b.WriteString("\n## Verify Your Implementation\n\n```sh\n")
-	fmt.Fprintf(&b, "%s\n```\n", VerifyCommand(absDir))
+	fmt.Fprintf(&b, "ftl verify --dir %s\n```\n", QuoteDir(absDir))
 	return b.String()
 }
 
@@ -261,6 +260,6 @@ func FormatHuman(res *Result) string {
 		fmt.Fprintf(&b, "  %d. %s\n", i+1, r)
 	}
 	fmt.Fprintf(&b, "\nFiles materialized: %s (edit this), %s (SHA-256 locked), JAM.md\n", res.Metadata.WorkspaceFile, res.Metadata.TestFile)
-	fmt.Fprintf(&b, "Next step:          %s\n", VerifyCommand(res.Dir))
+	fmt.Fprintf(&b, "Next step:          ftl verify --dir %s\n", QuoteDir(res.Dir))
 	return b.String()
 }

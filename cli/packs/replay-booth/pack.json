@@ -1,0 +1,544 @@
+{
+  "schema_version": 2,
+  "slug": "replay-booth",
+  "order": 22,
+  "title": "Replay Booth",
+  "summary": "Two screens disagree about who won. Reconstruct what each screen knew and repair a replay that rings the bell twice.",
+  "url": "labs/replay-booth/index.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-frozen",
+      "title": "Which clock is stuck?",
+      "read_minutes": 5,
+      "stakes_hook": "Welcome to Replay Booth. You run the replay for riders A and B. Two screens show both riders frozen at tick 39. A tick is one step of the referee’s clock, which runs 30 steps per second. Both screens use this clock. Before asking someone to fix the connection, find out whether each screen has received the next positions.",
+      "diagram_ascii": "                         beginning of tick\n                        39   40   41   42   43   44\nreferee makes update 40       *\nscreen A receives 40                              *\nscreen B receives 40          *\nboth draw update 40                               *\n                                        ^ look here",
+      "mental_model": [
+        {
+          "label": "Follow one update",
+          "explanation": "An update carries both riders’ positions at one step, its source tick. Record when a screen receives the update and when the picture is ready. The table calls that last time “drawn”. If several pictures are ready, the screen shows the one with the newest source tick."
+        },
+        {
+          "label": "Split a wait",
+          "explanation": "Suppose the race produces tick 20, the update arrives at 22, and its picture appears at 25. Delivery took 2 ticks. Drawing waited 3 more ticks after receipt. Together they cost 5 ticks, or 5/30 of a second."
+        },
+        {
+          "label": "Name the stage at a deadline",
+          "explanation": "Before tick 20 the update does not exist. At 20 or 21 you need the data. At 22, 23 or 24 the data is waiting for a frame, one drawn picture. At 25 the picture is ready. For the next question, first ask whether the still pictures alone give you a clue. If they do not, propose something to add to each screen."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Update 40       received    drawn\nscreen A           44         44\nscreen B           40         44\nInspect tick 42.",
+        "question": "Which screen is waiting for data? Which is waiting for a picture? What visible clue could distinguish them without these times?",
+        "why_intuition_fails": "A is waiting for data because 42 comes before receipt at 44. B has the data and is waiting to draw it. Both pictures show 39. The stills alone cannot distinguish those causes. A receipt indicator would expose the difference."
+      },
+      "one_variable_flip": {
+        "change": "Give A the update at 40. Preserve the original interval between receipt and drawing.",
+        "before_after": "A originally drew immediately on receipt. It can now draw 40 at tick 40. B still waits until 44.",
+        "mental_model_check": "If B receives an extra copy at 41, which delay remains?",
+        "expected_insight": "B already had the first copy at 40. An extra copy does nothing to free its drawing step."
+      },
+      "transfer_check": {
+        "prompt": "A display queue holds orders waiting to appear. A refresh schedule says when the screen redraws them. To retransmit an order is to send it again. An order was accepted at minute 12, reached the kitchen screen at 13 and appeared at 19. At minute 16, should you retransmit it? What would you inspect instead?",
+        "answer_key": "Delivery is already recorded. Inspect the display queue or refresh schedule for the six minutes between receipt and display. The receipt time cannot identify which part of drawing caused that wait."
+      },
+      "takeaways": [
+        "Record the source, receipt and drawing ticks for the same update.",
+        "Imagine a light on the receiver, wired to update 40. It can turn on while the picture stays frozen. At tick 42 the light would be off for A and on for B.",
+        "ftl is the program that printed this lesson. Type commands at the same terminal prompt and press Enter. The Studio edition includes browser labs. If you downloaded Studio, extract it all and open a terminal in the folder containing ftl and labs. Replace ftl in each command with .\\ftl.exe in Windows PowerShell or ./ftl on a Mac.",
+        "To try the lab, run “ftl play replay-booth”. Look for “FTL Studio / replay-booth” and open the printed address if the browser stays closed. Or extract the full browser ZIP and open labs/replay-booth/index.html.",
+        "In Replay, press Freeze. The table follows the tick you select. At 42 it shows update 42. Under Received, A says 44 and B says 42. Press Previous tick twice to see update 40. Now Received says 44 for A and 40 for B. In both tables, Frame available says 44 and Tick on screen says 39. Compare those receipt times with the original deadline of 42.",
+        "If you ran play, press Ctrl+C in the terminal when you finish. Run the command after Next step below. The --complete 1 option saves progress. Run the command it prints to read the next module."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-visible",
+      "title": "Which position did the crowd see?",
+      "read_minutes": 5,
+      "stakes_hook": "The announcer needs the latest picture after a pause. Some updates arrive out of order. Others reach the screen together. Decide which picture the crowd actually sees before you report a rider going backwards.",
+      "diagram_ascii": "source tick    received at    drawn at\n    7               8             9\n    5               7            10\n   10              11            12\n\nAt tick 10, cross out rows with a later drawing time.",
+      "mental_model": [
+        {
+          "label": "Separate ready from shown",
+          "explanation": "“Drawn” means the picture is ready for the screen to choose. At tick 9 only source 7 is ready. At tick 10 source 5 also becomes ready. Source 10 still has to arrive."
+        },
+        {
+          "label": "Choose the newest position",
+          "explanation": "The booth shows the highest source tick among the ready pictures. The crowd sees 7 at tick 9 and still sees 7 at tick 10. It never sees 5 in this example. Until the first picture is ready, show the start at tick 0."
+        },
+        {
+          "label": "Read a batch as a batch",
+          "explanation": "Now try a different pause using the four rows below. At tick 44 the screen receives 40 and 44 together. It already has 43. All three drawings become ready together. Their order in the table tells you nothing about which position is newest."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Source       received       drawn\n  44             44           44\n  43             43           44\n  39             39           39\n  40             44           44",
+        "question": "Which numbers should the booth show at tick 42 and at tick 44? What goes wrong if it always takes the last qualifying row?",
+        "why_intuition_fails": "Only 39 is visible at 42. At 44 the highest source is 44. Taking the last row now chooses 40, which discards the newer visible position."
+      },
+      "one_variable_flip": {
+        "change": "Delay only the drawing of source 44 until tick 46.",
+        "before_after": "At tick 44, source 43 becomes the newest drawn row. Source 44 has already arrived.",
+        "mental_model_check": "Would sorting by receipt time alone guarantee the right answer?",
+        "expected_insight": "No. Receipt makes a row available to the program. It can remain off screen until a later drawing tick."
+      },
+      "transfer_check": {
+        "prompt": "An editor saves revisions 11, 12 and 13. By noon previews 11 and 13 have finished. Revision 12 finishes after lunch. Which preview should a page labelled “latest available” pick at each time?",
+        "answer_key": "Choose 13 at noon and keep 13 after lunch. The revision number orders the content. The completion time only establishes when each preview is available."
+      },
+      "takeaways": [
+        "Check drawing time first. Then compare the source numbers of the surviving rows.",
+        "Use the original four rows. Rewind from 44 to 42. The three pictures drawn at 44 are now in the future. Show 39 again. Keeping the highest number ever seen would show 44 two ticks too soon."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-finish",
+      "title": "Which rider won?",
+      "read_minutes": 5,
+      "stakes_hook": "A rider presses a paddle button to speed up. Only strokes the referee accepts count. A sees a finish ribbon first, yet the referee awards the race to B. Decide how to explain the result to A.",
+      "diagram_ascii": "race distance      start 0 -------------------- finish 1800\ntick 226   A's screen guesses another paddle press\ntick 236   A appears to finish on that screen\ntick 238   first accepted crossing\ntick 240   A's screen receives the correction\ntick 241   second accepted crossing",
+      "mental_model": [
+        {
+          "label": "When a stroke counts",
+          "explanation": "Both riders can paddle at tick 1. After each accepted stroke a rider must wait 14 ticks. A paddled at 212 and could paddle again at 212 + 14 = 226. A press arriving at 225 would be too early. After finishing, a rider cannot paddle again."
+        },
+        {
+          "label": "Why a guess appears",
+          "explanation": "The line is 1,800 cm from the start. A screen can show the effect of a press immediately, before the referee counts it. If that press is missing from the accepted record, the screen must replace its prediction."
+        },
+        {
+          "label": "Judge from the same record",
+          "explanation": "Use the first crossing tick for each rider in the referee’s accepted race. The earlier tick wins. Equal crossing ticks give a tie. If A crosses at 91 and B at 89, B wins by 2/30 of a second even when A’s picture is drawn earlier."
+        },
+        {
+          "label": "Keep the disagreement visible",
+          "explanation": "In this practice race we gave A’s screen one extra press at 226. That guess belongs to this recording. A rider can skip the first legal tick. The referee accepts A’s next stroke at 235, while the screen keeps predicting A’s position through tick 239. This record cannot tell you whether A actually pressed at 226. You would need a separate record of button presses and when they reached the referee."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Record          A      B\nAccepted       241    238    crossing ticks\nA's preview    236     ?    predicted crossing\nClock           30 ticks per second",
+        "question": "Who won, by how many seconds, and why might A honestly remember winning?",
+        "why_intuition_fails": "B arrived 3 ticks earlier. That is 3/30 = 0.1 seconds. A’s screen predicted a crossing at 236 using an extra press. The picture looked convincing until the correction at 240."
+      },
+      "one_variable_flip": {
+        "change": "Keep both accepted crossing ticks. Disable the extra predicted press on screen A.",
+        "before_after": "A loses the premature celebration. The accepted result stays B by 3 ticks.",
+        "mental_model_check": "Could disabling a prediction repair a disputed press that appears in the accepted log?",
+        "expected_insight": "No. That requires examining the accepted input and the rule that admitted it. A display change operates on what the spectator sees."
+      },
+      "transfer_check": {
+        "prompt": "A ticketing page shows an available seat to two people. The reservation service records a confirmed booking for one. What belongs on the receipt, and what evidence explains the other person’s experience?",
+        "answer_key": "Only the confirmed reservation belongs on a receipt. Keep the earlier availability snapshot and its display time to explain the other person’s view. A snapshot cannot establish ownership."
+      },
+      "takeaways": [
+        "Judge the winner using the same authoritative clock for both riders.",
+        "Preserve the preview if your job includes explaining the surprise."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-bell",
+      "title": "How many times should the bell ring?",
+      "read_minutes": 5,
+      "stakes_hook": "Return to the same race. The bell announces the first confirmed crossing of the race, whoever wins. A listener hears it twice. Decide which message should make the sound and how to stop a repeat during this playback.",
+      "diagram_ascii": "receipt tick        event ID       status\n    236             finish:1       prediction\n    238             finish:1       confirmed\n    244             finish:1       confirmed again\n\nOne ID follows one finish across all three messages.",
+      "mental_model": [
+        {
+          "label": "Distinguish a message from an event",
+          "explanation": "An event is what happened. A message reports it. The event ID is its label. Here finish:1 means the first crossing of this race. A’s predicted crossing at 236 and B’s confirmed win at 238 concern that same bell. A’s later crossing earns no second bell."
+        },
+        {
+          "label": "Wait for confirmation",
+          "explanation": "At tick 236 the predicted finish can still disappear. Ignore it for sound. At 238 play the confirmed bell and remember its ID in the set of heard finishes. At 244 that set already contains the ID."
+        },
+        {
+          "label": "Choose the memory lifetime",
+          "explanation": "A rewind moves the picture within the same playback. Keeping the heard IDs stops the bell ringing each time you check a close finish. To hear it again, start a fresh playback with an empty list. In the next example, red and blue label separate races."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "tick     event ID      confirmed\n  4        red             no\n  5        blue            yes\n  7        red             yes\n  8        blue            yes",
+        "question": "Write the event IDs in the order the listener should hear them. Which sound vanishes if you mark every message as heard on receipt?",
+        "why_intuition_fails": "Blue sounds first at 5. Red sounds at 7. Blue at 8 is another delivery of the same confirmation. Marking red at 4 consumes the chance to play its valid sound later."
+      },
+      "one_variable_flip": {
+        "change": "Change only the last message’s event ID from blue to green.",
+        "before_after": "The listener now hears blue, red, green.",
+        "mental_model_check": "Would a rule allowing only one sound per five ticks preserve all three finishes?",
+        "expected_insight": "It would silence distinct events close together. Identify each event by its stable ID. Time alone cannot distinguish repeats from new finishes."
+      },
+      "transfer_check": {
+        "prompt": "A print service sees a draft, a final request and a retry for the same job. When can it record the job as printed? What extra risk appears if the printer stops mid-page?",
+        "answer_key": "A draft spends no print. Record a successful final print and suppress later copies of that ID. If a stop leaves the result unknown, inspect the device’s job record before trying again. An in-memory set cannot prove a physical print completed."
+      },
+      "takeaways": [
+        "Record an ID when its confirmed effect occurs.",
+        "State whether a rewind or a fresh playback should clear that memory.",
+        "In the browser replay, choose Bell. Compare Every message with Confirm once under Listen for repeats.",
+        "Optional JavaScript exercise. Run “ftl jam replay-booth --case 2”. It creates a folder and prints the path beside Workspace. Open solution.mjs there in a text editor. Find bells. Each call starts a fresh playback. The filter keeps confirmed messages. The map collects their IDs, including repeats.",
+        "In JavaScript a Set keeps each value once in arrival order. In [...new Set([2, 1, 2])] the three dots copy those values back into a list, giving [2, 1]. Try wrapping the list of IDs the same way. Save. The check needs Node.js 20 or later. Use the path beside Workspace in place of the sample folder below. Put double quotes around the entire path.\n    ftl verify --dir \"My race lab\"\n    In the extracted folder, use .\\ftl.exe in PowerShell or ./ftl on a Mac in place of ftl.",
+        "INV-4 labels the fourth check in case 2. It sends the same confirmed win twice and expects one ring. Look for PASS there and 4/5 overall. The remaining repair is in winner, the rule comparing the finish ticks."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-recovery",
+      "title": "Can both screens be rebuilt?",
+      "read_minutes": 5,
+      "stakes_hook": "A spectator saved the race at tick 30. The highlight video is missing its final seconds. You have the saved positions, the referee’s accepted moves and each screen’s drawing times. Recover the winner and the last visible position on each screen without changing the original record.",
+      "diagram_ascii": "tick         A position       B position       finish = 10\n30 saved          4                5\n31 moves         +3               +1\n32 moves         +2               +4\n33 moves         +3               +2\n\nHere the tick on a move names the state it reaches.",
+      "mental_model": [
+        {
+          "label": "Start after the saved state",
+          "explanation": "The saved position, called a checkpoint, already includes tick 30. Apply move 31 to reach positions 7 and 6. These moves are distances to add before applying the finish limit. The table lists no paddle presses."
+        },
+        {
+          "label": "Remember the crossing",
+          "explanation": "At tick 32 the positions become 9 and 10. B has crossed. Stop counting distance at 10. Ignore B’s +2 at tick 33 and cap A at 10. Both finish at the same position. Keep each first crossing time to decide who arrived earlier."
+        },
+        {
+          "label": "Rebuild the two views",
+          "explanation": "A drawing time tells you when a picture was ready. A’s receipt log gives an extra fact. Updates 32 and 33 both arrived at tick 34. Before trying the change below, subtract receipt time from drawing time for each one."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "At tick 33, both riders have reached the finish.\nSource tick     31     32     33\nA draws at      31     34     34\nB draws at      31     32     35",
+        "question": "Write the official winner and the source tick each spectator can see. Can A’s screen already prove the result?",
+        "why_intuition_fails": "B is the official winner from tick 32. A still shows 31. B shows 32. A’s picture predates the crossing even though the referee already knows the result."
+      },
+      "one_variable_flip": {
+        "change": "Let A draw every received update immediately. Keep the receipt times for sources 32 and 33 at 34.",
+        "before_after": "At tick 33 A still shows 31. At tick 34 both later updates become available.",
+        "mental_model_check": "Which repair could make the missing crossing visible on A at 32?",
+        "expected_insight": "Source 32 needs to reach the screen and be drawn during tick 32. Cutting the drawing wait cannot make up for a late delivery."
+      },
+      "transfer_check": {
+        "prompt": "A live auction stores accepted bids and you receive a screenshot of the final price. Which record settles who led one minute before close? Which additional record would explain a viewer’s stale price?",
+        "answer_key": "Replay accepted bids from a trusted earlier state through the minute in question. Use the viewer’s delivery and display log to explain the stale price. The final screenshot cannot recover either timeline."
+      },
+      "takeaways": [
+        "In Replay Booth, a move stamped k arrives at state k. Starting from state k means the next move is k + 1.",
+        "A already has zero drawing wait for both updates, since 34 − 34 = 0. At tick 34, which picture wins? The newest is 33, so A jumps straight from 31 to 33. The crowd on A misses the frame with B alone at the line. The referee still has the crossing at 32."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Arrival and drawing"
+      },
+      {
+        "id": "D2",
+        "title": "Official and displayed rank"
+      },
+      {
+        "id": "D3",
+        "title": "Event identity"
+      },
+      {
+        "id": "D4",
+        "title": "Recovery and comparison"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "The first missing update",
+        "scenario": "A clock runs at 30 ticks per second. An update belongs to tick 62. A spectator receives it at tick 66 and draws it at 69. At tick 65 which stage should the operator inspect first?",
+        "options": {
+          "A": "Delivery from the referee to the spectator.",
+          "B": "Scheduling the picture after receipt.",
+          "C": "The referee’s creation of tick 62.",
+          "D": "A replay of the confirmed finish sound."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "Receipt at the deadline",
+        "scenario": "At tick 53 a screen receives source 50. The picture is scheduled for 55. Another update, source 52, has already been drawn. Immediately after receipt at 53, what is the status of source 50 itself?",
+        "options": {
+          "A": "Waiting for delivery.",
+          "B": "Already visible because source 52 is visible.",
+          "C": "Its receipt is logged and drawing is pending.",
+          "D": "Too early to expect this update."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "A faster link",
+        "scenario": "An update created at 80 reaches a screen at 86 and appears at 90. A comparison removes the delivery delay while preserving the original time spent waiting to draw. When should the repaired picture appear?",
+        "options": {
+          "A": "At tick 80.",
+          "B": "At tick 86.",
+          "C": "At tick 90.",
+          "D": "At tick 84."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "The last row in the file",
+        "scenario": "A replay lists source ticks 70, 68 and 72 in that order. Their drawing ticks are 73, 74 and 76 respectively. The screen keeps the most recent source it has drawn. At tick 74 what should the label read?",
+        "options": {
+          "A": "68.",
+          "B": "70.",
+          "C": "72.",
+          "D": "74."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "A late celebration",
+        "scenario": "An announcer sees rider A cross at display tick 110 and B at 112. The referee records crossings A = 109 and B = 108. The clock runs at 30 ticks per second. What should appear in the official result?",
+        "options": {
+          "A": "B wins by one tick, about 33 ms.",
+          "B": "A wins by two ticks, about 67 ms.",
+          "C": "B wins by four ticks, about 133 ms.",
+          "D": "The riders tie because they finished within one tenth of a second."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "A misleading early ribbon",
+        "scenario": "A screen predicts a press at tick 70 and draws a finish at 79. The accepted log excludes that press. Both riders reach the line at tick 81 in the accepted replay. What should the operator save?",
+        "options": {
+          "A": "A win for the predicted rider at tick 79.",
+          "B": "A tie and a revised screen history with the preview removed.",
+          "C": "No result until both screens draw the same final picture.",
+          "D": "Record a tie and preserve the predicted finish."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "The prediction that stayed silent",
+        "scenario": "The sound log contains a predicted event R at tick 11, a confirmed event S at 12, a confirmed R at 14 and another confirmed S at 16. The booth allows one bell per confirmed ID per playback. What should the listener hear?",
+        "options": {
+          "A": "R at 11, then S at 12.",
+          "B": "S at 12, then R at 14.",
+          "C": "Only S at 12.",
+          "D": "S at 12, R at 14 and S at 16."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "Two heats in one replay",
+        "scenario": "A rider wins two heats. Confirmations for the first are delivered at ticks 90 and 96. The second finish is confirmed at 98. Which identifier allows one bell for each actual finish even if recordings are reordered?",
+        "options": {
+          "A": "The rider’s name.",
+          "B": "The delivery tick of each confirmation.",
+          "C": "The position of each message in the file.",
+          "D": "A stable race ID and heat number."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "The backward scrub",
+        "scenario": "The operator plays past a confirmed finish, drags the timeline back, then advances over the finish again. The rule is one sound during the current playback, with a fresh sound allowed after starting a new playback. When should the heard set be cleared?",
+        "options": {
+          "A": "Whenever the timeline moves backward.",
+          "B": "After the first duplicate confirmation.",
+          "C": "Only when a new playback begins.",
+          "D": "Keep the set forever across all playbacks."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "Which moves remain?",
+        "scenario": "A checkpoint stores the positions after tick 85. Each accepted move is labelled by the state it reaches. To rebuild state 89, which move labels should you apply in order?",
+        "options": {
+          "A": "85, 86, 87, 88.",
+          "B": "86, 87, 88, 89.",
+          "C": "85, 86, 87, 88, 89.",
+          "D": "86, 87, 88."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "Missing screen history",
+        "scenario": "A saved file contains the full accepted input log and the original rules for a deterministic race. Both screen logs are lost. A new replay reproduces the recorded crossing ticks. What can the referee establish from this file?",
+        "options": {
+          "A": "Who finished first, with screen delays unknown.",
+          "B": "The exact first instant each spectator saw the finish.",
+          "C": "That neither screen showed a provisional finish.",
+          "D": "That any original stall must have been caused by delivery."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "Both riders at the line",
+        "scenario": "At checkpoint 20, positions are A = 6 and B = 8. The finish is 10. Move 21 adds 2 to both. Move 22 adds 3 to A and 0 to B. Positions stop at 10. Screen A at tick 22 still shows source 20. Screen B shows 22. What does the booth report?",
+        "options": {
+          "A": "A tie at 22 because the last positions are both 10.",
+          "B": "A won because its last move covered the greater distance.",
+          "C": "B won at 21. A’s screen still shows two unfinished riders.",
+          "D": "No official winner until screen A displays source 21."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "title": "Same frozen picture, different repair",
+      "pager_alert": "A racing game runs 30 numbered updates, or ticks, per second. At tick 42 both screens still show tick 39. Update 40 reached screen B at tick 40 but will appear at 44. Screen A receives it only at 44. Tell the operator where each screen is waiting.",
+      "observable_symptom": "The starter reports a late update on both screens. Its picture counter can also jump to a tick the game received but never displayed.",
+      "socratic_rules": [
+        "Draw the tick, receipt and drawing times of one update in order. Decide which two intervals have a positive length on each screen.",
+        "In solution.mjs keep the output labels early, update, frame and shown. Check the exact receipt and drawing times, where the label changes.",
+        "Run ftl verify. Predict the newest source tick after a batch of updates is drawn together, even if its records arrive out of order."
+      ],
+      "socratic_nudges": [
+        "Module 1 distinguishes a missing update from a picture still waiting to be drawn.",
+        "At the exact receipt time, what can the computer already use?",
+        "In module 2, which of the drawn updates describes the latest game state?"
+      ],
+      "invariants": [
+        "[INV-1] M1. A future update is early and a drawn update is shown",
+        "[INV-2] M1. The same frozen picture can have a different cause on each screen",
+        "[INV-3] M1. A wait switches exactly at the receipt and drawing times",
+        "[INV-4] M2. Receipt cannot move the displayed clock by itself",
+        "[INV-5] M2. A late old picture cannot undo a newer visible state"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "40fa73510fed03b6d3f006cb4c8933ed11a1388829a7034336a03fc927349592",
+      "tier": "Core Mechanism Lab"
+    },
+    {
+      "id": "case-2",
+      "title": "A disputed winner and an echo",
+      "pager_alert": "Screen A predicts that its rider crosses first. The referee later records crossing ticks A = 241 and B = 238. A tentative finish message arrives, then a confirmation, then a second copy. Repair the winner and make the bell ring only for the first confirmation.",
+      "observable_symptom": "The display picks the rider with the larger time. The sound system spends its only bell on the early guess or rings for every copy of the confirmation.",
+      "socratic_rules": [
+        "In solution.mjs compare only the referee’s crossing ticks. Preserve the word tie when both arrive together.",
+        "List the event IDs you have already heard. A tentative message carries confirmed = false and must remain eligible for a later confirmation.",
+        "Run ftl verify. Test a repeated confirmed event after a different boat has produced a second real event."
+      ],
+      "socratic_nudges": [
+        "Module 3 asks whose clock recorded the finish. Which rider had less distance left at the earlier crossing tick?",
+        "Module 4 distinguishes seeing an ID from playing a confirmed bell for it.",
+        "If a second ID is confirmed before the first one, which sound comes first?"
+      ],
+      "invariants": [
+        "[INV-1] M3. Equal crossing ticks produce a tie",
+        "[INV-2] M3. The earlier recorded crossing wins in either lane",
+        "[INV-3] M4. A prediction uses no bell",
+        "[INV-4] M4. Repeated confirmations of one event ring only once",
+        "[INV-5] M4. Separate events keep the order of first confirmation"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "f2a06503803dcec178ba7849a9e51f91ae6e6c7b0c80cc1f55fbc71cf5981147",
+      "tier": "Fault Diagnosis Lab"
+    },
+    {
+      "id": "case-3",
+      "title": "Rebuild the race on two screens",
+      "pager_alert": "The referee saved a position just before the disputed finish. A repair team wants to remove delivery delay on one replay and drawing delay on another. Recover the official result from the saved positions and accepted moves, then show which source tick each screen could display.",
+      "observable_symptom": "The starter charges a move already included in the saved positions, treats both screens as current and erases both delays when asked to repair just one.",
+      "socratic_rules": [
+        "Use the small race in solution.mjs. Here each move is stamped with the tick it reaches. Start just after the saved tick. Use only accepted moves through the requested target.",
+        "Record the first rider to reach the line. If both reach it on the same tick, record a tie. Keep the verdict when the other rider catches up.",
+        "Determine each screen’s last visible source tick independently. Change one delay without altering the other. Run ftl verify and explain why correcting both pictures cannot change an accepted winner."
+      ],
+      "socratic_nudges": [
+        "In module 5, which tick has already been applied to a saved state?",
+        "Subtract received from drawn to find the time spent waiting for a picture. How much of it survives a delivery repair?",
+        "At target 33, can both riders sit at the line even if only one crossed at tick 32?"
+      ],
+      "invariants": [
+        "[INV-1] M1. A replay with no requested repairs keeps both delays",
+        "[INV-2] M1. Fixing delivery preserves time spent waiting to draw",
+        "[INV-3] M1. Fixing drawing cannot display a row before receipt",
+        "[INV-4] M5. The saved tick is never charged twice",
+        "[INV-5] M5. Two screens can show different ticks for the same confirmed finish",
+        "[INV-6] M5. Removing both screen delays leaves the winner unchanged",
+        "[INV-7] M5. A simultaneous crossing differs from a later catch-up"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "6300e569e99128c46ad946e621a33b266b75961e0d939f790aeaa4b4420ebade",
+      "tier": "Application Capstone Lab"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "Design an accessible replay display for two spectators who report the same freeze at tick 104. Source 102 reached screen A at 107 and appeared at 109. It reached B at 102 and appeared at 109. The race runs at 30 ticks per second. Draw one timeline that works in a still image. Show what the operator should inspect at 104, and predict the drawing times after removing only delivery delay.",
+        "required_insights": [
+          "A is waiting for the update. B is waiting to draw it. Source and receipt labels must remain distinct even though both appear at 109.",
+          "A has five ticks of delivery and two of drawing. B has zero of delivery and seven of drawing. With delivery removed, A draws at 104 and B at 109.",
+          "Use labelled marks, a fixed tick scale, a plain-language row summary and controls to step one tick without animation. Preserve the original for comparison."
+        ],
+        "common_handwaves_to_probe": [
+          "A single red icon cannot reveal whether data has arrived.",
+          "Promising both screens an immediate repair erases B’s drawing delay.",
+          "Converting ticks to milliseconds without stating the clock rate makes the scale ambiguous."
+        ],
+        "socratic_follow_up": "A repair shortens B’s drawing by three ticks with no change in arrival. Which labels and positions change? How would someone using only a keyboard verify it?",
+        "cross_domain_mapping": "A parcel status board can separate a scan, receipt by a store and display on a customer’s screen using the same three timestamps.",
+        "passing_bar": "Compute both delays before and after a one-variable repair. The static design must let another operator recover those numbers and identify the correct next check."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "The finish sound fires twice. The operator saved three confirmed messages for ID heat9 at 65, 67 and 69. There was a rewind between 65 and 67. A second race confirmed ID heat10 at 68. Reconstruct the intended sound sequence for one playback. Design two short tests to distinguish a missing ID check from an accidental reset on rewind. State what you would need to prove what the original spectator heard.",
+        "required_insights": [
+          "The intended output is heat9 at 65 and heat10 at 68. A later delivery of heat9 changes neither the tally nor the original order.",
+          "Deliver two identical confirmations without a rewind. Then deliver one, rewind, and deliver the other. Repeating only in the latter test implicates the lifetime of the remembered set.",
+          "Log event ID, confirmation, playback ID, rewind and requested sound. Actual audio delivery can fail after a request, so a listener recording or output confirmation is different evidence."
+        ],
+        "common_handwaves_to_probe": [
+          "A five-tick mute would suppress heat10 as well as duplicates.",
+          "A message log records delivery. Counting messages alone does not establish playback.",
+          "A test containing only one confirmation cannot distinguish either error."
+        ],
+        "socratic_follow_up": "What happens when the prediction and the first confirmation carry the same ID? Add a test that would catch a premature claim on the bell.",
+        "cross_domain_mapping": "Duplicate receipts from a printer need a stable job ID and a clear definition of when a job has actually been fulfilled.",
+        "passing_bar": "Produce an ordered trace, two tests with different predicted outcomes and one explicit limit on the evidence."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A live auction’s ledger lists accepted bids, and two viewers argue about the first bid to reach 100 credits. A checkpoint after entry 10 records a high bid of 90. Entry 11 accepts 100 from Lee, and entry 12 accepts 105 from Sam. Viewer A has seen only entry 10. Viewer B sees entry 12. Adapt the replay booth to answer both who first met the reserve and who currently leads. Explain how to recover if entry 11 is missing.",
+        "required_insights": [
+          "Lee first met the reserve at 11. Sam leads at 12. Store the first crossing separately from the running maximum.",
+          "The two screens describe different ledger prefixes. A cannot infer the crossing yet. Seeing Sam’s 105 alone on B does not identify the first bidder to reach 100.",
+          "Detect the gap after 10 and request entry 11 or a trusted checkpoint containing the missing crossing history. Replay entries exactly once in order before certifying the first bidder."
+        ],
+        "common_handwaves_to_probe": [
+          "A screenshot of 105 supplies no first-crossing history.",
+          "Treating a gap as a zero bid invents an accepted event.",
+          "Using the winning bidder as the notification ID can merge distinct bids from the same person."
+        ],
+        "socratic_follow_up": "An entry can be cancelled later. How would you preserve the historical first crossing while also displaying the current eligible leader?",
+        "cross_domain_mapping": "A race replay preserves the first accepted crossing when both riders finish. A live auction also needs a current leader that can change on every bid.",
+        "passing_bar": "Separate the two questions, state the answers supported by each prefix and refuse to invent a first crossing across missing history."
+      }
+    ]
+  }
+}

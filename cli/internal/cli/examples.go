@@ -182,9 +182,6 @@ func writeCopyResult(w io.Writer, item examples.Example, out string, edited bool
 			result[name] = value
 		}
 	}
-	if item.Workshop != nil {
-		result["workshop"] = item.Workshop
-	}
 	if edited {
 		result["edited"] = true
 	} else if item.Check != "" {
@@ -223,10 +220,7 @@ func printExampleSteps(w io.Writer, item examples.Example, showCommands, edited 
 		} else {
 			fmt.Fprintln(w, "\nOpen HANDOFF.md for a ready-to-paste one-function job.")
 		}
-		if job := item.Workshop; job != nil {
-			fmt.Fprintf(w, "\n%s · Edit only %s in %s.\n", job.Title, job.Function, job.File)
-			fmt.Fprintf(w, "Open %s in the copied folder and choose “%s”.\n", job.Entry, job.Mode)
-		} else if slices.Contains(item.Files, "workshop.html") {
+		if slices.Contains(item.Files, "workshop.html") {
 			fmt.Fprintln(w, "To play, open workshop.html in the new folder.")
 		}
 	}
@@ -236,6 +230,12 @@ func printExampleSteps(w io.Writer, item examples.Example, showCommands, edited 
 		} else {
 			fmt.Fprintln(w, "\nOpen NEXT.md for a different project using the same rule.")
 		}
+	}
+	if item.ID == "night-bloom" {
+		fmt.Fprintln(w, "With the offline school, try ftl play updraft to use the same rule on a festival pass.")
+	}
+	if item.ID == "toy-bot" {
+		fmt.Fprintln(w, "With the offline school, try ftl play parade for a working mask and two real AI replies.")
 	}
 	if item.Course != "" && item.Module > 0 {
 		fmt.Fprintf(w, "Learn more with ftl learn %s --module %d\n", item.Course, item.Module)

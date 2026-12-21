@@ -1,7 +1,7 @@
 // Package mcp implements `ftl mcp`: a zero-dependency Model Context Protocol
 // server speaking JSON-RPC 2.0 over stdio. It exposes the embedded Free to
 // Learn packs to coding agents (Claude Code, Claude Desktop, Codex, Cursor,
-// Antigravity) as seven tools and a small set of read-only resources.
+// Antigravity) as seven core tools, a Studio hint and read-only resources.
 //
 // Framing: newline-delimited JSON (the MCP stdio transport) is the default.
 // A message that starts with a `Content-Length:` header is read as an
@@ -19,7 +19,6 @@ import (
 	"io/fs"
 	"math"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -31,6 +30,7 @@ import (
 	"github.com/itsHabib/free-to-learn/cli/internal/jam"
 	"github.com/itsHabib/free-to-learn/cli/internal/learn"
 	"github.com/itsHabib/free-to-learn/cli/internal/play"
+	"github.com/itsHabib/free-to-learn/cli/internal/studio"
 	"github.com/itsHabib/free-to-learn/cli/internal/verify"
 	"github.com/itsHabib/free-to-learn/cli/internal/viz"
 )
@@ -531,11 +531,11 @@ func annotations(title string, readOnly, idempotent, destructive bool) map[strin
 
 func toolDefinitions() []toolDef {
 	slugProp := map[string]any{"type": "string", "description": "Embedded course slug (see ftl_catalog with embedded_only=true)."}
-	return []toolDef{
+	tools := []toolDef{
 		{
 			Name:        "ftl_catalog",
 			Title:       "Free to Learn catalog",
-			Description: "Search the Free to Learn catalog for browser courses and language options, embedded terminal packs and interactive playgrounds. Use play_command with --no-open for a browser URL.",
+			Description: "Search the Free to Learn catalog. Reports which courses are embedded as 3-part terminal packs (learn modules, Part A exam, Part B labs, Part C challenges) and which have an interactive `ftl play` playground.",
 			InputSchema: objectSchema(map[string]any{
 				"query":         map[string]any{"type": "string", "description": "Case-insensitive match on slug, title, format, or summary."},
 				"embedded_only": map[string]any{"type": "boolean", "description": "Only return the embedded 3-part packs."},
@@ -612,6 +612,24 @@ func toolDefinitions() []toolDef {
 			Annotations: annotations("Find code examples", true, true, false),
 		},
 	}
+	if studio.Edition == "studio" {
+		const title = "Ask one Ocean Lab question"
+		tools = append(tools, toolDef{
+			Name:        "ftl_ocean_hint",
+			Title:       title,
+			Description: "After a learner requests a hint on their Ocean Lab lesson 6 prediction, relay just the returned question. Wait for their next attempt.",
+			InputSchema: objectSchema(map[string]any{
+				"event": map[string]any{"type": "string", "enum": []string{"ocean-6-crossing"}},
+				"attempt": map[string]any{
+					"type":        "string",
+					"enum":        []string{"eyes-clear", "positive-gap"},
+					"description": "Use eyes-clear if the learner chose clear because the rider can see over the edge. Use positive-gap if they chose clear by 2.4 cm.",
+				},
+			}, "event", "attempt"),
+			Annotations: annotations(title, true, true, false),
+		})
+	}
+	return tools
 }
 
 // =========================================================================
@@ -726,6 +744,9 @@ func (s *server) callTool(params json.RawMessage) (any, error) {
 	if err := decodeParams(params, &p); err != nil {
 		return nil, err
 	}
+	if studio.Edition == "studio" && p.Name == "ftl_ocean_hint" {
+		return oceanHint(p.Arguments)
+	}
 	args := toolArgs{}
 	if t := bytes.TrimSpace(p.Arguments); len(t) > 0 && !bytes.Equal(t, nullID) {
 		if err := json.Unmarshal(t, &args); err != nil {
@@ -766,6 +787,45 @@ func (s *server) callTool(params json.RawMessage) (any, error) {
 		return toolErrorResult(err), nil
 	}
 	return jsonToolResult(res)
+}
+
+// Parse exactly two string fields before the normal tool argument map can
+// merge duplicate keys. Never quote arbitrary fields or values in errors.
+func oceanHint(raw json.RawMessage) (*toolResult, error) {
+	invalid := invalidParams("ftl_ocean_hint requires the listed event and a matching attempt")
+	d := json.NewDecoder(bytes.NewReader(raw))
+	if token, err := d.Token(); err != nil || token != json.Delim('{') {
+		return nil, invalid
+	}
+	var event, attempt string
+	for range 2 {
+		key, err := d.Token()
+		var value string
+		if err != nil || d.Decode(&value) != nil {
+			return nil, invalid
+		}
+		switch key {
+		case "event":
+			event = value
+		case "attempt":
+			attempt = value
+		default:
+			return nil, invalid
+		}
+	}
+	if d.More() || event != "ocean-6-crossing" {
+		return nil, invalid
+	}
+	var question string
+	switch attempt {
+	case "eyes-clear":
+		question = "At 0.40 s, which point is your ruler following, and which part has to pass the edge?"
+	case "positive-gap":
+		question = "At 0.40 s, which is higher, the 29.6 cm mark or the 32 cm edge?"
+	default:
+		return nil, invalid
+	}
+	return &toolResult{Content: []map[string]any{{"type": "text", "text": question}}}, nil
 }
 
 func (s *server) toolExamples(args toolArgs) (any, error) {
@@ -824,27 +884,25 @@ func (s *server) toolExamples(args toolArgs) (any, error) {
 // ---- ftl_catalog --------------------------------------------------------
 
 type catalogCourse struct {
-	catalog.BrowserCommands
-	PracticeQuestions int      `json:"practice_questions,omitempty"`
-	PracticeCommand   string   `json:"practice_command,omitempty"`
-	Order             int      `json:"order"`
-	Slug              string   `json:"slug"`
-	Title             string   `json:"title"`
-	Format            string   `json:"format"`
-	URL               string   `json:"url"`
-	Aliases           []string `json:"aliases,omitempty"`
-	EmbeddedPack      bool     `json:"embedded_pack"`
-	HasPlayground     bool     `json:"has_playground"`
-	Summary           string   `json:"summary,omitempty"`
-	LearnModules      int      `json:"learn_modules"`
-	PartAQuestions    int      `json:"part_a_questions"`
-	PartBLabs         int      `json:"part_b_labs"`
-	PartCChallenges   int      `json:"part_c_challenges"`
-	InstallHint       string   `json:"install_hint,omitempty"`
-	ModuleTitles      []string `json:"module_titles,omitempty"`
-	PartADomains      []string `json:"part_a_domains,omitempty"`
-	PartBLabTitles    []string `json:"part_b_lab_titles,omitempty"`
-	SuggestedNextUse  []string `json:"suggested_next_tools,omitempty"`
+	Order            int      `json:"order"`
+	Slug             string   `json:"slug"`
+	Title            string   `json:"title"`
+	Format           string   `json:"format"`
+	URL              string   `json:"url"`
+	Aliases          []string `json:"aliases,omitempty"`
+	EmbeddedPack     bool     `json:"embedded_pack"`
+	StudioCommand    string   `json:"studio_command,omitempty"`
+	HasPlayground    bool     `json:"has_playground"`
+	Summary          string   `json:"summary,omitempty"`
+	LearnModules     int      `json:"learn_modules"`
+	PartAQuestions   int      `json:"part_a_questions"`
+	PartBLabs        int      `json:"part_b_labs"`
+	PartCChallenges  int      `json:"part_c_challenges"`
+	InstallHint      string   `json:"install_hint,omitempty"`
+	ModuleTitles     []string `json:"module_titles,omitempty"`
+	PartADomains     []string `json:"part_a_domains,omitempty"`
+	PartBLabTitles   []string `json:"part_b_lab_titles,omitempty"`
+	SuggestedNextUse []string `json:"suggested_next_tools,omitempty"`
 }
 
 func isPlayground(slug string) bool {
@@ -869,27 +927,23 @@ func buildCatalog(assets fs.FS) ([]catalogCourse, error) {
 	out := make([]catalogCourse, 0, len(all))
 	for _, c := range all {
 		cc := catalogCourse{
-			BrowserCommands: c.BrowserCommands,
-			Order:           c.Order,
-			Slug:            c.Slug,
-			Title:           c.Title,
-			Format:          c.Format,
-			URL:             c.URL,
-			Aliases:         c.Aliases,
-			HasPlayground:   isPlayground(c.Slug),
+			Order:         c.Order,
+			Slug:          c.Slug,
+			Title:         c.Title,
+			Format:        c.Format,
+			URL:           c.URL,
+			Aliases:       c.Aliases,
+			HasPlayground: isPlayground(c.Slug),
+			StudioCommand: c.StudioCommand(),
 		}
 		if pk, ok := bySlug[c.Slug]; ok {
 			cc.EmbeddedPack = true
 			cc.Summary = pk.Summary
 			cc.LearnModules = len(pk.LearnModules)
-			if n := len(pk.Practice); n > 0 {
-				cc.PracticeQuestions = n
-				cc.PracticeCommand = "ftl practice " + pk.Slug
-			}
 			cc.PartAQuestions = len(pk.PartA.Questions)
 			cc.PartBLabs = len(pk.Cases)
 			cc.PartCChallenges = len(pk.PartC.Challenges)
-		} else if c.PlayCommand == "" {
+		} else {
 			cc.InstallHint = "ftl packs pull " + c.Slug
 		}
 		out = append(out, cc)
@@ -1317,12 +1371,6 @@ func RenderViz(assets fs.FS, slug string, tick, cols int, format string) (*vizRe
 		Format:     format,
 		Telemetry:  telemetryFor(kind, pk.Slug, tick),
 		NextCommands: func() []string {
-			if pk.Slug == "agent-team" {
-				return []string{"ftl play git-lab", "ftl play jobs", "ftl practice agent-team"}
-			}
-			if pk.Slug == "interface-studio" {
-				return []string{"ftl example fox-frame --pattern", "ftl practice interface-studio"}
-			}
 			cmds := []string{"ftl viz " + pk.Slug, "ftl watch " + pk.Slug, "ftl jam " + pk.Slug}
 			if isPlayground(pk.Slug) {
 				cmds = append([]string{"ftl play " + pk.Slug}, cmds...)
@@ -1342,10 +1390,6 @@ func RenderViz(assets fs.FS, slug string, tick, cols int, format string) (*vizRe
 // vizKind mirrors the body selection inside viz.RenderFrameForCols.
 func vizKind(slug string) string {
 	switch slug {
-	case "agent-team":
-		return "git-merge"
-	case "interface-studio":
-		return "fox-crop"
 	case "rule-lab-masterclass", "specialist-cascade-lab":
 		return "decision-cascade"
 	case "tiny-gpu", "raytracer-bvh-lab":
@@ -1362,9 +1406,6 @@ func vizKind(slug string) string {
 func telemetryFor(kind, slug string, tick int) map[string]any {
 	phase := float64(tick) * 0.25
 	switch kind {
-	case "git-merge", "fox-crop":
-		_, values := viz.LessonPreview(slug, tick)
-		return values
 	case "gpu-rasterizer":
 		return map[string]any{
 			"framebuffer":           "16x16",
@@ -1706,19 +1747,17 @@ func resourceTemplates() []resourceTemplateDef {
 }
 
 type courseSyllabus struct {
-	catalog.BrowserCommands
-	PracticeQuestions int               `json:"practice_questions,omitempty"`
-	PracticeCommand   string            `json:"practice_command,omitempty"`
-	Slug              string            `json:"slug"`
-	Title             string            `json:"title"`
-	Summary           string            `json:"summary"`
-	URL               string            `json:"url"`
-	HasPlayground     bool              `json:"has_playground"`
-	LearnModules      []syllabusModule  `json:"learn_modules"`
-	PartA             syllabusPartA     `json:"part_a"`
-	PartB             []syllabusLab     `json:"part_b"`
-	PartC             []syllabusPartC   `json:"part_c"`
-	Tools             map[string]string `json:"tools"`
+	Slug          string            `json:"slug"`
+	Title         string            `json:"title"`
+	Summary       string            `json:"summary"`
+	URL           string            `json:"url"`
+	StudioCommand string            `json:"studio_command,omitempty"`
+	HasPlayground bool              `json:"has_playground"`
+	LearnModules  []syllabusModule  `json:"learn_modules"`
+	PartA         syllabusPartA     `json:"part_a"`
+	PartB         []syllabusLab     `json:"part_b"`
+	PartC         []syllabusPartC   `json:"part_c"`
+	Tools         map[string]string `json:"tools"`
 }
 
 type syllabusModule struct {
@@ -1769,12 +1808,8 @@ func buildSyllabus(pk *catalog.Pack) *courseSyllabus {
 			"viz":    "ftl_render_viz",
 		},
 	}
-	if n := len(pk.Practice); n > 0 {
-		syl.PracticeQuestions = n
-		syl.PracticeCommand = "ftl practice " + pk.Slug
-	}
-	if course, ok := catalog.LookupCatalogCourse(pk.Slug); ok {
-		syl.BrowserCommands = course.BrowserCommands
+	if c, ok := catalog.LookupCatalogCourse(pk.Slug); ok {
+		syl.StudioCommand = c.StudioCommand()
 	}
 	for _, m := range pk.LearnModules {
 		syl.LearnModules = append(syl.LearnModules, syllabusModule{
@@ -1922,26 +1957,13 @@ type setupTarget struct {
 	Notes      []string `json:"notes,omitempty"`
 }
 
-// Use the preview locations from the install guide. Let the shell expand
-// the user's directory so setup output can be shared without personal paths.
-func claudePreviewCommand(goos string) string {
-	if goos == "windows" {
-		return `claude mcp add --env "FTL_HOME=$env:LOCALAPPDATA\FreeToLearn\Agent" --transport stdio --scope local ftl -- "$env:LOCALAPPDATA\Programs\FreeToLearn\` + ftl.Version + `\ftl.exe" mcp`
-	}
-	return `claude mcp add --env "FTL_HOME=$HOME/.local/ftl/agent" --transport stdio --scope local ftl -- "$HOME/.local/ftl/` + ftl.Version + `/ftl" mcp`
-}
-
 func setupFor(target string) (setupTarget, bool) {
 	switch target {
 	case "claude":
 		return setupTarget{
 			Target: "claude", Client: "Claude Code",
-			Commands: []string{claudePreviewCommand(runtime.GOOS)},
-			Notes: []string{
-				"This uses the preview install location. On Windows use PowerShell. For a custom install, replace the quoted path with the full path to your executable.",
-				"The preview command keeps agent progress separate. Use `claude mcp add ftl -- ftl mcp` only if ftl is on PATH and you intend to share the default progress folder.",
-				"To enable ftl in every project, replace --scope local with --scope user. Verify with `claude mcp get ftl`.",
-			},
+			Commands: []string{"claude mcp add ftl -- ftl mcp", "claude mcp add --scope user ftl -- ftl mcp"},
+			Notes:    []string{"Use --scope user to enable ftl in every project; verify with `claude mcp list`."},
 		}, true
 	case "codex":
 		return setupTarget{
@@ -2061,7 +2083,7 @@ func formatInspect(assets fs.FS, asJSON bool) (string, error) {
 			"resource_count":           len(resources),
 			"resources":                resources,
 			"resource_templates":       resourceTemplates(),
-			"quickstart":               claudePreviewCommand(runtime.GOOS),
+			"quickstart":               "claude mcp add ftl -- ftl mcp",
 			"setup":                    targets,
 		}, "", "  ")
 		if err != nil {
@@ -2095,7 +2117,7 @@ func formatInspect(assets fs.FS, asJSON bool) (string, error) {
 	}
 	fmt.Fprintf(&b, "\nResources (%d): ftl://catalog, ftl://skill, ftl://course/<slug> × %d\n", len(resources), len(resources)-2)
 	b.WriteString("Templates:      ftl://course/{slug}, ftl://course/{slug}/module/{number}\n\n")
-	fmt.Fprintf(&b, "Quickstart for the preview install (PowerShell on Windows):\n  $ %s\n\n", claudePreviewCommand(runtime.GOOS))
+	b.WriteString("Quickstart:\n  $ claude mcp add ftl -- ftl mcp\n\n")
 	setup, err := FormatSetupInstructions("all", false)
 	if err != nil {
 		return "", err

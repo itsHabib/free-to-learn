@@ -1,0 +1,288 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Free course: five quick experiments show why a chatbot slows down as a chat grows, and the fixes real systems use. Then build your own small text generator in JavaScript.">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>Build a small language-model (LLM) runtime — Free to Learn</title>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="courses/small-llm-runtime/stage.css">
+  <script defer="" src="courses/small-llm-runtime/studio.js"></script>
+  <link rel="stylesheet" href="courses/agent-track-card.css">
+  
+  <link rel="stylesheet" href="courses/course-front-door.css">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="./library.css"><script src="./notebooks.js" defer=""></script></head>
+<body class="landing" data-ftl-course="small-llm-runtime"><nav class="shelf" aria-label="School">
+    <a class="shelf-home" href="../index.html"><img width="31" height="31" src="mark.svg" alt="">Free to Learn</a>
+    <a href="#included-files">Files ↓</a><a href="index.html#small-llm-runtime">← Course library</a></nav>
+<a class="skip" href="#studio">Skip to the experiments</a>
+<main id="main">
+  
+      <section class="ns-front-door ns-standalone-front" id="course-front-door" aria-label="Course overview and contents">
+        <p class="ns-eyebrow">8 Chapters · Free &amp; Open Source</p>
+        <h1 class="ns-book-title">Why chatbots slow down</h1>
+        <div class="course-offer" data-course-overview="">
+          <div><span>Free course · Browser lab · Node.js for the local project</span><strong>Change what a chatbot remembers and see what it costs to generate the next word.</strong></div>
+          <a data-course-start="" href="#studio">Try an experiment <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="ns-pitch">Why does a local chatbot print its first word almost immediately, then slow to a crawl on a long conversation? Underneath the hype, a language-model runtime is a systems program moving matrices and a growing Key-Value (KV) memory cache across RAM bandwidth limits. On a laptop with a few gigabytes to spare, two things decide whether it runs at all: reusing the saved keys and values of earlier words instead of recomputing them for every new word, and packing each weight into four bits (int4) so the model fits in memory and streams fast enough. We strip away heavy Python frameworks and build a real token-generation runtime from scratch so every bottleneck becomes visible and measurable.</p>
+        <div class="ns-aside"><p class="ns-section-kicker">What you’ll build</p><p>Numerically stable softmax, quantized matrix kernels, paged/ring KV-cache memory management, branching prefix sharing, and token-sampling loops.</p></div>
+        <div class="ns-diagram" aria-labelledby="slr-flow-title">
+          <div class="ns-map-head">
+            <h2 class="ns-map-title" id="slr-flow-title">One new word, four stages</h2>
+            <p class="ns-map-caption">Every generated token runs this loop. The cache in stage 2 is what keeps it from slowing down as the chat grows.</p>
+          </div>
+          <ol class="ns-flow">
+            <li class="ns-flow-step">
+              <strong>1. Prompt Tokens</strong>
+              <span>The text is split into tokens, small word pieces, each mapped to a row of numbers.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>2. Prefill &amp; KV Cache Pages</strong>
+              <span>Each token’s key and value rows are computed once and saved in fixed-size memory pages.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>3. Int4 Dequantize + Matrix-Vector Step</strong>
+              <span>Four-bit weights are unpacked on the fly and multiplied against the newest token’s numbers.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>4. Sampler &amp; Next Token</strong>
+              <span>Scores become probabilities, one token is chosen, and it loops back to stage 2.</span>
+            </li>
+          </ol>
+        </div>
+        <nav class="ns-toc-box" aria-label="Table of contents">
+          <div class="ns-toc-head"><h2 class="ns-toc-title">Contents</h2><span class="ns-toc-meta">8 chapters</span></div>
+          <ol class="ns-toc-list">
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/small-llm-runtime/index.html"><span class="ns-toc-num">1.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Same count, different rows</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/small-llm-runtime/index.html"><span class="ns-toc-num">2.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Two huge scores</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/small-llm-runtime/index.html"><span class="ns-toc-num">3.</span><span class="ns-toc-body"><span class="ns-toc-chapter">A scale-only operation</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/small-llm-runtime/index.html"><span class="ns-toc-num">4.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Two prompts, one changed suffix</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/small-llm-runtime/index.html"><span class="ns-toc-num">5.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Two branches, one saved prefix</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/small-llm-runtime/index.html"><span class="ns-toc-num">6.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Two tied token scores</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/small-llm-runtime/index.html"><span class="ns-toc-num">7.</span><span class="ns-toc-body"><span class="ns-toc-chapter">One slot left</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/small-llm-runtime/index.html"><span class="ns-toc-num">8.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Two replies, one saved prefix</span></span></a></li>
+          </ol>
+        </nav>
+        <div class="ns-quick-jumps">
+          <a class="ns-jump-btn ns-jump-primary" href="courses/small-llm-runtime/index.html">Open Interactive Course (8 Chapters) →</a>
+          <a class="ns-jump-btn" href="#agent-track">5-Rung Coding-Agent Track ↓</a>
+        </div>
+        <div class="ns-colab-note">
+          <p class="ns-colab-copy"><strong>Optional Python &amp; GPU Notebook</strong> — Measure KV-cache speedups, 4-bit model-number packing, shared memory pages, and draft-ahead word checking on real multi-dimensional number arrays (tensors) in Google Colab (optional free graphics chip (GPU) or local CPU, zero setup, auto-releases Colab session when done).</p>
+          <p class="ns-colab-actions">
+            <a class="ns-colab-link" href="https://colab.research.google.com/github/itsHabib/free-to-learn/blob/f1a8b54a5a0ff2e1bf088045b9ab9c3d03f51fee/colab/small-llm-runtime/small_llm_runtime_gpu_lab.ipynb" target="_blank" rel="noreferrer noopener" title="Opens online">Open in Google Colab ↗</a>
+            <a class="ns-colab-dl" href="courses/small-llm-runtime/small-llm-runtime-colab.ipynb" download="">Download .ipynb</a>
+          </p>
+        </div>
+      </section><!-- /ns-front-door -->
+  <header class="landing-head">
+    <p class="kicker">Free to Learn · free course · five experiments</p>
+    <h1>Why chatbots slow down</h1>
+    <p class="lede">A chatbot writes one word at a time, so a long chat keeps you waiting. Predict why, then run the fix.</p>
+  </header>
+  <div class="ns-worked-walkthrough" aria-labelledby="slr-walkthrough-title">
+    <h2 id="slr-walkthrough-title">Worked trace: writing the sixth token</h2>
+    <p>The chat so far is five tokens: “The cat sat on the.” At position five (“the”), the model attends across positions one through five to sample token six (“mat”); then on the next step, once token six is appended at position six to predict token seven, token six must compare itself against all six positions using each token’s <strong>key</strong> (what that token offers to be matched on) and <strong>value</strong> (what it contributes once matched).</p>
+    <ol class="ns-worked-steps">
+      <li><strong>Without a cache.</strong> At each step the runtime throws away its earlier work: across positions one through six it recomputes key and value rows from position one every time (1 row on step one, 2 on step two, up to 6 rows once token six is in place). Writing six tokens costs one plus two plus three, up to six: twenty-one row computations, and the bill grows with the square of the chat length.</li>
+      <li><strong>With a KV cache.</strong> Earlier positions already have their key and value rows saved. When token six enters at position six, the runtime computes key and value rows for that one newest position only, appends them to the five cached rows, and attends across all six. Six tokens cost six row computations, one per token, however long the chat gets.</li>
+      <li><strong>Where int4 enters.</strong> Computing that one new row still multiplies by every weight in the layer. Stored as four-bit slots, those weights take a quarter of the memory of 16-bit numbers, so each step pulls far fewer bytes across RAM. Each slot is centered before use: subtract 8, so slot 8 means exactly zero.</li>
+    </ol>
+    <p>The cache removes repeated work; int4 shrinks the work that remains. Step 1 below lets you watch the first effect grow as you lengthen the chat.</p>
+  </div>
+  <section class="studio" id="studio" tabindex="-1" aria-labelledby="studio-title">
+    <h2 id="studio-title" class="visually-hidden">Five experiments</h2>
+    <div class="rung-tabs" role="tablist" aria-label="Experiments">
+      <button type="button" role="tab" id="tab-1" aria-controls="rung-1" aria-selected="true"><span class="tab-step">Step 1</span> Notes</button>
+      <button type="button" role="tab" id="tab-2" aria-controls="rung-2" aria-selected="false" tabindex="-1"><span class="tab-step">Step 2</span> Shelves</button>
+      <button type="button" role="tab" id="tab-3" aria-controls="rung-3" aria-selected="false" tabindex="-1"><span class="tab-step">Step 3</span> Packing</button>
+      <button type="button" role="tab" id="tab-4" aria-controls="rung-4" aria-selected="false" tabindex="-1"><span class="tab-step">Step 4</span> Pages</button>
+      <button type="button" role="tab" id="tab-5" aria-controls="rung-5" aria-selected="false" tabindex="-1"><span class="tab-step">Step 5</span> Drafts</button>
+    </div>
+
+    <article class="rung" id="rung-1" role="tabpanel" aria-labelledby="tab-1">
+      <p class="stakes">To pick each new word, the chatbot looks back over the whole chat. Without notes, it re-reads every word so far in full, each time. The fix: save a small <strong>bookmark note</strong> for each finished word. Later words just glance at the notes.</p>
+      <div class="predict" data-answer="b">
+        <p class="question">Double the chat length. Without notes, how does the total full reading change?</p>
+        <div class="choices"><button type="button" data-choice="a">About the same</button><button type="button" data-choice="b">About four times</button><button type="button" data-choice="c">About twice</button></div>
+        <p class="verdict" aria-live="polite">Choose an answer to unlock the experiment.</p>
+      </div>
+      <div class="poke">
+        <label for="r1-length">Words in the chat <output id="r1-length-out" for="r1-length">12</output></label>
+        <input id="r1-length" type="range" min="4" max="48" value="12" disabled="">
+        <div class="poke-row"><label class="toggle"><input id="r1-notes" type="checkbox" disabled=""> Save bookmark notes</label><button type="button" class="run" id="r1-run" disabled="">Run</button></div>
+      </div>
+      <figure class="diagram"><svg id="r1-svg" viewBox="0 0 480 300" role="img" aria-label="Diagram appears after you run the experiment."></svg>
+        <figcaption><div class="grid-key"><span><b aria-hidden="true">■</b> Dark square = full read</span><span><b aria-hidden="true">□</b> Light square = quick note glance</span></div>
+          <p id="r1-out" class="readout" aria-live="polite">Each row is one new word. The first row reads one word, the next reads two, and the rows keep growing.</p></figcaption></figure>
+    </article>
+
+    <article class="rung" id="rung-2" role="tabpanel" aria-labelledby="tab-2" hidden="">
+      <p class="stakes">A server has room for 12 bookmark notes. Each chat has one note so far, yet the server reserves a four-space shelf for every chat. Chats A, B and C take all 12 spaces. Chat D needs a shelf too.</p>
+      <div class="predict" data-answer="b">
+        <p class="question">If each chat gets a two-space shelf instead, what happens to Chat D?</p>
+        <div class="choices"><button type="button" data-choice="a">It still has to wait</button><button type="button" data-choice="b">It fits with its note intact</button><button type="button" data-choice="c">It erases another chat’s note</button></div>
+        <p class="verdict" aria-live="polite">Choose an answer to unlock the experiment.</p>
+      </div>
+      <div class="poke">
+        <div class="poke-row"><label class="toggle"><input id="r2-trim" type="checkbox" disabled=""> Trim shelves to two spaces</label><button type="button" class="run" id="r2-run" disabled="">Run</button></div>
+      </div>
+      <figure class="diagram"><svg id="r2-svg" viewBox="0 0 480 280" role="img" aria-label="Diagram appears after you run the experiment."></svg>
+        <figcaption><div class="grid-key"><span><b aria-hidden="true">■</b> Saved note</span><span><b aria-hidden="true">□</b> Reserved, still empty</span></div>
+          <p id="r2-out" class="readout" aria-live="polite">All shelves come from the same 12 spaces. Run to see which chats fit.</p></figcaption></figure>
+    </article>
+
+    <article class="rung" id="rung-3" role="tabpanel" aria-labelledby="tab-3" hidden="">
+      <p class="stakes">The chatbot steers each word with learned numbers called <strong>weights</strong>. To save memory, it rounds each weight to the nearest tenth. Four switches give 16 slots (0 to 15). Under <strong>the center-shift rule</strong>, slot 8 means exact 0.0, so reading any slot subtracts 8 first (slot 7 becomes −0.1, one step down).</p>
+      <div class="predict" data-answer="a">
+        <p class="question">−0.1 is stored in slot 7. What does a reader get if it forgets the center-shift rule (and reads raw slot 7 without subtracting 8)?</p>
+        <div class="choices"><button type="button" data-choice="a">Seven steps up (+0.7)</button><button type="button" data-choice="b">One step up (+0.1)</button><button type="button" data-choice="c">Exact zero (0.0)</button></div>
+        <p class="verdict" aria-live="polite">Choose an answer to unlock the experiment.</p>
+      </div>
+      <div class="poke">
+        <label for="r3-weight">Weight to pack <output id="r3-weight-out" for="r3-weight">−0.10</output></label>
+        <input id="r3-weight" type="range" min="-80" max="70" value="-10" disabled="">
+        <p class="rule-plain">Read the slot in tenths. <span class="rule-line off" id="r3-line">First subtract 8.</span></p>
+        <div class="poke-row"><label class="toggle"><input id="r3-shift" type="checkbox" disabled=""> Apply center-shift rule: subtract 8 so slot 8 = 0.0</label><button type="button" class="run" id="r3-run" disabled="">Run</button></div>
+      </div>
+      <figure class="diagram"><svg id="r3-svg" viewBox="0 0 480 245" role="img" aria-label="Diagram appears after you run the experiment."></svg>
+        <figcaption id="r3-out" class="readout" aria-live="polite">Each step on the ruler is 0.1. Run to read the stored slot, then switch the rule on and off to compare.</figcaption></figure>
+    </article>
+
+    <article class="rung" id="rung-4" role="tabpanel" aria-labelledby="tab-4" hidden="">
+      <p class="stakes">All 50 chats start with the same rules: “Keep each answer short and clear.” Everyone reads one shared copy. A memory <strong>page</strong> holds four words, so the rules fill page 1 and half of page 2. A chat borrows a page only when it needs room.</p>
+      <div class="predict" data-answer="b">
+        <p class="question">One reply’s first word lands in the empty half of shared page 2. What must happen?</p>
+        <div class="choices"><button type="button" data-choice="a">Write into the shared page</button><button type="button" data-choice="b">Copy the page, then write</button><button type="button" data-choice="c">Refuse the new word</button></div>
+        <p class="verdict" aria-live="polite">Choose an answer to unlock the experiment.</p>
+      </div>
+      <div class="poke">
+        <div class="poke-pair">
+          <label for="r4-users">Chats sharing <output id="r4-users-out" for="r4-users">50</output></label>
+          <label for="r4-reply">Reply words <output id="r4-reply-out" for="r4-reply">5</output></label>
+          <input id="r4-users" type="range" min="1" max="50" value="50" disabled="">
+          <input id="r4-reply" type="range" min="0" max="16" value="5" disabled="">
+        </div>
+        <div class="poke-row"><label class="toggle"><input id="r4-copy" type="checkbox" disabled=""> Copy before writing</label><button type="button" class="run" id="r4-run" disabled="">Run</button></div>
+      </div>
+      <figure class="diagram"><svg id="r4-svg" viewBox="0 0 480 300" role="img" aria-label="Diagram appears after you run the experiment."></svg>
+        <figcaption id="r4-out" class="readout" aria-live="polite">Shared page 1 holds “Keep each answer short.” Shared page 2 holds “and clear” and has two empty spaces.</figcaption></figure>
+    </article>
+
+    <article class="rung" id="rung-5" role="tabpanel" aria-labelledby="tab-5" hidden="">
+      <p class="stakes">A big chatbot has written “Once upon a.” It needs one slow pass per word. A <strong>tiny sprinter</strong> drafts four words ahead: “time in a quiet.” The big chatbot checks all four in one sweep. It keeps the guesses before its first disagreement, then adds its own correction.</p>
+      <div class="predict" data-answer="b">
+        <p class="question">The big chatbot agrees on “time in a” and picks “busy” next. What does this sweep add?</p>
+        <div class="choices"><button type="button" data-choice="a">time in a</button><button type="button" data-choice="b">time in a busy</button><button type="button" data-choice="c">time in a quiet busy</button></div>
+        <p class="verdict" aria-live="polite">Choose an answer to unlock the experiment.</p>
+      </div>
+      <div class="poke">
+        <div class="poke-row"><label class="toggle"><input id="r5-early" type="checkbox" disabled=""> Miss earlier: guess “on” second</label><button type="button" class="run" id="r5-run" disabled="">Run</button></div>
+      </div>
+      <figure class="diagram"><svg id="r5-svg" viewBox="0 0 480 270" role="img" aria-label="Diagram appears after you run the experiment."></svg>
+        <figcaption id="r5-out" class="readout" aria-live="polite">Run the sweep to see which words reach the waiting chat.</figcaption></figure>
+    </article>
+  </section>
+
+  <footer class="landing-foot">
+    <p class="landing-next">Next: <a href="courses/small-llm-runtime/stage.html">open the full studio and follow one word into memory in 3D</a>, then <a href="courses/small-llm-runtime/index.html">start Lesson 1</a>.</p>
+        <section class="agent-track-card" id="agent-track" aria-labelledby="agent-track-title">
+      <p class="agent-track-eyebrow">Three Ways In · Layer 3 of 3 · ftl v0.3.0 BYO-Agent CLI + Node.js 22+</p>
+      <h2 id="agent-track-title">Build With Your Coding Agent — 5 Rungs + Planted Traps</h2>
+      <nav class="three-ways-strip" aria-label="Three ways into this course">
+        <a href="#tab-1">1 · 5-Step Runtime Studio</a>
+        <a href="courses/small-llm-runtime/index.html">2 · 8-Unit Runtime Lab</a>
+        <span class="three-ways-active">3 · 5-Rung Agent Track</span>
+      </nav>
+      <p class="agent-track-lead">Build the serving engine of a modern language-model runtime with your coding agent across five rungs: numerically stable causal attention, RoPE-offset KV caching, Grouped-Query Attention + signed INT4 weight unpacking, copy-on-write paged KV blocks, and continuous batching + exact speculative decoding. Each rung gives you an architect prompt for Claude Code, Codex, or Cursor, a planted bug that unguided agents write, and a deterministic test suite that catches it.</p>
+      <ol class="agent-track-rungs">
+        <li><strong>Causal scaled attention:</strong> Max-shifted softmax and <code>1/sqrt(d_k)</code> causal masking <span class="agent-track-trap">— Planted trap: Masking future positions with <code>0</code> instead of <code>-Infinity</code> before <code>exp</code>, leaking future probability mass.</span></li>
+        <li><strong>KV cache &amp; RoPE offset:</strong> Incremental single-token decode matching full-prefix logits to <code>1e-9</code> <span class="agent-track-trap">— Planted trap: Rotating cached decode query/key at position <code>0</code> instead of the cached sequence offset.</span></li>
+        <li><strong>GQA &amp; INT4 unpacking:</strong> Grouped-Query head sharing and two's-complement 4-bit weight dequantization <span class="agent-track-trap">— Planted trap: Skipping sign extension on 4-bit nibbles (<code>0..15</code> instead of <code>-8..7</code>) or mis-mapping KV head groups.</span></li>
+        <li><strong>Paged KV copy-on-write:</strong> Fixed-slot block table sharing system-prompt pages across forked beams <span class="agent-track-trap">— Planted trap: Mutating a shared reference-counted tail block in place during <code>append</code> and corrupting sibling beams.</span></li>
+        <li><strong>Speculative decoding:</strong> Continuous batching scheduler plus lossless draft-and-verify rejection sampling <span class="agent-track-trap">— Planted trap: Sampling directly from <code>p</code> instead of normalized <code>max(0, p - q)</code> on draft rejection, biasing output.</span></li>
+      </ol>
+      
+      <details class="agent-track-zip-steps"><summary>Or run the standalone 5-rung Node.js suite from the project ZIP</summary><pre class="agent-track-cmd"><code>unzip agent-track.zip &amp;&amp; cd small-llm-runtime/agent-track
+node --test test/*.test.mjs
+mkdir -p work
+AGENT_TRACK_IMPL=work node --test test/rung-01.test.mjs</code></pre></details>
+      <p class="agent-track-actions">
+        
+        <a class="agent-track-btn agent-track-btn-primary" href="courses/small-llm-runtime/agent-track.zip" download="">Download 5-Rung Agent Track (agent-track.zip)</a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/small-llm-runtime/AGENT-TRACK.md" rel="noreferrer noopener" title="Opens online">Read AGENT-TRACK.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/small-llm-runtime/agent-track/README.md" rel="noreferrer noopener" title="Opens online">Open agent-track/README.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+      </p>
+    </section>
+    <details class="deeper">
+      <summary>Go deeper: build your own small text generator (8 units, for programmers)</summary>
+      <h2>Build a small language-model runtime</h2>
+      <p>A <strong>runtime</strong> is the program that runs a chatbot’s word-choosing brain, called the <strong>model</strong>. In this course you write one in JavaScript, starting with <a href="courses/small-llm-runtime/stage.html#lesson-01">a check on its number tables</a>.</p>
+      <section class="course-at-glance" aria-label="Course at a glance"><dl>
+    <div><dt>What you’ll learn</dt><dd>Model loading, causal attention and saving earlier tokens’ keys and values in a key-value (KV) cache. Use these saved numbers to generate the next token.</dd></div>
+    <div><dt>Your project</dt><dd>Your own decoder, streaming generator and investigation of a cache discrepancy.</dd></div>
+    <div><dt>How you’ll work</dt><dd>Run the supplied Node.js project on your central processing unit (CPU). You can work offline without a graphics processing unit (GPU) or a key for a remote application programming interface (API).</dd></div>
+  </dl></section>
+      <div class="deeper-body"><section><h2>What you’ll build</h2><ul><li>Validate a model and tokenizer, then implement stable numerical operations and decoder blocks.</li><li>Add causal attention, rotary positions and cached decoding that agrees with full-prefix computation.</li><li>Repair a branching KV-cache ring collision, deliver a local streaming generator and investigate unfamiliar cache corruption.</li></ul><h2>Before you start</h2><p>You should be able to use JavaScript arrays, functions, objects and ECMAScript (ES) modules, the files that share functions with <code>import</code> and <code>export</code>. You should also be able to multiply matrices and check their dimensions. A complete numerical backend is supplied, so the tensor course is optional.</p><p>Node.js 22+ is advertised; Node 26.5.1 was tested. Minimum-version support remains unqualified. No GPU, model download, package installation, API key or inference bill.</p><p class="overview-note">The first exercises use a tiny model file with untrained weights, the stored numeric parameters used to calculate each prediction. The final project adapts your own runtime to the bundled trained Stories260K profile; see TRAINED.md in the course folder. These are bounded CPU experiments, not a production language service.</p></section>
+      <section><h2>Keep trained project dependencies together</h2><p>Write the lesson 08 generator for the small untrained model in <code>work/project.mjs</code>. The trained-model generator belongs in <code>work/trained-project.mjs</code>. It can import the earlier file as <code>./project.mjs</code>. The trained checks and project export preserve that sibling file when present.</p></section><section class="terminal-release"><h2>Clone and start the terminal project</h2><p>Use the already-installed tools listed above. Clone the learner source, enter this course directory and run its first check:</p><pre class="project-commands"><code>git clone https://github.com/itsHabib/free-to-learn.git
+cd free-to-learn
+git checkout eddb03d042089bb317728773b6702850c8a1d399
+cd courses/small-llm-runtime
+node lab.mjs start work
+node lab.mjs check 01 work --help-used none</code></pre><p>Implement work/runtime.mjs through the pocket checks, then work/trained.mjs and your own work/trained-project.mjs using TRAINED.md. The trained assets are bundled. Finish the generator/cache investigation and check all and trained before exporting to a fresh ZIP.</p><p>The unfinished starter should fail with a named diagnostic. Implement your own code; supplied worked/prerequisite layers are labelled assistance. Preserve first attempts and declare actual help.</p><p class="overview-note">Terminal CPU implementation, trained generation and standalone export/replay. No server, GPU, paid inference service or extra model download is required for this route.</p><p><a href="https://github.com/itsHabib/free-to-learn/tree/eddb03d042089bb317728773b6702850c8a1d399/courses/small-llm-runtime" rel="noreferrer noopener" title="Opens online">Browse the pinned learner source <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a> · <a href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/LICENSE.md" rel="noreferrer noopener" title="Opens online">Reuse terms and attribution <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></p><p>Browser-only material in the course keeps its own stated limitations.</p></section></div>
+    </details>
+    <section class="ns-guide-questions" aria-labelledby="slr-guide-heading">
+      <h2 id="slr-guide-heading">Engineering guide questions</h2>
+      <p class="ns-guide-intro">Answer each one before you open it. Every term here was taught above.</p>
+      <ul class="ns-guide-list">
+        <li>
+          <details class="ns-guide-item">
+            <summary class="ns-guide-q">Why does a runtime without a <code>KV cache</code> slow down more and more as the chat grows, instead of staying at a steady pace?</summary>
+            <div class="ns-guide-a"><p>Every new token recomputes key and value rows for every earlier token. Token six redoes six rows, token sixty redoes sixty, so the work per token keeps climbing and the total grows with the square of the length. The cache saves each row once, so each new token adds one row of work and only reads the rest.</p></div>
+          </details>
+        </li>
+        <li>
+          <details class="ns-guide-item">
+            <summary class="ns-guide-q">If the cache already removes repeated work, why does a laptop runtime still need <code>int4</code> weights?</summary>
+            <div class="ns-guide-a"><p>The cache removes recomputation of past tokens, but every new token still multiplies through every weight in the model. On a laptop that step is limited by how many bytes RAM can deliver per second. Four-bit weights are a quarter the size of 16-bit ones, so the model fits in memory and each step moves far fewer bytes.</p></div>
+          </details>
+        </li>
+        <li>
+          <details class="ns-guide-item">
+            <summary class="ns-guide-q">Why does unsigned four-bit weight packing center <code>slot 8</code> at zero before multiplying, and why can an off-by-center unpacking bug slip past a quick glance at chat output?</summary>
+            <div class="ns-guide-a"><p>Four unsigned bits only count from 0 to 15, whereas neural-network weights sit symmetrically on both sides of zero. Subtracting the center offset maps <code>slot 8</code> to exact zero so negative and positive weights share the range evenly; if unpacking omits that shift, every weight drifts positively without crashing the process, which is why runtimes verify unpacked tensors against reference values instead of eyeballing text.</p></div>
+          </details>
+        </li>
+        <li>
+          <details class="ns-guide-item">
+            <summary class="ns-guide-q">Why must future positions be masked with <code>-Infinity</code> rather than zero before the softmax turns scores into probabilities?</summary>
+            <div class="ns-guide-a"><p>Softmax exponentiates each score, and the exponential of zero is one, not nothing. A zero mask would hand future tokens real probability, letting the model peek at words it has not written yet. The exponential of negative infinity is exactly zero, so masked positions get no weight and cached decoding matches the full-prefix result.</p></div>
+          </details>
+        </li>
+      </ul>
+    </section>
+    <p class="foot-links"><a href="index.html#courses">All Free to Learn courses</a></p>
+  </footer>
+</main>
+
+  
+
+
+<section class="shelf-files" id="included-files" tabindex="-1" aria-label="Included files">
+    <h2>Files for this course</h2>
+    <ul><li><a href="courses/small-llm-runtime/agent-track.zip" download="">agent-track.zip</a></li><li><a href="courses/small-llm-runtime/small-llm-runtime-colab.ipynb" download="">small-llm-runtime-colab.ipynb</a></li><li><a href="courses/small-llm-runtime/small-llm-runtime.zip" download="">small-llm-runtime.zip</a></li></ul>
+    </section><div class="shelf-end"><a href="index.html#small-llm-runtime">← Course library</a><a href="../index.html">School home</a></div></body></html>

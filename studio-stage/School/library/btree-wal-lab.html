@@ -1,0 +1,277 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Learn from zero how Postgres and SQLite store rows in sorted 4 KB pages, why pulling the power cord scrambles files, and how a crash log heals every byte.">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>B+Tree Storage Engine &amp; WAL Crash Lab — Free to Learn</title>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="courses/btree-wal-lab/style.css">
+  <link rel="stylesheet" href="courses/btree-wal-lab/studio.css">
+  <link rel="stylesheet" href="courses/agent-track-card.css">
+  
+  <link rel="stylesheet" href="courses/course-front-door.css">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="./library.css"></head>
+<body data-ftl-course="btree-wal-lab"><nav class="shelf" aria-label="School">
+    <a class="shelf-home" href="../index.html"><img width="31" height="31" src="mark.svg" alt="">Free to Learn</a>
+    <a href="#included-files">Files ↓</a><a href="index.html#btree-wal-lab">← Course library</a></nav>
+  <a class="skip" href="#studio">Skip to the crash studio</a>
+  
+      <section class="ns-front-door ns-standalone-front" id="course-front-door" aria-label="Course overview and contents">
+        <p class="ns-eyebrow">9 Chapters · Free &amp; Open Source</p>
+        <h1 class="ns-book-title">Can your database survive a crash?</h1>
+        <div class="course-offer" data-course-overview="">
+          <div><span>Free interactive course · In your browser</span><strong>Cut power to a simulated database and predict which rows a search will find after restart.</strong></div>
+          <a data-course-start="" href="courses/btree-wal-lab/index.html#studio">Open the crash lab <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="ns-pitch">Pull the power cord out of a server halfway through saving a customer’s order, then ask what the database finds on disk when it wakes up. A B+Tree is a sorted index stored in 4 KB pages, and splitting a full page means rewriting three of them: the left half, the right half, and the parent that points to both. Overwrite those pages in place and a cut between writes leaves a half-split index with rows nobody can reach. SQLite and PostgreSQL avoid that by first appending a small receipt to a Write-Ahead Log (WAL), a file that only grows at its end, so one sequential write makes the change durable. Every page also records a page LSN, the number of the last receipt it has absorbed, so ARIES recovery, the replay-then-undo restart algorithm, can compare numbers and repair exactly what is missing. You get crash safety and cheap splits together.</p>
+        <div class="ns-aside"><p class="ns-section-kicker">What you’ll build</p><p>Slotted B+Tree leaf &amp; internal page splits, range-scan cursors, Write-Ahead Log records with CRC checksums, and ARIES-style redo/undo crash recovery.</p></div>
+        <div class="ns-diagram" aria-labelledby="btree-flow-heading">
+          <div class="ns-map-head">
+            <h3 class="ns-map-title" id="btree-flow-heading">Inside the Storage Engine</h3>
+            <p class="ns-map-caption">Every write travels through four stages, and the log always moves first.</p>
+          </div>
+          <ol class="ns-flow">
+            <li class="ns-flow-step">
+              <strong>1. Write Transaction</strong>
+              <span>A client asks to insert, update, or delete a row.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>2. Sequential WAL Frame</strong>
+              <span>One appended receipt with a <code>CRC32</code> checksum, then <code>fsync</code> forces it onto the physical disk.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>3. Buffer-Pool Split</strong>
+              <span>The B+Tree page splits in fast memory and its <code>pageLSN</code> moves up to the receipt number.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>4. Checkpoint &amp; Crash Replay</strong>
+              <span>Restart redoes what disk pages missed and undoes unfinished transactions.</span>
+            </li>
+          </ol>
+          <p class="ns-flow-caption">
+            The log is the only file the engine must flush before answering the client; data pages can reach disk later, in any order, and recovery repairs the gap.
+          </p>
+        </div>
+        <nav class="ns-toc-box" aria-label="Table of contents">
+          <div class="ns-toc-head"><h2 class="ns-toc-title">Contents</h2><span class="ns-toc-meta">9 chapters</span></div>
+          <ol class="ns-toc-list">
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/btree-wal-lab/index.html"><span class="ns-toc-num">1.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Why write() returning 0 lies on power loss</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/btree-wal-lab/index.html"><span class="ns-toc-num">2.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Slotted pages: where 4 KB go</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/btree-wal-lab/index.html"><span class="ns-toc-num">3.</span><span class="ns-toc-body"><span class="ns-toc-chapter">B+Tree search and leaf splits</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/btree-wal-lab/index.html"><span class="ns-toc-num">4.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Write-ahead logging: the one rule</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/btree-wal-lab/index.html"><span class="ns-toc-num">5.</span><span class="ns-toc-body"><span class="ns-toc-chapter">fsync and the OS page cache</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/btree-wal-lab/index.html"><span class="ns-toc-num">6.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Checkpoints and cutting the log</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/btree-wal-lab/index.html"><span class="ns-toc-num">7.</span><span class="ns-toc-body"><span class="ns-toc-chapter">ARIES analysis and redo: repeat history</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/btree-wal-lab/index.html"><span class="ns-toc-num">8.</span><span class="ns-toc-body"><span class="ns-toc-chapter">ARIES undo and compensation records</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/btree-wal-lab/index.html"><span class="ns-toc-num">9.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Crash lab: two transactions, a torn page, full recovery</span></span></a></li>
+          </ol>
+        </nav>
+        <div class="ns-quick-jumps">
+          <a class="ns-jump-btn ns-jump-primary" href="courses/btree-wal-lab/index.html">Open Interactive Course (9 Chapters) →</a>
+          <a class="ns-jump-btn" href="#agent-track">5-Rung Coding-Agent Track ↓</a>
+        </div>
+      </section><!-- /ns-front-door -->
+  <main id="main">
+    <div class="ns-worked-walkthrough" id="worked-walkthrough">
+      <h2>Worked example: power dies in the middle of a split</h2>
+      <p>Read this once before you touch the crash studio. A leaf page <code>P7</code> holds order keys 105, 110, 115, 120, 125 and 130, and its on-disk <code>pageLSN</code> is 12. Transaction <code>T9</code> now inserts key <code>118</code>, which does not fit.</p>
+      <ol class="ns-worked-steps">
+        <li>The engine appends one WAL frame at <code>LSN 18</code>: “insert 118, split P7 into 105–118 and 120–130”. The frame carries a <code>CRC32</code> checksum, and <code>fsync</code> pushes it past the operating system’s cache onto the physical disk.</li>
+        <li>The split happens only in the buffer pool, the fast memory copy of pages. The in-memory <code>P7</code> now says <code>pageLSN 18</code>, but nothing has been written to the data file yet.</li>
+        <li>The power dies. On disk, <code>P7</code> is still the old page with <code>pageLSN 12</code> and the parent knows nothing about a second leaf.</li>
+        <li>On restart, recovery scans the log, validates the <code>CRC32</code> of the frame at <code>LSN 18</code>, and finds the page it touched. It compares <code>pageLSN 12 &lt; LSN 18</code>: the page missed this change, so recovery replays the split and sets <code>pageLSN</code> to 18.</li>
+        <li>Running recovery twice is harmless. The second pass sees <code>pageLSN 18</code>, which is not below <code>LSN 18</code>, and skips the frame. If <code>T9</code> never reached its commit record, the undo phase would remove key 118 and log that undo.</li>
+      </ol>
+    </div>
+    <section class="studio" id="studio" aria-labelledby="studio-title">
+      <p class="eyebrow">5-step crash studio</p>
+      <h1 id="studio-title">Pull the plug on a database</h1>
+      <p>A <strong>B+Tree</strong> is an even-height guide tree of linked data pages where every search takes the same few steps; a <strong>Write-Ahead Log (WAL)</strong> is a receipt journal that only grows at the end.</p>
+      <p>A page holds rows on disk. A receipt records a change so the database can finish or undo it after a crash. Keep or remove a safety line, guess what survives, then pull the plug.</p>
+      <section class="rung" id="rung-1" aria-labelledby="rung-1-title" data-rung="1">
+        <h3 id="rung-1-title">Step 1 · Split Crash</h3>
+        <p class="pairs">Pairs with Short 1</p>
+        <p>A full page holds eight rows numbered by tens (10, 20, 30, 40, 50, 60, 70, 80). The last four move to a new page. Searches start at the parent page, which needs a link to the new page. The power dies before the link reaches disk. Saving a split receipt in the receipt journal first lets restart finish that link.</p>
+        <pre class="logic"><code><span class="toggle-line">journal.save(splitReceipt)</span>
+write(rightPage)   // 50..80
+write(leftPage)    // 10..40
+write(parentPointer) // power dies</code></pre>
+        <label class="switch"><input type="checkbox" data-switch="" checked=""> Keep the journal line</label>
+        <div class="predict predict-card" role="radiogroup" aria-labelledby="p1-q">
+          <h4 class="predict-q" id="p1-q">Predict: after restart, which rows can a search reach?</h4>
+          <label><input type="radio" name="p1" value="all"> All eight</label>
+          <label><input type="radio" name="p1" value="half"> Only 10 to 40</label>
+          <label><input type="radio" name="p1" value="none"> None</label>
+        </div>
+        <button type="button" class="classic-button" data-run="" disabled="">Pull the plug</button>
+        <div class="outcome" data-outcome="" aria-live="polite" hidden=""></div>
+      </section>
+
+      <section class="rung" id="rung-2" aria-labelledby="rung-2-title" data-rung="2">
+        <h3 id="rung-2-title">Step 2 · Journal First</h3>
+        <p class="pairs">Pairs with Short 2</p>
+        <p>The balance changes from 100 to 150. The page write tears halfway through, leaving an unreadable balance on disk. Calling <code>journal.flush()</code> forces the receipt out of fast memory onto physical disk.</p>
+        <pre class="logic"><code><span class="toggle-line">journal.append("set balance 150")</span>
+<span class="toggle-line">journal.flush()</span>
+page.write("balance 150") // tears</code></pre>
+        <label class="switch"><input type="checkbox" data-switch="" checked=""> Keep the two journal lines</label>
+        <div class="predict predict-card" role="radiogroup" aria-labelledby="p2-q">
+          <h4 class="predict-q" id="p2-q">Predict: what does the page say after recovery?</h4>
+          <label><input type="radio" name="p2" value="150"> balance 150</label>
+          <label><input type="radio" name="p2" value="100"> balance 100</label>
+          <label><input type="radio" name="p2" value="torn"> Garbage</label>
+        </div>
+        <button type="button" class="classic-button" data-run="" disabled="">Pull the plug</button>
+        <div class="outcome" data-outcome="" aria-live="polite" hidden=""></div>
+      </section>
+
+      <section class="rung" id="rung-3" aria-labelledby="rung-3-title" data-rung="3">
+        <h3 id="rung-3-title">Step 3 · Numbered Slots</h3>
+        <p class="pairs">Pairs with Short 3</p>
+        <p>Rows A, B, C and D start in places 1, 2, 3 and 4 at the bottom of a page. Numbered slots at the top point to those places. Deleting B leaves a hole, so the page packs A, C and D together. Each <code>rowNumber</code> stays fixed (1, 2, 3 and 4 for A through D), while <code>bottomSpot</code> counts the new places from 1.</p>
+        <pre class="logic"><code>removeRow(2)
+for (let rowNumber of [1, 3, 4]) {
+  move(rowNumber, bottomSpot)
+  <span class="toggle-line">slot[rowNumber] = bottomSpot</span>
+  bottomSpot = bottomSpot + 1
+}</code></pre>
+        <label class="switch"><input type="checkbox" data-switch="" checked=""> Keep the slot update</label>
+        <div class="predict predict-card" role="radiogroup" aria-labelledby="p3-q">
+          <h4 class="predict-q" id="p3-q">Predict: what does reading row C return?</h4>
+          <label><input type="radio" name="p3" value="C"> C</label>
+          <label><input type="radio" name="p3" value="D"> D</label>
+          <label><input type="radio" name="p3" value="empty"> Nothing</label>
+        </div>
+        <button type="button" class="classic-button" data-run="" disabled="">Pack the page</button>
+        <div class="outcome" data-outcome="" aria-live="polite" hidden=""></div>
+      </section>
+
+      <section class="rung" id="rung-4" aria-labelledby="rung-4-title" data-rung="4">
+        <h3 id="rung-4-title">Step 4 · Replay &amp; Erase</h3>
+        <p class="pairs">Pairs with Short 4</p>
+        <p>A and B both start at 100. A got +10 from a transfer that finished. B got +5 from a transfer that never finished, so recovery must erase it. Recovery first replays every receipt, then erases B's +5. The power dies again just after it erases.</p>
+        <pre class="logic"><code>replayEveryReceipt()
+for (const step of unfinished) {
+  step.reverse()
+  <span class="toggle-line">journal.append(undone(step))</span>
+}</code></pre>
+        <label class="switch"><input type="checkbox" data-switch="" checked=""> Keep the "undone" receipt</label>
+        <div class="predict predict-card" role="radiogroup" aria-labelledby="p4-q">
+          <h4 class="predict-q" id="p4-q">Predict: what is B after the second recovery?</h4>
+          <label><input type="radio" name="p4" value="100"> 100</label>
+          <label><input type="radio" name="p4" value="95"> 95</label>
+          <label><input type="radio" name="p4" value="105"> 105</label>
+        </div>
+        <button type="button" class="classic-button" data-run="" disabled="">Crash twice</button>
+        <div class="outcome" data-outcome="" aria-live="polite" hidden=""></div>
+      </section>
+
+      <section class="rung" id="rung-5" aria-labelledby="rung-5-title" data-rung="5">
+        <h3 id="rung-5-title">Step 5 · Quick Checkpoint</h3>
+        <p class="pairs">Pairs with Short 5</p>
+        <p>Pages change in fast memory before reaching disk. Recovery replays receipts from a start point onward and skips everything before it. A background checkpoint writes a note, without pausing work: the oldest unsaved page's receipt, where the oldest unsaved memory page was first changed. Page P changed at receipt 3 and never reached disk. The checkpoint ran at receipt 5.</p>
+        <pre class="logic"><code>const note = lastCheckpoint()
+let start = note.checkpointReceipt
+<span class="toggle-line">start =
+  note.oldestUnsavedPageReceipt</span>
+replayFrom(start)</code></pre>
+        <label class="switch"><input type="checkbox" data-switch="" checked=""> Start at the oldest unsaved page's receipt</label>
+        <div class="predict predict-card" role="radiogroup" aria-labelledby="p5-q">
+          <h4 class="predict-q" id="p5-q">Predict: does page P keep its change?</h4>
+          <label><input type="radio" name="p5" value="yes"> Yes</label>
+          <label><input type="radio" name="p5" value="no"> No, it is lost</label>
+        </div>
+        <button type="button" class="classic-button" data-run="" disabled="">Crash and recover</button>
+        <div class="outcome" data-outcome="" aria-live="polite" hidden=""></div>
+      </section>
+    </section>
+    <section class="ns-guide-questions" id="guide-questions" aria-labelledby="btree-guide-heading">
+      <h2 id="btree-guide-heading">Four Engineering Guide Questions</h2>
+      <p class="ns-guide-intro">Everything you need was shown above: the worked example and the five crash steps. Try each answer in your head before you open it.</p>
+      <ol class="ns-guide-list">
+        <li>
+          <details class="ns-guide-item">
+            <summary class="ns-guide-q">Why must the WAL frame reach the disk before the B+Tree page does?</summary>
+            <div class="ns-guide-a"><p>If a half-written page landed first and the power failed, no receipt would exist to say what the page should contain, so restart could neither finish nor undo the change. Calling <code>fsync</code> on the log first guarantees a durable receipt exists before any data page changes on disk.</p></div>
+          </details>
+        </li>
+        <li>
+          <details class="ns-guide-item">
+            <summary class="ns-guide-q">Restart finds <code>pageLSN</code> 12 on disk and a valid frame at LSN 18. What does recovery do, and why is it safe to run twice?</summary>
+            <div class="ns-guide-a"><p>Because 12 is lower than 18, the page never absorbed that change, so recovery replays the split and stamps the page with 18. A second run sees 18 is not lower than 18 and skips the frame, so replay never applies a change twice.</p></div>
+          </details>
+        </li>
+        <li>
+          <details class="ns-guide-item">
+            <summary class="ns-guide-q">Why is appending to a log cheaper than overwriting the split pages in place?</summary>
+            <div class="ns-guide-a"><p>A split touches three scattered pages: left, right, and parent. Writing them in place means three random disk writes the client must wait for. The log needs one sequential append and one <code>fsync</code>, while the page writes happen later in the background, batched at a checkpoint.</p></div>
+          </details>
+        </li>
+        <li>
+          <details class="ns-guide-item">
+            <summary class="ns-guide-q">What does the <code>CRC32</code> on each WAL frame protect against, and what does recovery do when a checksum fails?</summary>
+            <div class="ns-guide-a"><p>A power cut can leave the last frame half-written. The checksum exposes that torn tail, so recovery stops replaying at the first frame that fails. Such a frame was never fully flushed, so the client was never told the transaction committed.</p></div>
+          </details>
+        </li>
+      </ol>
+    </section>
+    <p><a class="cta-btn" href="courses/btree-wal-lab/index.html">Start Lesson 1 · Saved, Then Lost →</a></p>
+    <section><h2>Local test &amp; source checkout</h2><pre class="project-commands"><code>git clone https://github.com/itsHabib/free-to-learn.git
+cd free-to-learn
+git switch --detach eddb03d042089bb317728773b6702850c8a1d399
+cd courses/btree-wal-lab
+node --test tests/btree-wal.test.mjs</code></pre><p><a href="https://github.com/itsHabib/free-to-learn/tree/eddb03d042089bb317728773b6702850c8a1d399/courses/btree-wal-lab" rel="noreferrer noopener" title="Opens online">Browse the pinned source on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a> · <a href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/LICENSE.md" rel="noreferrer noopener" title="Opens online">Reuse terms <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></p></section>
+    <p></p>
+      <section class="agent-track-card" id="agent-track" aria-labelledby="agent-track-title">
+      <p class="agent-track-eyebrow">Three Ways In · Layer 3 of 3 · ftl v0.3.0 BYO-Agent CLI + Node.js 22+</p>
+      <h2 id="agent-track-title">Build With Your Coding Agent — 5 Rungs + Planted Traps</h2>
+      <nav class="three-ways-strip" aria-label="Three ways into this course">
+        <a href="#studio">1 · 5-Step Crash Studio</a>
+        <a href="courses/btree-wal-lab/index.html">2 · 9 Interactive Lessons</a>
+        <span class="three-ways-active">3 · 5-Rung Agent Track</span>
+      </nav>
+      <p class="agent-track-lead">Build a crash-safe storage engine with your coding agent across five rungs: checksummed 4 KB slotted pages, B+Tree leaf/internal splits, steal/no-force write-ahead logging, ARIES undo with compensation log records, and fuzzy checkpoints. Each rung gives you an architect prompt for Claude Code, Codex, or Cursor, a planted bug that unguided agents write, and a deterministic test suite that catches it.</p>
+      <ol class="agent-track-rungs">
+        <li><strong>4 KB slotted page:</strong> Slotted page layout with free-space compaction and torn-write checksum <span class="agent-track-trap">— Planted trap: Trusting header length or missing mid-page torn writes without full-page checksum verification.</span></li>
+        <li><strong>B+Tree splits:</strong> Leaf copy-up splits and internal push-up splits <span class="agent-track-trap">— Planted trap: Using leaf copy-up logic for internal nodes so separator keys duplicate across levels.</span></li>
+        <li><strong>WAL &amp; buffer pool:</strong> Steal/no-force buffer eviction enforcing WAL-before-data <span class="agent-track-trap">— Planted trap: Evicting a dirty page to disk before flushing its log record up to pageLSN.</span></li>
+        <li><strong>Crash-safe recovery:</strong> ARIES redo and undo with Compensation Log Records (CLRs) <span class="agent-track-trap">— Planted trap: Undoing in place without writing CLRs so a second crash during recovery corrupts state.</span></li>
+        <li><strong>Fuzzy checkpoints:</strong> Active Transaction Table, Dirty Page Table, and min-recLSN redo scan <span class="agent-track-trap">— Planted trap: Starting redo at the checkpoint LSN instead of the oldest dirty page's recLSN.</span></li>
+      </ol>
+      
+      <details class="agent-track-zip-steps"><summary>Or run the standalone 5-rung Node.js suite from the project ZIP</summary><pre class="agent-track-cmd"><code>unzip agent-track.zip &amp;&amp; cd btree-wal-lab/agent-track
+node --test test/*.test.mjs
+mkdir -p work
+IMPL=work node --test test/rung-01.test.mjs</code></pre></details>
+      <p class="agent-track-actions">
+        
+        <a class="agent-track-btn agent-track-btn-primary" href="courses/btree-wal-lab/agent-track.zip" download="">Download 5-Rung Agent Track (agent-track.zip)</a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/btree-wal-lab/AGENT-TRACK.md" rel="noreferrer noopener" title="Opens online">Read AGENT-TRACK.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/btree-wal-lab/agent-track/README.md" rel="noreferrer noopener" title="Opens online">Open agent-track/README.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+      </p>
+    </section>
+  </main>
+  <noscript><p class="noscript">Turn on JavaScript to run the crash experiments.</p></noscript>
+  <script defer="" src="courses/btree-wal-lab/studio.js"></script>
+  
+  
+
+
+<section class="shelf-files" id="included-files" tabindex="-1" aria-label="Included files">
+    <h2>Files for this course</h2>
+    <ul><li><a href="courses/btree-wal-lab/agent-track.zip" download="">agent-track.zip</a></li></ul>
+    </section><div class="shelf-end"><a href="index.html#btree-wal-lab">← Course library</a><a href="../index.html">School home</a></div></body></html>

@@ -15,7 +15,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"time"
 
@@ -36,6 +35,9 @@ type Options struct {
 	Dir      string
 	StateDir string
 	Timeout  time.Duration
+	// Watch may request a particular course or case in an existing directory.
+	ExpectedSlug string
+	ExpectedCase string
 }
 
 type InvariantResult struct {
@@ -165,11 +167,12 @@ func Run(assets fs.FS, opts Options) (*Report, error) {
 		return nil, fmt.Errorf("resolve workspace %q: %w", dir, err)
 	}
 
+	const recovery = "Keep this folder. Use ftl jam for the same course and case in a new --dir, then copy only your solution.mjs into it."
 	metaPath := filepath.Join(absDir, jam.MetadataFilename)
 	metaBytes, _, err := readRegularFileNoSymlink(metaPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, fmt.Errorf("no %s found in %s (run `ftl jam <slug>` first to materialize a Practical Lab workspace)", jam.MetadataFilename, absDir)
+			return nil, fmt.Errorf("no %s found in %s. Check --dir. %s", jam.MetadataFilename, absDir, recovery)
 		}
 		return &Report{
 			Status:         "TAMPER_DETECTED",
@@ -177,13 +180,13 @@ func Run(assets fs.FS, opts Options) (*Report, error) {
 			TamperVerified: false,
 			Dir:            absDir,
 			DurationMs:     time.Since(start).Milliseconds(),
-			Message:        fmt.Sprintf("TAMPER_DETECTED: invalid %s (%v)", jam.MetadataFilename, err),
+			Message:        fmt.Sprintf("TAMPER_DETECTED: invalid %s (%v)\n%s", jam.MetadataFilename, err, recovery),
 		}, nil
 	}
 
 	var meta jam.WorkspaceMetadata
 	if err := json.Unmarshal(metaBytes, &meta); err != nil {
-		return nil, fmt.Errorf("invalid %s: %w", jam.MetadataFilename, err)
+		return nil, fmt.Errorf("invalid %s: %w. %s", metaPath, err, recovery)
 	}
 
 	rep := &Report{
@@ -196,13 +199,14 @@ func Run(assets fs.FS, opts Options) (*Report, error) {
 		ExpectedSHA256: strings.ToLower(strings.TrimSpace(meta.TestSHA256)),
 	}
 
+	hint := recovery
 	tamperFail := func(msg string) *Report {
 		rep.Passed = false
 		rep.Status = "TAMPER_DETECTED"
 		rep.ExitCode = ExitTamperDetected
 		rep.TamperVerified = false
 		rep.DurationMs = time.Since(start).Milliseconds()
-		rep.Message = "TAMPER_DETECTED: " + msg
+		rep.Message = "TAMPER_DETECTED: " + msg + "\n" + hint
 		return rep
 	}
 
@@ -221,6 +225,24 @@ func Run(assets fs.FS, opts Options) (*Report, error) {
 	if cErr != nil || !strings.EqualFold(canonCase.ID, strings.TrimSpace(meta.CaseID)) {
 		return tamperFail(fmt.Sprintf("%s references unknown case %q for %s", jam.MetadataFilename, meta.CaseID, pack.Slug)), nil
 	}
+	if opts.ExpectedSlug != "" && opts.ExpectedSlug != pack.Slug {
+		want, err := catalog.BySlug(assets, opts.ExpectedSlug)
+		if err != nil {
+			return nil, err
+		}
+		if want.Slug != pack.Slug {
+			return nil, fmt.Errorf("%s contains %s. Choose the %s workspace with --dir", absDir, pack.Slug, want.Slug)
+		}
+	}
+	if opts.ExpectedCase != "" {
+		want, _, err := catalog.ResolveCase(pack, opts.ExpectedCase)
+		if err != nil {
+			return nil, err
+		}
+		if want.ID != canonCase.ID {
+			return nil, fmt.Errorf("%s contains %s. Choose the %s workspace with --dir", absDir, canonCase.ID, want.ID)
+		}
+	}
 
 	canonicalTestBytes, embDigest, embErr := catalog.ReadEmbeddedTest(assets, pack.Slug, canonCase)
 	if embErr != nil {
@@ -236,6 +258,7 @@ func Run(assets fs.FS, opts Options) (*Report, error) {
 	rep.Runner = canonCase.Runner
 	rep.WorkspaceFile = filepath.Base(canonCase.WorkspaceFile)
 	rep.TestFile = filepath.Base(canonCase.TestFile)
+	hint = fmt.Sprintf("Keep this folder. Make a fresh copy in a new directory.\nftl jam %s --case %s --dir %s\nCopy only your %s into the fresh copy.", pack.Slug, canonCase.ID, jam.QuoteDir(absDir+"-recovered"), rep.WorkspaceFile)
 
 	if meta.Runner != "" && !strings.EqualFold(meta.Runner, canonCase.Runner) {
 		return tamperFail(fmt.Sprintf("metadata runner %q does not match canonical runner %q", meta.Runner, canonCase.Runner)), nil
@@ -260,11 +283,7 @@ func Run(assets fs.FS, opts Options) (*Report, error) {
 	}
 	rep.ActualSHA256 = actualTestSHA
 	if !strings.EqualFold(actualTestSHA, canonicalTestSHA) {
-		dirHint := strings.TrimSpace(opts.Dir)
-		if dirHint == "" {
-			dirHint = absDir
-		}
-		return tamperFail(fmt.Sprintf("%s was modified! expected sha256=%s actual=%s (restore via `ftl jam %s --case %s --dir %s --force`)", rep.TestFile, canonicalTestSHA, actualTestSHA, pack.Slug, canonCase.ID, dirHint)), nil
+		return tamperFail(fmt.Sprintf("%s was modified. Expected sha256=%s actual=%s", rep.TestFile, canonicalTestSHA, actualTestSHA)), nil
 	}
 
 	// 3. Verify package.json integrity for Node workspaces
@@ -366,7 +385,7 @@ func Run(assets fs.FS, opts Options) (*Report, error) {
 
 	cmd := exec.CommandContext(ctx, binPath, cmdArgs...)
 	cmd.Dir = execDir
-	cmd.Env = sanitizedEnv(runtime.GOOS)
+	cmd.Env = sanitizedEnv()
 	cmd.WaitDelay = 2 * time.Second
 
 	combined := &limitedBuffer{max: maxCapturedOutBytes}
@@ -411,7 +430,7 @@ func Run(assets fs.FS, opts Options) (*Report, error) {
 		if cp, _, pErr := progress.RecordPartBCaseVerified(opts.StateDir, pack.Slug, canonCase.ID, len(pack.Cases)); pErr == nil {
 			rep.ProgressRecorded = true
 			rep.PartBCompleted = cp.PartB.Completed
-		} else if !errors.Is(pErr, os.ErrPermission) {
+		} else {
 			rep.ProgressSaveWarning = pErr.Error()
 		}
 		rep.Message = fmt.Sprintf("VERIFIED PASS: %d/%d invariants satisfied (Tamper Guard: INTACT)", rep.PassedCount, len(invs))
@@ -461,16 +480,15 @@ func matchExpectedInvariantSequence(got []InvariantResult, want []string) bool {
 	return true
 }
 
-// Node expects a module URL here. Drive letters, spaces and fragment characters
-// in a learner's temporary directory must survive the trip to the loader.
-func moduleURL(path string) string {
-	p := filepath.ToSlash(path)
-	u := url.URL{Scheme: "file", Path: p}
-	if strings.HasPrefix(p, "//") {
-		host, rest, _ := strings.Cut(p[2:], "/")
+// Node --import takes a URL. Spaces and # in a user profile or temporary
+// directory must survive URL parsing, including on Windows drive and UNC paths.
+func fileURL(path string) string {
+	u := url.URL{Scheme: "file", Path: path}
+	if strings.HasPrefix(path, "//") {
+		host, rest, _ := strings.Cut(path[2:], "/")
 		u.Host, u.Path = host, "/"+rest
-	} else if len(p) >= 2 && p[1] == ':' {
-		u.Path = "/" + p
+	} else if len(path) > 2 && path[1:3] == ":/" {
+		u.Path = "/" + path
 	}
 	return u.String()
 }
@@ -479,28 +497,23 @@ func resolveRunnerCommand(runner, testFile, guardPath, tapReportPath string) (bi
 	switch strings.ToLower(strings.TrimSpace(runner)) {
 	case "", "node":
 		return "node", []string{
-			"--import=" + moduleURL(guardPath),
+			"--import=" + fileURL(filepath.ToSlash(guardPath)),
 			"--test",
 			"--test-reporter=tap",
 			"--test-reporter-destination=" + tapReportPath,
 			testFile,
-		}, nodeInstall, nil
+		}, nodeHint, nil
 	case "python", "python3":
-		return "python3", []string{testFile}, pythonInstall, nil
+		return "python3", []string{testFile}, pythonHint, nil
 	case "go":
-		return "go", []string{"test", "-v", "./..."}, goInstall, nil
+		return "go", []string{"test", "-v", "./..."}, goHint, nil
 	default:
 		return "", nil, "", fmt.Errorf("unsupported runner %q", runner)
 	}
 }
 
-func sanitizedEnv(platform string) []string {
+func sanitizedEnv() []string {
 	keep := []string{"PATH", "HOME", "TMPDIR", "USER", "LANG", "LC_ALL", "GOCACHE", "GOPATH"}
-	// Windows runtimes discover system libraries, a writable temp directory
-	// and per-user files through these variables. Keep the allowlist narrow.
-	if platform == "windows" {
-		keep = append(keep, "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "PATHEXT", "COMSPEC")
-	}
 	env := make([]string, 0, len(keep)+4)
 	for _, k := range keep {
 		if v, ok := os.LookupEnv(k); ok {

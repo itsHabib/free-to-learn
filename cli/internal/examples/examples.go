@@ -38,41 +38,7 @@ type Example struct {
 	Edit       [][]string `json:"edit,omitempty"` // Ordered [file, before, after] triples.
 	Files      []string   `json:"files"`
 	Skill      string     `json:"skill"`
-	Workshop   *Workshop  `json:"workshop,omitempty"`
 	revision   map[string][]byte
-}
-
-// A workshop is a separate one-function exercise beside the guided example.
-type Workshop struct {
-	Title    string `json:"title"`
-	Entry    string `json:"entry"`
-	Handoff  string `json:"handoff"`
-	File     string `json:"file"`
-	Function string `json:"function"`
-	Mode     string `json:"mode"`
-}
-
-func (e Example) workshop() *Workshop {
-	if !slices.Contains(e.Files, "workshop.html") || !slices.Contains(e.Files, "HANDOFF.md") {
-		return nil
-	}
-	w := &Workshop{Entry: "workshop.html", Handoff: "HANDOFF.md", Mode: "Your file", File: "job.js"}
-	switch e.ID {
-	case "branch-posters":
-		w.Title, w.File, w.Function = "The tour poster", "mix.js", "mixPoster"
-	case "night-tram":
-		w.Title, w.Function = "The firefly chase", "followLight"
-	case "radio-dial":
-		w.Title, w.Function = "The concert tabs", "tabStart"
-	case "moonrise":
-		w.Title, w.Function = "Encore", "cueOrder"
-	default:
-		return nil
-	}
-	if !slices.Contains(e.Files, w.File) {
-		return nil
-	}
-	return w
 }
 
 // File is a single readable source file returned to a coding agent.
@@ -144,14 +110,8 @@ func search(assets fs.FS, query, requiredFile string) ([]Summary, error) {
 	for _, item := range items {
 		// Filter before pruning partial matches. A guide without the
 		// requested file cannot win a search or produce a tie.
-		if requiredFile != "" {
-			file, err := item.Text(assets, requiredFile)
-			if err != nil || strings.TrimSpace(file.Content) == "" {
-				continue
-			}
-			if _, err := item.Text(assets, "SKILL.md"); err != nil {
-				continue
-			}
+		if requiredFile != "" && (!validID(item.ID) || !slices.Contains(item.Files, requiredFile)) {
+			continue
 		}
 		if query == "" {
 			found = append(found, item.Summary)
@@ -235,7 +195,6 @@ func Get(assets fs.FS, id string) (Example, error) {
 		if item.ID == id && validID(id) {
 			skill, err := item.Text(assets, "SKILL.md")
 			item.Skill = skill.Content
-			item.Workshop = item.workshop()
 			if item.Check != "" {
 				item.CheckScope = "original"
 			}

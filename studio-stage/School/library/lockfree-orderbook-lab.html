@@ -1,0 +1,173 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Learn from zero how CPU cores share 64-byte cache lines, why mutex locks stall threads, and how lock-free ring buffers power audio and exchanges.">
+  <meta name="theme-color" content="#008080">
+  <title>Lock-Free Ring Buffer &amp; Order-Book Lab — Free to Learn</title>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="courses/agent-track-card.css">
+  
+  <link rel="stylesheet" href="courses/course-front-door.css">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="./library.css"></head>
+<body data-ftl-course="lockfree-orderbook-lab" class="book-page"><nav class="shelf" aria-label="School">
+    <a class="shelf-home" href="../index.html"><img width="31" height="31" src="mark.svg" alt="">Free to Learn</a>
+    <a href="#included-files">Files ↓</a><a href="index.html#lockfree-orderbook-lab">← Course library</a></nav><a class="shelf-skip" href="#main">Skip to content</a><svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="folder" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M1 7h12l3 3h15v19H1z"></path><path fill="#ffff80" d="M2 8h10l3 3h15v17H2z"></path><path fill="#808000" d="M3 12h27v16H3z"></path><path fill="#000" d="M5 14h26v15H1z"></path><path fill="#ffff80" d="M6 15h24l-3 13H2z"></path><path fill="#fff" d="M6 15h24v1H6z"></path><path fill="#c0c000" d="M29 16h1l-3 12H3v-1h23z"></path></g></symbol>
+    <symbol id="note" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M5 1h19l5 5v24H5z"></path><path fill="#fff" d="M6 2h17v5h5v22H6z"></path><path fill="#c0c0c0" d="M24 3l3 3h-3zM7 3h2v25H7z"></path><path fill="#000080" d="M12 10h12v1H12zM12 14h12v1H12zM12 18h12v1H12zM12 22h8v1h-8z"></path></g></symbol>
+    <symbol id="globe" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M10 1h12v2h4v4h3v5h2v10h-3v5h-5v3H10v-2H5v-5H2V10h3V5h5z"></path><path fill="#00f" d="M10 2h12v2h4v4h2v5h2v8h-3v5h-5v3H11v-2H6v-5H3V11h3V6h4z"></path><path fill="#0ff" d="M10 3h10v2H9v3H7v6H4v-3h2V7h4z"></path><path fill="#0f0" d="M15 4h6v3h5v5h-5v3h-5v-4h-5V7h4zM6 15h7v4h6v4h-4v5h-4v-5H8v-4H6zM23 20h4v4h-4z"></path></g></symbol>
+    <symbol id="arcade" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M6 1h20v6h-2v11l3 4v9H5v-9l3-4V7H6z"></path><path fill="#000080" d="M9 7h14v12H9zM6 23h20v7H6z"></path><path fill="#8080ff" d="M9 7h2v11H9zM6 23h2v7H6z"></path><path fill="#ff8000" d="M7 2h18v4H7zM9 19h14l2 3H7z"></path><path fill="#ffff80" d="M8 2h16v1H8zM10 4h4v1h-4zM17 4h4v1h-4z"></path><path fill="#c0c0c0" d="M11 8h11v9H11z"></path><path fill="#000" d="M12 9h9v7h-9zM11 18h1v3h-1zM17 25h4v4h-4z"></path><path fill="#00ff80" d="M14 11h1v1h3v-1h1v3h-1v1h-1v-1h-2v1h-1z"></path><path fill="#ff0000" d="M10 17h3v2h-3zM18 20h2v1h-2z"></path><path fill="#fff" d="M21 20h2v1h-2zM18 26h2v1h-2z"></path></g></symbol>
+      <symbol id="ftl-dos" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M2 4h28v24H2z"></path><path fill="#c0c0c0" d="M3 5h26v22H3z"></path><path fill="#fff" d="M3 5h25v1H4v20H3z"></path><path fill="#808080" d="M28 6h1v21H4v-1h24zM5 12h22v1H6v11H5z"></path><path fill="#000080" d="M5 7h22v4H5z"></path><path fill="#fff" d="M6 8h5v1H6z"></path><path fill="#c0c0c0" d="M21 8h2v2h-2zM24 8h2v2h-2z"></path><path fill="#000" d="M6 13h21v12H6z"></path><path fill="#00ff80" d="M8 15h2v1H8zM9 16h2v1H9zM10 17h2v1h-2zM11 18h2v1h-2zM10 19h2v1h-2zM9 20h2v1H9zM8 21h2v1H8zM14 21h6v2h-6z"></path></g></symbol>
+      <symbol id="youtube" viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="4" fill="#c00"></rect><path d="m10 8 7 4-7 4z" fill="#fff"></path></symbol>
+  </defs></svg><main id="main" tabindex="-1" class="webpage">
+      
+      
+      <header class="overview-heading"><p class="eyebrow">Systems Performance · Zero Background Needed · Visual Guide + 8 Interactive Labs · Free</p><h1>Lock-Free Ring Buffers &amp; Order Books: What They Are &amp; How They Work</h1>
+        <div class="course-offer" data-course-overview="">
+          <div><span>Free interactive course · In your browser</span><strong>Pass orders between two processors and work out when the reader can safely use the next one.</strong></div>
+          <a data-course-start="" href="courses/lockfree-orderbook-lab/index.html">Explore the lessons <span aria-hidden="true">→</span></a>
+        </div><p>Whenever a game audio mixer, Linux <code>io_uring</code> kernel queue, or financial stock exchange passes millions of messages a second between CPU cores, an ordinary operating-system <strong>mutex lock</strong> is far too slow: putting a waiting thread to sleep and waking it up burns microseconds, and allocating memory with <code>new</code> triggers unpredictable pauses. <strong>Lock-free concurrency</strong> solves this by passing messages through fixed-size circular arrays called <strong>ring buffers</strong> using tiny atomic CPU instructions—no locks, no heap allocations. You will start from how CPU cores actually trade memory in <strong>64-byte cache lines</strong> and build all the way up to a real <strong>price-time order book</strong> matching buyers and sellers without a single pause.</p> <a class="classic-button" href="courses/lockfree-orderbook-lab/studio.html">Five-step studio <span aria-hidden="true">»</span></a></header>
+      <section class="ns-front-door" id="course-front-door" aria-label="Course overview and contents">
+        <p class="ns-pitch">An exchange matching engine has about a microsecond to accept an order, match it and publish the fill, and one OS mutex handoff between two CPU cores can cost more than that. So production engines pass orders through a lock-free ring buffer: a producer claims a slot with one compare-and-swap (CAS), each counter sits on its own 64-byte cache line so cores stop fighting over it, and a generation tag stops the ABA bug where a recycled slot looks unchanged. Behind the ring, a price-time order book fills the best price first and, at equal prices, the oldest order first.</p>
+        <div class="ns-aside"><p class="ns-section-kicker">What you’ll build</p><p>False-sharing cache-line alignment, a single-producer/single-consumer acquire-release ring buffer, pre-allocated object pools, and a deterministic limit-order matching engine.</p></div>
+        <div class="ns-diagram" aria-labelledby="lfob-flow-heading">
+          <div class="ns-map-head">
+            <h3 class="ns-map-title" id="lfob-flow-heading">One Order From Gateway to Fill</h3>
+            <p class="ns-map-caption">Four stages move a buy order from a network thread into the book without a single lock.</p>
+          </div>
+          <ol class="ns-flow">
+            <li class="ns-flow-step">
+              <strong>1. CAS Slot Claim</strong>
+              <span>A gateway thread reads the ring tail and claims a slot with one compare-and-swap; if another thread moved the tail first, the CAS fails and it retries.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>2. 64-Byte Cache-Line Padded Ring</strong>
+              <span>Head and tail counters live on separate 64-byte cache lines, so the producer core writing tail never invalidates the line the consumer core reads (false sharing).</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>3. Price-Time Order Book Match</strong>
+              <span>The matching thread fills against the best opposite price first, the oldest resting order first at equal prices, and always at the resting maker price.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>4. Generation-Tagged Arena Recycle</strong>
+              <span>Filled orders return their preallocated slot with a bumped generation, so a stale handle can never cancel the new order that reuses the slot (ABA).</span>
+            </li>
+          </ol>
+        </div>
+        <nav class="ns-toc-box" aria-label="Table of contents">
+          <div class="ns-toc-head"><h2 class="ns-toc-title">Contents</h2><span class="ns-toc-meta">8 chapters</span></div>
+          <ol class="ns-toc-list">
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/lockfree-orderbook-lab/index.html"><span class="ns-toc-num">1.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Two cores, one cache line.</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/lockfree-orderbook-lab/index.html"><span class="ns-toc-num">2.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Make four slots go round.</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/lockfree-orderbook-lab/index.html"><span class="ns-toc-num">3.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Publish the goods first.</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/lockfree-orderbook-lab/index.html"><span class="ns-toc-num">4.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Claim the next ticket.</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/lockfree-orderbook-lab/index.html"><span class="ns-toc-num">5.</span><span class="ns-toc-body"><span class="ns-toc-chapter">The same slot, twice.</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/lockfree-orderbook-lab/index.html"><span class="ns-toc-num">6.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Match price, then time.</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/lockfree-orderbook-lab/index.html"><span class="ns-toc-num">7.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Give each order one turn.</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/lockfree-orderbook-lab/index.html"><span class="ns-toc-num">8.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Find the slow hundredth.</span></span></a></li>
+          </ol>
+        </nav>
+        <div class="ns-quick-jumps">
+          <a class="ns-jump-btn ns-jump-primary" href="courses/lockfree-orderbook-lab/index.html">Open Interactive Course (8 Chapters) →</a>
+          <a class="ns-jump-btn" href="#agent-track">5-Rung Coding-Agent Track ↓</a>
+        </div>
+      </section><!-- /ns-front-door -->
+            <section class="ns-worked-walkthrough" aria-labelledby="lfob-worked-heading">
+        <h2 id="lfob-worked-heading">Worked example: one CAS claim, one ring slot, one price-time match</h2>
+        <p>Walk one order by hand before you open the labs. The ring has 8 slots, so a counter maps to slot <code>counter &amp; 7</code>. The book holds three resting sell orders: A3 sells 500 at 100.02 (arrived first), A1 sells 200 at 100.01 (second), A2 sells 200 at 100.01 (third).</p>
+        <ol class="ns-worked-steps">
+        <li><strong>Claim.</strong> Producer P reads <code>tail = 13</code>, so it targets slot 13 &amp; 7 = 5. It runs <code>CAS(tail, 13, 14)</code>: the tail still holds 13, so the swap succeeds and slot 5 belongs to P.</li>
+        <li><strong>Lose and retry.</strong> Producer Q also read 13 a moment earlier. Its CAS(tail, 13, 14) fails because the tail is now 14, so Q re-reads 14 and claims slot 6 instead. No lock was taken, and no slot was written twice.</li>
+        <li><strong>Publish and pop.</strong> P writes BUY 300 at 100.02 into slot 5, then publishes it with a release store. The matching thread sees the publish with an acquire load and pops the order.</li>
+        <li><strong>Match by price, then time.</strong> The best ask is 100.01. A1 is older than A2, so A1 fills 200 at <code>100.01</code>. The remaining 100 fills against A2 at 100.01, leaving A2 with 100. A3 is the oldest order of all but sits at a worse price, so it is untouched.</li>
+        <li><strong>Recycle.</strong> Slot 5 carries <code>generation</code> 3. When it is freed and reused, the generation becomes 4, so a late cancel still holding (slot 5, generation 3) is rejected.</li>
+        </ol>
+        <p>The buyer paid the maker price of 100.01, not their own 100.02 limit, and the whole path from claim to fill used two atomic operations and zero mutexes.</p>
+      </section>
+<section class="course-at-glance" aria-label="Course at a glance"><dl>
+        <div><dt>Zero background needed</dt><dd>Starts with a plain-English visual guide comparing L1 CPU caches, 64-byte cache lines, RAM, and OS mutex locks—plus a gentle walkthrough of what a Bid/Ask order book actually does.</dd></div>
+        <div><dt>Real teaching before every quiz</dt><dd>Every lesson explains every term in plain words, traces a tiny concrete example step by step, and lets you operate the interactive simulator <em>before</em> asking you to predict.</dd></div>
+        <div><dt>Offline browser &amp; Node checks</dt><dd>Explore all 8 interactive labs in your browser, then solve the 8 TODO engine exercises locally with <code>node build-lab.cjs</code> and worker-thread Atomics tests.</dd></div>
+      </dl></section>
+          <section class="ns-guide-questions" aria-labelledby="lfob-guide-heading">
+        <h2 id="lfob-guide-heading">Engineering guide questions</h2>
+        <p class="ns-guide-intro">Answer each one in your own words before you open it. Every term was introduced earlier on this page.</p>
+        <ol class="ns-guide-list">
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Two producers both read <code>tail = 13</code>. Why does exactly one of them write slot 5, and what does the other do?</summary>
+              <div class="ns-guide-a"><p>CAS only swaps when the tail still equals the value the thread read. The first CAS changes the tail from 13 to 14, so the second CAS sees 14, fails, and that producer re-reads the tail and claims slot 6.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why does the incoming buy for 300 fill against A1 and A2 at <code>100.01</code> and leave the older A3 untouched?</summary>
+              <div class="ns-guide-a"><p>Price beats time. The book always fills at the best opposite price first, and 100.01 is cheaper than 100.02. Time priority only orders A1 before A2 at the same price, and every fill happens at the resting maker price.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why are the head and tail counters padded onto separate 64-byte cache lines when each one is only 8 bytes?</summary>
+              <div class="ns-guide-a"><p>Cores share memory in whole 64-byte lines. If head and tail sat on one line, every producer write to tail would invalidate the consumer core copy holding head, forcing a slow cache transfer on every message even though they touch different counters.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">How does a <code>generation</code> tag stop the ABA bug when slot 5 is recycled for a new order?</summary>
+              <div class="ns-guide-a"><p>A handle stores the slot number and the generation it saw. Reusing slot 5 bumps its generation from 3 to 4, so a stale cancel carrying generation 3 no longer matches and is rejected instead of silently cancelling a stranger order.</p></div>
+            </details>
+          </li>
+        </ol>
+      </section>
+      <section class="agent-track-card" id="agent-track" aria-labelledby="agent-track-title">
+      <p class="agent-track-eyebrow">Three Ways In · Layer 3 of 3 · ftl v0.3.0 BYO-Agent CLI + Node.js 22+</p>
+      <h2 id="agent-track-title">Build With Your Coding Agent — 5 Rungs + Planted Traps</h2>
+      <nav class="three-ways-strip" aria-label="Three ways into this course">
+        <a href="courses/lockfree-orderbook-lab/studio.html">1 · 5-Step Matching Studio</a>
+        <a href="courses/lockfree-orderbook-lab/index.html">2 · 8 Interactive Lessons</a>
+        <span class="three-ways-active">3 · 5-Rung Agent Track</span>
+      </nav>
+      <p class="agent-track-lead">Build a zero-allocation exchange matching engine with your coding agent across five rungs: price-time priority matching, O(1) arena slot cancellation, single-producer single-consumer lock-free rings, cache-line-padded generational handles, and deterministic snapshot + tail journal replay. Each rung gives you an architect prompt for Claude Code, Codex, or Cursor, a planted bug that unguided agents write, and a deterministic test suite that catches it.</p>
+      <ol class="agent-track-rungs">
+        <li><strong>Price-time order book:</strong> Limit, market, and IOC matching with partial fills at resting maker price <span class="agent-track-trap">— Planted trap: Executing a crossing limit order at the incoming taker's limit price instead of resting maker price.</span></li>
+        <li><strong>O(1) arena cancel:</strong> Preallocated Doubly-linked slot pool with O(1) cancel and modify rules <span class="agent-track-trap">— Planted trap: Letting a quantity increase or price change keep its old time priority in the queue.</span></li>
+        <li><strong>Lock-free SPSC ring:</strong> SharedArrayBuffer ring buffer verified across a real Node Worker thread <span class="agent-track-trap">— Planted trap: Publishing the write cursor before payload fields finish writing, or allowing a full ring to wrap.</span></li>
+        <li><strong>Padded generational handles:</strong> 64-byte cache-line-separated cursors and generation-tagged order handles <span class="agent-track-trap">— Planted trap: Reusing a freed slot without bumping its generation, letting a stale cancel kill a new order.</span></li>
+        <li><strong>Snapshot + journal replay:</strong> Monotonic sequence journal with exact snapshot + tail crash recovery <span class="agent-track-trap">— Planted trap: Replaying <code>seq &gt;= snapshot.seq</code> instead of <code>seq &gt; snapshot.seq</code> and filling an order twice.</span></li>
+      </ol>
+      
+      <details class="agent-track-zip-steps"><summary>Or run the standalone 5-rung Node.js suite from the project ZIP</summary><pre class="agent-track-cmd"><code>unzip agent-track.zip &amp;&amp; cd lockfree-orderbook-lab/agent-track
+node --test test/*.test.mjs
+# Point a rung's import at your own module in src/mine/ and run:
+node --test test/rung-01.test.mjs</code></pre></details>
+      <p class="agent-track-actions">
+        
+        <a class="agent-track-btn agent-track-btn-primary" href="courses/lockfree-orderbook-lab/agent-track.zip" download="">Download 5-Rung Agent Track (agent-track.zip)</a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/lockfree-orderbook-lab/AGENT-TRACK.md" rel="noreferrer noopener" title="Opens online">Read AGENT-TRACK.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/lockfree-orderbook-lab/agent-track/README.md" rel="noreferrer noopener" title="Opens online">Open agent-track/README.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+      </p>
+    </section>
+      <div class="overview-body"><section><h2>Inside the course</h2><ul><li><strong>Start Here — What &amp; Why:</strong> Why game audio threads, kernel networking (<code>io_uring</code>), and stock exchanges avoid OS mutex locks, how CPU cores bounce 64-byte cache lines, and how buyers (bids) meet sellers (asks) in an order book.</li><li><strong>Lessons 1–3 — Cache Lines &amp; Safe Handoffs:</strong> Stop two CPU cores from fighting over the same 64-byte chunk (false sharing), wrap tickets around a fixed power-of-two ring buffer, and order writes safely with release/acquire fences.</li><li><strong>Lessons 4–5 — Multiple Writers Without Locks:</strong> Claim slots with Compare-And-Swap (CAS), space out colliding retries with backoff, and prevent stale pointer reuse (the ABA bug) using epoch guards.</li><li><strong>Lessons 6–8 — Zero-Allocation Order Book &amp; Tail Latency:</strong> Match limit and market orders from a preallocated pool by best price then arrival time, enforce backpressure across two rings, and diagnose P99 latency spikes.</li></ul><h2>Clone &amp; build your own engine</h2><pre class="project-commands"><code>git clone https://github.com/itsHabib/free-to-learn.git
+cd free-to-learn
+git switch --detach eddb03d042089bb317728773b6702850c8a1d399
+cd courses/lockfree-orderbook-lab
+node build-lab.cjs start
+node build-lab.cjs check 1</code></pre><p><a href="https://github.com/itsHabib/free-to-learn/tree/eddb03d042089bb317728773b6702850c8a1d399/courses/lockfree-orderbook-lab" rel="noreferrer noopener" title="Opens online">Browse the pinned source on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a> · <a href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/LICENSE.md" rel="noreferrer noopener" title="Opens online">Reuse terms <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></p></section><figure class="notepad"><figcaption><svg aria-hidden="true"><use href="#note"></use></svg>why_lockfree.txt - Notepad</figcaption><div class="notepad-content"><p>OS mutex lock sleep: ~10,000 ns<br>Cross-core cache bounce: ~50 ns<br>Local L1 cache hit: ~1 ns</p><p class="verdict">Separate 8-byte cursors by 56 bytes → 4.8× faster.</p><p>Zero mutexes. Zero heap allocations.<br>8 interactive labs + Node Atomics tests.</p></div></figure></div>
+    </main><section class="shelf-files" id="included-files" tabindex="-1" aria-label="Included files">
+    <h2>Files for this course</h2>
+    <ul><li><a href="courses/lockfree-orderbook-lab/agent-track.zip" download="">agent-track.zip</a></li></ul>
+    </section><div class="shelf-end"><a href="index.html#lockfree-orderbook-lab">← Course library</a><a href="../index.html">School home</a></div></body></html>

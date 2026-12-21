@@ -1,14 +1,8 @@
 import unittest, tempfile, pathlib, json, hashlib, zipfile, os, stat
 from unittest.mock import patch
 from verify_courses import verify
-from select_courses import select_paths, windows_cli
+from select_courses import select_paths
 class PipelineTests(unittest.TestCase):
- def test_windows_preview_selection(self):
-  for path in ['cli/README.md','cli/packs/agent-team/pack.json','cli/internal/jam/jam.go',
-               'packaging/release/build-release.sh','.gitattributes','.ci/windows-cli.ps1',
-               '.github/workflows/course-validation.yml','.ci/select_courses.py']:
-   self.assertTrue(windows_cli([path]),path)
-  self.assertFalse(windows_cli(['courses/tiny-gpu/index.html','PUBLIC-SOURCE-MANIFEST.json']))
  def fixture(self, files, **overrides):
   root=pathlib.Path(tempfile.mkdtemp(prefix='pipeline-fixture-',dir=os.environ.get('FTL_TEST_FIXTURES')));p=root/'course.zip'
   with zipfile.ZipFile(p,'w') as z:

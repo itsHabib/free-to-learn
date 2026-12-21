@@ -51,6 +51,8 @@ func TestV030StudioDashVizAndLiveWatch(t *testing.T) {
 		"one-file-world",
 		"raft-consensus-lab",
 		"lockfree-orderbook-lab",
+		"algo-arena",
+		"algo-thinking",
 	} {
 		out.Reset()
 		errBuf.Reset()

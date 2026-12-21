@@ -66,29 +66,21 @@ func TestAuditFixesCorruptProgressResetAndVerifyDirHint(t *testing.T) {
 		t.Fatalf("progress --reset failed on corrupt progress.json: rc=%d stderr=%s", rc, errBuf.String())
 	}
 
-	// 2. Tamper recovery message includes `--dir <customDir>`.
-	customDir := filepath.Join(t.TempDir(), "my-custom-gpu-lab")
+	// A repair must leave the original solution and test in place.
+	customDir := filepath.Join(t.TempDir(), "My custom lab")
 	out.Reset()
 	errBuf.Reset()
-	if rc := cliRunner.Run(ftl.Assets, []string{"jam", "tiny-gpu", "--case", "1", "--dir", customDir}, &out, &errBuf); rc != 0 {
+	if rc := cliRunner.Run(ftl.Assets, []string{"jam", "ocean", "--case", "2", "--dir", customDir}, &out, &errBuf); rc != 0 {
 		t.Fatalf("jam failed: %s", errBuf.String())
 	}
-	entries, err := os.ReadDir(customDir)
-	if err != nil {
-		t.Fatal(err)
+	if !strings.Contains(out.String(), "verify --dir '"+customDir+"'") {
+		t.Fatalf("expected quoted workspace path: %s", out.String())
 	}
-	var testFile string
-	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".test.mjs") {
-			testFile = e.Name()
-			break
+	files := map[string]string{"solution.mjs": "// learner edits\n", "verify.test.mjs": "// changed by an editor\n"}
+	for file, content := range files {
+		if err := os.WriteFile(filepath.Join(customDir, file), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if testFile == "" {
-		t.Fatalf("no .test.mjs file found in %s", customDir)
-	}
-	if err := os.WriteFile(filepath.Join(customDir, testFile), []byte("// tampered\n"), 0o644); err != nil {
-		t.Fatal(err)
 	}
 	out.Reset()
 	errBuf.Reset()
@@ -97,13 +89,38 @@ func TestAuditFixesCorruptProgressResetAndVerifyDirHint(t *testing.T) {
 		t.Fatalf("expected tamper exit code 3, got %d", rc)
 	}
 	combined := out.String() + errBuf.String()
-	if !strings.Contains(combined, "--dir "+customDir+" --force") {
-		t.Fatalf("expected tamper hint to include --dir %s --force, got:\n%s", customDir, combined)
+	recovery := customDir + "-recovered"
+	if strings.Contains(combined, "--force") || !strings.Contains(combined, "jam ocean-lab --case case-2 --dir '"+recovery+"'") || !strings.Contains(combined, "solution.mjs") {
+		t.Fatalf("expected a new workspace and instructions to keep the solution, got:\n%s", combined)
+	}
+	args := []string{"jam", "ocean-lab", "--case", "case-2", "--dir", recovery}
+	if rc := cliRunner.Run(ftl.Assets, args, &out, &errBuf); rc != 0 {
+		t.Fatal(errBuf.String())
+	}
+	if rc := cliRunner.Run(ftl.Assets, args, &out, &errBuf); rc == 0 || strings.Contains(errBuf.String(), "--force") {
+		t.Fatalf("an existing recovery workspace must be preserved: %s", errBuf.String())
+	}
+	for file, content := range files {
+		got, err := os.ReadFile(filepath.Join(customDir, file))
+		if err != nil || string(got) != content {
+			t.Fatalf("%s changed during recovery: %q %v", file, got, err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(customDir, ".ftl-jam.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errBuf.Reset()
+	if rc := cliRunner.Run(ftl.Assets, []string{"verify", "--dir", customDir}, &out, &errBuf); rc != 2 || !strings.Contains(errBuf.String(), "Keep this folder") {
+		t.Fatalf("expected guidance for unreadable metadata: rc=%d %s", rc, errBuf.String())
 	}
 }
 
 func TestV040CLIFlagSafetyAndConflictGuards(t *testing.T) {
+	t.Chdir(t.TempDir())
 	badCases := [][]string{
+		{"verify", "--dir", "Ride", "edits"},
+		{"jam", "ocean", "--dir", "Ride", "edits"},
+		{"watch", "ocean", "--dir", "Ride", "edits"},
 		{"packs", "pull", "jit-compiler", "--home", "--dry-run"},
 		{"packs", "pull", "--status"},
 		{"packs", "status", "--all"},

@@ -186,6 +186,9 @@ func RenderWatchDashboard(rep *verify.Report, fd FrameDiff, latencies []float64)
 }
 
 func RenderWatchDashboardForCols(rep *verify.Report, fd FrameDiff, latencies []float64, cols int) string {
+	if studioPractical(rep.Slug) {
+		return renderPractical(rep, nil, cols)
+	}
 	compact := cols < 102
 	boxW := minInt(cols-2, 108)
 	if compact {
@@ -226,7 +229,7 @@ func RenderWatchDashboardForCols(rep *verify.Report, fd FrameDiff, latencies []f
 		"",
 	}
 	if !rep.TamperVerified {
-		tele[5] = ansi.Color(colCrimson) + "Restore: ftl jam " + rep.Slug + " --force" + ansi.Reset
+		tele[5] = ansi.Color(colCrimson) + "Keep your original workspace." + ansi.Reset
 	} else if rep.Passed {
 		tele[5] = ansi.Color(colEmerald) + "✓ Ready for next lab tier!" + ansi.Reset
 	} else {
@@ -283,6 +286,11 @@ func RenderWatchDashboardForCols(rep *verify.Report, fd FrameDiff, latencies []f
 
 	botLeft := ansi.Color(colMuted) + " Sub-30ms on-save verification · SHA-256 test lock active " + ansi.Reset
 	sb.WriteString(ansi.BoxBottom(boxW, botLeft, "", colBorder) + "\n")
+	if !rep.TamperVerified {
+		for _, detail := range strings.Split(rep.Message, "\n") {
+			sb.WriteString(wrapText(detail, boxW) + "\n")
+		}
+	}
 	return sb.String()
 }
 
@@ -300,53 +308,64 @@ func cropGrid(g [][]ansi.RGB, size int) [][]ansi.RGB {
 
 func resolveOrCreateWorkspace(assets fs.FS, opts Options) (string, func(), error) {
 	dir := strings.TrimSpace(opts.Dir)
-	if dir != "" {
-		if _, err := os.Stat(filepath.Join(dir, ".ftl-jam.json")); err == nil {
-			return dir, func() {}, nil
+	slug := strings.TrimSpace(opts.Slug)
+	if _, err := os.Lstat(filepath.Join(dir, jam.MetadataFilename)); !os.IsNotExist(err) {
+		if dir == "" {
+			dir = "."
 		}
-	} else if _, err := os.Stat(".ftl-jam.json"); err == nil {
-		return ".", func() {}, nil
+		// Let the verifier diagnose an unreadable or mismatched workspace.
+		return dir, nil, nil
 	}
 
-	slug := strings.TrimSpace(opts.Slug)
 	if slug == "" {
+		if dir != "" {
+			return "", nil, fmt.Errorf("no %s in %s. Check --dir or create a new workspace with ftl jam <slug> --dir <new-folder>", jam.MetadataFilename, dir)
+		}
 		slug = "tiny-gpu"
 	}
-	if _, err := catalog.BySlug(assets, slug); err != nil {
-		return "", func() {}, err
+	pack, err := catalog.BySlug(assets, slug)
+	if err != nil {
+		return "", nil, err
 	}
 	caseStr := opts.Case
-	if caseStr == "" {
-		if slug == "tiny-gpu" {
-			caseStr = "2"
-		} else {
-			caseStr = "1"
-		}
+	if caseStr == "" && pack.Slug == "tiny-gpu" {
+		caseStr = "2"
+	}
+	exercise, _, err := catalog.ResolveCase(pack, caseStr)
+	if err != nil {
+		return "", nil, err
 	}
 
-	if opts.Once && dir == "" {
-		tmp, err := os.MkdirTemp("", "ftl-watch-*")
-		if err != nil {
-			return "", func() {}, err
-		}
-		cleanup := func() { _ = os.RemoveAll(tmp) }
-		ws := filepath.Join(tmp, "lab")
-		if _, err := jam.Materialize(assets, jam.Options{Slug: slug, Case: caseStr, Dir: ws, Force: true}); err != nil {
-			cleanup()
-			return "", func() {}, err
-		}
-		return ws, cleanup, nil
-	}
-
+	var cleanup func()
 	if dir == "" {
-		dir = fmt.Sprintf("./ftl-jam-%s-case-%s", slug, strings.TrimPrefix(caseStr, "case-"))
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".ftl-jam.json")); os.IsNotExist(err) {
-		if _, err := jam.Materialize(assets, jam.Options{Slug: slug, Case: caseStr, Dir: dir, Force: false}); err != nil {
-			return "", func() {}, err
+		dir = jam.DefaultDir(pack.Slug, exercise.ID)
+		if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+			return dir, nil, nil
+		}
+		// Earlier watch versions created a separate folder under the typed alias.
+		if slug != pack.Slug && !strings.ContainsAny(slug, "/\\") {
+			legacy := jam.DefaultDir(slug, exercise.ID)
+			if _, err := os.Lstat(filepath.Join(legacy, jam.MetadataFilename)); !os.IsNotExist(err) {
+				return legacy, nil, nil
+			}
+		}
+		if opts.Once {
+			tmp, err := os.MkdirTemp("", "ftl-watch-*")
+			if err != nil {
+				return "", nil, err
+			}
+			cleanup = func() { _ = os.RemoveAll(tmp) }
+			dir = filepath.Join(tmp, "lab")
 		}
 	}
-	return dir, func() {}, nil
+
+	if _, err := jam.Materialize(assets, jam.Options{Slug: pack.Slug, Case: exercise.ID, Dir: dir}); err != nil {
+		if cleanup != nil {
+			cleanup()
+		}
+		return "", nil, err
+	}
+	return dir, cleanup, nil
 }
 
 func Run(assets fs.FS, opts Options, stdout, stderr io.Writer) int {
@@ -355,14 +374,32 @@ func Run(assets fs.FS, opts Options, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "ftl watch: %v\n", err)
 		return 1
 	}
-	defer cleanup()
+	if cleanup != nil {
+		defer cleanup()
+	}
 
 	latencies := []float64{24, 21, 19, 18}
+	var previous *verify.Report
 	renderOnce := func() (*verify.Report, error) {
 		t0 := time.Now()
-		rep, err := verify.Run(assets, verify.Options{Dir: wsDir})
+		rep, err := verify.Run(assets, verify.Options{Dir: wsDir, ExpectedSlug: opts.Slug, ExpectedCase: opts.Case})
 		if err != nil {
 			return nil, err
+		}
+		cols := ansi.EffectiveCols(stdout)
+		if studioPractical(rep.Slug) {
+			// The verifier already ran this submission. A practical has no pixel probe.
+			out := renderPractical(rep, previous, cols)
+			previous = rep
+			if cleanup != nil {
+				cmd := "ftl jam " + rep.Slug + " --case " + strings.TrimPrefix(rep.CaseID, "case-")
+				out += "\nCreate an editable copy\n" + wrapText(cmd, cols-2) + "\n"
+			} else if !opts.Once && ansi.IsTTY(stdout) {
+				out += "\n" + wrapText(wsDir, cols-2) + "\nWatching for saves · Ctrl+C to stop\n"
+				out = ansi.HomeClear + strings.ReplaceAll(out, "\n", "\r\n")
+			}
+			fmt.Fprint(stdout, out)
+			return rep, nil
 		}
 		fd := buildFrameDiff(wsDir, rep)
 		ms := float64(time.Since(t0).Milliseconds())
@@ -373,7 +410,6 @@ func Run(assets fs.FS, opts Options, stdout, stderr io.Writer) int {
 		if len(latencies) > 8 {
 			latencies = latencies[len(latencies)-8:]
 		}
-		cols := ansi.EffectiveCols(stdout)
 		out := RenderWatchDashboardForCols(rep, fd, latencies, cols)
 		if !opts.Once && ansi.IsTTY(stdout) {
 			frame := strings.ReplaceAll(out+"  "+ansi.Color(colMuted)+"[Watching "+wsDir+" for saves · Press Ctrl-C to stop]"+ansi.Reset+"\n", "\n", "\r\n")
@@ -385,9 +421,13 @@ func Run(assets fs.FS, opts Options, stdout, stderr io.Writer) int {
 	}
 
 	if opts.Once || !ansi.IsTTY(stdout) {
-		if _, err := renderOnce(); err != nil {
+		rep, err := renderOnce()
+		if err != nil {
 			fmt.Fprintf(stderr, "ftl watch: %v\n", err)
 			return 1
+		}
+		if studioPractical(rep.Slug) && rep.Status == "RUNTIME_MISSING" {
+			return rep.ExitCode
 		}
 		return 0
 	}
@@ -419,7 +459,10 @@ func Run(assets fs.FS, opts Options, stdout, stderr io.Writer) int {
 			cur := fileStamp(solFile) + "|" + fileStamp(testFile)
 			if cur != lastStamp {
 				lastStamp = cur
-				_, _ = renderOnce()
+				if _, err := renderOnce(); err != nil {
+					fmt.Fprintf(stderr, "ftl watch: %v\n", err)
+					return 1
+				}
 			}
 		}
 	}

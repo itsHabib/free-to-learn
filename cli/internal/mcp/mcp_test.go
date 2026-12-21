@@ -9,13 +9,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/itsHabib/free-to-learn/cli"
 	"github.com/itsHabib/free-to-learn/cli/internal/catalog"
+	"github.com/itsHabib/free-to-learn/cli/internal/studio"
 )
 
 // ---- helpers --------------------------------------------------------------
@@ -184,6 +184,9 @@ func TestServeStdioNewlineSession(t *testing.T) {
 		t.Fatalf("serverInfo = %v", si)
 	}
 	instr, _ := init["instructions"].(string)
+	if !strings.Contains(instr, "ftl_examples") || !strings.Contains(instr, "PATTERN.md") {
+		t.Fatal("a build request needs a short example lookup")
+	}
 	if !strings.Contains(instr, "predict") || !strings.Contains(instr, "verify.test.mjs") {
 		t.Fatalf("instructions missing Socratic/anti-tamper guidance: %q", instr)
 	}
@@ -195,11 +198,15 @@ func TestServeStdioNewlineSession(t *testing.T) {
 	tools := decode[struct {
 		Tools []struct {
 			Name        string         `json:"name"`
+			Description string         `json:"description"`
 			InputSchema map[string]any `json:"inputSchema"`
 			Annotations map[string]any `json:"annotations"`
 		} `json:"tools"`
 	}](t, msgs[2].Result)
 	want := []string{"ftl_catalog", "ftl_learn_module", "ftl_exam_part_a", "ftl_jam_scaffold", "ftl_verify_workspace", "ftl_render_viz", "ftl_examples"}
+	if studio.Edition == "studio" {
+		want = append(want, "ftl_ocean_hint")
+	}
 	if len(tools.Tools) != len(want) {
 		t.Fatalf("tools/list returned %d tools, want %d", len(tools.Tools), len(want))
 	}
@@ -207,7 +214,10 @@ func TestServeStdioNewlineSession(t *testing.T) {
 		if tl.Name != want[i] {
 			t.Fatalf("tool %d = %s, want %s", i, tl.Name, want[i])
 		}
-		if tl.Name == "ftl_examples" && (tl.Annotations["readOnlyHint"] != true || tl.Annotations["idempotentHint"] != true ||
+		if tl.Name == "ftl_examples" && !strings.Contains(tl.Description, "PATTERN.md") {
+			t.Fatalf("missing pattern lookup in %s description: %s", tl.Name, tl.Description)
+		}
+		if (tl.Name == "ftl_ocean_hint" || tl.Name == "ftl_examples") && (tl.Annotations["readOnlyHint"] != true || tl.Annotations["idempotentHint"] != true ||
 			tl.Annotations["destructiveHint"] != false || tl.Annotations["openWorldHint"] != false) {
 			t.Fatalf("unexpected %s annotations: %v", tl.Name, tl.Annotations)
 		}
@@ -227,8 +237,8 @@ func TestServeStdioNewlineSession(t *testing.T) {
 	resources := decode[struct {
 		Resources []resourceDef `json:"resources"`
 	}](t, msgs[3].Result)
-	if len(resources.Resources) != 24 {
-		t.Fatalf("resources/list = %d entries, want 24 (catalog, skill, 22 courses)", len(resources.Resources))
+	if len(resources.Resources) != 29 {
+		t.Fatalf("resources/list = %d entries, want 29 (catalog, skill, 27 courses)", len(resources.Resources))
 	}
 	if resources.Resources[0].URI != "ftl://catalog" || resources.Resources[1].URI != "ftl://skill" {
 		t.Fatalf("first resources = %v", resources.Resources[:2])
@@ -249,7 +259,7 @@ func TestServeStdioNewlineSession(t *testing.T) {
 		} `json:"contents"`
 	}
 	cat := decode[contents](t, msgs[5].Result)
-	if cat.Contents[0].MimeType != "application/json" || !strings.Contains(cat.Contents[0].Text, `"catalog_course_count": 46`) {
+	if cat.Contents[0].MimeType != "application/json" || !strings.Contains(cat.Contents[0].Text, `"catalog_course_count": 50`) {
 		t.Fatalf("ftl://catalog = %+v", cat.Contents[0].MimeType)
 	}
 	skill := decode[contents](t, msgs[6].Result)
@@ -413,7 +423,7 @@ func TestToolCatalog(t *testing.T) {
 		t.Fatal(full.Text)
 	}
 	st := full.Structured
-	if st["catalog_course_count"].(float64) != 46 || st["embedded_pack_count"].(float64) != 22 || st["match_count"].(float64) != 46 {
+	if st["catalog_course_count"].(float64) != 50 || st["embedded_pack_count"].(float64) != 27 || st["match_count"].(float64) != 50 {
 		t.Fatalf("catalog counts = %v %v %v", st["catalog_course_count"], st["embedded_pack_count"], st["match_count"])
 	}
 	pg := st["interactive_playgrounds"].([]any)
@@ -422,7 +432,7 @@ func TestToolCatalog(t *testing.T) {
 	}
 
 	emb := s.call("ftl_catalog", map[string]any{"embedded_only": true})
-	if emb.Structured["match_count"].(float64) != 22 {
+	if emb.Structured["match_count"].(float64) != 27 {
 		t.Fatalf("embedded_only match_count = %v", emb.Structured["match_count"])
 	}
 
@@ -451,17 +461,6 @@ func TestToolCatalog(t *testing.T) {
 	oc := optIn.Structured["course"].(map[string]any)
 	if oc["embedded_pack"] != false || oc["install_hint"] != "ftl packs pull jit-compiler" {
 		t.Fatalf("opt-in course = %v", oc)
-	}
-
-	for _, slug := range []string{"git", "github", "git-github"} {
-		result := s.call("ftl_catalog", map[string]any{"slug": slug})
-		git, ok := result.Structured["course"].(map[string]any)
-		if !ok || git["slug"] != "git-github" || git["embedded_pack"] != false || git["has_playground"] != false ||
-			git["play_command"] != "ftl play git" || git["activity_command"] != "ftl play git-lab" ||
-			git["url"] != "https://freetolearn.world/git-github.html" || git["install_hint"] != nil ||
-			git["practice_command"] != nil || git["language_tags"] == nil || git["language_hint"] == nil {
-			t.Fatalf("Git browser course for %q = %v", slug, result.Text)
-		}
 	}
 }
 
@@ -716,8 +715,6 @@ func TestToolRenderViz(t *testing.T) {
 		"gpu":                       "tiny-gpu",
 		"pqc":                       "post-quantum-cryptography",
 		"btree-wal-lab":             "btree-wal-lab",
-		"agent-team":                "agent-team",
-		"interface-studio":          "interface-studio",
 	} {
 		r := s.call("ftl_render_viz", map[string]any{"slug": slug, "tick": 3})
 		if r.IsError {
@@ -772,24 +769,12 @@ func TestToolRenderViz(t *testing.T) {
 
 // ---- setup & inspect ------------------------------------------------------
 
-func TestClaudePreviewCommand(t *testing.T) {
-	for platform, want := range map[string]string{
-		"darwin":  `claude mcp add --env "FTL_HOME=$HOME/.local/ftl/agent" --transport stdio --scope local ftl -- "$HOME/.local/ftl/` + ftl.Version + `/ftl" mcp`,
-		"windows": `claude mcp add --env "FTL_HOME=$env:LOCALAPPDATA\FreeToLearn\Agent" --transport stdio --scope local ftl -- "$env:LOCALAPPDATA\Programs\FreeToLearn\` + ftl.Version + `\ftl.exe" mcp`,
-	} {
-		if got := claudePreviewCommand(platform); got != want {
-			t.Fatalf("%s preview command = %q, want %q", platform, got, want)
-		}
-	}
-}
-
 func TestFormatSetupInstructions(t *testing.T) {
 	all, err := FormatSetupInstructions("", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		claudePreviewCommand(runtime.GOOS),
 		"claude mcp add ftl -- ftl mcp",
 		"codex mcp add ftl -- ftl mcp",
 		"Cursor", "Antigravity", "claude_desktop_config.json",
@@ -824,7 +809,7 @@ func TestRunInspect(t *testing.T) {
 		t.Fatalf("rc=%d stderr=%s", rc, errBuf.String())
 	}
 	txt := out.String()
-	for _, want := range []string{"2024-11-05", "2025-03-26", "ftl_render_viz", "ftl_verify_workspace", "Resources (24)", claudePreviewCommand(runtime.GOOS)} {
+	for _, want := range []string{"2024-11-05", "2025-03-26", "ftl_render_viz", "ftl_verify_workspace", "Resources (29)", "claude mcp add ftl -- ftl mcp"} {
 		if !strings.Contains(txt, want) {
 			t.Fatalf("inspect output missing %q:\n%s", want, txt)
 		}
@@ -842,7 +827,11 @@ func TestRunInspect(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &m); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.Tools) != 7 || m.ResourceCount != 24 || m.Quickstart != claudePreviewCommand(runtime.GOOS) {
+	wantTools := 7
+	if studio.Edition == "studio" {
+		wantTools++
+	}
+	if len(m.Tools) != wantTools || m.ResourceCount != 29 || m.Quickstart != "claude mcp add ftl -- ftl mcp" {
 		t.Fatalf("inspect json = %d tools, %d resources, %q", len(m.Tools), m.ResourceCount, m.Quickstart)
 	}
 
@@ -852,41 +841,85 @@ func TestRunInspect(t *testing.T) {
 	}
 }
 
-func TestCoursePreviewMatchesTeachingExample(t *testing.T) {
+func TestOceanHint(t *testing.T) {
 	s := newSession(t)
-	for slug, n := range map[string]int{"agent-team": 24, "interface-studio": 12} {
-		result := s.call("ftl_catalog", map[string]any{"slug": slug})
-		course := result.Structured["course"].(map[string]any)
-		if course["practice_questions"] != float64(n) || course["practice_command"] != "ftl practice "+slug ||
-			(slug == "agent-team" && course["play_command"] != "ftl play agent-team") {
-			t.Errorf("missing course commands in %v", course)
+	const tool = "ftl_ocean_hint"
+	args := map[string]any{"event": "ocean-6-crossing", "attempt": "eyes-clear"}
+	if studio.Edition != "studio" {
+		if err := s.callRPCError(tool, args); err.Code != codeInvalidParams || !strings.Contains(err.Message, "unknown tool") {
+			t.Fatalf("core accepted a Studio call: %v", err)
+		}
+		return
+	}
+	for attempt, want := range map[string]string{
+		"eyes-clear":   "At 0.40 s, which point is your ruler following, and which part has to pass the edge?",
+		"positive-gap": "At 0.40 s, which is higher, the 29.6 cm mark or the 32 cm edge?",
+	} {
+		args["attempt"] = attempt
+		reply := s.run(req(1, "tools/call", map[string]any{"name": tool, "arguments": args}))
+		if len(reply) != 1 || reply[0].Error != nil {
+			t.Fatalf("unexpected response for %s: %+v", attempt, reply)
+		}
+		result := decode[toolResult](t, reply[0].Result)
+		if result.IsError || result.StructuredContent != nil || len(result.Content) != 1 ||
+			len(result.Content[0]) != 2 || result.Content[0]["type"] != "text" || result.Content[0]["text"] != want {
+			t.Errorf("expected one question for %s, got %+v", attempt, result)
 		}
 	}
-	for tick, expected := range map[int]string{0: "A", 50: "B", 100: "C", 150: "M"} {
-		frame, err := RenderViz(ftl.Assets, "agent-team", tick, 68, "ascii")
-		if err != nil || frame.Visualizer != "git-merge" || frame.Telemetry["focus"] != expected ||
-			!strings.Contains(frame.ASCIISnapshot, "fix/count") || !strings.Contains(frame.ASCIISnapshot, "fix/sign") ||
-			!strings.Contains(frame.ASCIISnapshot, "ftl play git-lab") || len(frame.NextCommands) == 0 || frame.NextCommands[0] != "ftl play git-lab" {
-			t.Fatalf("incorrect merge diagram at %d: %+v %v", tick, frame, err)
-		}
-		var forks []int
-		for line := range strings.Lines(frame.ASCIISnapshot) {
-			for i, r := range []rune(line) {
-				if strings.ContainsRune("╭╮┤├╰╯", r) && i > 0 && i < 65 {
-					forks = append(forks, i)
-				}
-			}
-		}
-		if len(forks) != 6 || forks[0] != forks[2] || forks[0] != forks[4] || forks[1] != forks[3] || forks[1] != forks[5] {
-			t.Fatalf("broken branch connections: %v\n%s", forks, frame.ASCIISnapshot)
+
+	// No learner text, extra keys or ambiguous values in the hint channel.
+	for _, raw := range []string{
+		`null`, `[]`, `{}`, `{"attempt":"eyes-clear"}`, `{"event":"ocean-6-crossing"}`,
+		`{"event":"privateValue","attempt":"eyes-clear"}`,
+		`{"event":"ocean-6-crossing","attempt":" eyes-clear "}`,
+		`{"event":"ocean-6-crossing","attempt":"privateValue"}`,
+		`{"event":"ocean-6-crossing","attempt":true}`,
+		`{"event":"ocean-6-crossing","attempt":"eyes-clear","privateValue":null}`,
+		`{"event":"ocean-6-crossing","attempt":"privateValue","attempt":"positive-gap"}`,
+	} {
+		input := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ftl_ocean_hint","arguments":` + raw + `}}`
+		out, diagnostic := serve(t, input+"\n")
+		r := parseLines(t, out)
+		if len(r) != 1 || r[0].Error == nil || r[0].Error.Code != codeInvalidParams || strings.Contains(out+diagnostic, "privateValue") {
+			t.Errorf("unexpected response for %s: %s %s", raw, out, diagnostic)
 		}
 	}
-	for tick, expected := range map[int]int{0: 720, 40: 0, 140: 360} {
-		frame, err := RenderViz(ftl.Assets, "interface-studio", tick, 68, "ascii")
-		if err != nil || frame.Visualizer != "fox-crop" || frame.Telemetry["left"] != expected ||
-			frame.Telemetry["right"] != expected+480 ||
-			!strings.Contains(frame.ASCIISnapshot, fmt.Sprintf("Follow shows %d to %d", expected, expected+480)) {
-			t.Fatalf("incorrect phone crop at %d: %+v %v", tick, frame, err)
+	if entries, err := os.ReadDir(s.stateDir); err != nil || len(entries) > 0 {
+		t.Fatalf("expected untouched learner state, got %v, %v", entries, err)
+	}
+}
+
+func TestStudioTools(t *testing.T) {
+	s := newSession(t)
+	for lab, slug := range map[string]string{"ocean": "ocean-lab", "workshop": "specialist-cascade-lab", "living-coast": "living-coast", "replay-booth": "replay-booth", "agent-team": "agent-team", "interface-studio": "interface-studio", "arena": "algo-arena", "algo-thinking": "algo-thinking"} {
+		one := s.call("ftl_catalog", map[string]any{"slug": lab})
+		if one.IsError {
+			t.Fatal(one.Text)
+		}
+		course := one.Structured["course"].(map[string]any)
+		if course["slug"] != slug || course["studio_command"] != "ftl play "+lab || course["embedded_pack"] != true || len(course["module_titles"].([]any)) != 5 || len(course["part_b_lab_titles"].([]any)) != 3 {
+			t.Fatalf("incomplete studio catalog entry %s", lab)
+		}
+		pack, err := catalog.BySlug(ftl.Assets, lab)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if syl := buildSyllabus(pack); syl.Slug != slug || syl.StudioCommand != course["studio_command"] || len(syl.PartC) != 3 {
+			t.Fatalf("incomplete syllabus %s", lab)
+		}
+		paused := s.call("ftl_learn_module", map[string]any{"slug": slug, "module": 1, "socratic_pause": true})
+		challenge := pack.LearnModules[0].PredictionChallenge
+		if paused.IsError || !strings.Contains(paused.Text, jsonEscaped(challenge.Question)) || strings.Contains(paused.Text, jsonEscaped(challenge.WhyIntuitionFails)) {
+			t.Fatalf("invalid prediction for %s", slug)
+		}
+		prompt := s.call("ftl_exam_part_a", map[string]any{"slug": slug})
+		if prompt.IsError || len(prompt.Structured["questions"].([]any)) != 12 || strings.Contains(prompt.Text, "invariant_rationale") {
+			t.Fatalf("invalid Part A for %s", slug)
+		}
+		ws := filepath.Join(t.TempDir(), "local copy")
+		jam := s.call("ftl_jam_scaffold", map[string]any{"slug": slug, "case": 3, "dir": ws})
+		if jam.IsError || len(jam.Structured["test_sha256"].(string)) != 64 {
+			t.Fatalf("invalid Part B scaffold for %s", slug)
 		}
 	}
 }

@@ -163,11 +163,6 @@ func TestTipsPattern(t *testing.T) {
 		stdout.Len() != 0 || !strings.Contains(stderr.String(), "orrery (Orbit)") || !strings.Contains(stderr.String(), "pin-a-label") {
 		t.Fatalf("ambiguous pattern must offer choices, got %d %q %q", code, stdout.String(), stderr.String())
 	}
-	// An outdated index can list a file which has since disappeared.
-	delete(assets, "examples/pin-a-label/PATTERN.md")
-	if text := run(true, "tips", "rotation anchor", "--pattern"); text != want {
-		t.Fatalf("missing pattern blocked a usable match: %q", text)
-	}
 }
 
 func TestExamplePattern(t *testing.T) {

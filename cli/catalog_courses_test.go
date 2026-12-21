@@ -14,12 +14,12 @@ import (
 	"github.com/itsHabib/free-to-learn/cli/internal/cli"
 )
 
-func TestCatalogAllCoursesAndSeamlessRepoDiscovery(t *testing.T) {
+func TestCatalogCoursesAndRepoDiscovery(t *testing.T) {
 	t.Setenv("FTL_HOME", filepath.Join(t.TempDir(), "ftl-home"))
 
 	entries := catalog.AllCatalogCourses()
-	if len(entries) != 46 {
-		t.Fatalf("expected 46 Free to Learn catalog courses, got %d", len(entries))
+	if len(entries) != 50 {
+		t.Fatalf("expected 50 Free to Learn catalog courses, got %d", len(entries))
 	}
 
 	embeddedCount := 0
@@ -52,8 +52,8 @@ func TestCatalogAllCoursesAndSeamlessRepoDiscovery(t *testing.T) {
 			}
 		}
 	}
-	if embeddedCount != 22 {
-		t.Fatalf("expected 22 embedded packs in 46-course catalog, got %d", embeddedCount)
+	if embeddedCount != 27 {
+		t.Fatalf("expected 27 embedded packs in 50-course catalog, got %d", embeddedCount)
 	}
 
 	// Verify `ftl catalog --json` and `ftl list --all --json`
@@ -67,31 +67,26 @@ func TestCatalogAllCoursesAndSeamlessRepoDiscovery(t *testing.T) {
 		BrowserProjectCount int `json:"browser_project_count"`
 		LocalCoursesFound   int `json:"local_courses_found"`
 		Courses             []struct {
-			Order       int    `json:"order"`
-			Slug        string `json:"slug"`
-			LocalPath   string `json:"local_path"`
-			URL         string `json:"url"`
-			PlayCommand string `json:"play_command"`
+			Order     int    `json:"order"`
+			Slug      string `json:"slug"`
+			LocalPath string `json:"local_path"`
+			URL       string `json:"url"`
 		} `json:"courses"`
 	}
 	if err := json.Unmarshal(catOut.Bytes(), &payload); err != nil {
 		t.Fatalf("parse ftl list --all --json: %v", err)
 	}
-	if payload.CatalogCourseCount != 46 || payload.EmbeddedPackCount != 22 || payload.BrowserProjectCount != 24 || len(payload.Courses) != 46 {
+	if payload.CatalogCourseCount != 50 || payload.EmbeddedPackCount != 27 || payload.BrowserProjectCount != 23 || len(payload.Courses) != 50 {
 		t.Fatalf("unexpected catalog counts: %+v", payload)
 	}
-	if payload.Courses[43].Slug != "agent-team" || payload.Courses[44].Slug != "interface-studio" ||
-		payload.Courses[45].Slug != "git-github" || payload.Courses[45].PlayCommand != "ftl play git" {
-		t.Fatalf("unexpected catalog tail: %+v", payload.Courses[43:])
-	}
 
-	// When located inside the unified Free to Learn site/course repository, verify exact parity for the 43 existing courses. A new browser course can also be listed.
+	// When located inside the unified Free to Learn site/course repository, verify exact 43-card parity with index.html!
 	indexHTMLPath := filepath.Join("..", "sites", "free-to-learn", "live", "index.html")
 	if rawHTML, err := os.ReadFile(indexHTMLPath); err == nil {
 		cardRe := regexp.MustCompile(`<a class="course" href="/([^"]+)\.html"`)
 		matches := cardRe.FindAllSubmatch(rawHTML, -1)
-		if len(matches) != 43 && len(matches) != 44 {
-			t.Fatalf("expected 43 or 44 course cards in %s, found %d", indexHTMLPath, len(matches))
+		if len(matches) != 43 {
+			t.Fatalf("expected 43 course cards in %s, found %d", indexHTMLPath, len(matches))
 		}
 		for i, m := range matches {
 			siteSlug := string(m[1])
@@ -102,30 +97,43 @@ func TestCatalogAllCoursesAndSeamlessRepoDiscovery(t *testing.T) {
 				t.Errorf("course #%d (%s) did not resolve a local path in parent repository", i+1, siteSlug)
 			}
 		}
-		if payload.LocalCoursesFound < len(matches) {
-			t.Fatalf("expected all listed courses to resolve locally in parent repository, got %d", payload.LocalCoursesFound)
+		if payload.LocalCoursesFound < 43 {
+			t.Fatalf("expected all 43 public courses to resolve locally in parent repository, got %d", payload.LocalCoursesFound)
 		}
 	}
 }
 
-func TestBrowserCourseInfo(t *testing.T) {
-	for _, tc := range []struct{ query, slug, command, activity, scope string }{
-		{"git", "git-github", "ftl play git", "ftl play git-lab", "draft translation"},
-		{"github", "git-github", "ftl play git", "ftl play git-lab", "draft translation"},
-		{"agent-team", "agent-team", "ftl play agent-team", "ftl play jobs", "exercise guide"},
-	} {
-		raw := practiceCLI(t, ftl.Assets, 0, "info", tc.query, "--json")
-		var course catalog.CatalogCourse
-		if err := json.Unmarshal([]byte(raw), &course); err != nil ||
-			course.Slug != tc.slug || course.PlayCommand != tc.command || course.ActivityCommand != tc.activity ||
-			len(course.LanguageTags) != 11 || course.EmbeddedPack != (tc.slug == "agent-team") {
-			t.Fatalf("incorrect browser commands for %q: %s", tc.query, raw)
+func TestStudioCatalogCommands(t *testing.T) {
+	for lab, slug := range map[string]string{"ocean": "ocean-lab", "workshop": "specialist-cascade-lab", "living-coast": "living-coast", "replay-booth": "replay-booth", "agent-team": "agent-team", "interface-studio": "interface-studio", "arena": "algo-arena", "algo-thinking": "algo-thinking"} {
+		var out, stderr bytes.Buffer
+		if cli.Run(ftl.Assets, []string{"info", lab, "--json"}, &out, &stderr) != 0 {
+			t.Fatal(stderr.String())
 		}
-		human := practiceCLI(t, ftl.Assets, 0, "info", tc.query)
-		for _, want := range []string{tc.command, tc.activity, tc.scope, "--lang en", "zh-Hant", "ftl play git-lab"} {
-			if !strings.Contains(human, want) {
-				t.Fatalf("missing %q for %s: %s", want, tc.query, human)
-			}
+		var info struct {
+			Slug    string
+			URL     string
+			Command string `json:"studio_command"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &info); err != nil {
+			t.Fatal(err)
+		}
+		if info.Slug != slug || info.Command != "ftl play "+lab {
+			t.Errorf("%s missing launcher %+v", slug, info)
+		}
+		expected := "labs/" + lab + "/index.html"
+		if lab == "agent-team" {
+			expected = "Start.html"
+		} else if lab == "interface-studio" {
+			expected = "interface-studio/index.html"
+		} else if lab == "arena" {
+			expected = "algo/arena/index.html"
+		} else if lab == "algo-thinking" {
+			expected = "algo/thinking/index.html"
+		} else if lab == "workshop" {
+			expected = "https://freetolearn.world/specialist-cascade-lab.html"
+		}
+		if info.URL != expected {
+			t.Errorf("%s url %q, want %q", slug, info.URL, expected)
 		}
 	}
 }

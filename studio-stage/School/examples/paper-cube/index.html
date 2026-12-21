@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Paper Cube · A folding puzzle</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="fold.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>
+      <svg viewBox="0 0 44 44" width="42" height="42" aria-hidden="true" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+        <path fill="#ffbb3f" d="M3 13 22 3 41 13 22 23Z"/>
+        <path fill="#ff866c" d="M3 13 22 23V42L3 32Z"/>
+        <path fill="#99ddcd" d="M41 13 22 23V42L41 32Z"/>
+        <path fill="#fffaf0" stroke="none" d="M12 21Q13 27 19 30Q13 28 12 34Q11 28 5 24Q11 26 12 21"/>
+      </svg>
+      Paper Cube
+    </h1>
+    <button id="restart">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 8"/></svg>
+      Start over
+    </button>
+  </header>
+  <main>
+    <section class="question">
+      <div class="round" id="round"></div>
+      <h2 tabindex="-1">What’s opposite <em>the <span id="target"></span>?</em></h2>
+      <p>Tap the paper or a picture button, then fold. Opposite faces never share an edge.</p>
+      <button type="button" data-fix aria-pressed="true">Near faces on top</button>
+      <p id="layers">Fold the paper and turn this off. Can a face at the back cover one at the front?</p>
+    </section>
+
+    <figure data-scene>
+      <div class="tools">
+        <span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9c-5 3-4 9 7 9 12 0 13-7 6-10M6 5l1 5-5 1M12 4v10" /></svg>
+          <span id="hint">Drag to turn</span>
+        </span>
+        <button id="flip">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M9 6 3 4v16l6-2zM15 6l6-2v16l-6-2z"/></svg>
+          Flip over
+        </button>
+      </div>
+      <svg id="stage" role="img" aria-label="Paper cube. Use arrow keys to turn the view." aria-describedby="layout" tabindex="0">
+        <g id="paper"></g>
+      </svg>
+      <figcaption id="layout" class="sr">
+        Flat paper has Fish, Sun, Cat and Moon in a row from left to right.
+        Daisy is above Sun and Berry is below Sun. The pictures show on both sides.
+        <span id="view" role="status"></span>
+      </figcaption>
+      <div class="slider">
+        <label for="fold">Fold <output id="angle" for="fold" aria-hidden="true"></output></label>
+        <input type="range" id="fold" min="0" max="90" value="0">
+        <svg viewBox="0 0 28 28" aria-hidden="true"><path d="M3 8 14 2 25 8v12l-11 6-11-6zM3 8l11 6 11-6M14 14v12"/></svg>
+      </div>
+    </figure>
+
+    <section class="play" aria-label="Your prediction">
+      <div id="picks" role="group" aria-label="Pick a picture"></div>
+      <button id="check" disabled>
+        <span>Fold &amp; check</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M13 5l7 7-7 7"/></svg>
+      </button>
+      <p id="feedback" role="status"></p>
+    </section>
+  </main>
+
+  <!-- Each 100 × 100 print is shared by the paper and its choice button. -->
+  <svg width="0" height="0" class="prints" aria-hidden="true">
+    <defs>
+      <path id="star" d="M0-6Q1-1 6 0Q1 1 0 6Q-1 1-6 0Q-1-1 0-6"/>
+      <g id="smile" fill="#232447">
+        <ellipse cx="-9" cy="-2" rx="1.8" ry="3.2"/>
+        <ellipse cx="9" cy="-2" rx="1.8" ry="3.2"/>
+        <path d="M-4 3Q0 8 4 3" fill="none" stroke="#232447" stroke-width="1.7" stroke-linecap="round"/>
+        <path stroke="#fe8162" stroke-width="4" stroke-linecap="round" d="M-13 4h3M10 4h3"/>
+      </g>
+      <g id="sun">
+        <path fill="#ffca41" d="M0 0H100V100H0Z"/>
+        <path fill="#f66538" d="M50 6 57 22 71 12 70 30 88 29 78 43 94 50 78 57 88 71 70 70 71 88 57 78 50 94 43 78 29 88 30 70 12 71 22 57 6 50 22 43 12 29 30 30 29 12 43 22Z"/>
+        <circle fill="#ffea80" cx="50" cy="50" r="24"/>
+        <path d="M33 43Q36 35 45 33" stroke="ivory" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <use href="#smile" x="50" y="50"/>
+        <g fill="#fff7c9">
+          <use href="#star" x="15" y="15"/><use href="#star" x="85" y="15"/>
+          <use href="#star" x="15" y="85"/><use href="#star" x="85" y="85"/>
+        </g>
+      </g>
+      <g id="moon">
+        <path fill="#3f48a7" d="M0 0H100V100H0Z"/>
+        <g fill="#ffcc53">
+          <use href="#star" x="15" y="22"/><use href="#star" x="86" y="14"/>
+          <use href="#star" x="18" y="82"/><use href="#star" x="71" y="85"/>
+          <path d="M64 18 67 27 77 27 69 33 72 43 64 37 56 43 59 33 51 27 61 27Z"/>
+        </g>
+        <path fill="#fff1b2" d="M43 15a34 34 0 1 0 42 39Q57 68 42 45Q34 33 43 15"/>
+        <path stroke="#262543" stroke-width="2" stroke-linecap="round" fill="none" d="M28 47q4 6 9 0M45 62q3 4 7 1"/>
+        <ellipse fill="#fc9986" cx="33" cy="56" rx="5" ry="3"/>
+        <path stroke="#c5cfff" stroke-width="3" stroke-linecap="round" d="M25 13h0M86 38h0M49 89h0M81 75h0M10 63h0M50 46h0"/>
+      </g>
+      <g id="fish">
+        <path fill="#79d8ef" d="M0 0H100V100H0Z"/>
+        <path id="ripples" fill="none" stroke="#45b8de" stroke-width="3" d="M9 16q10 8 20 0t20 0t20 0t20 0"/>
+        <use href="#ripples" y="65"/>
+        <path fill="#ffb735" d="M47 38Q53 16 67 27L68 43 64 71Q51 81 47 66"/>
+        <path fill="#fa633d" d="M11 33Q24 34 33 43Q61 17 85 52Q65 84 32 60Q23 69 11 69Q21 51 11 33"/>
+        <path fill="#fff3bf" d="M40 38Q32 52 40 65L48 68Q39 51 49 34Z"/>
+        <path fill="#ffb735" d="M58 54Q39 40 49 60Q53 64 58 54"/>
+        <circle fill="#fff7dd" cx="69" cy="47" r="6"/>
+        <circle fill="#252245" cx="70" cy="47" r="3.4"/>
+        <path d="M74 54Q78 59 82 55" fill="none" stroke="#252245" stroke-width="1.6" stroke-linecap="round"/>
+        <g fill="none" stroke="#edffff" stroke-width="2">
+          <circle cx="83" cy="32" r="4"/><circle cx="90" cy="23" r="2"/>
+          <circle cx="27" cy="28" r="3"/><circle cx="20" cy="76" r="2"/>
+        </g>
+      </g>
+      <g id="cat">
+        <path fill="#c5adfa" d="M0 0H100V100H0Z"/>
+        <path fill="#282744" d="M21 47 24 18Q26 16 40 30Q50 27 60 30Q74 16 76 18L79 47C94 96 6 96 21 47"/>
+        <path fill="#ff9ca2" d="M25 37 27 24 36 33M75 37 73 24 64 33"/>
+        <g fill="#ffdd63">
+          <ellipse cx="37" cy="52" rx="7" ry="8"/>
+          <ellipse cx="63" cy="52" rx="7" ry="8"/>
+        </g>
+        <path stroke="#282744" stroke-width="5" stroke-linecap="round" d="M39 49v6M65 49v6"/>
+        <path d="M44 62q3 4 6-1 3 5 6 1" fill="none" stroke="#fff8e7" stroke-width="1.6" stroke-linecap="round"/>
+        <path fill="#ff9ca2" d="M46 57H54L50 61Z"/>
+        <path d="M7 55 26 60M9 67 26 64M93 55 74 60M91 67 74 64" fill="none" stroke="#282744" stroke-width="1.8" stroke-linecap="round"/>
+        <g fill="#fff7d4">
+          <use href="#star" x="12" y="35"/><use href="#star" x="50" y="14"/>
+          <use href="#star" x="87" y="30"/><use href="#star" x="24" y="83"/><use href="#star" x="76" y="83"/>
+        </g>
+      </g>
+      <g id="daisy">
+        <path fill="#7ed8ae" d="M0 0H100V100H0Z"/>
+        <path fill="#258965" d="M45 52Q13 52 10 37Q34 28 45 52M58 57Q75 36 92 46Q84 64 58 57M54 60Q48 79 66 92Q76 74 54 60"/>
+        <g fill="#fff9e3">
+          <ellipse id="petal" cx="50" cy="50" rx="11" ry="38"/>
+          <use href="#petal" transform="rotate(45 50 50)"/>
+          <use href="#petal" transform="rotate(90 50 50)"/>
+          <use href="#petal" transform="rotate(135 50 50)"/>
+        </g>
+        <circle fill="#ffbe3a" cx="50" cy="50" r="16"/>
+        <use href="#smile" transform="translate(50 50) scale(.78)"/>
+        <g fill="#fcf48f">
+          <use href="#star" x="14" y="14"/><use href="#star" x="86" y="14"/>
+          <use href="#star" x="14" y="86"/><use href="#star" x="86" y="86"/>
+        </g>
+      </g>
+      <g id="berry">
+        <path fill="#ffb3b5" d="M0 0H100V100H0Z"/>
+        <path fill="#f3434e" d="M50 33C4 15 19 69 46 86Q50 89 54 86C81 69 96 15 50 33Z"/>
+        <path fill="#207f60" d="M49 30Q39 15 26 21L39 32 27 39Q38 42 46 37L52 47 56 37 72 40 62 31 73 21Q61 17 53 29L57 13 51 13Z"/>
+        <path stroke="#ffe58c" stroke-width="3.5" stroke-linecap="round" d="M32 48v2M41 47v2M59 47v2M68 48v2M37 58v2M46 57v2M55 57v2M64 58v2M43 67v2M57 67v2M50 75v2"/>
+        <g fill="#fff8e1">
+          <use href="#star" x="14" y="29"/><use href="#star" x="86" y="29"/>
+          <use href="#star" x="22" y="74"/><use href="#star" x="78" y="74"/>
+        </g>
+      </g>
+    </defs>
+  </svg>
+</body>
+</html>

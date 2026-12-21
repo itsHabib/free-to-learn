@@ -1,0 +1,205 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test a quantum link · Free to Learn</title>
+<link rel="stylesheet" href="../../site-nav.css">
+<link rel="stylesheet" href="lab.css"><link rel="stylesheet" href="code-example.css">
+
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="../../../library.css"></head><body><nav class="ftl-site-nav" aria-label="Free to Learn navigation"><a class="ftl-site-back" href="../../../index.html">← All Courses</a><a class="ftl-site-info" href="../../../quantum-link-lab.html">Course Info</a></nav>
+<header><span>Quantum link lab</span><a href="../../../quantum-link-lab.html">Back to the lab</a></header>
+<main class="lesson"><h1>Test a quantum link</h1>
+<p>Welcome to the lab. Two scientists in separate rooms each record a 0 or a 1. Build a Python tool to score their answers, then use it to check a real experiment. <a href="../../../quantum-link-lab.html#build">Get the course files.</a> Run each command in the extracted <code>quantum-link-lab</code> folder beside <code>lab.py</code>. Open worked examples when you want a hint.</p>
+<nav aria-label="Build-along"><a href="#score">Build the pair reporter</a> · <a href="#teleport">Repair the receiver</a> · <a href="#night-shift">Take the night shift</a></nav>
+<section id="score"><h2>Score a single round</h2>
+<p>Welcome to the lab. Two scientists, Alice and Bob, want to test a pair of particles made together. Could two boxes that agreed on answers beforehand do just as well? You will write a Python scorekeeper to compare the boxes with the lab results.</p>
+<p>Play one round first. Each scientist gets a number, either <code>0</code> or <code>1</code>, called a <strong>bit</strong>. Each sees only their own bit and gives a one-bit reply. They cannot talk during the round. They win if the replies match, except when both inputs are <code>1</code>. Then the replies must differ. If Alice and Bob both get <code>1</code> and both reply <code>0</code>, what should your scorekeeper record?</p>
+<p>With fixed answers and four equally likely input pairs, the best long-run score is 75%. Predict whether a short run can beat that. Run the three reports, then add the scoring rule to <code>starter.py</code>.</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 lab.py demo</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>The first two reports come from local runs on your machine. The third replays counts from a 2015 Delft experiment between two labs 1.3 km apart. A short run can drift above or below its long-run average: even the <strong>classical</strong> run (boxes using only ordinary shared bits, with an expected win rate of 75%) beats 75% with lucky inputs, while the model of a shared particle pair wins far more often.</p>
+<h3>Put the rule in code</h3>
+<p>Open <code>starter.py</code>. Its first unfinished function, <code>wins(x, y, a, b)</code>, receives both input bits (<code>x</code>, <code>y</code>) and both replies (<code>a</code>, <code>b</code>). Each box sees only its own input bit. Here is the full rule across all four input pairs:</p>
+<div class="table-scroll"><table><thead><tr><th>Inputs (<code>x</code>, <code>y</code>)</th><th>Winning rule</th><th>Example <code>(a, b) = (0, 1)</code></th></tr></thead><tbody>
+<tr><td><code>0, 0</code></td><td><code>a == b</code></td><td>Loss (<code>False</code>)</td></tr>
+<tr><td><code>0, 1</code></td><td><code>a == b</code></td><td>Loss (<code>False</code>)</td></tr>
+<tr><td><code>1, 0</code></td><td><code>a == b</code></td><td>Loss (<code>False</code>)</td></tr>
+<tr><td><code>1, 1</code></td><td><code>a != b</code></td><td>Win (<code>True</code>)</td></tr>
+</tbody></table></div>
+<p>Replace <code>wins</code> so it returns <code>True</code> on a win and <code>False</code> on a loss for every combination. Check your code before opening the worked lines.</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 -m unittest learner_checks.Game</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<details>
+<summary>See a working implementation</summary>
+<figure class="code-example"><figcaption><strong>Score the round</strong><span class="cex-location">examples/scorer.py · game</span></figcaption><p class="cex-change">Put this function in starter.py.</p><pre tabindex="0" aria-label="Score the round; code scrolls horizontally when needed"><code><span class="cex-line"><span class="cex-keyword">def</span> wins(x, y, a, b):</span>
+<span class="cex-line">    need_different = x == <span class="cex-number">1</span> <span class="cex-keyword">and</span> y == <span class="cex-number">1</span></span>
+<span class="cex-line">    <span class="cex-keyword">return</span> (a != b) == need_different</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Trace both expressions across all four input pairs when <code>(a, b) = (0, 1)</code>:</p>
+<div class="table-scroll"><table><thead><tr><th><code>x, y</code></th><th><code>need_different</code></th><th><code>a != b</code></th><th><code>(a != b) == need_different</code></th></tr></thead><tbody>
+<tr><td><code>0, 0</code></td><td><code>False</code></td><td><code>True</code></td><td><code>False</code></td></tr>
+<tr><td><code>0, 1</code></td><td><code>False</code></td><td><code>True</code></td><td><code>False</code></td></tr>
+<tr><td><code>1, 0</code></td><td><code>False</code></td><td><code>True</code></td><td><code>False</code></td></tr>
+<tr><td><code>1, 1</code></td><td><code>True</code></td><td><code>True</code></td><td><code>True</code></td></tr>
+</tbody></table></div>
+</details>
+<h3>Where does 75% come from?</h3>
+<p>Give Alice two fixed replies <code>(a0, a1)</code> and Bob two fixed replies <code>(b0, b1)</code>. Winning on <code>00</code> forces <code>a0 = b0</code>. Winning on <code>01</code> forces <code>a0 = b1</code>. Winning on <code>10</code> forces <code>a1 = b0</code>. Together those three wins force <code>a1 = b1</code>, which loses on <code>11</code>. Answering <code>0</code> for every input wins <code>00</code>, <code>01</code>, and <code>10</code> (<code>3</code> of <code>4</code>). Even picking a random table each round averages strategies that each score at most <code>3</code> of <code>4</code>, so no classical rule beats 75% on equal inputs.</p>
+<p>Use your own scorer to test every pair of lookup tables in Python. The <code>product((0, 1), repeat=2)</code> call from Python’s <code>itertools</code> lists all four two-bit input pairs: (0, 0), (0, 1), (1, 0), and (1, 1). The same four pairs serve as possible reply tables for each box. In the loop, <code>a[x]</code> and <code>b[y]</code> enforce that each box sees only its own input. Predict the highest score before printing it.</p>
+<figure class="code-example"><figcaption><strong>Python</strong></figcaption><pre tabindex="0" aria-label="Python; code scrolls horizontally when needed"><code><span class="cex-line"><span class="cex-keyword">from</span> itertools <span class="cex-keyword">import</span> product</span>
+<span class="cex-line"><span class="cex-keyword">from</span> starter <span class="cex-keyword">import</span> wins</span>
+<span class="cex-line"></span>
+<span class="cex-line">cards = list(product((<span class="cex-number">0</span>, <span class="cex-number">1</span>), repeat=<span class="cex-number">2</span>))</span>
+<span class="cex-line">scores = [sum(wins(x, y, a[x], b[y]) <span class="cex-keyword">for</span> x, y <span class="cex-keyword">in</span> cards)</span>
+<span class="cex-line">          <span class="cex-keyword">for</span> a <span class="cex-keyword">in</span> cards <span class="cex-keyword">for</span> b <span class="cex-keyword">in</span> cards]</span>
+<span class="cex-line">print(max(scores), <span class="cex-string">"of 4"</span>)</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<h3>Where do the quantum answers come from?</h3>
+<p>In the classical model, both boxes share a random bit and print it for every input. Each side looks random alone, and the two sides match 100% of the time. The <strong>entangled</strong> model instead prepares two <strong>qubits</strong> (physical systems measured to yield <code>0</code> or <code>1</code>) in a shared state called a <strong>Bell pair</strong>. Each input sets the direction in which the instrument measures its particle. Alice measures at <code>0</code> degrees for <code>0</code> and <code>90</code> for <code>1</code>; Bob measures at <code>45</code> for <code>0</code> and <code>−45</code> for <code>1</code>.</p>
+<p>The chance their bits match is <code>(1 + cos(angle difference)) / 2</code>, where <code>cos</code> means cosine. The function <code>equal_probability</code> in <code>lab.py</code> uses this formula. On input <code>11</code>, the angles sit <code>135</code> degrees apart, so matching drops to <code>14.6%</code> right where the game rewards different bits.</p>
+<p>Run both commands below. Before the second, predict the win rate when <strong>visibility</strong> is <code>0</code>. Visibility sets what fraction of rounds use the Bell pair; the rest emit independent random bits.</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 lab.py simulate --model entangled --seed 7 --visibility 1</span>
+<span class="cex-line">python3 lab.py simulate --model entangled --seed 7 --visibility 0</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<details>
+<summary>Check the prediction</summary>
+<p>Two independent fair bits match half the time and differ half the time, so every input pair wins 50% of the time when visibility is <code>0</code>. Visibility <code>1</code> expects about <code>85.36%</code>. Using <code>--seed 7</code> lets you compare runs across code edits.</p>
+</details>
+<figure><img alt="For each pair of inputs at visibility 1: inputs 00, 01 and 10 put the measurements 45 degrees apart, the bits match 85.4% of the time, and those rounds win when the bits match. Inputs 11 put them 135 degrees apart, the bits match 14.6% of the time, and that round wins when they differ. Every input pair wins 85.4% of the time, against 75% for the best classical rulebook." src="../lessons/figures/match-chance.svg"></figure>
+<h3>Print an actual circuit</h3>
+<p>A quantum <strong>circuit</strong> is a list of operations for a processor. Run this command to print the circuit the entangled model uses for inputs <code>11</code>.</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 examples/measurement.py 1 1</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Read <code>h</code> then <code>cx</code>. The <code>h</code> operation puts qubit <code>0</code> into an equal <strong>superposition</strong> of <code>0</code> and <code>1</code>. Reading it along its original axis gives each bit a 50% chance. A hidden coin flip would have fixed the bit in advance. For this state, changing the measurement angle changes the odds. <code>cx</code> flips qubit <code>1</code> when qubit <code>0</code> is <code>1</code>. Together they build the shared Bell pair. The two <code>ry</code> lines turn each measurement axis by minus its angle before reading a bit, so Alice's input <code>1</code> prints <code>ry(-pi/2)</code>. That is a negative quarter-turn: pi/2 radians equals 90°. Change the second argument to <code>0</code> and watch which line changes. The output is <strong>OpenQASM 2</strong> (a standard plain-text quantum circuit format); the local model computes exact probabilities directly, while the 2015 Delft lab measured physical particles on hardware.</p>
+<p>In the <a href="../../../quantum-link-lab.html#photon-channel">photon channel on the overview page</a>, Eve measures Alice’s photon before passing it to Bob: which setting lets Eve read the bit and still lets Bob read it correctly every time?</p></section>
+<section id="correlate"><h2>Break your metric</h2>
+<p>The next capture comes from two boxes that always answer <code>0</code>. With fixed answers, you expect at most a 75% win rate, yet the reporter says they won 97 of 100 rounds. Predict how constant <code>0</code> answers can win 97% before running the replay. You will build <code>correlation</code> and <code>chsh</code> in <code>starter.py</code> to catch skewed captures like this.</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 lab.py replay fixtures/skewed-classical.csv</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<details>
+<summary>Check your diagnosis against the measured rows</summary>
+<p>Input pair <code>11</code> came up only three times, and both boxes answered <code>0</code> each time. The other 97 trials were on <code>00</code>, <code>01</code>, or <code>10</code>, where matching answers win.</p>
+<figure><img alt="The skewed capture by input pair: 00 had 33 trials, 01 and 10 had 32 each, all with equal answers, so all win; 11 had 3 trials with equal answers, so all lose. Always matching gives each input pair a correlation of 1, a score defined below, and the Bell score combines the four as S = 1 + 1 + 1 − 1 = 2, against the pooled 97%." src="../lessons/figures/skewed-settings.svg"></figure>
+</details>
+<p>A combined win rate gives common inputs more weight than rare ones. To weigh all four input pairs equally, score each input pair on its own, then combine those four numbers.</p>
+<h3>Give each setting its own count</h3>
+<p>For the trials of one input pair, score every matching answer as <code>+1</code> and every opposite answer as <code>−1</code>. The average is its <strong>correlation</strong>. When 3 of 4 answers match, the sum is <code>1 + 1 + 1 − 1 = 2</code>, so the average is <code>0.5</code>. Correlation runs from <code>−1</code> (always opposite) to <code>+1</code> (always equal).</p>
+<p>In <code>starter.py</code>, implement <code>correlation(equal, total)</code>. Raise <code>ValueError</code> when <code>total</code> is <code>0</code>. A zero correlation means equal and opposite outcomes occurred equally often; an empty group has no data to average.</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 -m unittest learner_checks.Correlation</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<details>
+<summary>See the normalization</summary>
+<figure class="code-example"><figcaption><strong>One setting, one average</strong><span class="cex-location">examples/scorer.py · corr</span></figcaption><p class="cex-change">Put this function in starter.py.</p><pre tabindex="0" aria-label="One setting, one average; code scrolls horizontally when needed"><code><span class="cex-line"><span class="cex-keyword">def</span> correlation(equal, total):</span>
+<span class="cex-line">    <span class="cex-keyword">if</span> total == <span class="cex-number">0</span>:</span>
+<span class="cex-line">        <span class="cex-keyword">raise</span> ValueError(<span class="cex-string">"No trials for this setting"</span>)</span>
+<span class="cex-line">    opposite = total - equal</span>
+<span class="cex-line">    <span class="cex-keyword">return</span> (equal - opposite) / total</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+</details>
+<h3>Combine four settings</h3>
+<p>The <strong>Bell score</strong>, called <code>S</code>, adds the correlations for <code>00</code>, <code>01</code>, and <code>10</code>, then subtracts the correlation for <code>11</code>. That minus sign favors different answers on <code>11</code>. Four all-matching groups produce <code>1 + 1 + 1 − 1 = 2</code>. The ideal entangled model gives about <code>2.83</code>, though finite samples vary. Under the Bell test rules (stations cannot signal during a round, and inputs are chosen free of the source), no classical rule has an expected <code>S</code> above <code>2</code>.</p>
+<p>Write <code>chsh(by_setting)</code> using keys <code>(0, 0)</code>, <code>(0, 1)</code>, <code>(1, 0)</code>, and <code>(1, 1)</code>. Then run your reporter on the skewed file so its <code>97%</code> win rate and <code>S = 2</code> sit side by side.</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 -m unittest learner_checks.Bell</span>
+<span class="cex-line">python3 starter.py replay fixtures/skewed-classical.csv</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<details>
+<summary>See the signed sum</summary>
+<figure class="code-example"><figcaption><strong>Combine the four correlations</strong><span class="cex-location">examples/scorer.py · witness</span></figcaption><p class="cex-change">Put this function in starter.py.</p><pre tabindex="0" aria-label="Combine the four correlations; code scrolls horizontally when needed"><code><span class="cex-line"><span class="cex-keyword">def</span> chsh(by_setting):</span>
+<span class="cex-line">    <span class="cex-keyword">return</span> by_setting[<span class="cex-number">0</span>, <span class="cex-number">0</span>] + by_setting[<span class="cex-number">0</span>, <span class="cex-number">1</span>] + by_setting[<span class="cex-number">1</span>, <span class="cex-number">0</span>] - by_setting[<span class="cex-number">1</span>, <span class="cex-number">1</span>]</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+</details>
+<p>Predict what happens if every trial with input pair <code>11</code> disappears from the file. Run <code>python3 starter.py replay fixtures/missing-setting.csv</code>. Silently substituting zero for a missing term could report <code>S = 3</code> for two boxes stuck at <code>0</code>. Raising an error naming the missing pair is the safe failure here.</p></section>
+<section id="report"><h2>Report what happened in Delft</h2>
+<p>Two runs both win 80% of rounds: 8 of 10 in a short test, and 196 of 245 in a 2015 Delft lab capture. Intuition treats both 80% scores alike. Predict how often a 75% classical rule hits 196 of 245 by luck, then replay the Delft counts with your reporter and inspect its tail check. You will audit a skewed handoff file and score a hardware calibration run.</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 starter.py replay fixtures/delft-2015.csv --uniform-null</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>In 2015, a team separated two particle stations by 1.3 km, chose local measurement settings, and recorded 245 valid trials (<a href="https://doi.org/10.1038/nature15759" rel="noreferrer noopener" title="Opens online">Delft experiment <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>). The file holds only the eight agree/disagree counts from Figure 4a, with no single-round answers or times. Read row <code>11</code> first: 10 matched and 41 differed. On <code>00</code>, 46 matched and 7 differed. Check that your reporter prints <code>196/245</code> wins and <code>S</code> near <code>2.42</code> before reading further.</p>
+<h3>How surprising is 80 percent?</h3>
+<p>Compare 8 wins in 10 against 196 wins in 245. Both equal <code>80%</code>, yet a classical strategy winning each fair round with chance <code>0.75</code> reaches <code>8/10</code> about <code>53%</code> of the time and <code>196/245</code> only <code>3.9%</code> of the time. This tail number measures how often that <code>0.75</code> baseline reaches a score at least this high. It is not the chance that the hardware is classical.</p>
+<figure><img alt="Two bar charts of how many rounds a strategy that wins each round with probability 3/4 would win. With 10 rounds, the bars from 8 to 10 are shaded: it reaches 8 or more 52.6% of the time. With 245 rounds, the bars from 196 up are shaded, far out in the right tail: 3.9%. Both reports are 80%." src="../lessons/figures/two-tails.svg"></figure>
+<p>The <code>--uniform-null</code> flag computes this tail assuming a fixed trial count, no signaling between stations, and fresh, even random settings independent of the devices. Use it only when those rules hold. The skewed file breaks the fair setting rule, so its tail check would lie. A table of counts cannot prove how trials were selected or timed; see the paper's full check for trial selection and memory (<a href="https://arxiv.org/abs/1508.05949" rel="noreferrer noopener" title="Opens online">Methods and analysis <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>).</p>
+<h3>Capstone: take the next shift</h3>
+<p>Another operator changed the <strong>readout</strong> electronics and handed you <code>handoff.csv</code> from a calibration run with even settings. Before running your tool, write down which three rows should favor matching answers on a healthy link and which row should favor opposite answers. Save your prediction in your lab notes.</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 starter.py replay handoff.csv --json</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Return the JSON and a short operator note. Name the rows that differ from your prediction, give two possible causes, and pick a follow-up test that separates them. Keep the original file, your first judgment, and any revision: changing labels after seeing the score breaks a final test.</p>
+<details>
+<summary>Compare your handoff after you have written it</summary>
+<div class="table-scroll"><table><thead><tr><th>Input pair</th><th>Healthy sign</th><th><code>handoff.csv</code> sign</th><th>Uses Bob setting 1?</th></tr></thead><tbody>
+<tr><td><code>00</code></td><td><code>+</code></td><td><code>+</code></td><td>No</td></tr>
+<tr><td><code>01</code></td><td><code>+</code></td><td><code>−</code></td><td>Yes</td></tr>
+<tr><td><code>10</code></td><td><code>+</code></td><td><code>+</code></td><td>No</td></tr>
+<tr><td><code>11</code></td><td><code>−</code></td><td><code>+</code></td><td>Yes</td></tr>
+</tbody></table></div>
+<p>Both flipped rows (<code>01</code> and <code>11</code>) use Bob's setting <code>1</code>. A sign inversion in that detector path is one cause, though the table alone cannot prove which box changed. Test Bob at setting <code>1</code> using known inputs for both outcomes and record which bit his readout prints. Document any label fix before collecting a fresh run: flipping labels on old rows yields <code>S = 2.84</code>, so use old rows only to form your test plan.</p>
+</details>
+<h3>Stretch: set an operating threshold</h3>
+<p>Using the entangled model, predict the visibility where expected <code>S</code> drops to <code>2</code>. Sweep three visibility values on each side of that boundary with fixed seeds before inspecting the samples. Report the spread and pick your next measurement near the threshold (<a href="https://quantum.cloud.ibm.com/learning/en/courses/basics-of-quantum-information/entanglement-in-action/chsh-game" rel="noreferrer noopener" title="Opens online">Quantum strategy and ideal score <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>).</p></section>
+<section id="teleport"><h2>The green link that loses a qubit</h2>
+<p>Send <code>zero</code> and <code>one</code> through the receiver and both pass <code>100%</code>. Intuition says a link that delivers <code>0</code> and <code>1</code> cleanly is working, yet callers still report lost states. Run those green checks first, and predict what other input could still fail. You will find a failing input, trace the lost bit, and fix <code>teleport/receiver.py</code>.</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 lab.py simulate --model entangled --seed 7</span>
+<span class="cex-line">python3 teleport/bench.py sweep --receiver learner --states zero one</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>You can also inspect states visually in the <a href="../teleport/bench.html">interactive receiver bench</a> at any step.</p>
+<h3>What the link promises</h3>
+<p>Alice holds an unknown input qubit and shares a fresh entangled pair with Bob. She measures both her qubits and sends two ordinary bits to Bob, using up the input and shared pair. Each of the four messages (<code>00</code>, <code>01</code>, <code>10</code>, <code>11</code>) occurs with equal <code>1/4</code> chance and tells Bob nothing about the input (<a href="https://quantum.cloud.ibm.com/learning/en/courses/utility-scale-quantum-computing/teleportation" rel="noreferrer noopener" title="Opens online">Teleportation circuit <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>).</p>
+<p>A tester checks Bob's qubit with a matching measurement. <strong>Pass probability</strong> is the chance of reading the expected bit, averaged over all four messages.</p>
+<h3>Pick an input that sees the fault</h3>
+<p>The <code>zero</code> and <code>one</code> states test the <code>Z</code> <strong>basis</strong>. The <code>plus</code> and <code>minus</code> states act like a fair <code>0</code>/<code>1</code> coin under <code>Z</code>, yet they differ in <strong>relative phase</strong> (the sign between their two <strong>amplitudes</strong>; gate <code>H</code> maps <code>plus</code> to <code>0</code> and <code>minus</code> to <code>1</code>). States <code>plus-i</code> and <code>minus-i</code> shift the second amplitude by a quarter turn:</p>
+<div class="table-scroll"><table><thead><tr><th>Basis</th><th>Probe states</th><th>What it checks</th></tr></thead><tbody>
+<tr><td><code>Z</code></td><td><code>zero</code>, <code>one</code></td><td>Bit value (<code>0</code> vs <code>1</code>)</td></tr>
+<tr><td><code>X</code></td><td><code>plus</code>, <code>minus</code></td><td>Sign between <code>0</code> and <code>1</code></td></tr>
+<tr><td><code>Y</code></td><td><code>plus-i</code>, <code>minus-i</code></td><td>Quarter-turn phase</td></tr>
+</tbody></table></div>
+<p>Testing only <code>zero</code>/<code>one</code> misses phase bugs, and testing only <code>plus</code>/<code>minus</code> misses quarter-turn bugs. Predict what happens when Bob gets <code>minus</code> instead of <code>plus</code> under an <code>X</code> check, then run the full six-state sweep.</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 teleport/bench.py sweep --receiver learner</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<h3>Trace one message</h3>
+<p>Keep the input fixed at <code>plus</code>. In the two-bit message, the left bit requests a phase fix (<code>Z</code>) and the right bit requests a bit flip (<code>X</code>). Compare your receiver against the known-good one on message <code>10</code> (<code>phase=1, flip=0</code>).</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 teleport/bench.py trace --receiver learner --state plus --bits 10</span>
+<span class="cex-line">python3 teleport/bench.py trace --receiver ideal --state plus --bits 10</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<details>
+<summary>Walk through message 10</summary>
+<p>On branch <code>10</code>, Bob holds <code>minus</code>. Gate <code>Z</code> reverses the sign on the <code>1</code> part, turning <code>minus</code> back into <code>plus</code>. Skipping <code>Z</code> makes the detector read the opposite bit every time on <code>10</code> and <code>11</code> (<code>2</code> of <code>4</code> equally likely messages), so <code>plus</code> passes <code>50%</code> overall. On <code>zero</code> or <code>one</code>, <code>Z</code> changes only an overall sign, so <code>Z</code>-basis checks still pass <code>100%</code>.</p>
+</details>
+<h3>Own the receiver</h3>
+<p>Open <code>teleport/receiver.py</code>. The harness passes <code>(phase, flip)</code> to <code>corrections(phase, flip)</code> and expects a tuple of gate names in order. Record the failing test before editing.</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 teleport/learner_checks.py</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Keep the <code>X</code> flip behavior and add the missing <code>Z</code> response for <code>phase</code>. After editing, rerun <code>teleport/learner_checks.py</code> and the full six-state sweep. Keep <code>--receiver broken</code> unchanged for comparison.</p>
+<details>
+<summary>Show the complete function to place in teleport/receiver.py</summary>
+<figure class="code-example"><figcaption><strong>Turn two message bits into Bob’s corrections</strong><span class="cex-location">examples/recover.py · receiver</span></figcaption><p class="cex-change">Replace corrections in teleport/receiver.py. Gates run from left to right.</p><pre tabindex="0" aria-label="Turn two message bits into Bob’s corrections; code scrolls horizontally when needed"><code><span class="cex-line"><span class="cex-keyword">def</span> corrections(phase, flip):</span>
+<span class="cex-line">    gates = []</span>
+<span class="cex-line">    <span class="cex-keyword">if</span> flip:</span>
+<span class="cex-line">        gates.append(<span class="cex-string">"X"</span>)</span>
+<span class="cex-line">    <span class="cex-keyword">if</span> phase:</span>
+<span class="cex-line">        gates.append(<span class="cex-string">"Z"</span>)</span>
+<span class="cex-line">    <span class="cex-keyword">return</span> tuple(gates)</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>On <code>00</code> the tuple is empty; on <code>11</code> both gates run in order (<code>("X", "Z")</code>).</p>
+</details>
+<p>Here is input <code>plus</code> across all four messages for the broken and known-good receivers:</p>
+<figure><img alt="The tester sends plus. On messages 00 and 01 Bob starts as plus; on 10 and 11 he starts as minus. The broken receiver applies no gate on 00 and 10 and X on 01 and 11, so it passes 00 and 01 and fails 10 and 11. The known-good receiver applies no gate, X, Z, and X then Z, and passes all four. Each message has chance 1/4: the broken receiver passes 50% of the time, the known-good one 100%." src="../lessons/figures/plus-branches.svg"></figure>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 teleport/learner_checks.py</span>
+<span class="cex-line">python3 teleport/bench.py sweep --receiver learner</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>All six probes now pass <code>100%</code> across all four branches. Save one failing trace and its repaired trace for your handoff.</p>
+<h3>A six-state test on a physical teleporter</h3>
+<p>Pfaff and colleagues sent these same six probe types through a hardware link between qubits (<a href="https://qutech.nl/wp-content/uploads/2017/03/Unconditional-quantum-teleportation-between-distant-solid-state-quantum-bits.pdf" rel="noreferrer noopener" title="Opens online">Fig. 4 results <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>). They measured mean <strong>fidelity</strong> (match to the target state) of <code>0.50 ± 0.03</code> with both correction bits turned off, and <code>0.77 ± 0.03</code> with corrections enabled. With our single-bit phase bug, two states pass at <code>1</code> and four at <code>1/2</code>, giving a six-state mean of <code>2/3</code>; after the fix, the simulated mean is <code>1</code>.</p></section>
+<section id="night-shift"><h2>Take the night shift</h2>
+<p>Your repaired receiver passes <code>100%</code> on all six states at the day station. Intuition says the same receiver should pass at the night station too, yet operators there report failures. Predict which states break at the second station before running both sweeps. You will write a Python <strong>regression</strong> test, trace the fault, and fix it.</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 teleport/bench.py sweep --receiver learner</span>
+<span class="cex-line">python3 teleport/bench.py sweep --receiver learner --station night</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>If you started in this lesson, pass <code>--receiver ideal</code> instead of <code>--receiver learner</code>. Keep your first diagnosis and later updates in a local note.</p>
+<h3>Triage before editing</h3>
+<p>Pick one failing state and inspect two different message branches using <code>trace --station night</code>. Name one possible fault in delivery and one in detection, then choose a control that separates them.</p>
+<details>
+<summary>A control available from the tool</summary>
+<p><code>python3 teleport/bench.py calibrate --station night</code> prepares each known state directly at the detector, skipping Alice, the pair, the message, and Bob. If a state still fails under this direct check, the night station's readout is broken even if the link before it works.</p>
+<figure><img alt="Pass probability for the six preparations with the known-good receiver. End to end at the day station, all six pass 100%. End to end at the night station, zero, one, plus and minus pass 100% and plus-i and minus-i, the two basis Y preparations, pass 0%. Prepared directly at the night verifier, bypassing Alice, the pair, the message and Bob, the same two fail: 0%." src="../lessons/figures/station-sweep.svg"></figure>
+</details>
+<p>Before opening the fix notes, save one trace and write down which file you expect to edit and what observation would point elsewhere.</p>
+<details>
+<summary>Locate the starter code and the regression harness</summary>
+<p>Open <code>teleport/incident_regression.py</code>. Its <code>check(probe)</code> function calls <code>probe(state_name)</code> to read the pass probability of a directly prepared state. Pick one failing input and one passing control from your sweep, and check that healthy probabilities exceed <code>0.999</code> (allowing for floating-point rounding). Run the file before editing the station to record the failure.</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 teleport/incident_regression.py</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Next inspect <code>teleport/night_shift.py</code>. Trace the gates in order for the failing basis as they turn the state onto the <code>0</code>/<code>1</code> axis. Fix the smallest gate change your trace supports, while keeping state preparation and expected bit fixed.</p>
+</details>
+<details>
+<summary>Gate reference if you need it</summary>
+<p>Each gate transforms a qubit with amplitudes <code>(a, b)</code> in returned tuple order, before reading <code>0</code> or <code>1</code>:</p>
+<div class="table-scroll"><table><thead><tr><th>Gate</th><th>Input <code>(a, b)</code></th><th>Output</th></tr></thead><tbody>
+<tr><td><code>S</code></td><td><code>(a, b)</code></td><td><code>(a, i × b)</code></td></tr>
+<tr><td><code>Sdg</code></td><td><code>(a, b)</code></td><td><code>(a, −i × b)</code></td></tr>
+<tr><td><code>H</code> (<code>plus</code>)</td><td><code>(1, 1) / sqrt(2)</code></td><td><code>0</code></td></tr>
+<tr><td><code>H</code> (<code>minus</code>)</td><td><code>(1, −1) / sqrt(2)</code></td><td><code>1</code></td></tr>
+</tbody></table></div>
+<p>Opposite states in a basis must map to opposite readout bits.</p>
+</details>
+<p>Run your regression test again. The script tests your <code>check(probe)</code> against both your fixed station and the original broken station, so a weak check that passes on both fails the harness. Then rerun the calibration check and six-state sweep at the night station (use <code>--receiver ideal</code> if needed).</p>
+<figure class="code-example"><figcaption><strong>Terminal command</strong></figcaption><pre tabindex="0" aria-label="Terminal command; code scrolls horizontally when needed"><code><span class="cex-line">python3 teleport/incident_regression.py</span>
+<span class="cex-line">python3 teleport/bench.py calibrate --station night</span>
+<span class="cex-line">python3 teleport/bench.py sweep --receiver learner --station night</span></code></pre><div class="cex-foot"> Select code to copy. Scroll horizontally if needed.</div></figure>
+<p>Hand over four items: the two sweep commands and what differed, your short note naming the failing part and the control that ruled out the link, and your patch. Include a regression test that fails on the original night station while passing on your fixed station and your control state.</p></section>
+</main>
+</body></html>

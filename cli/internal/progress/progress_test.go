@@ -26,7 +26,7 @@ func TestPracticePreservesExistingRecordsAndOtherHomes(t *testing.T) {
 					"correct_answer":"C","feedback":"Try again","assisted":true,"at":"2025-02-03T08:00:00Z","notes":["first go"]}],
 				"part_a":{"attempts":2,"best_score":11,"passed":true}
 			},
-			"interface-studio":{"learn":{"completed_modules":[1,3],"last_module":3}}
+			"ocean-lab":{"learn":{"completed_modules":[1,3],"last_module":3}}
 		}
 	}`
 	if err := os.WriteFile(path, []byte(existing), 0600); err != nil {
@@ -37,7 +37,7 @@ func TestPracticePreservesExistingRecordsAndOtherHomes(t *testing.T) {
 	if err != nil || practicePath != filepath.Join(home, progress.PracticeFilename) {
 		t.Fatalf("practice path %q: %v", practicePath, err)
 	}
-	if _, _, err := progress.RecordLearnCompleted("", "interface-studio", 2, 5); err != nil {
+	if _, _, err := progress.RecordLearnCompleted("", "ocean-lab", 2, 5); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := progress.ResetLearn("", "agent-team"); err != nil {
@@ -79,7 +79,7 @@ func TestPracticePreservesExistingRecordsAndOtherHomes(t *testing.T) {
 	}
 	c := saved.Courses["agent-team"]
 	if saved.Source.Revision != 9007199254740993 || c.Notebook != "kept" || c.Practice != nil ||
-		c.PartA.Attempts != 2 || c.PartA.BestScore != 11 || !c.PartA.Passed || len(saved.Courses["interface-studio"].Learn.CompletedModules) != 3 {
+		c.PartA.Attempts != 2 || c.PartA.BestScore != 11 || !c.PartA.Passed || len(saved.Courses["ocean-lab"].Learn.CompletedModules) != 3 {
 		t.Fatalf("lost earlier progress: %s", raw)
 	}
 	t.Setenv("FTL_HOME", t.TempDir())
@@ -99,24 +99,24 @@ func TestPracticePreservesExistingRecordsAndOtherHomes(t *testing.T) {
 
 func TestSingleCourseResetPreservesOtherRecords(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "Practice progress")
-	for _, slug := range []string{"interface-studio", "tiny-gpu"} {
+	for _, slug := range []string{"ocean-lab", "specialist-cascade-lab"} {
 		if _, _, err := progress.RecordLearnCompleted(dir, slug, 2, 5); err != nil {
 			t.Fatal(err)
 		}
 	}
-	path, err := progress.ResetCourseOrAll(dir, "interface-studio")
+	path, err := progress.ResetCourseOrAll(dir, "ocean-lab")
 	if err != nil {
 		t.Fatal(err)
 	}
 	store, _, err := progress.Load(dir)
-	if err != nil || len(store.Courses) != 1 || store.Courses["tiny-gpu"] == nil || store.Courses["tiny-gpu"].Learn.LastModule != 2 {
+	if err != nil || len(store.Courses) != 1 || store.Courses["specialist-cascade-lab"] == nil || store.Courses["specialist-cascade-lab"].Learn.LastModule != 2 {
 		t.Fatalf("unrelated progress lost: %#v %v", store, err)
 	}
 	for _, input := range []string{"{truncated", "", "null", `{"notes":"keep me"}`, "\ufeff{\"courses\":{}}"} {
 		if err := os.WriteFile(path, []byte(input), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := progress.ResetCourseOrAll(dir, "interface-studio"); err == nil || !strings.Contains(err.Error(), "FTL_HOME") {
+		if _, err := progress.ResetCourseOrAll(dir, "ocean-lab"); err == nil || !strings.Contains(err.Error(), "FTL_HOME") {
 			t.Errorf("expected recovery guidance for %q, got %v", input, err)
 		}
 		if got, err := os.ReadFile(path); err != nil || string(got) != input {
@@ -269,14 +269,14 @@ func TestPracticeImportOnceAcrossLegacyWritesAndReset(t *testing.T) {
 	}
 	// Identical retries are distinct. Merely reading a preview-era home should
 	// protect both of them from a subsequent legacy writer.
-	writeMastery(`{"courses":{"agent-team":{"practice":[{"id":"first"},{"id":"first"}]},"interface-studio":{"practice":[{"id":"other"}]}}}`)
+	writeMastery(`{"courses":{"agent-team":{"practice":[{"id":"first"},{"id":"first"}]},"ocean-lab":{"practice":[{"id":"other"}]}}}`)
 	for range 2 {
 		if got := len(load().Courses["agent-team"].Practice); got != 2 {
 			t.Fatalf("imported %d answers, want 2", got)
 		}
 	}
 	// A pre-practice binary rewrites only the fields it understands.
-	const legacy = `{"courses":{"interface-studio":{"learn":{"completed_modules":[1]}}}}`
+	const legacy = `{"courses":{"ocean-lab":{"learn":{"completed_modules":[1]}}}}`
 	writeMastery(legacy)
 	if _, err := progress.RecordPractice("agent-team", progress.PracticeAttempt{ID: "retry", Assisted: true}); err != nil {
 		t.Fatal(err)
@@ -292,8 +292,8 @@ func TestPracticeImportOnceAcrossLegacyWritesAndReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	remaining := load().Courses
-	tracker := remaining["interface-studio"]
-	if len(remaining) != 1 || tracker == nil || len(tracker.Practice) != 1 || tracker.Practice[0].ID != "other" || !slices.Equal(tracker.Learn.CompletedModules, []int{1}) {
+	ocean := remaining["ocean-lab"]
+	if len(remaining) != 1 || ocean == nil || len(ocean.Practice) != 1 || ocean.Practice[0].ID != "other" || !slices.Equal(ocean.Learn.CompletedModules, []int{1}) {
 		t.Fatalf("single-course reset changed another course: %+v", remaining)
 	}
 	if _, err := progress.ResetCourseOrAll(dir, ""); err != nil {
@@ -307,7 +307,7 @@ func TestPracticeImportOnceAcrossLegacyWritesAndReset(t *testing.T) {
 func TestPracticeRefusesDamagedHistoryAndSymlinks(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("FTL_HOME", dir)
-	_, path, err := progress.RecordLearnCompleted(dir, "interface-studio", 1, 5)
+	_, path, err := progress.RecordLearnCompleted(dir, "ocean-lab", 1, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +323,7 @@ func TestPracticeRefusesDamagedHistoryAndSymlinks(t *testing.T) {
 		if _, err := progress.RecordPractice("agent-team", progress.PracticeAttempt{}); err == nil || !strings.Contains(err.Error(), "FTL_HOME") {
 			t.Fatalf("expected recovery advice for %q: %v", raw, err)
 		}
-		if _, err := progress.ResetCourseOrAll(dir, "interface-studio"); err == nil {
+		if _, err := progress.ResetCourseOrAll(dir, "ocean-lab"); err == nil {
 			t.Fatalf("single reset ignored damaged practice file %q", raw)
 		}
 		if got, err := os.ReadFile(history); err != nil || string(got) != raw {

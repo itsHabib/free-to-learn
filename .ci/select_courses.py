@@ -11,10 +11,6 @@ def select_paths(paths,courses):
     if unknown:raise ValueError('Changed course has no public contract: '+unknown[0])
     return {'include':[{'id':c['id'],'runner':c['runner']} for c in chosen]},shared
 
-def windows_cli(paths):
-    return any(p.startswith(('cli/', 'packaging/release/', '.github/workflows/')) or
-               p in {'.ci/windows-cli.ps1', '.ci/select_courses.py', '.gitattributes'} for p in paths)
-
 def main():
     p=argparse.ArgumentParser();p.add_argument('--event');p.add_argument('--output');a=p.parse_args()
     courses=json.loads(pathlib.Path('.ci/courses.json').read_text())['courses']
@@ -30,11 +26,9 @@ def main():
     else:paths=subprocess.check_output(['git','diff','--name-only',base,head,'--'],text=True).splitlines()
     matrix,shared=select_paths(paths,courses)
     result={'matrix':matrix,'count':len(matrix['include']),'shared':shared,'base':base,'head':head,'full_matrix':force or shared}
-    result["cli"] = force or windows_cli(paths)
     output=a.output or os.environ.get('GITHUB_OUTPUT')
     if output:
         with open(output,'a') as f:
             f.write('matrix='+json.dumps(matrix,separators=(',',':'))+'\ncount='+str(result['count'])+'\nshared='+str(shared).lower()+'\n')
-            f.write('cli='+str(result["cli"]).lower()+'\n')
     print(json.dumps(result,indent=2))
 if __name__=='__main__':main()

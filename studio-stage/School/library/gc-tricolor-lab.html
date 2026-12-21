@@ -1,0 +1,297 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Learn from zero how Go, Java, and V8 reclaim unused memory in the background at 60 fps—without freezing your app or deleting live data.">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>Concurrent Garbage Collector &amp; Tri-Color Write-Barrier Lab — Free to Learn</title>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="courses/gc-tricolor-lab/style.css">
+  <link rel="stylesheet" href="courses/gc-tricolor-lab/studio.css">
+  <link rel="stylesheet" href="courses/agent-track-card.css">
+  
+  <link rel="stylesheet" href="courses/course-front-door.css">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="./library.css"></head>
+<body data-ftl-course="gc-tricolor-lab"><nav class="shelf" aria-label="School">
+    <a class="shelf-home" href="../index.html"><img width="31" height="31" src="mark.svg" alt="">Free to Learn</a>
+    <a href="#included-files">Files ↓</a><a href="index.html#gc-tricolor-lab">← Course library</a></nav>
+<main class="wrap" id="main">
+  
+      <section class="ns-front-door ns-standalone-front" id="course-front-door" aria-label="Course overview and contents">
+        <p class="ns-eyebrow">9 Chapters · Free &amp; Open Source</p>
+        <h1 class="ns-book-title">When is memory safe to reuse?</h1>
+        <div class="course-offer" data-course-overview="">
+          <div><span>Free interactive course · In your browser</span><strong>Move a connection between two objects and catch a program discarding data it still needs.</strong></div>
+          <a data-course-start="" href="courses/gc-tricolor-lab/index.html#studio">Open the memory lab <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="ns-pitch">Imagine a game server whose garbage collector is scanning 8 GB of heap in 1 ms frame slices while players keep moving, and one thread relocates the only pointer to a live object between an unscanned slot and an already-scanned slot mid-cycle. Stop-the-world collectors freeze every player thread for hundreds of milliseconds to keep the graph still; concurrent collectors instead coordinate mutator stores and marker slices around one rule, the tri-color invariant: no black object may point directly at a white one. A write barrier is a few instructions on every pointer store that shades the target grey, so the rule survives while the program keeps running—and in the studio below you will predict what happens at each step when a naive collector omits a guard.</p>
+        <div class="ns-aside"><p class="ns-section-kicker">What you’ll build</p><p>Root-set reachability tracing, White/Gray/Black tri-color marking, Dijkstra insertion &amp; Yuasa deletion write barriers, and incremental sweep pacing.</p></div>
+        <div class="ns-diagram" aria-labelledby="gc-flow-heading">
+          <div class="ns-map-head">
+            <h3 class="ns-map-title" id="gc-flow-heading">How One Pointer Write Travels Through a Concurrent Collector</h3>
+            <p class="ns-map-caption">Four stages decide whether a live object survives a collection cycle.</p>
+          </div>
+          <ol class="ns-flow">
+            <li class="ns-flow-step">
+              <strong>1. Root Scan &amp; Grey Worklist</strong>
+              <span>The collector paints every object a root points at grey and queues it on the <code>worklist</code>.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>2. Concurrent Marking</strong>
+              <span>Grey objects are scanned and turn black while the program keeps running between slices.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>3. Write Barrier Shading</strong>
+              <span>A store that points a black object at a white one shades the white target grey first.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>4. Sweep the White</strong>
+              <span>Once no grey object remains, every white object is unreachable and its memory is freed.</span>
+            </li>
+          </ol>
+          <p class="ns-flow-caption">
+            Each stage hands off to the next while application threads keep mutating pointers between collector slices; predict in the studio below what happens when any guard is switched off.
+          </p>
+        </div>
+        <nav class="ns-toc-box" aria-label="Table of contents">
+          <div class="ns-toc-head"><h2 class="ns-toc-title">Contents</h2><span class="ns-toc-meta">9 chapters</span></div>
+          <ol class="ns-toc-list">
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/gc-tricolor-lab/index.html"><span class="ns-toc-num">1.</span><span class="ns-toc-body"><span class="ns-toc-chapter">What happens when a pointer moves mid-mark</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/gc-tricolor-lab/index.html"><span class="ns-toc-num">2.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Reachability versus reference counting</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/gc-tricolor-lab/index.html"><span class="ns-toc-num">3.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Stop-the-world mark-sweep and the pause-time cliff</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/gc-tricolor-lab/index.html"><span class="ns-toc-num">4.</span><span class="ns-toc-body"><span class="ns-toc-chapter">The tri-color abstraction and its two invariants</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/gc-tricolor-lab/index.html"><span class="ns-toc-num">5.</span><span class="ns-toc-body"><span class="ns-toc-chapter">The Dijkstra barrier: shade the target grey on write</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/gc-tricolor-lab/index.html"><span class="ns-toc-num">6.</span><span class="ns-toc-body"><span class="ns-toc-chapter">The Yuasa snapshot barrier: shade the overwritten slot</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/gc-tricolor-lab/index.html"><span class="ns-toc-num">7.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Card tables, remembered sets and cross-generation pointers</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/gc-tricolor-lab/index.html"><span class="ns-toc-num">8.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Evacuation, forwarding pointers and compaction</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/gc-tricolor-lab/index.html"><span class="ns-toc-num">9.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Capstone: pause budget, floating garbage and a hostile mutator</span></span></a></li>
+          </ol>
+        </nav>
+        <div class="ns-quick-jumps">
+          <a class="ns-jump-btn ns-jump-primary" href="courses/gc-tricolor-lab/index.html">Open Interactive Course (9 Chapters) →</a>
+          <a class="ns-jump-btn" href="#agent-track">5-Rung Coding-Agent Track ↓</a>
+        </div>
+      </section><!-- /ns-front-door -->
+      <section class="ns-worked-walkthrough" id="worked-walkthrough">
+        <h2>Worked example: a card-table store at 0x1000 during nursery collection</h2>
+        <p>Old-generation object <code>Cache</code> at <code>0x1000</code> starts a minor collection already treated as black so the collector need not rescan gigabytes of old heap. In the young nursery, a stack root points at <code>Session</code> (<code>0x2000</code>), <code>Token</code> (<code>0x2080</code>) has just been allocated, and <code>TempBuf</code> (<code>0x2100</code>) is an unused scratch buffer.</p>
+        <ol class="ns-worked-steps">
+          <li>Minor marking starts. The nursery objects <code>Session</code>, <code>Token</code> and <code>TempBuf</code> begin white; root scan paints <code>Session</code> grey and pushes it onto the <code>worklist</code>: <code>[Session]</code>.</li>
+          <li>Before the collector finishes, the running program executes <code>Cache.pinned = Token</code>, storing a young nursery address inside old black object <code>Cache</code> at <code>0x1000</code>.</li>
+          <li>The write barrier shifts the destination address by nine bits (<code>0x1000 &gt;&gt; 9 = 8</code>) to mark 512-byte <code>card[8]</code> dirty, paints white <code>Token</code> grey, and appends it to the <code>worklist</code>: <code>[Session, Token]</code>.</li>
+          <li>The collector pops <code>Session</code> and <code>Token</code> from the <code>worklist</code>, scans their pointer slots, and paints both black.</li>
+          <li>With the <code>worklist</code> now empty, nursery sweep reclaims only white <code>TempBuf</code> at <code>0x2100</code> without ever scanning clean cards in the old generation.</li>
+        </ol>
+      </section>
+  <section class="studio studio-landing" id="studio" aria-labelledby="studio-title">
+    <p class="eyebrow">Free to Learn · Garbage collector lab</p>
+    <h1 id="studio-title">Catch a collector freeing the wrong box</h1>
+    <p>A program keeps data in memory <strong>boxes</strong>. A box can hold an <strong>arrow</strong> to another box. <strong>Roots</strong> are the boxes the program uses directly. A <strong>collector</strong> tries to free boxes the program can no longer reach. Guess each result, then run it.</p>
+
+    <section class="rung" id="rung-1" aria-labelledby="rung-1-title" data-rung="1">
+      <h3 id="rung-1-title">1. Abandoned Loops</h3>
+      <p class="pairs">Pairs with Part 1</p>
+      <p>The program holds A directly. A and B point at each other. A counting collector frees a box when its incoming arrow count hits zero. What happens when the program lets go of A?</p>
+      <figure class="studio-diagram"><svg role="img"></svg><figcaption></figcaption></figure>
+      <pre class="logic"><code>drop the program’s arrow to A
+<span class="toggle-line toggle-inverse">free boxes with zero arrows in</span>
+<span class="toggle-line">free boxes no root can reach</span></code></pre>
+      <label class="switch"><input type="checkbox" data-switch=""> Trace from the roots instead of counting</label>
+      <fieldset class="studio-predict">
+        <legend>Predict: which boxes get freed?</legend>
+        <label><input type="radio" name="p1" value="both"> A and B</label>
+        <label><input type="radio" name="p1" value="A"> Only A</label>
+        <label><input type="radio" name="p1" value="none"> Neither</label>
+      </fieldset>
+      <button type="button" class="studio-run" data-run="" disabled="">Let go of A</button>
+      <div class="outcome" data-outcome="" aria-live="polite" hidden=""></div>
+    </section>
+
+    <section class="rung" id="rung-2" aria-labelledby="rung-2-title" data-rung="2">
+      <h3 id="rung-2-title">2. Three-Color Wave</h3>
+      <p class="pairs">Pairs with Part 2</p>
+      <p>Tracing paints boxes. Every box starts <strong>white</strong>: not found yet. A box a root points at turns <strong>grey</strong>: found, arrows not checked. Checking a grey box paints each white box it points at grey, then the box turns <strong>black</strong>: finished. Here A, B and C form a loop, and D is alone.</p>
+      <figure class="studio-diagram"><svg role="img"></svg><figcaption></figcaption></figure>
+      <pre class="logic"><code>while a grey box remains:
+  take a grey box
+  follow each of its arrows:
+    <span class="toggle-line">if the target is white:</span>
+      paint the target grey
+  paint the first box black</code></pre>
+      <label class="switch"><input type="checkbox" data-switch="" checked=""> Keep the "is it white?" check</label>
+      <fieldset class="studio-predict">
+        <legend>Predict: what happens when the wave reaches the loop?</legend>
+        <label><input type="radio" name="p2" value="once"> It visits A, B and C once each, then stops</label>
+        <label><input type="radio" name="p2" value="forever"> It goes round the loop forever</label>
+        <label><input type="radio" name="p2" value="D"> It also paints D</label>
+      </fieldset>
+      <button type="button" class="studio-run" data-run="" disabled="">Run the wave</button>
+      <div class="outcome" data-outcome="" aria-live="polite" hidden=""></div>
+    </section>
+
+    <section class="rung" id="rung-3" aria-labelledby="rung-3-title" data-rung="3">
+      <h3 id="rung-3-title">3. Slice Per Frame</h3>
+      <p class="pairs">Pairs with Part 3</p>
+      <p>A game draws one picture, a <strong>frame</strong>, every 16 milliseconds. Each frame leaves spare time to check 300 boxes. This heap, all the program's boxes, holds 2,000. Try changing how many boxes the collector checks before it lets the game draw again.</p>
+      <figure class="studio-diagram"><svg role="img"></svg><figcaption></figcaption></figure>
+      <pre class="logic"><code>while a grey box remains:
+  check one box
+  <span class="toggle-line">if this slice is full:
+    wait for the next frame</span></code></pre>
+      <label class="switch"><input type="checkbox" data-switch="" checked=""> Keep the slice line</label>
+      <label class="slider"><span>Boxes checked per frame: <output data-budget-out="">250</output></span>
+        <input type="range" min="100" max="600" step="50" value="250" data-budget=""></label>
+      <fieldset class="studio-predict">
+        <legend>Predict: with your settings, does any frame stutter?</legend>
+        <label><input type="radio" name="p3" value="no"> No, every frame is on time</label>
+        <label><input type="radio" name="p3" value="yes"> Yes, some frames run late</label>
+      </fieldset>
+      <button type="button" class="studio-run" data-run="" disabled="">Run the collector</button>
+      <div class="outcome" data-outcome="" aria-live="polite" hidden=""></div>
+    </section>
+
+    <section class="rung" id="rung-4" aria-labelledby="rung-4-title" data-rung="4">
+      <h3 id="rung-4-title">4. Hidden Arrow Swap</h3>
+      <p class="pairs">Pairs with Part 4</p>
+      <p>Between slices, the program can move an arrow. It holds X and G directly. The collector has finished X and will check G next. G holds the only arrow to W, and Z is alone. The program moves that arrow from G to X. Try changing when the move happens.</p>
+      <figure class="studio-diagram"><svg role="img"></svg><figcaption></figcaption></figure>
+      <pre class="logic"><code>pause after checking X
+<span class="toggle-line">move G’s arrow to X now</span>
+finish checking grey boxes
+<span class="toggle-line toggle-inverse">move G’s arrow to X now</span>
+free the remaining white boxes</code></pre>
+      <label class="switch"><input type="checkbox" data-switch="" checked=""> Let the program move the arrow mid-scan</label>
+      <fieldset class="studio-predict">
+        <legend>Predict: after the move, is W kept?</legend>
+        <label><input type="radio" name="p4" value="kept"> Kept, X still uses it</label>
+        <label><input type="radio" name="p4" value="freed"> Freed</label>
+      </fieldset>
+      <button type="button" class="studio-run" data-run="" disabled="">Finish the scan</button>
+      <div class="outcome" data-outcome="" aria-live="polite" hidden=""></div>
+    </section>
+
+    <section class="rung" id="rung-5" aria-labelledby="rung-5-title" data-rung="5">
+      <h3 id="rung-5-title">5. Arrow Write Guard</h3>
+      <p class="pairs">Pairs with Part 5</p>
+      <p>The fix is a guard that runs whenever the program stores an arrow. If a black box gets an arrow to a white box, the guard paints the white box grey and adds it to the to-visit list: the grey boxes still waiting to be checked. Same swap as step 4, except W also points at box C.</p>
+      <figure class="studio-diagram"><svg role="img"></svg><figcaption></figcaption></figure>
+      <pre class="logic"><code>X gets an arrow to W
+if X is black and W is white:
+  paint W grey
+  <span class="toggle-line">add W to the to-visit list</span>
+erase the arrow from G to W</code></pre>
+      <label class="switch"><input type="checkbox" data-switch="" checked=""> Keep the to-visit line</label>
+      <fieldset class="studio-predict">
+        <legend>Predict: which box still in use gets freed?</legend>
+        <label><input type="radio" name="p5" value="none"> None</label>
+        <label><input type="radio" name="p5" value="C"> C</label>
+        <label><input type="radio" name="p5" value="WC"> W and C</label>
+      </fieldset>
+      <button type="button" class="studio-run" data-run="" disabled="">Finish the scan</button>
+      <div class="outcome" data-outcome="" aria-live="polite" hidden=""></div>
+      <aside class="transfer" aria-labelledby="transfer-title">
+        <p class="pairs" id="transfer-title">Same guard, young boxes</p>
+        <p>The same guard powers fast collection of young boxes, the ones made most recently. Old boxes count as finished black boxes that are not rescanned, so when an old box gets an arrow to a young box, the guard records it on a <strong>remembered list</strong> and the young box is not freed.</p>
+        <figure class="transfer-badge"><svg role="img" viewBox="0 0 320 112" aria-label="An old black box gets an arrow to a young box. The guard puts that arrow on the remembered list, so the young box is kept.">
+          <defs><marker id="transfer-tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path class="diagram-tip" d="M0 0L8 4L0 8Z"></path></marker></defs>
+          <path class="diagram-arrow" d="M122 40H196" marker-end="url(#transfer-tip)"></path>
+          <path class="transfer-link" d="M159 40V74"></path>
+          <g class="diagram-box diagram-black" transform="translate(64 40)"><rect x="-56" y="-23" width="112" height="46" rx="5"></rect><text y="-2">Old box</text><text class="box-detail" y="16">not rescanned</text></g>
+          <g class="diagram-box" transform="translate(256 40)"><rect x="-56" y="-23" width="112" height="46" rx="5"></rect><text y="-2">Young box</text><text class="box-detail" y="16">kept</text></g>
+          <g class="transfer-tag" transform="translate(160 90)"><rect x="-82" y="-16" width="164" height="32" rx="16"></rect><text y="5">remembered list</text></g>
+        </svg></figure>
+      </aside>
+    </section>
+  </section>
+  <p class="deep-dive"><a href="courses/gc-tricolor-lab/index.html">Open the 9-lesson deep dive <span aria-hidden="true">→</span></a></p>
+      <section class="ns-guide-questions" id="guide-questions" aria-labelledby="gc-guide-heading">
+        <h2 id="gc-guide-heading">Four Engineering Guide Questions</h2>
+        <p class="ns-guide-intro">The front-door pipeline, the card-table walkthrough, and the five studio rungs above cover every idea you need. Answer each question in your head before opening it.</p>
+        <ol class="ns-guide-list">
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why does a generational write barrier shift the modified address into a 512-byte card (<code>0x1000 &gt;&gt; 9</code>) instead of rescanning the entire old generation?</summary>
+              <div class="ns-guide-a"><p>Most objects die young, while the old generation can grow to gigabytes. Recording dirty 512-byte cards lets a minor collection inspect only the few old-heap regions that received pointer writes since the last nursery sweep, keeping minor pauses under a millisecond.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Under the tri-color invariant, which exact source-and-target color pair requires write-barrier intervention on a pointer store, and why are the other pairs already covered?</summary>
+              <div class="ns-guide-a"><p>Intervention is needed when a store writes a pointer to a white object into an already-black object. A black object has already been popped from the <code>worklist</code> and will not be scanned again, whereas any store into a white or grey object sits ahead of a future scan if reachable.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">How does a Yuasa deletion barrier differ from a Dijkstra insertion barrier when a pointer slot is overwritten during concurrent marking?</summary>
+              <div class="ns-guide-a"><p>A Dijkstra insertion barrier shades the newly stored target grey, whereas a Yuasa snapshot-at-the-beginning barrier shades the old overwritten pointer target grey before the slot changes. Yuasa guarantees everything reachable when marking started stays reachable for that cycle, trading one cycle of floating garbage for simpler termination.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why is <code>TempBuf</code> at <code>0x2100</code> safe to reclaim as soon as the <code>worklist</code> empties in the nursery walkthrough?</summary>
+              <div class="ns-guide-a"><p>Neither stack roots nor any dirty card in <code>Cache</code> ever referenced <code>TempBuf</code>, so nothing shaded it onto the <code>worklist</code>. Once no grey object remains, every object still colored white is provably unreachable from both roots and tracked old-to-young stores.</p></div>
+            </details>
+          </li>
+        </ol>
+      </section>
+      <section class="agent-track-card" id="agent-track" aria-labelledby="agent-track-title">
+      <p class="agent-track-eyebrow">Three Ways In · Layer 3 of 3 · ftl v0.3.0 BYO-Agent CLI + Node.js 22+</p>
+      <h2 id="agent-track-title">Build With Your Coding Agent — 5 Rungs + Planted Traps</h2>
+      <nav class="three-ways-strip" aria-label="Three ways into this course">
+        <a href="#rung-1">1 · 5-Step Collector Studio</a>
+        <a href="courses/gc-tricolor-lab/index.html">2 · 9 Interactive Lessons</a>
+        <span class="three-ways-active">3 · 5-Rung Agent Track</span>
+      </nav>
+      <p class="agent-track-lead">Build an incremental, concurrent, generational garbage collector with your coding agent across five rungs: cycle-safe root tracing, explicit-worklist tri-color mark-sweep, bounded per-frame incremental slices, Dijkstra/Yuasa write barriers, and nursery card tables. Each rung gives you an architect prompt for Claude Code, Codex, or Cursor, a planted bug that unguided agents write, and a deterministic test suite that catches it.</p>
+      <ol class="agent-track-rungs">
+        <li><strong>Reference counts &amp; cycles:</strong> Immediate refcount reclamation paired with backup tracing for cycles <span class="agent-track-trap">— Planted trap: Decrementing cyclic subgraph counts optimistically and freeing still-reachable objects.</span></li>
+        <li><strong>Tri-color mark-sweep:</strong> White/grey/black worklist marker and sweep phase with zero recursion overflow <span class="agent-track-trap">— Planted trap: Marking nodes black before scanning children or failing to reset survivors to white on sweep.</span></li>
+        <li><strong>Incremental frame slices:</strong> Work-budgeted collector stepping k objects per frame beside a live mutator <span class="agent-track-trap">— Planted trap: Allocating brand-new objects white during an active sweep so freshly created objects get freed.</span></li>
+        <li><strong>Write barriers:</strong> Dijkstra insertion and Yuasa snapshot-at-the-beginning barriers <span class="agent-track-trap">— Planted trap: Guarding black→white writes only when the slot was empty, or dropping overwritten grey edges.</span></li>
+        <li><strong>Generational nursery &amp; cards:</strong> Fast bump-pointer nursery collection using an old-to-young card table <span class="agent-track-trap">— Planted trap: Clearing or skipping card-table marks when a survivor stays pointing at another young object.</span></li>
+      </ol>
+      
+      <details class="agent-track-zip-steps"><summary>Or run the standalone 5-rung Node.js suite from the project ZIP</summary><pre class="agent-track-cmd"><code>unzip agent-track.zip &amp;&amp; cd gc-tricolor-lab/agent-track
+node --test test/*.test.mjs
+mkdir -p work
+IMPL=work node --test test/rung-01.test.mjs</code></pre></details>
+      <p class="agent-track-actions">
+        
+        <a class="agent-track-btn agent-track-btn-primary" href="courses/gc-tricolor-lab/agent-track.zip" download="">Download 5-Rung Agent Track (agent-track.zip)</a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/gc-tricolor-lab/AGENT-TRACK.md" rel="noreferrer noopener" title="Opens online">Read AGENT-TRACK.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/gc-tricolor-lab/agent-track/README.md" rel="noreferrer noopener" title="Opens online">Open agent-track/README.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+      </p>
+    </section>
+  <details class="landing-more">
+    <summary>Run the collector tests on your computer</summary>
+    <pre><code>git clone https://github.com/itsHabib/free-to-learn.git
+cd free-to-learn
+git switch --detach eddb03d042089bb317728773b6702850c8a1d399
+cd courses/gc-tricolor-lab
+node --test tests/gc-tricolor.test.mjs</code></pre>
+    <p><a href="https://github.com/itsHabib/free-to-learn/tree/eddb03d042089bb317728773b6702850c8a1d399/courses/gc-tricolor-lab" rel="noreferrer noopener" title="Opens online">Browse the pinned source on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a> · <a href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/LICENSE.md" rel="noreferrer noopener" title="Opens online">Reuse terms <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></p>
+  </details>
+  <p class="landing-more"><a href="index.html#courses">All Free to Learn courses</a></p>
+</main>
+
+<script defer="" src="courses/gc-tricolor-lab/studio.js"></script>
+  
+
+
+<section class="shelf-files" id="included-files" tabindex="-1" aria-label="Included files">
+    <h2>Files for this course</h2>
+    <ul><li><a href="courses/gc-tricolor-lab/agent-track.zip" download="">agent-track.zip</a></li></ul>
+    </section><div class="shelf-end"><a href="index.html#gc-tricolor-lab">← Course library</a><a href="../index.html">School home</a></div></body></html>

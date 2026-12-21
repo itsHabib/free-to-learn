@@ -36,10 +36,6 @@ var (
 
 func CategoryForSlug(slug string) (string, ansi.RGB) {
 	switch slug {
-	case "agent-team":
-		return "GIT", colCyan
-	case "interface-studio":
-		return "UI", colEmerald
 	case "post-quantum-cryptography", "zero-day-lab", "anti-cheat-engineering":
 		return "CRYPTO", colViolet
 	case "tiny-gpu", "raytracer-bvh-lab", "one-file-world", "frame-perfect":
@@ -50,6 +46,8 @@ func CategoryForSlug(slug string) (string, ansi.RGB) {
 		return "RUNTIME", colAmber
 	case "rule-lab-masterclass", "specialist-cascade-lab":
 		return "CASCADE", colEmerald
+	case "algo-arena", "algo-thinking":
+		return "ALGO", colAmber
 	default:
 		return "NET/ML", ansi.RGB{R: 96, G: 165, B: 250}
 	}
@@ -73,9 +71,6 @@ func lerpRGB(a, b ansi.RGB, t float64) ansi.RGB {
 func MiniPreviewLines(slug string, tick int) []string {
 	phase := float64(tick) * 0.28
 	switch slug {
-	case "agent-team", "interface-studio":
-		lines, _ := LessonPreview(slug, tick)
-		return lines
 	case "tiny-gpu", "raytracer-bvh-lab", "frame-perfect":
 		grid := make([][]ansi.RGB, 10)
 		for y := 0; y < 10; y++ {
@@ -171,6 +166,47 @@ func MiniPreviewLines(slug string, tick int) []string {
 			ansi.Color(colEmerald) + tail + ansi.Reset,
 		}
 
+	case "algo-arena":
+		grid := make([][]ansi.RGB, 10)
+		probeX := tick % 14
+		for y := 0; y < 10; y++ {
+			grid[y] = make([]ansi.RGB, 14)
+			for x := 0; x < 14; x++ {
+				switch {
+				case (y == 1 || y == 2) && x >= 2 && x <= 11:
+					// High-toll molten lava shortcut
+					lavaWave := 0.5 + 0.5*math.Sin(phase+float64(x)*0.8)
+					grid[y][x] = lerpRGB(colCrimson, colAmber, lavaWave)
+				case (y == 4 || y == 5) && x >= 2 && x <= 10:
+					// Dead-end slate wall pocket
+					grid[y][x] = ansi.RGB{R: 51, G: 65, B: 85}
+				case y >= 7 || x <= 1 || x >= 12:
+					// Free 0-cost stone detour settled by Dijkstra
+					if x == probeX && y >= 7 {
+						grid[y][x] = colWhite
+					} else {
+						grid[y][x] = lerpRGB(ansi.RGB{R: 12, G: 90, B: 68}, colEmerald, 0.65)
+					}
+				default:
+					grid[y][x] = ansi.RGB{R: 18, G: 26, B: 44}
+				}
+			}
+		}
+		out := ansi.HalfBlockGridSquare(grid)
+		out = append(out, ansi.Color(colAmber)+"▸ Greedy 20 toll vs Dijkstra 2✓ · ftl play arena"+ansi.Reset)
+		return out
+
+	case "algo-thinking":
+		pulse := []string{"●━▶●━▶✓", "━●▶━●▶✓", "━━●━━●✓"}[tick%3]
+		return []string{
+			fmt.Sprintf(" %s %s %s", ansi.Pill("STATE GRAPH", colDark, colAmber), ansi.Color(colEmerald)+pulse+ansi.Reset, ansi.Pill("V×2^K + DAG", colWhite, colBadgeBG)),
+			fmt.Sprintf(" Ring O(N)  %s  50k keys · 0 false+", ansi.Bar(12, 12, 10, colEmerald, colBorder)),
+			fmt.Sprintf(" DP (i,rem) %s  19 states vs 2^N", ansi.Bar(3, 12, 10, colCyan, colBorder)),
+			fmt.Sprintf(" Key-BFS    %s", ansi.Color(colEmerald)+"(0,0)→(1,1)→(0,1)→(2,1)→(3,1) ✓ 4h"+ansi.Reset),
+			fmt.Sprintf(" Shrinker   40 ops ━━▶ %s", ansi.Color(colAmber)+"[10, 2] 1-minimal ✓"+ansi.Reset),
+			ansi.Color(colEmerald) + "▸ 6-Ch Book + Field Card (ftl play algo-thinking)" + ansi.Reset,
+		}
+
 	default:
 		hb := []string{"●━━━▶●", "●━▶━━●", "●━━▶━●"}[tick%3]
 		return []string{
@@ -217,14 +253,6 @@ func RenderFrameForCols(pk *catalog.Pack, tick, cols int) string {
 	phase := float64(tick) * 0.25
 
 	switch pk.Slug {
-	case "agent-team":
-		body = append(MiniPreviewLines(pk.Slug, tick), "",
-			"Which commit would you test before the demo?",
-			"Try the merge yourself with ftl play git-lab.")
-	case "interface-studio":
-		body = append(MiniPreviewLines(pk.Slug, tick), "",
-			"When should the window stop sliding?",
-			"Try ftl example fox-frame --out fox-demo")
 	case "tiny-gpu", "raytracer-bvh-lab":
 		grid := make([][]ansi.RGB, 16)
 		for y := 0; y < 16; y++ {
@@ -399,6 +427,90 @@ func RenderFrameForCols(pk *catalog.Pack, tick, cols int) string {
 			}
 		}
 
+	case "algo-arena":
+		grid := make([][]ansi.RGB, 16)
+		stepHead := tick % 16
+		for y := 0; y < 16; y++ {
+			grid[y] = make([]ansi.RGB, 16)
+			for x := 0; x < 16; x++ {
+				switch {
+				case x <= 1 && y <= 1:
+					grid[y][x] = colCyan // Start (0,0)
+				case x >= 14 && y >= 14:
+					grid[y][x] = colEmerald // Goal (R-1,C-1)
+				case (y == 2 || y == 3) && x >= 3 && x <= 13:
+					// 9-toll molten lava corridor tempting hop-count BFS
+					glow := 0.5 + 0.5*math.Sin(phase+float64(x)*0.7)
+					grid[y][x] = lerpRGB(colCrimson, colAmber, glow)
+				case (y >= 5 && y <= 10) && (x >= 3 && x <= 11):
+					// Wall pocket trapping Greedy Manhattan
+					if y == 6 && x >= 4 && x <= 9 {
+						grid[y][x] = ansi.RGB{R: 120, G: 53, B: 15}
+					} else {
+						grid[y][x] = ansi.RGB{R: 51, G: 65, B: 85}
+					}
+				case y >= 12 || x <= 2 || x >= 13:
+					// 0-cost cool stone road settled by Min-Heap Dijkstra
+					if (x+y)%16 == stepHead {
+						grid[y][x] = colWhite
+					} else {
+						grid[y][x] = lerpRGB(ansi.RGB{R: 10, G: 88, B: 66}, colEmerald, 0.72)
+					}
+				default:
+					grid[y][x] = ansi.RGB{R: 15, G: 23, B: 42}
+				}
+			}
+		}
+		rows := ansi.HalfBlockGridSquare(grid)
+		tele := []string{
+			ansi.Bold + ansi.Color(colWhite) + "CRYSTAL ARENA & LAVA-TOLL BOT RACE (RUNG 3 · AGES 10–14)" + ansi.Reset,
+			ansi.Color(colEmerald) + "✓ World 1 Crystal Pad:  Excursion Set blocks A↔B farm (2 vs 5)" + ansi.Reset,
+			ansi.Color(colEmerald) + "✓ World 2 Pizza Queue:  FIFO + stock>=0 (0 underflow, 0 jump)" + ansi.Reset,
+			fmt.Sprintf("  Bot 1 Greedy (|dr|+|dc|): %s", ansi.Color(colCrimson)+"✗ Trapped in wall pocket / 20 lava"+ansi.Reset),
+			fmt.Sprintf("  Bot 2 Unweighted BFS:     %s5 hops · 18 lava toll (ignores cost!)%s", ansi.Color(colAmber), ansi.Reset),
+			fmt.Sprintf("  Bot 3 Min-Heap Dijkstra:  %s7 hops · 2 stone toll (9.0× cheaper ✓)%s", ansi.Bold+ansi.Color(colEmerald), ansi.Reset),
+			fmt.Sprintf("  Cross-Rung Bridge:        %sRIVER1-WWIB-UdoLScV → JS & Python%s", ansi.Color(colCyan), ansi.Reset),
+			ansi.Color(colMuted) + "  Browser Lab: ftl play arena  ·  CLI Lab: ftl jam algo-arena" + ansi.Reset,
+		}
+		body = combineCanvasAndTelemetry(rows, tele, compact)
+
+	case "algo-thinking":
+		flow := []string{"●━━▶●━━▶✓", "━●━━▶●━▶✓", "━━●━━▶●▶✓"}[tick%3]
+		body = []string{
+			ansi.Bold + ansi.Color(colWhite) + "ALGORITHMIC THINKING LAB · SIGNATURES, MEMOIZED DAGs, (V × 2^K) & 1-MINIMAL SHRINKING" + ansi.Reset,
+			fmt.Sprintf("  %s  %s  %s",
+				ansi.Pill("CH 1–2 · DIHEDRAL O(N) + 2N WINDOW", colDark, colAmber),
+				ansi.Color(colEmerald)+flow+ansi.Reset,
+				ansi.Pill("CH 3–6 · MARKOV DAG + (ROOM, MASK) + SHRINKER", colWhite, colBadgeBG),
+			),
+			"",
+			fmt.Sprintf("  Naive Recursion Tree O(2^40)    %s  %s1.09×10^12 calls (TIMEOUT)%s",
+				ansi.Bar(16, 16, 16, colCrimson, colBorder), ansi.Bold+ansi.Color(colCrimson), ansi.Reset),
+			fmt.Sprintf("  Memoized Markov DAG (idx, rem)  %s  %s<= 2,501 (idx, rem) states (0.4 ms ✓)%s",
+				ansi.Bar(2, 16, 16, colEmerald, colBorder), ansi.Bold+ansi.Color(colEmerald), ansi.Reset),
+			"",
+			fmt.Sprintf("  visited[room] Lie:      (0) → (1,+key) ─%s─▶ (0) %s",
+				ansi.Color(colCrimson)+"✗"+ansi.Reset, ansi.Color(colCrimson)+"STRANDED behind locked door 0→2"+ansi.Reset),
+			fmt.Sprintf("  Product BFS (v, mask):  %s",
+				ansi.Bold+ansi.Color(colEmerald)+"(0,0) → (1,1) → (0,1) → (2,1) → (3,1) ✓ settled in 4 hops"+ansi.Reset),
+			fmt.Sprintf("  Min-Heap Stale Guard:   %s",
+				ansi.Color(colCyan)+"pop (3, 5 ms) ✓ · skip stale (3, 18 ms) via if (d > dist[u]) continue"+ansi.Reset),
+			fmt.Sprintf("  1-Minimal Shrinker:     %s  %s",
+				ansi.Color(colAmber)+"RIVER1-WWIB-UdoLScV ━━▶ RIVER1-IB-UdoLScV"+ansi.Reset,
+				ansi.Color(colMuted)+"(ftl play algo-thinking)"+ansi.Reset),
+		}
+		if compact {
+			body = []string{
+				ansi.Bold + ansi.Color(colWhite) + "ALGO THINKING LAB · DAG + (V×2^K) + SHRINKER" + ansi.Reset,
+				fmt.Sprintf("  Tree O(2^40) %s %sTIMEOUT%s", ansi.Bar(12, 12, 12, colCrimson, colBorder), ansi.Bold+ansi.Color(colCrimson), ansi.Reset),
+				fmt.Sprintf("  DAG (i,rem)  %s %s<=2,501 states ✓%s", ansi.Bar(2, 12, 12, colEmerald, colBorder), ansi.Bold+ansi.Color(colEmerald), ansi.Reset),
+				fmt.Sprintf("  visited[v]:  (0)→(1,+k) %s stranded", ansi.Color(colCrimson)+"✗"+ansi.Reset),
+				fmt.Sprintf("  (v, mask):   %s", ansi.Bold+ansi.Color(colEmerald)+"(0,0)→(1,1)→(0,1)→(2,1)→(3,1) ✓ 4h"+ansi.Reset),
+				fmt.Sprintf("  Shrinker:    %s", ansi.Color(colAmber)+"WWIB ━━▶ IB (1-minimal ✓)"+ansi.Reset),
+				ansi.Color(colMuted) + "  Book: ftl play algo-thinking" + ansi.Reset,
+			}
+		}
+
 	default:
 		body = renderRaftQuorumBody(tick, compact)
 	}
@@ -411,9 +523,6 @@ func RenderFrameForCols(pk *catalog.Pack, tick, cols int) string {
 	}
 	sb.WriteString(ansi.BoxRow(boxW, "", colBorder) + "\n")
 	botLeft := ansi.Color(colMuted) + fmt.Sprintf(" ftl jam %s · ftl watch %s · q Quit ", pk.Slug, pk.Slug) + ansi.Reset
-	if len(pk.Practice) > 0 {
-		botLeft = ansi.Color(colMuted) + " ftl practice " + pk.Slug + " · q Quit " + ansi.Reset
-	}
 	sb.WriteString(ansi.BoxBottom(boxW, botLeft, "", colBorder) + "\n")
 	return sb.String()
 }

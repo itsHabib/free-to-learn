@@ -1,0 +1,137 @@
+{
+  "slug": "algo-arena",
+  "questions": [
+    {
+      "id": "Q01",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Level Check rewards every non-ground beat (6). Edge Check compares against prev (initialized to '.'), rewarding beat 1 ('A' !== '.') and paying 0 on beats 2..6 where 'A' === 'A'.",
+        "B": "Because prev starts at ordinary ground '.', beat 1 is a genuine transition onto Pad A and earns 1 crystal.",
+        "C": "This reverses the two definitions. Level Check is the stationary farm; Edge Check blocks stationary beats.",
+        "D": "Level Check never inspects how many distinct pad labels exist; it increments on every beat where here !== '.'."
+      },
+      "invariant_rationale": "Separate being in a state (here !== '.') from crossing into a state (here !== '.' && here !== prev)."
+    },
+    {
+      "id": "Q02",
+      "correct": "A",
+      "option_explanations": {
+        "A": "Beat 2 returns to '.', ending the first visit. Fair Excursion clears its set and awards 2 crystals total, whereas a permanent ever set blocks beat 3 and awards only 1.",
+        "B": "On ['A', 'A', 'A'] both 'pay once ever' and Fair Excursion award 1 crystal, so this route does not expose the bug.",
+        "C": "On ['.', 'A', 'B'] both pads are visited once, so both rules agree on 2 crystals.",
+        "D": "On ['.', '.', 'A'] Pad A is entered once, so both rules agree on 1 crystal."
+      },
+      "invariant_rationale": "A counterexample against an over-strict state filter must exercise a valid reset transition ('.') followed by a repeat entry."
+    },
+    {
+      "id": "Q03",
+      "correct": "B",
+      "option_explanations": {
+        "A": "Beat 5 touches '.', which clears the excursion set! Therefore beat 6 ('B') starts a fresh excursion and earns a 3rd crystal.",
+        "B": "Edge Trigger pays on beats 1, 2, 3, 4, and 6 (5 total). Excursion Set pays on beats 1 ('A') and 2 ('B'), suppresses beats 3 and 4, clears on beat 5 ('.'), and pays on beat 6 ('B') for 3 total.",
+        "C": "Count Edge Trigger transitions carefully: .->A (1), A->B (2), B->A (3), A->B (4), B->. (no), .->B (5).",
+        "D": "Touching '.' at beat 5 does not undo the extra farming crystals Edge Trigger already paid on beats 3 and 4."
+      },
+      "invariant_rationale": "An excursion set suppresses multi-node oscillations while off ground and re-arms cleanly upon returning to ground."
+    },
+    {
+      "id": "Q04",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Beat 3 ('PAPER_OUT') occurs before any 'OK' recovery, so 'PAPER_OUT' is still in the active incident set and is suppressed.",
+        "B": "Beat 4 is 'OK', clearing the active incident set so beat 5's new 'PAPER_OUT' must fire a fresh alert.",
+        "C": "Beats 1 and 3 repeat 'PAPER_OUT' within the same unrecovered incident and must be suppressed.",
+        "D": "Beat 0 fires 'PAPER_OUT', beat 1 is suppressed, beat 2 fires distinct fault 'TONER_LOW', beat 3 is suppressed, beat 4 ('OK') clears the set, and beat 5 fires the new 'PAPER_OUT'."
+      },
+      "invariant_rationale": "Incident deduplication is isomorphic to excursion-set scoring with 'OK' as ordinary ground."
+    },
+    {
+      "id": "Q05",
+      "correct": "C",
+      "option_explanations": {
+        "A": "That is the queue-jumping bug! Because Mia is already waiting at queue[0], Leo cannot take 1 slice at Event 2.",
+        "B": "Initial 2 slices plus 1 baked slice gives 3 slices total—enough for Mia (3), leaving 0 for Leo (1), who stays queued.",
+        "C": "Mia (3) queues at Event 1, Leo (1) queues behind Mia at Event 2 (stock stays 2), and Event 3 (+1) brings stock to 3, draining head-of-line Mia (stock -> 0) while Leo waits next.",
+        "D": "When BAKE raises stock from 2 to 3, stock >= queue[0].slices (3 >= 3) holds, so Mia must be dequeued and served immediately."
+      },
+      "invariant_rationale": "Strict FIFO reserves inventory accumulation for queue[0] and forbids newcomers from bypassing a non-empty queue."
+    },
+    {
+      "id": "Q06",
+      "correct": "B",
+      "option_explanations": {
+        "A": "That is the intended 'while' behavior (6 - 2 - 1 - 2 = 1). A single 'if' stops after one dequeue.",
+        "B": "The single 'if' checks queue[0] (Zoe, 2) once, serves Zoe (stock 6 -> 4), and exits—stranding Kai (1) and Sam (2) despite 4 warm slices sitting on the counter!",
+        "C": "A single 'if' executes at most one dequeue per BAKE event, so Kai is never reached.",
+        "D": "Total demand is 5 slices against 6 baked slices; stock never goes negative."
+      },
+      "invariant_rationale": "Batch replenishment must loop with 'while' until either the queue empties or stock falls below queue[0].slices."
+    },
+    {
+      "id": "Q07",
+      "correct": "C",
+      "option_explanations": {
+        "A": "Mia was served immediately at step 1, so the queue was empty when Leo arrived.",
+        "B": "The BAKE handler still adds +2 to stock; the bug is that stock dropped to -1 instead of holding at 1 while Mia waited.",
+        "C": "Allowing stock - req >= -1 lets Mia take 2 slices from 1 (stock 1 -> -1, promising a phantom slice). The +2 bake brings stock to only 1 because 1 real slice pays off the -1 debt, and Leo's 2-slice order repeats the exact same underflow (1 -> -1)!",
+        "D": "JavaScript numbers are signed IEEE-754 floats and never clamp at 0 automatically."
+      },
+      "invariant_rationale": "Physical conservation requires stock >= req (stock - req >= 0) on every transition so inventory never borrows nonexistent units."
+    },
+    {
+      "id": "Q08",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Greedy willingly steps onto positive tolls when no better Manhattan option exists; here (0,1) lured it away from (1,0) first.",
+        "B": "BFS strictly respects walls (grid[nr][nc] >= 0) and walks down Column 0 and across Row 2.",
+        "C": "Path (0,0)->(1,0)->(2,0)->(2,1)->(2,2)->(2,3) avoids all -1 walls and reaches Goal in 5 steps.",
+        "D": "Both (0,1) and (1,0) have Manhattan distance 4 to (2,3). Greedy tie-breaks toward 0-toll (0,1), advances to (0,2) (Manhattan 3), and finds walls at (0,3) and (1,2) with (0,1) already visited."
+      },
+      "invariant_rationale": "Local heuristic distance without backtracking or frontier expansion gets trapped in concave wall pockets."
+    },
+    {
+      "id": "Q09",
+      "correct": "A",
+      "option_explanations": {
+        "A": "FIFO ring expansion visits vertices in non-decreasing hop order, certifying 6 as minimum steps while saying nothing about weighted toll sums.",
+        "B": "Unweighted BFS ignores tile magnitudes 0..9; a 6-step path across 9-lava costs far more than an 8-step path across 0-stone.",
+        "C": "Distant corners away from Goal can have shortest-path distances greater than 6.",
+        "D": "Greedy can walk into a dead-end pocket even when a 6-step BFS route exists."
+      },
+      "invariant_rationale": "Unweighted BFS optimizes hop count alone; edge weights require cost-ordered relaxation."
+    },
+    {
+      "id": "Q10",
+      "correct": "D",
+      "option_explanations": {
+        "A": "Equal step count does not protect a FIFO early-lock solver: Right-before-Down pops (0,1) before (1,0) and (0,2) before (1,1), locking Goal (1,2) from (0,2) at cost 10.",
+        "B": "Positive unequal weights are the exact setting where an earlier FIFO branch can carry higher cost than a later branch.",
+        "C": "This reverses the two outputs: Dijkstra's min-heap pops (1,0)[2] and (1,1)[4] long before (0,1)[8], settling Goal at cost 5.",
+        "D": "Right-first FIFO pushes (0,1)[8] then (1,0)[2], pops (0,1)[8] first (locking (0,2) at 9 and (1,1) at 10), and locks Goal (1,2) from (0,2) at 10; Dijkstra pops by cumulative cost (0 -> 2 -> 4 -> 5) and settles Goal at 5."
+      },
+      "invariant_rationale": "Weighted shortest paths must relax bestCost[v] whenever cur.cost + weight < bestCost[v] and settle nodes only on min-cost pop."
+    },
+    {
+      "id": "Q11",
+      "correct": "C",
+      "option_explanations": {
+        "A": "In JavaScript, 0 is falsy, so '0 || 2' evaluates to the right-hand fallback 2!",
+        "B": "The fallback literal in the snippet is 2, not 1.",
+        "C": "Each of the five 0-toll tiles evaluates '0 || 2' to 2 (contributing 10), plus 1 on Goal = 11 instead of the true toll 1.",
+        "D": "Logical OR on numbers returns an operand without throwing."
+      },
+      "invariant_rationale": "Never apply truthiness fallbacks (||) to numeric weights where 0 is a valid cost."
+    },
+    {
+      "id": "Q12",
+      "correct": "B",
+      "option_explanations": {
+        "A": "If a low-toll route ties for minimum steps, a BFS implementation whose neighbor order tries that direction first will pick the low-toll route!",
+        "B": "Because unweighted BFS always returns a minimum-step path, making EVERY minimum-step path cross the high-toll lava (4 steps, cost 18) while the cheap detour takes 6 steps (cost 2) forces BFS to pay 9x more under every possible neighbor ordering.",
+        "C": "A wall on Goal makes Goal unreachable for both BFS and Dijkstra.",
+        "D": "Uniform tile weights make minimum steps and minimum cost identical."
+      },
+      "invariant_rationale": "A tie-break-proof counterexample against unweighted BFS must separate the unique minimum-step path from the minimum-weight path in hop count."
+    }
+  ]
+}

@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wave bench · Ocean Lab</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="lab/studio.css" />
+    <link rel="stylesheet" href="lab/bench.css" />
+    <script defer src="lab/local-bench.js"></script>
+  </head>
+  <body>
+    <a href="#panel" class="skip">Jump to settings</a>
+    <header class="container bench-bar">
+      <a class="identity" href="index.html"
+        ><img src="mark.svg" width="46" alt="" />
+        <div><strong>Ocean Lab</strong><small>Free to Learn</small></div></a
+      >
+      <nav aria-label="Open the lesson">
+        <a href="probe.html">Pin a wave</a>
+        <a href="index.html#lesson-2-predict">One wave</a>
+        <a href="index.html#lesson-5-predict">Float a board</a>
+      </nav>
+    </header>
+    <main class="container">
+      <header class="welcome">
+        <div>
+          <span class="kicker">Wave bench</span>
+          <h1>Will the board tilt?</h1>
+        </div>
+        <p>
+          A wave rolls under your surfboard. The water can lift one end
+          while the other dips. Measure a passing wave at a fixed post. Then
+          use the water at both ends to decide how far to tilt the board.
+        </p>
+      </header>
+      <div class="labroom">
+        <section aria-label="Water and measurements" class="instrument-pane">
+          <div id="player">
+            <div id="stage">
+              <canvas
+                id="bay"
+                tabindex="0"
+                aria-describedby="scene-note"
+                aria-label="Wave view. Drag or use the arrow keys to orbit."
+              ></canvas>
+              <svg id="projection" aria-hidden="true"></svg>
+              <div class="hud-top">
+                <div class="hud" id="views" role="group" aria-label="Camera">
+                  <button id="orbit" aria-pressed="true">Orbit</button
+                  ><button id="side" aria-pressed="false">Side</button>
+                </div>
+                <button class="hud" id="wire" aria-pressed="false">Grid</button>
+              </div>
+            </div>
+            <div class="instrument-band">
+              <div id="tape">
+                <strong id="quantity">Water at post</strong>
+                <output id="sample">Waiting</output>
+                <span id="stamp"></span>
+              </div>
+              <div id="follow-clock"><button id="advance-post">Move 0.5 s</button></div>
+              <svg
+                id="trace"
+                role="img"
+                aria-label="Height at the centre through time"
+              ></svg>
+              <div class="scrubber">
+                <button aria-label="Step back" id="prior">−</button>
+                <input
+                  type="range"
+                  min="0"
+                  max="2"
+                  value="0"
+                  step=".05"
+                  id="instant"
+                  aria-label="Time in seconds"
+                />
+                <button aria-label="Step forward" id="after">+</button>
+              </div>
+            </div>
+          </div>
+          <p id="scene-note"></p>
+        </section>
+        <section id="panel" aria-label="Test a change">
+          <nav id="presets" aria-label="Experiments">
+            <button id="single" aria-pressed="true">One wave</button>
+            <button id="crossing" aria-pressed="false">Two waves</button>
+            <button id="board" aria-pressed="false">Board</button>
+          </nav>
+          <h2 id="question">When will a crest come back?</h2>
+          <p id="invite">
+            A crest is the highest part of a wave. It starts at the orange post.
+            Read its height, then step forward half a second.
+          </p>
+          <div id="settings-card">
+            <div class="fields">
+              <label for="height"
+                ><span>Height</span><output id="height-reading"></output
+              ></label>
+              <input
+                id="height"
+                type="range"
+                step=".01"
+                min=".04"
+                max=".26"
+                value=".16"
+              />
+              <label for="speed"
+                ><span>Speed</span><output id="speed-reading"></output
+              ></label>
+              <input
+                id="speed"
+                type="range"
+                step=".25"
+                min="1"
+                max="3"
+                value="2"
+              />
+              <label for="cross"
+                ><span>Second wave</span><output id="cross-reading"></output
+              ></label>
+              <input
+                id="cross"
+                type="range"
+                step=".25"
+                min="0"
+                max="1"
+                value="0"
+              />
+            </div>
+            <pre id="call"></pre>
+            <p class="quick-guide" id="terms">The offset of 180° starts the second wave half a turn behind the first. At 0% the second wave contributes nothing.</p>
+          </div>
+          <form id="formula-card" hidden>
+            <div id="read-pair">
+              <span>Tail <b id="tail"></b></span
+              ><span>Nose <b id="nose"></b></span
+              ><span>Rise <b id="rise"></b></span>
+            </div>
+            <div class="return-line">
+              <label for="rewrite">function riseMetres(nose, tail) {</label>
+              <div>
+                <code>return</code
+                ><input
+                  id="rewrite"
+                  type="text"
+                  value="nose / 100"
+                  autocomplete="off"
+                  spellcheck="false"
+                  maxlength="160"
+                  required
+                  aria-label="Rise in metres"
+                />
+              </div>
+              <code>}</code>
+            </div>
+            <output id="turn" for="rewrite instant" aria-live="polite"></output>
+            <p>
+              Here <code>nose</code> and <code>tail</code> are in centimetres.
+              Return the climb from tail to nose in metres. Use numbers,
+              parentheses and <code>+ - * /</code>.
+            </p>
+            <div class="buttons">
+              <button class="primary" type="submit">Try my rule</button
+              ><button id="take" class="secondary" type="button" disabled>
+                Save function
+              </button>
+            </div>
+          </form>
+          <div id="outcome" role="status" aria-live="polite"></div>
+          <output id="local-time" for="instant speed height cross"></output>
+          <div class="buttons">
+            <button id="tick" class="primary">Move 0.5 s</button>
+            <button id="restore" class="secondary">Reset</button>
+          </div>
+          <section id="results" aria-label="Four example pairs" hidden>
+            <table>
+              <caption>From the tail to the nose</caption>
+              <thead><tr><th scope="col">Nose<br>cm</th><th scope="col">Tail<br>cm</th><th scope="col">Yours<br>m</th><th scope="col">Rise<br>m</th></tr></thead>
+              <tbody id="examples"></tbody>
+            </table>
+            <p>Each row uses a fresh pair of measurements. If all four match, we test your rule at 41 marks from 0 to 2 seconds on this wave.</p>
+          </section>
+          <div id="handover">
+            <a id="next-test" href="index.html#lesson-2-predict"
+              >Try lesson 2</a
+            >
+          </div>
+        </section>
+      </div>
+      <section class="further">
+        <details>
+          <summary>How the clock and the code fit together</summary>
+          <p>
+            The post sits at the centre, where both horizontal coordinates are
+            zero. The number 2 in <code>sampleAt(2, t, settings)</code> picks
+            Ocean Lab lesson 2. This helper puts your time in seconds into the
+            wave settings. The picture and the orange mark on the plot both use
+            this time.
+          </p>
+          <p>
+            In <code>scene/waves.mjs</code>,
+            <code>surface(x, z, ocean)</code> returns metres above calm water.
+            We multiply by 100 for the labels. Each crest is 4 metres from the
+            next. One full turn of the wave is <code>2 * Math.PI</code> in the
+            code. With zero turn, the sine wave starts at height zero at the post. A quarter turn, <code>Math.PI / 2</code>, puts the crest there.
+          </p>
+        </details>
+        <details><summary>Why the second wave moves at a different rate</summary>
+          <p>
+            The setting <code>cross</code> scales a second wave that travels at
+            an angle. At 100% it has the same height as the first one, with a
+            low point at the post when the first wave has its crest. Its pattern
+            passes the post 1.24 times as fast. In <code>scene/waves.mjs</code>, the second wave uses <code>1.24 * travel</code>. In a source copy, try <code>1 * travel</code> for equal rates. The browser ZIP uses a bundled copy, so editing the source there will leave the page unchanged. The two waves can cancel at the
+            start and add to a positive height a moment later.
+          </p>
+        </details>
+        <details><summary>How the two measurements give a board angle</summary>
+          <p>
+            The board uses water one metre behind the post and one metre in
+            front. The angle comes from your rise in metres over those two
+            metres. We leave a 10.5 cm gap above the average of the two readings
+            so the board is easy to see. The centre can still get wet. A real
+            hull would take time to turn.
+          </p>
+          <svg class="rise-diagram" viewBox="0 0 440 168" role="img" aria-label="At half a second, the horizontal span is two metres. The climb from tail to nose is 0.32 metres.">
+            <rect width="440" height="168" rx="15" fill="#e2eee6"/>
+            <g fill="none" stroke-linejoin="round"><path d="M44 110 L354 110" stroke="#0a625c" stroke-width="2" stroke-dasharray="6 4"/>
+              <path d="M354 110 V60" stroke="#bc441e" stroke-width="4"/>
+              <path d="M44 110L354 60" stroke="#0b3236" stroke-width="7" stroke-linecap="round"/>
+              <path d="M141 110 A97 97 0 0 0 139.8 94.6" stroke="#bc441e" stroke-width="2"/></g>
+            <g fill="#10383b" font-family="DM, sans-serif" font-size="18" font-weight="700"><text x="22" y="94">Tail</text><text x="228" y="44">Nose at 0.50 s</text><text x="177" y="141">2 m</text><text x="365" y="94">0.32 m</text><text x="199" y="103">9.1°</text></g>
+          </svg>
+          <p>Use the two legs of this triangle. The function <code>atan2</code>
+          takes the vertical climb first, then the horizontal distance.
+          It gives the angle from the horizontal in radians. Multiply by
+          180 and divide by π to read degrees. The real board rotates
+          about its centre. This triangle measures the water at two fixed spots.</p>
+          <pre>
+const rise = riseMetres(noseCm, tailCm)
+const tilt = Math.atan2(rise, 2)
+const degrees = tilt * 180 / Math.PI</pre>
+          <p>
+            Choose <strong>Save function</strong> after a successful test.
+            Replace <code>riseMetres</code> in your own
+            <code>starter/rules.mjs</code> with that function. From the course
+            folder, run <code>node starter/check.mjs 5 --keep</code> with Node
+            20 or newer. That tests how the board tilts. The jump in lesson 8 uses separate rules. Your local file and this browser experiment are separate copies.
+          </p>
+        </details>
+        <details>
+          <summary>Keep my attempts</summary>
+          <p>
+            Every test of the board rule records what you tried and the feedback
+            as you saw it. The record stays in this tab until you leave or
+            reload. Download it to keep it.
+          </p>
+          <ol id="history"></ol>
+          <button id="log" class="secondary" disabled>Download attempts</button>
+        </details>
+      </section>
+    </main>
+  </body>
+</html>

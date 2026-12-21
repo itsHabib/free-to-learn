@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+
+const crop = runInNewContext(readFileSync(new URL("rule.js", import.meta.url), "utf8") + "\ncoverCrop");
+const fox = { x: 919, y: 338 };
+const sun = { x: 252, y: 178 };
+const portrait = crop(1200, 750, 0.75, fox, false);
+assert.equal(portrait.w, 562.5);
+assert.equal(portrait.x, 318.75);
+assert.equal(portrait.gap, -37.75);
+const moved = crop(1200, 750, 0.75, fox, true);
+assert.equal(moved.x, 637.5);
+assert.equal(moved.gap, 281);
+assert.equal(crop(1200, 750, 1, fox, false).gap, 56);
+assert.equal(crop(1200, 750, 4, sun, false).gap, -47);
+assert.equal(crop(1200, 750, 4, sun, true).y, 28);
+assert.equal(crop(1200, 750, 0.75, sun, true).x, 0);
+assert.equal(crop(100, 100, 2, { x: 100, y: 100 }, true).gap, 0);
+assert.throws(() => crop(1200, 750, 0, fox, true), /positive/);
+console.log("Checked the fox, the sun, both crop axes and edge stops.");

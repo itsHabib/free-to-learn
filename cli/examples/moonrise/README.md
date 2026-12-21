@@ -22,13 +22,13 @@ Node.js can run the time calculations outside the browser. If you have version 2
 
 Run `node check.mjs`. Look for “Checked departures, setup and reading order at home and at the lookout.” Judge the layout in the browser.
 
-## Encore
+## From a photo trip to a concert
 
-At the lookout the photographer wants the setup time first. At a concert the crew wants the packing time first. Open [Encore](workshop.html) and switch from Singer to Crew. Which time stands out?
+At the lookout the photographer wants the setup time first. At a concert the crew wants the packing time first. Open `workshop.html` to see the same idea on a different page.
 
 ## Give an agent one job
 
-Open [workshop.html](workshop.html). Compare **Your file** with the working version. Choose **Give one job to an agent → Try the worked answer offline**. If you use an AI chat, paste the text in `HANDOFF.md` into a new conversation. Check the reply before putting it in `job.js` in a fresh copy.
+Open [workshop.html](workshop.html). Compare **Starter file** with the working version. Choose **Give one job to an agent → Try the worked answer offline**. If you use an AI chat, paste the text in `HANDOFF.md` into a new conversation. Check the reply before putting it in `job.js` in a fresh copy.
 
 The singer sees 9:38 pm first. The crew sees 9:45 pm first. Change the encore to 12 minutes. Only the start moves, to 9:33. Try 320 pixels and double the text size. Check reading order and clipping. Use Small phone · 2× type above the poster. Can you still read every label and time?
 

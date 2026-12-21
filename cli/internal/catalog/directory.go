@@ -6,22 +6,9 @@ import (
 	"strings"
 )
 
-// BrowserCommands describes the browser routes available from ftl play.
-type BrowserCommands struct {
-	PlayCommand     string   `json:"play_command,omitempty"`
-	ActivityCommand string   `json:"activity_command,omitempty"`
-	LanguageHint    string   `json:"language_hint,omitempty"`
-	LanguageTags    []string `json:"language_tags,omitempty"`
-}
-
-// LessonLanguages returns the canonical spellings used in online lesson URLs.
-func LessonLanguages() []string {
-	return []string{"en", "es", "ar", "pt-BR", "hi", "bn", "ta", "te", "ur", "zh-Hans", "zh-Hant"}
-}
-
-// CatalogCourse describes a project, browser course or offline terminal pack.
+// CatalogCourse describes a public course or a bundled Studio lab.
+// Relative URLs identify files in the Studio bundle.
 type CatalogCourse struct {
-	BrowserCommands
 	Order        int      `json:"order"`
 	Slug         string   `json:"slug"`
 	RepoDir      string   `json:"repo_dir,omitempty"`
@@ -29,7 +16,16 @@ type CatalogCourse struct {
 	Title        string   `json:"title"`
 	Format       string   `json:"format"`
 	URL          string   `json:"url"`
+	BrowserLab   string   `json:"browser_lab,omitempty"`
 	EmbeddedPack bool     `json:"embedded_pack"`
+}
+
+// StudioCommand returns the launcher even in core so a learner can find the companion edition.
+func (c CatalogCourse) StudioCommand() string {
+	if c.BrowserLab == "" {
+		return ""
+	}
+	return "ftl play " + c.BrowserLab
 }
 
 var courses = []CatalogCourse{
@@ -60,7 +56,7 @@ var courses = []CatalogCourse{
 	{Order: 25, Slug: "wasm-verifier-lab", RepoDir: "wasm-verifier-lab", Title: "WebAssembly Stack-Machine Verifier Lab", Format: "Browser course", EmbeddedPack: true},
 	{Order: 26, Slug: "erasure-coding-lab", RepoDir: "erasure-coding-lab", Title: "Reed-Solomon Erasure-Coding & RAID-6 Lab", Format: "Browser course", EmbeddedPack: true},
 	{Order: 27, Slug: "zero-day-lab", RepoDir: "zero-day-lab", Title: "Zero-Day Lab", Format: "GitHub project", EmbeddedPack: true},
-	{Order: 28, Slug: "specialist-cascade-lab", RepoDir: "specialist-cascade-lab", Title: "Specialist Cascade Lab", Format: "GitHub project", EmbeddedPack: true},
+	{Order: 28, Slug: "specialist-cascade-lab", RepoDir: "specialist-cascade-lab", Aliases: []string{"workshop"}, BrowserLab: "workshop", Title: "Specialist Cascade Lab", Format: "GitHub project", EmbeddedPack: true},
 	{Order: 29, Slug: "compiler-optimizer", RepoDir: "compiler-optimizer", Title: "Compiler Optimizer", Format: "GitHub project", EmbeddedPack: false},
 	{Order: 30, Slug: "memory-to-gc", RepoDir: "memory-to-gc", Title: "Memory to GC", Format: "Browser course", EmbeddedPack: false},
 	{Order: 31, Slug: "register-allocator-lab", RepoDir: "register-allocator-lab", Title: "Compiler Register Allocator & Spill Lab", Format: "Browser course", EmbeddedPack: false},
@@ -76,16 +72,16 @@ var courses = []CatalogCourse{
 	{Order: 41, Slug: "agent-evals", RepoDir: "eval-lab", Aliases: []string{"eval-lab"}, Title: "Build an Eval for an AI Agent", Format: "Browser course", EmbeddedPack: false},
 	{Order: 42, Slug: "problem-solving-with-ai", RepoDir: "problem-solving-with-ai", Title: "Problem-Solving with AI", Format: "Browser course", EmbeddedPack: false},
 	{Order: 43, Slug: "library-learning", RepoDir: "library-learning", Title: "Library Learning", Format: "Browser course", EmbeddedPack: false},
-	{Order: 44, Slug: "agent-team", RepoDir: "agent-team", Title: "Your first agent team", Format: "Browser course", EmbeddedPack: true,
-		BrowserCommands: BrowserCommands{PlayCommand: "ftl play agent-team", ActivityCommand: "ftl play jobs",
-			LanguageHint: "Use --lang <tag> for the online exercise guide. Use --lang en for the full English course."}},
-	{Order: 45, Slug: "interface-studio", RepoDir: "interface-studio", Title: "Design a wildlife tracker", Format: "Terminal pack", URL: "https://freetolearn.world/courses/agent-team/examples/index.html#fox-frame", EmbeddedPack: true},
-	{Order: 46, Slug: "git-github", Aliases: []string{"git", "github"}, Title: "Git & GitHub", Format: "Browser course",
-		BrowserCommands: BrowserCommands{PlayCommand: "ftl play git", ActivityCommand: "ftl play git-lab",
-			LanguageHint: "Use --lang <tag> for a draft translation of the full course. Use --lang en for the English original."}},
+	{Order: 44, Slug: "ocean-lab", RepoDir: "ocean-lab", Aliases: []string{"ocean"}, BrowserLab: "ocean", Title: "Ocean Lab", Format: "Studio lab", URL: "labs/ocean/index.html", EmbeddedPack: true},
+	{Order: 45, Slug: "replay-booth", RepoDir: "replay-booth", BrowserLab: "replay-booth", Title: "Replay Booth", Format: "Studio lab", URL: "labs/replay-booth/index.html", EmbeddedPack: true},
+	{Order: 46, Slug: "living-coast", RepoDir: "living-coast", BrowserLab: "living-coast", Title: "Living Coast", Format: "Studio lab", URL: "labs/living-coast/index.html", EmbeddedPack: true},
+	{Order: 47, Slug: "agent-team", RepoDir: "agent-team", BrowserLab: "agent-team", Title: "Your first agent team", Format: "Studio course", URL: "Start.html", EmbeddedPack: true},
+	{Order: 48, Slug: "interface-studio", RepoDir: "interface-studio", BrowserLab: "interface-studio", Title: "Design a wildlife tracker", Format: "Studio course", URL: "interface-studio/index.html", EmbeddedPack: true},
+	{Order: 49, Slug: "algo-arena", RepoDir: "algo-arena", Aliases: []string{"arena", "crystal-arena"}, BrowserLab: "arena", Title: "Crystal Arena & Graph Rule Hacker", Format: "Studio lab", URL: "algo/arena/index.html", EmbeddedPack: true},
+	{Order: 50, Slug: "algo-thinking", RepoDir: "algo-thinking", Aliases: []string{"algorithmic-thinking", "thinking"}, BrowserLab: "algo-thinking", Title: "Algorithmic Thinking Lab: Signatures, State Graphs & Counterexamples", Format: "Studio course", URL: "algo/thinking/index.html", EmbeddedPack: true},
 }
 
-// AllCatalogCourses returns a copy in directory order.
+// AllCatalogCourses preserves the public directory order, followed by local labs.
 func AllCatalogCourses() []CatalogCourse {
 	out := make([]CatalogCourse, len(courses))
 	for i, c := range courses {
@@ -93,15 +89,12 @@ func AllCatalogCourses() []CatalogCourse {
 			c.URL = "https://freetolearn.world/" + c.Slug + ".html"
 		}
 		c.Aliases = append([]string(nil), c.Aliases...)
-		if c.PlayCommand != "" {
-			c.LanguageTags = LessonLanguages()
-		}
 		out[i] = c
 	}
 	return out
 }
 
-// LookupCatalogCourse resolves courses by live slug, repository folder name, or alias.
+// LookupCatalogCourse resolves courses by slug, repository folder name, or alias.
 func LookupCatalogCourse(query string) (*CatalogCourse, bool) {
 	q := strings.TrimSpace(strings.ToLower(query))
 	q = strings.TrimSuffix(q, ".html")

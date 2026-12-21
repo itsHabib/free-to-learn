@@ -249,7 +249,7 @@ func TestV040EndToEndSubprocessMCPPlayAndPacks(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &statusObj); err != nil {
 		t.Fatalf("invalid JSON from ftl packs --status --json: %v", err)
 	}
-	if int(statusObj["embedded_pack_count"].(float64)) != 22 || int(statusObj["catalog_total_courses"].(float64)) != 46 {
+	if int(statusObj["embedded_pack_count"].(float64)) != 27 || int(statusObj["catalog_total_courses"].(float64)) != 50 {
 		t.Fatalf("unexpected pack counts: %#v", statusObj)
 	}
 
@@ -268,9 +268,11 @@ func TestV040EndToEndSubprocessMCPPlayAndPacks(t *testing.T) {
 			t.Fatalf("ftl viz %s missing DECISION CASCADE banner", alias)
 		}
 	}
-	for i, ln := range viz.MiniPreviewLines("rule-lab-masterclass", 0) {
-		if w := ansi.VisibleWidth(ln); w > 55 {
-			t.Fatalf("MiniPreviewLines(rule-lab-masterclass)[%d] width=%d > 55 (would clip in 112-col ftl dash): %q", i, w, ln)
+	for _, slug := range []string{"rule-lab-masterclass", "algo-arena", "algo-thinking"} {
+		for i, ln := range viz.MiniPreviewLines(slug, 0) {
+			if w := ansi.VisibleWidth(ln); w > 55 {
+				t.Fatalf("MiniPreviewLines(%s)[%d] width=%d > 55 (would clip in 112-col ftl dash): %q", slug, i, w, ln)
+			}
 		}
 	}
 }

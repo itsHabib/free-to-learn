@@ -295,8 +295,8 @@ ${pattern}`
           : festival;
     const handoff = live
       ? `<p><a href="../tools.html?study=${x.id}">Get the Windows or Mac commands for this example →</a></p>`
-      : '<p><a href="https://github.com/itsHabib/free-to-learn#install-ftl">Get FTL and the Windows, Mac or Linux commands ↗</a></p>';
-    const cmd = `<p>To make an editable copy, extract the original ZIP or run the optional Free to Learn program (FTL) from its own folder. Pick a new folder name.</p><pre><code>./ftl example ${x.id} --out try-${x.id}</code></pre>
+      : "";
+    const cmd = `<p>To make an editable copy, duplicate the <code>${x.id}</code> folder or use the optional Free to Learn program (FTL) from its own folder. Pick a new folder name.</p><pre><code>./ftl example ${x.id} --out try-${x.id}</code></pre>
  <p>On Windows replace <code>./ftl</code> with <code>.\\ftl.exe</code>. Open the new folder’s <code>index.html</code> in a browser. To compare the worked edit, run the command again with <code>--edited</code> and a different folder name.</p>${handoff}`;
     if (mode === "edit") {
       const diffs = x.edit

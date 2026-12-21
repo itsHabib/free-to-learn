@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Brake the night trams · Free to Learn</title>
+  <style>
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body {
+  margin: 0;
+  color-scheme: dark;
+  background: #101327;
+  color: #fff6dc;
+  font: 1rem/1.55 system-ui, sans-serif;
+}
+main { width: min(72rem, 93%); margin: clamp(1rem,3vw,2.4rem) auto 3rem }
+header { margin-bottom: 1.4rem }
+h1, h2 { margin: 0; font-family: Georgia, serif; font-weight: 500; line-height: 1.1 }
+h1 { font-size: clamp(2rem, 5vw, 3.9rem); letter-spacing: -0.045em }
+h1 em, b, #stamp { color: #ffdb91 }
+h2 { font-size: clamp(1.45rem, 2.6vw, 2rem); letter-spacing: -0.03em }
+p { color: #e2e4f3; margin: 0.55rem 0 0; max-width: 47rem }
+.layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr); gap: 3.4% }
+[data-scene] {
+  position: relative;
+  background: linear-gradient(165deg, #643f74, #263964 44%, #141525 93%);
+  border-radius: 1.2rem;
+  overflow: hidden;
+}
+canvas, svg { display: block; width: 100%; height: auto }
+#glow { position: absolute; inset: 0 }
+.transport, .bar, [role=group], dl { display: flex; align-items: center; gap: 0.65rem }
+.transport { margin-top: 0.65rem }
+.bar, dl { justify-content: space-between }
+.bar { margin-bottom: 0.65rem }
+button, input { cursor: pointer; min-width: 0; min-height: 44px; font: inherit }
+button {
+  font-weight: 650;
+  border: 1px solid #8490b3;
+  border-radius: 0.65rem;
+  padding: 0.5rem 0.75rem;
+  line-height: 1.25;
+  background: #222846;
+  color: #f6f4ff;
+}
+button:hover { background: #354067; border-color: #ffdb91 }
+button[aria-pressed=true] { color: #271f38; background: #ffdb91; border-color: #fff2c9 }
+button:active { transform: translateY(1px) }
+:focus-visible { outline: 3px solid #7bfaf6; outline-offset: 3px }
+[role=group] button { flex: 1; align-self: stretch }
+#reset { font-weight: 500; background: transparent; border: 0; text-decoration: underline; color: #cad2f8 }
+#time { flex: 1; accent-color: #ffbf78; margin: 0 }
+#stamp, dd { font-variant-numeric: tabular-nums }
+#stamp { min-width: 3.75rem; text-align: end }
+#play { min-width: 5.6rem }
+.measure { margin-top: 1.45rem; color: #fcf2da }
+dl { margin: 0.75rem 0 0; align-items: stretch }
+dl div { flex: 1; padding-top: 0.45rem; border-top: 3px solid currentColor }
+dl div:first-child { color: #ff946c }
+dl div:last-child { color: #6cefe8 }
+dt { font-size: 0.92rem; font-weight: 600 }
+dd { margin: 0; font-size: clamp(1.6rem,3.1vw,2.2rem); font-weight: 600; white-space: nowrap }
+#result { margin-top: 0.85rem; border-top: 1px solid #3e4768; padding-top: 0.75rem }
+details { max-width: 49rem; border-top: 1px solid #3e4768; padding: 0.45rem 0; margin-top: 0.9rem }
+summary { color: #ffdb91; cursor: pointer; padding: 0.5rem 0; font-weight: 600 }
+code { overflow-wrap: anywhere }
+@media (max-width: 53rem) {
+  .layout { grid-template-columns: minmax(0, 1.4fr) minmax(15rem, 1fr) }
+  button { padding: 0.45rem }
+  .measure { margin-top: 0.7rem }
+  #play { min-width: 4.9rem }
+  .transport { gap: 0.42rem }
+}
+@media (max-width: 39rem) {
+  main { max-width: 31rem }
+  .layout { display: block }
+  .compare { margin-top: 0.8rem }
+  header { margin-bottom: 0.95rem }
+  .bar { margin-bottom: 0.3rem }
+  [data-scene] { border-radius: 0.7rem }
+}
+
+</style>
+
+
+
+
+
+</head>
+<body>
+<main>
+  <header>
+    <h1>Brake the <em>night trams</em></h1>
+    <p>Your game’s tram pulls ahead on a faster screen. Compare two runs at 30 and 60 frames per second (fps). Choose <b>By time</b> to match their distances from the double stripe.</p>
+  </header>
+  <div class="layout">
+    <section aria-label="Tram replay">
+      <div data-scene role="img" aria-describedby="gaps">
+        <canvas width="1500" height="956" id="rails"></canvas>
+        <canvas width="1500" height="956" id="glow"></canvas>
+        <svg hidden viewBox="0 0 800 510" aria-hidden="true">
+          <defs>
+            <g id="track">
+              <path stroke="#354060" stroke-width="66" d="M0 33h800"/>
+              <path stroke="#a0abca" stroke-width="6" d="M0 6h800M0 60h800"/>
+              <path stroke="#fff5cb" stroke-width="8" d="M690 -80V78m15 0V-80"/>
+              <path stroke="#8996b9" stroke-width="5" stroke-dasharray="5 25" d="M210 33h480"/>
+            </g>
+            <g id="tram">
+              <path fill="none" stroke="#ffdc92" stroke-width="5" d="M-117 -100l40 -29 40 29-40 26z"/>
+              <rect x="-170" y="-91" width="170" height="102" rx="17" fill="currentColor"/>
+              <path stroke="#1c2341" stroke-width="26" stroke-linecap="round" d="M-141 12h12m66 0h12"/>
+              <path stroke="#fff0b9" stroke-width="35" stroke-dasharray="25 9" d="M-160 -55h140"/>
+              <path stroke="#fff0b9" stroke-width="5" d="M-161 -23h154"/>
+              <circle cx="-13" cy="-10" r="6" fill="#fff0b9"/>
+            </g>
+          </defs>
+          <use href="#track" y="181"/>
+          <use href="#track" y="416"/>
+          <g id="far" color="#27d7de"><use href="#tram" y="181"/></g>
+          <g id="near" color="#ff633e"><use href="#tram" y="416"/></g>
+        </svg>
+      </div>
+      <div class="transport">
+        <button id="play">Replay</button>
+        <label for="time">Time</label>
+        <input type="range" id="time" min="0" max="60" value="30" step="1">
+        <span id="stamp"></span>
+      </div>
+    </section>
+    <section class="compare" aria-label="Compare braking rules">
+      <div class="bar">
+        <h2>Close the gap</h2>
+        <button id="reset">Reset</button>
+      </div>
+      <div role="group" aria-label="Braking rule">
+        <button id="frame" aria-pressed="true">Per frame</button>
+        <button id="elapsed" aria-pressed="false" data-fix>By time</button>
+      </div>
+      <p class="measure">Distance to the stripe</p>
+      <dl id="gaps">
+        <div>
+          <dt>Lower · 30 fps</dt>
+          <dd id="red"></dd>
+        </div>
+        <div>
+          <dt>Upper · 60 fps</dt>
+          <dd id="blue"></dd>
+        </div>
+      </dl>
+      <p id="result" role="status" aria-atomic="true"></p>
+    </section>
+  </div>
+  <details>
+    <summary>How far should one frame move the tram?</summary>
+    <p>Start 16 metres from the stripe. Give each tram <span class="half"></span> to close half the gap. After <span class="half"></span>, each should have 8 m left. After <span id="double"></span>, each should have 4 m left.</p>
+    <p><b>Per frame</b> treats every frame as 1/60 second. At 30 fps a frame takes twice as long. <b>By time</b> uses the time since the last frame. Try both rules at <span class="half"></span>.</p>
+    <p>In <code>rule.js</code>, <code>approach</code> multiplies the remaining gap by <code>0.5 ** (elapsed / halfTime)</code>. The <code>**</code> means “raised to the power of”. After two such intervals the fraction left is 0.5², or one quarter.</p>
+    <p>The slider’s rule passes <code>halfSeconds</code> into the slot called <code>halfTime</code>. With both times at 0.5 seconds, one update from 16 m leaves 16 × 0.5¹ = 8 m.</p>
+    <p>Try a halving time of 1 second. With <b>Per frame</b>, the slower screen counts only half a second during one real second. What fraction, multiplied by itself, makes 0.5? About 0.7071. So the first half leaves 16 × 0.7071 ≈ 11.31 m. The next leaves 8 m.</p>
+  </details>
+  <details>
+    <summary>Can the same rule move a menu highlight?</summary>
+    <p>You tap a different menu item while the highlight is moving. It is at 60 pixels, and its new target is 140 pixels. It closes half the gap every half second. The next two updates take 0.25 and 0.75 seconds. Where should it end up?</p>
+    <details>
+      <summary>Check the position</summary>
+      <p>Start at the current 60 pixels. The two updates span one second, so the 80-pixel gap halves twice. With 20 pixels left, the highlight reaches 120 pixels. One update lasting a full second would take it to the same spot.</p>
+    </details>
+  </details>
+</main>
+<script>
+// rule.js
+// Copy approach for each frame. The two times use seconds.
+// halfTime is positive. elapsed is the time since the previous frame.
+function approach(value, target, elapsed, halfTime) {
+  const fractionLeft = 0.5 ** (elapsed / halfTime)
+  return target + (value - target) * fractionLeft
+}
+
+// In this replay, every tick of the slider spans 1/30 second.
+// Both simulated screens draw a frame at each tick.
+const halfSeconds = 1
+
+function gapAt(tick, fps, useTime) {
+  const frames = tick * fps / 30
+  const elapsed = useTime ? 1 / fps : 1 / 60
+  let gap = 16 // metres from the stop
+  for (let frame = 0; frame < frames; frame++) {
+    gap = approach(gap, 0, elapsed, halfSeconds)
+  }
+  return gap
+}
+
+</script>
+<script>
+// mesh.js
+// Each polygon becomes a fan of triangles. Every vertex carries its
+// position, the face normal, a paint colour and an amount of emitted light.
+function unit([x, y, z]) {
+  const scale = 1 / Math.hypot(x, y, z)
+  return [x * scale, y * scale, z * scale]
+}
+
+function cross([x, y, z], [i, j, k]) {
+  return [y * k - z * j, z * i - x * k, x * j - y * i]
+}
+
+class Mesh {
+  vertices = []
+
+  face(points, paint, glow = 0) {
+    const [a, b, c] = points
+    const edge = p => p.map((v, k) => v - a[k])
+    const normal = unit(cross(edge(b), edge(c)))
+    const rgb = [paint >> 16, paint >> 8 & 255, paint & 255].map(c => c / 255)
+    const put = p => this.vertices.push(...p, ...normal, ...rgb, glow)
+    for (let i = 2; i < points.length; i++) {
+      put(a)
+      put(points[i - 1])
+      put(points[i])
+    }
+  }
+
+  join(low, high, paint, glow) {
+    for (let i = 0; i < low.length; i++) {
+      const next = (i + 1) % low.length
+      this.face([low[i], low[next], high[next], high[i]], paint, glow)
+    }
+  }
+
+  box(x, y, z, width, height, depth, paint, glow) {
+    const ring = h => [[-1,-1], [1,-1], [1,1], [-1,1]].map(
+      ([i, j]) => [x + i * width / 2, h, z + j * depth / 2]
+    )
+    const low = ring(y - height / 2)
+    const high = ring(y + height / 2)
+    this.join(low, high, paint, glow)
+    this.face(low, paint, glow)
+    this.face(high, paint, glow)
+  }
+
+  rod(a, b, radius, paint, glow = 0, sides = 8) {
+    const axis = unit(b.map((v, i) => v - a[i]))
+    const reference = Math.abs(axis[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]
+    const u = unit(cross(axis, reference))
+    const v = cross(u, axis)
+    const ring = p => Array.from({ length: sides }, (_, i) => {
+      const angle = 2 * Math.PI * i / sides
+      return p.map((c, j) => c + radius * (u[j] * Math.cos(angle) + v[j] * Math.sin(angle)))
+    })
+    const low = ring(a)
+    const high = ring(b)
+    this.join(low, high, paint, glow)
+    this.face(low, paint, glow)
+    this.face(high, paint, glow)
+  }
+}
+
+// Move rigid meshes with uniforms. Only upload their triangles once.
+function painter(gl, camera, shade) {
+  const program = gl.createProgram()
+  function compile(stage, source) {
+    const shader = gl.createShader(stage)
+    gl.shaderSource(shader, source)
+    gl.compileShader(shader)
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      throw Error(gl.getShaderInfoLog(shader))
+    }
+    gl.attachShader(program, shader)
+    gl.deleteShader(shader)
+  }
+
+  const inputs = `
+    precision highp float;
+    varying vec3 point, normal;
+    varying vec4 paint;
+    uniform vec3 eye;
+    uniform vec4 state;
+  `
+  compile(gl.VERTEX_SHADER, inputs + `
+    attribute vec3 position, face;
+    attribute vec4 colour;
+    uniform mat3 view;
+    uniform vec2 lens;
+    uniform vec4 pose;
+
+    void main() {
+      mat2 turn = mat2(pose.z, pose.w, -pose.w, pose.z);
+      point = position;
+      point.xz = turn * position.xz + pose.xy;
+      normal = face;
+      normal.xz = turn * face.xz;
+      paint = colour;
+      vec3 local = view * (point - eye);
+      float depth = -local.z;
+      gl_Position = vec4(local.xy * lens, depth * 1.01 - 2.01, depth);
+    }
+  `)
+  compile(gl.FRAGMENT_SHADER, inputs + shade)
+  gl.linkProgram(program)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw Error(gl.getProgramInfoLog(program))
+  }
+  gl.useProgram(program)
+  gl.enable(gl.DEPTH_TEST)
+
+  const { centre, distance, yaw, pitch, width } = camera
+  const right = [Math.cos(yaw), 0, -Math.sin(yaw)]
+  const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)]
+  const up = cross(back, right)
+  const eye = centre.map((c, i) => c + distance * back[i])
+  const view = [0, 1, 2].flatMap(i => [right[i], up[i], back[i]])
+  const lens = 2 * distance / width
+  const uniform = name => gl.getUniformLocation(program, name)
+  gl.uniformMatrix3fv(uniform("view"), false, view)
+  gl.uniform3fv(uniform("eye"), eye)
+  gl.uniform2f(uniform("lens"), lens, lens * gl.canvas.width / gl.canvas.height)
+
+  // Project a world point for the matching halo on the clear overlay.
+  function project(x, y, z) {
+    const p = [x, y, z].map((v, i) => v - eye[i])
+    const dot = a => a[0] * p[0] + a[1] * p[1] + a[2] * p[2]
+    const scale = -gl.canvas.width * lens / (2 * dot(back))
+    return [gl.canvas.width / 2 + dot(right) * scale, gl.canvas.height / 2 - dot(up) * scale, scale]
+  }
+
+  const pose = uniform("pose")
+  const state = uniform("state")
+  const attributes = ["position", "face", "colour"].map(name => gl.getAttribLocation(program, name))
+  function upload(mesh) {
+    const buffer = gl.createBuffer()
+    const vertices = new Float32Array(mesh.vertices)
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+    gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
+    return function draw(x = 0, z = 0, angle = 0) {
+      gl.uniform4f(pose, x, z, Math.cos(angle), Math.sin(angle))
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+      attributes.forEach((index, i) => {
+        gl.enableVertexAttribArray(index)
+        gl.vertexAttribPointer(index, i === 2 ? 4 : 3, gl.FLOAT, false, 40, i * 12)
+      })
+      gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 10)
+    }
+  }
+
+  function begin(values) {
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    gl.uniform4fv(state, values)
+  }
+  return { begin, upload, project }
+}
+
+</script>
+<script>
+// model.js
+// Coordinates in metres. x runs along the track, y is height,
+// and positive z is the bridge closer to the viewer.
+const stopX = 8
+const lane = 4.6
+const dark = 0x171c36
+const steel = 0x6079a2
+const brass = 0xf2b564
+const ivory = 0xffe8b6
+
+// Build one car with its nose at the origin. Loft the body between
+// horizontal rings to round the corners and bevel the roof.
+function tram(enamel, trim) {
+  const car = new Mesh()
+  function ring(y, inset) {
+    const radius = 0.55 - inset
+    const points = []
+    for (let k = 0; k < 4; k++) {
+      const x = k === 0 || k === 3 ? -0.56 : -7.24
+      const z = k < 2 ? 0.88 : -0.88
+      for (let i = 0; i <= 4; i++) {
+        const a = (k + i / 4) * Math.PI / 2
+        points.push([x + radius * Math.cos(a), y, z + radius * Math.sin(a)])
+      }
+    }
+    return points
+  }
+  const sections = [
+    [0.32, 0.29], [0.51, 0.09, dark], [0.63, 0.04, trim],
+    [0.70, 0, brass], [1.26, 0, enamel], [1.33, 0, ivory],
+    [1.56, 0, enamel], [1.64, 0.035, brass], [2.7, 0.08, trim],
+    [2.83, 0.02, enamel], [2.91, -0.06, brass], [3.04, -0.075, trim],
+    [3.15, 0.01, enamel], [3.23, 0.22, enamel]
+  ]
+  let lower = ring(...sections[0])
+  for (const [height, inset, paint] of sections.slice(1)) {
+    const upper = ring(height, inset)
+    car.join(lower, upper, paint)
+    lower = upper
+  }
+  car.face(lower, enamel)
+
+  // Sliding doors, amber glass, silhouettes and wheel hubs.
+  car.box(-3.9, 0.36, 0, 6.8, 0.37, 2, dark)
+  for (const side of [-1, 1]) {
+    for (const x of [-6.62, -5.56, -4.5, -3.44, -2.38, -1.24]) {
+      const door = x === -5.56 || x === -1.24
+      const glow = x === -4.5 || x === -1.24 ? 0xffd372 : 0xffeeae
+      if (door) {
+        car.box(x, 1.65, side * 1.435, 1.02, 2.12, 0.055, trim)
+        car.box(x, 1.65, side * 1.47, 0.91, 2.02, 0.04, enamel)
+        car.box(x, 0.74, side * 1.5, 1.05, 0.08, 0.08, brass)
+      }
+      const z = side * (door ? 1.49 : 1.4)
+      car.box(x, 2.15, z, 0.96, 0.97, 0.035, dark)
+      car.box(x, 2.15, z + side * 0.025, 0.82, 0.82, 0.04, glow, 0.95)
+      car.box(x, 2.48, z + side * 0.06, 0.87, 0.06, 0.04, trim)
+      if (door) {
+        car.box(x, 1.66, z + side * 0.07, 0.055, 2, 0.04, trim)
+      } else {
+        car.box(x - 0.1, 1.87, z + side * 0.055, 0.25, 0.24, 0.025, 0xa35543)
+        car.rod([x-0.1, 2, z], [x-0.1, 2, z+side*0.085], 0.113, 0x783342)
+      }
+    }
+    for (const x of [-6.55, -5.44, -2.4, -1.32]) {
+      const z = side * 0.92
+      car.rod([x, 0.39, z], [x, 0.39, z * 1.3], 0.39, dark, 0, 14)
+      car.rod([x, 0.39, z], [x, 0.39, z * 1.35], 0.21, steel)
+    }
+    for (const x of [-0.08, -7.72]) {
+      const front = x > -1
+      const sign = front ? 1 : -1
+      car.box(x, 2.15, side * 0.41, 0.06, 0.94, 0.74, dark)
+      car.box(x + 0.037 * sign, 2.18, side * 0.41, 0.035, 0.78, 0.65, 0x7dd7ee, 0.35)
+      const light = [x + sign * 0.08, 1.04, side * 0.72]
+      car.rod([x, 1.04, light[2]], light, 0.24, brass, 0, 16)
+      car.rod(light, [light[0]+0.025*sign, 1.04, light[2]], 0.17, front ? 0xfffbc9 : 0xff411b, 1, 16)
+    }
+  }
+  car.box(-0.04, 2.58, 0, 0.075, 0.24, 1.06, dark)
+  car.box(0.006, 2.58, 0, 0.038, 0.12, 0.83, 0xffd261, 1)
+  car.box(-0.05, 0.63, 0, 0.17, 0.15, 2.15, dark)
+
+  // Roof vents and a hinged collector touching the power line.
+  for (const x of [-1.54, -6.1]) {
+    car.box(x, 3.29, 0, 1.34, 0.19, 1.51, trim)
+    for (let i = -2; i <= 2; i++) {
+      car.box(x + i * 0.23, 3.396, 0, 0.08, 0.06, 1.21, steel)
+    }
+  }
+  car.box(-3.9, 3.28, 0, 1.57, 0.16, 1.36, dark)
+  for (const side of [-0.39, 0.39]) {
+    const a = [-3.9, 3.37, side]
+    const b = [-3.9, 4.55, side]
+    for (const x of [-5.16, -2.64]) {
+      car.rod(a, [x, 3.98, side], 0.055, trim)
+      car.rod(b, [x, 3.98, side], 0.048, brass)
+    }
+  }
+  car.rod([-3.9, 4.55, -0.82], [-3.9, 4.55, 0.82], 0.074, dark)
+  return car
+}
+
+function bridge(scene, z) {
+  scene.box(0, -0.91, z, 60, 1.19, 4.9, 0x263356)
+  scene.box(0, -0.33, z, 60, 0.18, 5.2, 0x657797)
+  for (let x = -24; x < 24; x += 0.5) {
+    scene.box(x, -0.185, z, 0.34, 0.12, 2.87, 0x263456)
+  }
+  for (const side of [-1, 1]) {
+    scene.box(0, -0.07, z + side * 1.03, 60, 0.14, 0.19, 0xafc8e4)
+    scene.box(0, -0.19, z + side * 2.35, 60, 0.18, 0.38, 0x475a84)
+    scene.box(0, -0.1, z + side * 2.35, 60, 0.045, 0.09, 0xcaa8b3)
+  }
+  for (let x = -24; x <= 24; x += 4) {
+    scene.box(x, -4.2, z, 1.14, 6, 2.97, 0x222743)
+    scene.box(x, -1.71, z, 1.58, 0.59, 4.28, 0x344064)
+    scene.box(x, -0.86, z + 2.48, 0.25, 1.27, 0.23, 0x607094)
+    for (const dx of [0.9, 2]) {
+      scene.box(x + dx, -0.83, z + 2.465, 0.68, 0.1, 0.08, 0x87dcee, 0.8)
+    }
+    scene.rod([x,-1.43,z+2.465], [x+2,-0.41,z+2.465], 0.08, 0x485780)
+    scene.rod([x+2,-0.41,z+2.465], [x+4,-1.43,z+2.465], 0.08, 0x485780)
+    scene.box(x, -0.05, z - 2.3, 0.33, 0.19, 0.35, ivory, 1)
+  }
+  scene.rod([-29,4.62,z], [29,4.62,z], 0.023, dark, 0, 4)
+
+  // This strip ends exactly where the nose should stop.
+  scene.box(0, 0.003, z, 44, 0.031, 0.27, dark)
+  for (let x = -8; x < stopX; x++) {
+    scene.box(x, 0.029, z, 0.05, 0.03, 0.49, 0xc4cced, 0.63)
+  }
+  for (const dx of [0, 0.25]) {
+    scene.box(stopX + dx, 0.07, z, 0.115, 0.09, 4.72, ivory, 1)
+  }
+  for (const side of [-1, 1]) {
+    scene.box(stopX + 0.12, 0.16, z + side * 2.31, 0.55, 0.59, 0.47, dark)
+    scene.box(stopX + 0.12, 0.53, z + side * 2.31, 0.42, 0.17, 0.35, 0xffd263, 1)
+  }
+}
+
+function city() {
+  const scene = new Mesh()
+  let seed = 95
+  function random() {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+  function tower(x, z, top, size) {
+    const base = [0x193258, 0x332a53, 0x263560, 0x28324c][Math.floor(random() * 4)]
+    const front = z + size / 2
+    scene.box(x, top / 2 - 8, z, size, top + 16, size, base)
+    scene.box(x, top + 0.07, z, size + 0.11, 0.22, size + 0.11, 0x42517a)
+    scene.box(x - 0.12, top + 0.43, z, size * 0.66, 0.67, size * 0.69, base)
+    if (x > -14 && x < 12 && random() < 0.42) {
+      const colour = x > -3 ? 0x67dbea : 0xed5978
+      scene.box(x, top - 0.25, front, size, 0.076, 0.13, colour, 0.85)
+      scene.box(x+size/2, top - 0.25, z, 0.13, 0.076, size, colour, 0.85)
+      scene.box(x-size/2+0.12, top-2.3, front, 0.061, 4.1, 0.13, colour, 0.75)
+    }
+    if (random() < 0.44) {
+      scene.rod([x,top+0.61,z], [x,top+2.69,z], 0.052, steel)
+      scene.box(x, top + 2.69, z, 0.17, 0.17, 0.17, 0xff5039, 1)
+    }
+    if (x < -7 && z > -17) {
+      scene.box(x, top+0.93, z-0.3, 0.66, 0.67, 0.78, 0x606d93)
+      scene.rod([x+0.7,top,z+0.5],[x+0.7,top+1.73,z+0.5],0.225,steel)
+    }
+    const hue = [0xdaa2ff,0xffb06e,0x6cc8eb][Math.floor(random() * 3)]
+    for (let y = top - 0.68; y > Math.max(-10, top-10); y -= 0.91) {
+      for (let i = -1; i <= 1; i++) {
+        if (random() < 0.42) continue
+        const u = i * size * 0.27
+        const glow = 0.21 + 0.62 * random()
+        scene.box(x + u, y, front, size * (x < -3 ? 0.135 : 0.18), x < -3 ? 0.55 : 0.26, 0.07, hue, glow)
+        if (i < 1) scene.box(x+size/2, y, z+u, 0.065, 0.42, size*0.15, hue, glow*0.75)
+      }
+    }
+  }
+  for (let x = -42; x < 25; x += 4) {
+    tower(x, -29, random() * 9, 3.85)
+    tower(x+1.3, -21, random() * 7, 3.52)
+    tower(x-0.68, -12, random() * 5 - 3.2, 3.68)
+  }
+  for (let x = -28; x < 22; x += 5) {
+    tower(x, 0, -6 + random() * 2, 3.23)
+    tower(x+2.1, 11.8, -7.5 + random() * 3, 4.32)
+  }
+  for (const z of [-lane, lane]) bridge(scene, z)
+
+  // Lamp posts in the middle of the viaduct leave the platforms clear.
+  for (const x of [-19, -13, -7, -1, 5, 11, 17]) {
+    scene.box(x, -1.37, 0, 0.51, 0.46, 5.7, 0x485780)
+    scene.rod([x,-1.37,0],[x,1.22,0],0.115,steel)
+    scene.rod([x,1.21,0],[x,1.81,0],0.21,0xffc271,1)
+    scene.rod([x,1.81,0],[x,1.89,0],0.26,dark)
+  }
+  return scene
+}
+
+</script>
+<script>
+// view.js
+// The two nose positions drive the strips between the rails,
+// contact shadows, headlight pools and mesh translations together.
+const night = `
+  void main() {
+    vec3 look = normalize(eye - point);
+    vec3 n = faceforward(normal, -look, normal);
+    vec3 light = normalize(vec3(0.67, 0.76, 0.32));
+    float lit = max(dot(n, light), 0.0);
+    float edge = max(dot(n, normalize(vec3(-0.8, 0.6, -0.5))), 0.0);
+    float gloss = pow(max(dot(n, normalize(look + light)), 0.0), 28.0);
+    vec3 colour = paint.rgb * (vec3(0.36, 0.43, 0.59) + lit * vec3(0.78, 0.64, 0.50));
+    colour += vec3(0.35, 0.66, 0.95) * edge * 0.34 + gloss * vec3(0.31, 0.26, 0.22);
+    colour = mix(colour, paint.rgb, paint.a);
+
+    // Falloff from the lit windows and the lamps along the bridges.
+    float lamp = length(vec2(mod(point.x + 4.0, 6.0) - 3.0, point.z) * vec2(1.25, 0.45));
+    float pool = exp(-0.38 * lamp * lamp - 0.44 * abs(point.y - 1.5));
+    colour += vec3(0.74, 0.31, 0.12) * pool;
+
+    // A soft pool across the track in front of the car.
+    float nose = point.z > 0.0 ? state.x : state.y;
+    float x = point.x - nose;
+    float z = abs(abs(point.z) - state.z);
+    if (point.y < 0.13 && z < 2.64) {
+      float wash = cos(point.x*0.58 + point.z*0.34);
+      colour *= (0.70 + 0.14 * wash);
+      colour += vec3(0.69, 0.36, 0.17) * exp(-1.64*abs(z - 2.36)
+        - 0.54 * abs(x+3.9) - 0.65 * abs(point.y));
+    }
+    if (point.y < 0.13 && point.y > -0.37 && z < 2.62) {
+      float shadow = 1.0 - smoothstep(3.72, 4.81, abs(x + 3.9));
+      colour *= 1.0 - 0.83 * shadow * (1.0 - smoothstep(1.33, 2.26, z));
+      float headlight = exp(-0.48 * abs(x - 0.83) - 0.88*z*z);
+      colour += vec3(0.92, 0.58, 0.21) * headlight * step(-0.23, x);
+      if (z < 0.136 && x >= 0.0 && point.x < state.w && point.y > 0.01) {
+        colour = point.z > 0.0 ? vec3(1., 0.54, 0.28) : vec3(0.26, 1., 0.94);
+      }
+    }
+    if (point.z < -7.4) {
+      float level = 0.93 + 0.19*sin(point.x*0.36 + point.y*0.21);
+      colour *= vec3(0.59, 0.69, 0.82) * level;
+      colour += vec3(0.37, 0.26, 0.14) * pow(paint.a, 3.);
+    }
+    vec3 haze = mix(vec3(0.07, 0.16, 0.36), vec3(0.73, 0.32, 0.54),
+      smoothstep(6., 28., -point.z));
+    float mist = smoothstep(4., 25., -point.z);
+    colour = mix(colour, haze, 0.79 * mist);
+    colour = mix(colour, vec3(0.10, 0.095, 0.225), smoothstep(1.6, 11., -point.y) * 0.88);
+    vec2 screen = gl_FragCoord.xy / vec2(1500., 956.) - 0.5;
+    colour *= 1.0 - 0.47*dot(screen, screen);
+    gl_FragColor = vec4(colour, 1.);
+  }
+`
+
+function nightView(gl, overlay) {
+  const camera = { centre: [-2.5, 0.4, 0], distance: 53, yaw: 0.35, pitch: 0.51, width: 32 }
+  const { begin, project, upload } = painter(gl, camera, night)
+  const streets = upload(city())
+  const red = upload(tram(0xff4926, 0x5d2742))
+  const blue = upload(tram(0x28d9d4, 0x144061))
+  const light = overlay.getContext("2d")
+
+  function glow(x, y, z, radius, colour) {
+    const [u, v, scale] = project(x, y, z)
+    const r = scale * radius
+    const halo = light.createRadialGradient(u, v, 0, u, v, r)
+    halo.addColorStop(0, colour + "d0")
+    halo.addColorStop(0.21, colour + "55")
+    halo.addColorStop(0.5, colour + "19")
+    halo.addColorStop(1, colour + "00")
+    light.fillStyle = halo
+    light.fillRect(u-r, v-r, 2*r, 2*r)
+  }
+
+  function lamps(tip, z) {
+    for (const side of [-1, 1]) {
+      glow(tip, 1.04, z + 0.72 * side, 1.66, "#ffb650")
+      glow(stopX + 0.12, 0.53, z + side * 2.31, 1.28, "#ffb044")
+    }
+    for (let x = -6.62; x < -1; x += 1.06) {
+      glow(tip+x, 2.25, z+1.45, 1.26, "#ff922a")
+    }
+  }
+
+  return function draw(redGap, blueGap) {
+    const near = stopX - redGap
+    const far = stopX - blueGap
+    begin([near, far, lane, stopX])
+    streets()
+    blue(far, -lane)
+    red(near, lane)
+    light.clearRect(0, 0, overlay.width, overlay.height)
+    light.globalCompositeOperation = "screen"
+    lamps(near, lane)
+    lamps(far, -lane)
+    for (const x of [-19, -13, -7, -1, 5, 11, 17]) {
+      if (x < near - 9.3 || x > near + 0.3) glow(x, 1.48, 0, 2.0, "#ffb044")
+    }
+  }
+}
+
+</script>
+<script>
+// app.js
+const $ = id => document.getElementById(id)
+const scene = document.querySelector("[data-scene]")
+const time = $("time")
+const reduced = matchMedia("(prefers-reduced-motion: reduce)")
+const metres = gap => Number(gap.toFixed(2)) + " m"
+const seconds = interval => interval.toFixed(2) + " s"
+let byTime = false
+let animation = null
+let resume = false
+let render
+
+function map(near, far) {
+  $("near").setAttribute("transform", "translate(" + (690 - near * 30) + ")")
+  $("far").setAttribute("transform", "translate(" + (690 - far * 30) + ")")
+}
+
+function setView(draw) {
+  render = draw
+  $("rails").hidden = $("glow").hidden = render === map
+  scene.querySelector("svg").toggleAttribute("hidden", render !== map)
+  if (animation === null) stop(resume)
+  else drawFrame()
+}
+
+function start() {
+  try {
+    const gl = $("rails").getContext("webgl", { antialias: true })
+    if (gl) return setView(nightView(gl, $("glow")))
+  } catch (error) {
+    console.warn("Using the track map.", error)
+  }
+  setView(map)
+}
+
+function drawFrame() {
+  const tick = Number(time.value)
+  const near = gapAt(tick, 30, byTime)
+  const far = gapAt(tick, 60, byTime)
+  const stamp = seconds(tick / 30)
+  render(near, far)
+  $("stamp").textContent = stamp
+  $("red").textContent = metres(near)
+  $("blue").textContent = metres(far)
+  time.setAttribute("aria-valuetext", stamp + ". Lower " + metres(near) + ", upper " + metres(far) + " left.")
+  scene.setAttribute("aria-label", "Two trams heading right toward the double stripe at " + stamp + ".")
+}
+
+function explain() {
+  const tick = Number(time.value)
+  $("frame").setAttribute("aria-pressed", !byTime)
+  $("elapsed").setAttribute("aria-pressed", byTime)
+  let reason = "Both start 16 m away. Move Time forward to compare their gaps."
+  if (tick > 0) {
+    reason = byTime
+      ? "The gaps match. One frame at 30 fps lasts as long as two at 60 fps. Both trams now close the same fraction of the gap in that time."
+      : "The lower tram falls behind. Each frame closes the same fraction of the gap, and the upper tram gets twice as many frames."
+  }
+  $("result").textContent = reason
+}
+
+function stop(keepPlace) {
+  cancelAnimationFrame(animation)
+  animation = null
+  resume = keepPlace && +time.value < +time.max
+  $("play").textContent = reduced.matches ? "Step" : resume ? "Resume" : "Replay"
+  drawFrame()
+  explain()
+}
+
+function play() {
+  if (animation !== null) return stop(true)
+  if (reduced.matches) {
+    time.value = +time.value >= +time.max ? 0 : +time.value + 3
+    return stop(false)
+  }
+  const offset = resume ? +time.value : 0
+  time.value = offset
+  drawFrame()
+  const start = performance.now()
+  $("play").textContent = "Pause"
+  $("result").textContent = "Half speed. Pause to compare the gaps at a shared instant."
+  function frame(now) {
+    const next = offset + Math.max(0, Math.floor((now - start) * 30 / 2000))
+    if (next !== +time.value) {
+      time.value = next
+      if (+time.value >= +time.max) return stop(false)
+      drawFrame()
+    }
+    animation = requestAnimationFrame(frame)
+  }
+  animation = requestAnimationFrame(frame)
+}
+
+for (const value of document.querySelectorAll(".half")) value.textContent = seconds(halfSeconds)
+$("double").textContent = seconds(2 * halfSeconds)
+$("time").oninput = () => stop(true)
+$("frame").onclick = () => { byTime = false; stop(animation !== null || resume) }
+$("elapsed").onclick = () => { byTime = true; stop(animation !== null || resume) }
+$("reset").onclick = () => { byTime = false; time.value = time.defaultValue; stop(false) }
+$("play").onclick = play
+reduced.onchange = () => stop(animation !== null || resume)
+document.onvisibilitychange = () => { if (document.hidden && animation !== null) stop(true) }
+$("rails").addEventListener("webglcontextlost", event => {
+  event.preventDefault()
+  setView(map)
+})
+$("rails").addEventListener("webglcontextrestored", start)
+start()
+
+</script>
+</body>
+</html>
+
+<!--
+Free to Learn · night-tram · Worked edit
+
+# Reusing this example
+
+Original code is MIT. Keep the notice below with copies or substantial portions of the code.
+
+Original lesson text and illustrations © 2026 Free to Learn, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit Free to Learn and describe modifications when sharing.
+
+MIT License
+
+Copyright (c) 2026 Free to Learn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->

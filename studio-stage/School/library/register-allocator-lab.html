@@ -1,0 +1,139 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Learn from zero what CPU registers are, why RAM trips slow hot loops 100x, and how compiler register allocators pack variables without spilling.">
+  <meta name="theme-color" content="#008080">
+  <title>Compiler Register Allocation: What It Is &amp; How It Works — Free to Learn</title>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+  
+  <link rel="stylesheet" href="courses/course-front-door.css">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="./library.css"></head>
+<body class="book-page"><nav class="shelf" aria-label="School">
+    <a class="shelf-home" href="../index.html"><img width="31" height="31" src="mark.svg" alt="">Free to Learn</a>
+    <a href="index.html#register-allocator-lab">← Course library</a></nav><a class="shelf-skip" href="#main">Skip to content</a><svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="folder" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M1 7h12l3 3h15v19H1z"></path><path fill="#ffff80" d="M2 8h10l3 3h15v17H2z"></path><path fill="#808000" d="M3 12h27v16H3z"></path><path fill="#000" d="M5 14h26v15H1z"></path><path fill="#ffff80" d="M6 15h24l-3 13H2z"></path><path fill="#fff" d="M6 15h24v1H6z"></path><path fill="#c0c000" d="M29 16h1l-3 12H3v-1h23z"></path></g></symbol>
+    <symbol id="note" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M5 1h19l5 5v24H5z"></path><path fill="#fff" d="M6 2h17v5h5v22H6z"></path><path fill="#c0c0c0" d="M24 3l3 3h-3zM7 3h2v25H7z"></path><path fill="#000080" d="M12 10h12v1H12zM12 14h12v1H12zM12 18h12v1H12zM12 22h8v1h-8z"></path></g></symbol>
+    <symbol id="globe" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M10 1h12v2h4v4h3v5h2v10h-3v5h-5v3H10v-2H5v-5H2V10h3V5h5z"></path><path fill="#00f" d="M10 2h12v2h4v4h2v5h2v8h-3v5h-5v3H11v-2H6v-5H3V11h3V6h4z"></path><path fill="#0ff" d="M10 3h10v2H9v3H7v6H4v-3h2V7h4z"></path><path fill="#0f0" d="M15 4h6v3h5v5h-5v3h-5v-4h-5V7h4zM6 15h7v4h6v4h-4v5h-4v-5H8v-4H6zM23 20h4v4h-4z"></path></g></symbol>
+    <symbol id="arcade" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M6 1h20v6h-2v11l3 4v9H5v-9l3-4V7H6z"></path><path fill="#000080" d="M9 7h14v12H9zM6 23h20v7H6z"></path><path fill="#8080ff" d="M9 7h2v11H9zM6 23h2v7H6z"></path><path fill="#ff8000" d="M7 2h18v4H7zM9 19h14l2 3H7z"></path><path fill="#ffff80" d="M8 2h16v1H8zM10 4h4v1h-4zM17 4h4v1h-4z"></path><path fill="#c0c0c0" d="M11 8h11v9H11z"></path><path fill="#000" d="M12 9h9v7h-9zM11 18h1v3h-1zM17 25h4v4h-4z"></path><path fill="#00ff80" d="M14 11h1v1h3v-1h1v3h-1v1h-1v-1h-2v1h-1z"></path><path fill="#ff0000" d="M10 17h3v2h-3zM18 20h2v1h-2z"></path><path fill="#fff" d="M21 20h2v1h-2zM18 26h2v1h-2z"></path></g></symbol>
+      <symbol id="ftl-dos" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M2 4h28v24H2z"></path><path fill="#c0c0c0" d="M3 5h26v22H3z"></path><path fill="#fff" d="M3 5h25v1H4v20H3z"></path><path fill="#808080" d="M28 6h1v21H4v-1h24zM5 12h22v1H6v11H5z"></path><path fill="#000080" d="M5 7h22v4H5z"></path><path fill="#fff" d="M6 8h5v1H6z"></path><path fill="#c0c0c0" d="M21 8h2v2h-2zM24 8h2v2h-2z"></path><path fill="#000" d="M6 13h21v12H6z"></path><path fill="#00ff80" d="M8 15h2v1H8zM9 16h2v1H9zM10 17h2v1h-2zM11 18h2v1h-2zM10 19h2v1h-2zM9 20h2v1H9zM8 21h2v1H8zM14 21h6v2h-6z"></path></g></symbol>
+      <symbol id="youtube" viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="4" fill="#c00"></rect><path d="m10 8 7 4-7 4z" fill="#fff"></path></symbol>
+  </defs></svg><main id="main" tabindex="-1" class="webpage">
+      
+      
+      <header class="overview-heading"><p class="eyebrow">Compilers &amp; Performance · Zero Background Needed · Visual Guide + 8 Interactive Labs · Free</p><h1>Compiler Register Allocation: What It Is &amp; How It Works</h1>
+        <div class="course-offer" data-course-overview="">
+          <div><span>Free interactive course · In your browser</span><strong>Decide which values can share a processor slot and count how often your loop visits memory.</strong></div>
+          <a data-course-start="" href="courses/register-allocator-lab/index.html">Open the course guide <span aria-hidden="true">→</span></a>
+        </div><p>Your CPU can only do math on numbers sitting inside a tiny handful of ultra-fast 1-cycle slots right on the chip called <strong>registers</strong>, while main memory (RAM) sits roughly 100× slower across a bus. Your code might name 20 variables inside a loop, yet the processor only hands out a few registers. Every C, Rust, Go, and JavaScript JIT compiler relies on a <strong>register allocator</strong> to play high-speed Tetris—packing dozens of variables into those few fast slots without evicting ("spilling") active variables back and forth to slow RAM inside hot loops.</p></header>
+      <section class="ns-front-door" id="course-front-door" aria-label="Course overview and contents">
+        <p class="ns-pitch">A CPU core has a handful of registers that answer in one cycle; everything else lives in memory that costs several cycles per trip. Your source code can invent hundreds of variables, and the register allocator decides which of them share those few registers. A bad decision is visible: one extra debug variable in a hot loop can force a spill that adds a memory trip to every iteration. You build that backend pass from zero: backward liveness, an interference graph, Chaitin-Briggs graph coloring, copy coalescing, and spill choices weighted by how deep in a loop each use sits.</p>
+        <div class="ns-aside"><p class="ns-section-kicker">What you’ll build</p><p>Backward liveness dataflow analysis, register interference graphs, Chaitin-Briggs graph-coloring simplification, coalescing, and minimal-cost loop spill insertion.</p></div>
+        <div class="ns-diagram" aria-labelledby="ral-flow-heading">
+          <div class="ns-map-head">
+            <h3 class="ns-map-title" id="ral-flow-heading">One Function Through Your Register Allocator</h3>
+            <p class="ns-map-caption">Four stages turn unlimited variables into a few real registers plus the fewest memory trips.</p>
+          </div>
+          <ol class="ns-flow">
+            <li class="ns-flow-step">
+              <strong>1. Backward Liveness Analysis</strong>
+              <span>Walk instructions from the end to the start to find which variables are still needed after each line.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>2. Interference Graph</strong>
+              <span>Join two variables with an edge whenever both are live at the same moment, so they cannot share a register.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>3. Chaitin-Briggs Simplify &amp; Select</strong>
+              <span>Remove nodes with fewer than K neighbours, then give each one a colour, which is a register, on the way back.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>4. Loop-Weighted Spill &amp; Coalesce</strong>
+              <span>When colouring gets stuck, spill the cheapest variable to the stack and merge copies that never conflict.</span>
+            </li>
+          </ol>
+          <p class="ns-flow-caption">Every allocation is checked by running the program with real registers and stack slots and comparing the answer.</p>
+        </div>
+        <nav class="ns-toc-box" aria-label="Table of contents">
+          <div class="ns-toc-head"><h2 class="ns-toc-title">Contents</h2><span class="ns-toc-meta">8 chapters</span></div>
+          <ol class="ns-toc-list">
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/register-allocator-lab/index.html"><span class="ns-toc-num">1.</span><span class="ns-toc-body"><span class="ns-toc-chapter">One harmless variable</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/register-allocator-lab/index.html"><span class="ns-toc-num">2.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Which values must survive?</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/register-allocator-lab/index.html"><span class="ns-toc-num">3.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Who can share a register?</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/register-allocator-lab/index.html"><span class="ns-toc-num">4.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Find a place on the way back</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/register-allocator-lab/index.html"><span class="ns-toc-num">5.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Count trips where they happen</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/register-allocator-lab/index.html"><span class="ns-toc-num">6.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Can one register do both jobs?</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/register-allocator-lab/index.html"><span class="ns-toc-num">7.</span><span class="ns-toc-body"><span class="ns-toc-chapter">What does a faster pass miss?</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/register-allocator-lab/index.html"><span class="ns-toc-num">8.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Repair a loop you have not seen</span></span></a></li>
+          </ol>
+        </nav>
+        <div class="ns-quick-jumps">
+          <a class="ns-jump-btn ns-jump-primary" href="courses/register-allocator-lab/index.html">Open Interactive Course (8 Chapters) →</a>
+        </div>
+      </section><!-- /ns-front-door -->
+      <section class="ns-worked-walkthrough" aria-labelledby="ral-worked-heading">
+        <h2 id="ral-worked-heading">Worked example: five variables, two registers, one spill</h2>
+        <p>Before you open the labs, run one tiny function through the whole pass by hand. The machine has <code>K = 2</code> registers, r1 and r2. The function is: 1 <code>a = load x</code>, 2 <code>b = 2</code>, 3 <code>c = b + 1</code>, 4 <code>d = b + c</code>, 5 <code>e = d + a</code>, 6 <code>return e</code>.</p>
+        <ol class="ns-worked-steps">
+          <li><strong>Liveness, backward.</strong> Line 6 needs e. Line 5 needs d and a. Line 4 needs b, c and a. Line 3 needs b and a. So the set live after line 3 is <code>{a, b, c}</code>: three values alive at once.</li>
+          <li><strong>Interference graph.</strong> Values live at the same moment get an edge: a-b, a-c, b-c and a-d. The triangle a, b, c needs three different registers, and there are only two.</li>
+          <li><strong>Simplify gets stuck.</strong> Chaitin removes nodes with fewer than K neighbours: e (0) and d (1) go on the stack. Now a, b and c each have 2 neighbours, none is below K, so one must spill. Spill cost divided by degree picks the cheapest: a has 2 references over degree 3, about 0.67; b has 3 over 2, 1.5; c has 2 over 2, 1.0. Spill a.</li>
+          <li><strong>Rewrite and colour.</strong> Store a to a stack slot right after line 1, and reload it as <code>a2 = load [sp+0]</code> just before line 5. Now a is never live with b or c, the triangle is gone, and colouring succeeds: b = r1, c = r2, d = r1 (b and c die at line 4), a2 = r2. The price is one store and one reload. If lines 2 to 5 sat inside a loop running 1000 times, that reload would cost 1000 memory trips, which is why spill cost is weighted by loop depth.</li>
+        </ol>
+        <p>Keep two pictures: a live set that is wider than the register file, and a spill that cuts one long live range into two short ones. The labs below ask you to predict the same effects on larger graphs.</p>
+      </section>
+      <section class="course-at-glance" aria-label="Course at a glance"><dl>
+        <div><dt>Zero background needed</dt><dd>Starts with an interactive 4-register CPU desk vs. slow Warehouse (RAM) visualizer so you see why adding a single variable can triple memory trips inside a loop.</dd></div>
+        <div><dt>Real teaching before every quiz</dt><dd>Every lesson introduces terms in plain English, walks through a concrete small trace with diagrams, and lets you inspect the live workbench <em>before</em> predicting.</dd></div>
+        <div><dt>Zero setup &amp; offline</dt><dd>Runs offline in your browser (plus illustrated <a href="courses/register-allocator-lab/lesson-notes.html">lesson notes</a>), or run all 28 Node tests locally.</dd></div>
+      </dl></section>
+      <div class="overview-body"><section><h2>Inside the course</h2><ul><li><strong>Start Here — What &amp; Why:</strong> Why CPUs use tiny 1-cycle registers instead of computing directly in RAM, what happens when a 5th variable arrives on a 4-register chip, and why compilers in C, Rust, Go, and V8/JS JIT depend on register allocation.</li><li><strong>Lessons 1–3 — Liveness &amp; Conflicts:</strong> Watch one extra debug variable triple RAM trips inside a loop, trace backward liveness to see which values are still needed later, and draw an interference graph showing who cannot share a register.</li><li><strong>Lessons 4–6 — Coloring &amp; Copy Removal:</strong> Pack graphs onto 4 registers with Chaitin simplify/select coloring, keep hot loop variables in registers via loop-weighted costs, and safely erase redundant copies with Briggs &amp; George coalescing.</li><li><strong>Lessons 7–8 — Fast JIT Scans &amp; Range Splitting:</strong> Compare graph coloring against fast linear-scan allocation, then rescue a spilled variable by splitting its live range around a quiet gap.</li></ul><h2>Local test &amp; source checkout</h2><pre class="project-commands"><code>git clone https://github.com/itsHabib/free-to-learn.git
+cd free-to-learn
+git switch --detach 220cd3881f9d54c0cba64c5d2a1638042db77af0
+cd courses/register-allocator-lab
+node --test tests/*.mjs</code></pre><p><a href="https://github.com/itsHabib/free-to-learn/tree/220cd3881f9d54c0cba64c5d2a1638042db77af0/courses/register-allocator-lab" rel="noreferrer noopener" title="Opens online">Browse the pinned source on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a> · <a href="https://github.com/itsHabib/free-to-learn/blob/220cd3881f9d54c0cba64c5d2a1638042db77af0/LICENSE.md" rel="noreferrer noopener" title="Opens online">Reuse terms <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></p></section><figure class="notepad"><figcaption><svg aria-hidden="true"><use href="#note"></use></svg>why_registers.txt - Notepad</figcaption><div class="notepad-content"><p>CPU register: ~1 cycle (right on chip)<br>Main RAM trip: ~100× slower<br>4 registers · 1 extra live variable in a loop:</p><p class="verdict">Memory trips jump 3× (20 → 60 per run).</p><p>Edit tiny IR (Intermediate Representation) blocks &amp; step coloring live.<br>28 Node tests verify every invariant.</p></div></figure></div>
+      <section class="ns-guide-questions" aria-labelledby="ral-guide-heading">
+        <h2 id="ral-guide-heading">Engineering guide questions</h2>
+        <p class="ns-guide-intro">Answer each one in your own words before you open it. Every term was introduced earlier on this page.</p>
+        <ol class="ns-guide-list">
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why is the set live after line 3, <code>{a, b, c}</code>, the reason this function cannot fit in <code>K = 2</code> registers as written?</summary>
+              <div class="ns-guide-a"><p>All three values are still needed later, so each must sit in its own register at that moment. Three simultaneous values form a triangle in the interference graph, and a triangle needs three colours. With only two registers, no assignment works until one of those live ranges is shortened by spilling it to memory.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">How does backward liveness decide that a and b interfere but b and e do not?</summary>
+              <div class="ns-guide-a"><p>Walking from the end, a is needed at line 5 and b is needed at lines 3 and 4, so both are live together from line 2 to line 4 and get an edge. By the time e is defined at line 5, b is already dead, so they are never alive at the same moment and may share a register.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why does dividing spill cost by degree pick a rather than b or c when simplify gets stuck?</summary>
+              <div class="ns-guide-a"><p>Spill cost counts the memory traffic a spill adds, and degree counts how many conflicts the spill removes. Variable a has few references but touches three neighbours, so spilling it is cheap and breaks the most edges. Spilling b would add more traffic for fewer removed conflicts, so its ratio is worse.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">After the reload <code>a2 = load [sp+0]</code>, why does colouring succeed, and when would this spill become expensive?</summary>
+              <div class="ns-guide-a"><p>The reload gives a a brand-new, short live range that exists only at line 5, alongside d, so the triangle disappears and two colours suffice. The cost is one store and one reload. Inside a loop running a thousand times, that reload becomes a thousand memory trips, which is why spill costs weigh loop depth heavily.</p></div>
+            </details>
+          </li>
+        </ol>
+      </section>
+    </main><div class="shelf-end"><a href="index.html#register-allocator-lab">← Course library</a><a href="../index.html">School home</a></div></body></html>

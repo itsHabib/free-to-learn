@@ -1,8 +1,8 @@
 SHELL := /bin/bash
 
-VERSION ?= 0.5.0-agents.1
+VERSION ?= 0.6.3
 COMMIT ?= release-$(VERSION)
-BUILD_DATE ?= 2026-12-18T00:00:00Z
+BUILD_DATE ?= 2026-12-21T00:00:00Z
 MODULE := github.com/itsHabib/free-to-learn/cli
 LDFLAGS := -s -w -X $(MODULE).Version=$(VERSION) -X $(MODULE).Commit=$(COMMIT) -X $(MODULE).BuildDate=$(BUILD_DATE)
 OUT ?= ./dist/ftl

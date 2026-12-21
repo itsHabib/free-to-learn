@@ -1,0 +1,207 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Learn from zero what HTTP/1.1, HTTP/2, and QUIC (HTTP/3) are, why one lost packet stalls every file over TCP, and how QUIC gives each file its own lane.">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>HTTP/2 &amp; QUIC (HTTP/3) Transport Lab — Free to Learn</title>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="courses/http2-quic-lab/studio/studio.css">
+  <script defer="" src="courses/http2-quic-lab/studio/studio.js"></script>
+  <link rel="stylesheet" href="courses/agent-track-card.css">
+  
+  <link rel="stylesheet" href="courses/course-front-door.css">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="./library.css"></head>
+<body data-ftl-course="http2-quic-lab"><nav class="shelf" aria-label="School">
+    <a class="shelf-home" href="../index.html"><img width="31" height="31" src="mark.svg" alt="">Free to Learn</a>
+    <a href="#included-files">Files ↓</a><a href="index.html#http2-quic-lab">← Course library</a></nav>
+<a href="#experiment" class="skip">Skip to experiment</a>
+<div class="page">
+
+      <section class="ns-front-door ns-standalone-front" id="course-front-door" aria-label="Course overview and contents">
+        <p class="ns-eyebrow">8 Chapters · Free &amp; Open Source</p>
+        <h1 class="ns-book-title">How a web page reaches your phone</h1>
+        <div class="course-offer" data-course-overview="">
+          <div><span>Free interactive course · In your browser</span><strong>Compare two ways to load a page and see which files can finish when a packet goes missing.</strong></div>
+          <a data-course-start="" href="courses/http2-quic-lab/index.html#start-here">Open the visual guide <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="ns-pitch">You open a product page on café Wi-Fi. The browser asks for six files at once, and HTTP/2 packs all six into one TCP connection so they share a single lane. Then one packet carrying a slice of the hero image is lost. The five other files have already arrived, yet TCP refuses to hand the browser a single later byte until the missing packet is sent again, so the whole page freezes. That freeze is head-of-line blocking.</p>
+        <p class="ns-pitch">QUIC, the transport under HTTP/3, runs over UDP and gives every stream its own byte offsets, so a hole in the hero image delays only the hero image. In this course you build the frame multiplexer, watch one loss stall a TCP pipe, rebuild QUIC’s independent stream buffers, and move a phone from Wi-Fi to cellular without dropping the connection.</p>
+        <div class="ns-diagram" aria-labelledby="h2q-flow-heading">
+          <div class="ns-map-head">
+            <h2 class="ns-map-title" id="h2q-flow-heading">The Page Load in Four Stages</h2>
+            <p class="ns-map-caption">Follow one lost packet from the shared TCP lane to QUIC’s separate lanes.</p>
+          </div>
+          <ol class="ns-flow">
+            <li class="ns-flow-step"><strong>1. <code>HTTP/2</code> Frames on One TCP Pipe</strong><span>Six requests are cut into frames tagged with stream IDs <code>1, 3, 5, 7, 9, 11</code> and interleaved on a single connection.</span></li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step"><strong>2. TCP Loss Gap &amp; Head-of-Line Stall</strong><span>One lost segment leaves a hole at byte <code>14,600</code>. TCP holds every later byte, so all six streams wait.</span></li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step"><strong>3. <code>QUIC</code> Per-Stream Offsets over UDP</strong><span>Each stream counts its own offsets. A hole in <code>stream 5</code> blocks only <code>stream 5</code>.</span></li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step"><strong>4. Packet Numbers, Migration &amp; Verdict</strong><span>Every retransmission gets a new <code>packet number</code> for honest RTT, and a connection ID survives the Wi-Fi to cellular switch.</span></li>
+          </ol>
+          <p class="ns-flow-caption">The six files are the same in both worlds. Only where TCP or QUIC keeps the order changes who waits.</p>
+        </div>
+        <div class="ns-aside"><p class="ns-section-kicker">What you’ll build</p><p>HTTP/2 binary frame multiplexing, TCP vs. QUIC packet-loss head-of-line blocking simulators, per-stream QUIC offset reassembly, and loss-recovery ACK ranges.</p></div>
+        <nav class="ns-toc-box" aria-label="Table of contents">
+          <div class="ns-toc-head"><h2 class="ns-toc-title">Contents</h2><span class="ns-toc-meta">8 chapters</span></div>
+          <ol class="ns-toc-list">
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/http2-quic-lab/index.html"><span class="ns-toc-num">1.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Why multiplexing one TCP pipe stalls six streams</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/http2-quic-lab/index.html"><span class="ns-toc-num">2.</span><span class="ns-toc-body"><span class="ns-toc-chapter">HTTP/1.1 keep-alive, pipelining and the 6-connection workaround</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/http2-quic-lab/index.html"><span class="ns-toc-num">3.</span><span class="ns-toc-body"><span class="ns-toc-chapter">HTTP/2 binary framing and application multiplexing</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/http2-quic-lab/index.html"><span class="ns-toc-num">4.</span><span class="ns-toc-body"><span class="ns-toc-chapter">HPACK tables and why compression still needs order</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/http2-quic-lab/index.html"><span class="ns-toc-num">5.</span><span class="ns-toc-body"><span class="ns-toc-chapter">HTTP/2 flow control: per-stream vs connection-level stalls</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/http2-quic-lab/index.html"><span class="ns-toc-num">6.</span><span class="ns-toc-body"><span class="ns-toc-chapter">QUIC over UDP: independent stream buffers and hidden packet numbers</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/http2-quic-lab/index.html"><span class="ns-toc-num">7.</span><span class="ns-toc-body"><span class="ns-toc-chapter">0-RTT and 1-RTT handshakes: merging transport with TLS 1.3</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/http2-quic-lab/index.html"><span class="ns-toc-num">8.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Connection migration and the Wi-Fi to cell capstone</span></span></a></li>
+          </ol>
+        </nav>
+        <div class="ns-quick-jumps">
+          <a class="ns-jump-btn ns-jump-primary" href="courses/http2-quic-lab/index.html">Open Interactive Course (8 Chapters) →</a>
+          <a class="ns-jump-btn" href="#agent-track">5-Rung Coding-Agent Track ↓</a>
+        </div>
+      </section><!-- /ns-front-door -->
+      <section class="ns-worked-walkthrough" id="h2q-worked-example">
+        <h2>Worked Example: One Lost Segment, Six Streams</h2>
+        <p>A server sends a page to a phone over a path with a 100 ms round trip. HTTP/2 cuts it into 15 TCP segments of <code>1,460</code> bytes each. Segment 1 starts at byte <code>0</code>, so segment 11 starts at byte <code>14,600</code> (10 × 1,460) and carries frames of <code>stream 5</code>, the hero image.</p>
+        <ol class="ns-worked-steps">
+          <li><strong>Segment 11 is dropped on the way.</strong> The phone never receives bytes <code>14,600</code> to <code>16,059</code>.</li>
+          <li><strong>Segments 12 to 15 arrive on time.</strong> They hold <code>5,840</code> bytes (4 × 1,460) completing all five other files: stream 1 (CSS), stream 3 (script), stream 7 (font), stream 9 (logo), and stream 11 (icon). All five are complete and ready.</li>
+          <li><strong>TCP sees one ordered pipe, so it holds everything.</strong> It answers each late segment with a repeated <code>ack 14600</code>, meaning “still waiting for byte 14,600”. It delivers nothing past byte <code>14,599</code> to the browser.</li>
+          <li><strong>The retransmission lands about <code>100 ms</code> later.</strong> For that whole round trip all six streams are frozen, including the five that were already complete.</li>
+          <li><strong>Replay it on QUIC.</strong> The same 15 packets carry per-stream offsets. The five ready streams are handed to the browser at once, and only <code>stream 5</code> waits the <code>100 ms</code> for its missing packet.</li>
+        </ol>
+        <p>The loss is identical. The difference is who is allowed to wait: on TCP the connection waits, on QUIC only the stream that lost data waits.</p>
+      </section>
+<nav aria-label="Five network experiments"><ol id="parts"></ol></nav>
+<main id="experiment" tabindex="-1">
+<p class="eyebrow" id="part-label">HTTP/2 &amp; QUIC • Interactive studio</p>
+<h1 id="heading">Follow a page to your phone</h1>
+<div class="story" id="story"></div>
+<noscript>Enable JavaScript to run the five network experiments.</noscript>
+<div class="work">
+<figure>
+<figcaption><span id="board-title">Delivery board</span><span id="clock"></span></figcaption>
+<div id="sender" hidden="">
+<svg width="23" height="25" viewBox="0 0 23 25" fill="none" stroke="currentColor" aria-hidden="true">
+  <rect x="2" y="2" width="19" height="21" rx="3"></rect>
+  <path d="M2 12h19M5 7h7M5 17h7"></path><circle cx="17" cy="7" r="1"></circle><circle cx="17" cy="17" r="1"></circle>
+</svg><span id="sender-name"></span></div>
+<div id="rows" role="list"></div>
+<p class="caption" id="caption"></p>
+</figure>
+<section class="decision" aria-labelledby="question">
+<p class="eyebrow">Make a prediction</p>
+<h2 id="question"></h2>
+<div id="choices"></div>
+<p id="error" role="alert"></p>
+<div id="feedback" role="status"></div>
+</section>
+</div>
+<section id="controls" hidden="" aria-labelledby="control-title">
+<h2 id="control-title">Change the experiment</h2>
+<div class="inputs">
+<label><span id="rule-label"></span><select id="rule"></select></label>
+<label><span id="tick-label"></span> <output id="count" for="time"></output><input type="range" id="time" min="0" step="1"></label>
+</div>
+<p id="trace" role="status"></p>
+<details class="rule-editor"><summary>Edit the rule as one line of code</summary>
+<label for="code">Model rule</label><input id="code" type="text" spellcheck="false" autocomplete="off" aria-describedby="syntax">
+<p id="syntax"></p><button type="button" id="apply">Apply rule</button><p id="code-result" role="status"></p>
+</details>
+<div class="actions"><button id="again" type="button">Predict again</button><a id="next" href="#part-2">Next experiment →</a></div>
+</section>
+<details id="record" hidden=""><summary>Your predictions on this device</summary><ol></ol></details>
+      <section class="ns-guide-questions" id="h2q-guide-questions" aria-labelledby="h2q-guide-heading">
+        <h2 id="h2q-guide-heading">Guide Questions</h2>
+        <p class="ns-guide-intro">Four questions, each answered by the four-stage map or the worked example above. Say your answer aloud before opening it.</p>
+        <ol class="ns-guide-list">
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why does one lost packet for <code>stream 5</code> freeze the other five streams under HTTP/2?</summary>
+              <div class="ns-guide-a">HTTP/2 multiplexes streams inside one TCP connection, and TCP only understands a single ordered byte stream. It cannot tell which bytes belong to which stream, so a gap at byte 14,600 blocks delivery of every later byte, even bytes for streams that are already complete.</div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">What does the repeated <code>ack 14600</code> tell the sender?</summary>
+              <div class="ns-guide-a">A TCP acknowledgement names the next byte the receiver expects. When later segments arrive but byte 14,600 is still missing, the receiver keeps repeating the same acknowledgement. Several repeats tell the sender that one specific segment was lost, so it retransmits that segment.</div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">How can QUIC hand the other streams to the browser while <code>stream 5</code> still waits?</summary>
+              <div class="ns-guide-a">QUIC tracks a separate byte offset for every stream and runs over UDP, which promises no ordering of its own. A missing packet only leaves a gap in the offsets of the stream it carried, so the receiver delivers all other streams immediately and waits only on the damaged one.</div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why does QUIC give each retransmission a new <code>packet number</code>?</summary>
+              <div class="ns-guide-a">TCP reuses the same sequence number when it retransmits, so an acknowledgement could belong to the first copy or the second, and the round-trip estimate is ambiguous. QUIC never reuses a packet number, so each acknowledgement matches exactly one send time and the RTT measurement stays honest.</div>
+            </details>
+          </li>
+        </ol>
+      </section>
+      <section class="agent-track-card" id="agent-track" aria-labelledby="agent-track-title">
+      <p class="agent-track-eyebrow">Three Ways In · Layer 3 of 3 · ftl v0.3.0 BYO-Agent CLI + Node.js 22+</p>
+      <h2 id="agent-track-title">Build With Your Coding Agent — 5 Rungs + Planted Traps</h2>
+      <nav class="three-ways-strip" aria-label="Three ways into this course">
+        <a href="#controls">1 · 5-Step Transport Studio</a>
+        <a href="courses/http2-quic-lab/index.html#start-here">2 · 8 Interactive Lessons</a>
+        <span class="three-ways-active">3 · 5-Rung Agent Track</span>
+      </nav>
+      <p class="agent-track-lead">Build the transport machinery behind modern page loads with your coding agent across five rungs: fair frame multiplexing, per-stream vs. single-pipe head-of-line delivery, packet-number RTT estimation, stream + connection flow-control credit, and QUIC connection-migration path validation. Each rung gives you an architect prompt for Claude Code, Codex, or Cursor, a planted bug that unguided agents write, and a deterministic test suite that catches it.</p>
+      <ol class="agent-track-rungs">
+        <li><strong>Frame multiplexing:</strong> Chunked frame scheduler interleaving urgent small streams past large downloads <span class="agent-track-trap">— Planted trap: Queueing one giant frame per write so a banner monopolizes the wire.</span></li>
+        <li><strong>Independent stream delivery:</strong> Per-stream reassembly delivering ready QUIC streams while a lost stream waits <span class="agent-track-trap">— Planted trap: Stalling unrelated streams on TCP-style gaps or delivering out-of-order bytes past a missing offset.</span></li>
+        <li><strong>Monotonic packet-number RTT:</strong> Distinct packet numbers per retransmission for exact RTT measurement <span class="agent-track-trap">— Planted trap: Overwriting original send timestamps on retry (the TCP retransmission ambiguity trap).</span></li>
+        <li><strong>Dual flow-control credit:</strong> Simultaneous enforcement of stream-level and connection-level receive windows <span class="agent-track-trap">— Planted trap: Checking per-stream window credit while ignoring exhausted connection-wide credit.</span></li>
+        <li><strong>Connection migration:</strong> Challenge-response path validation when a phone switches from Wi-Fi to cellular <span class="agent-track-trap">— Planted trap: Switching active send path to an unvalidated source address before PATH_RESPONSE arrives.</span></li>
+      </ol>
+      
+      <details class="agent-track-zip-steps"><summary>Or run the standalone 5-rung Node.js suite from the project ZIP</summary><pre class="agent-track-cmd"><code>unzip agent-project.zip &amp;&amp; cd http2-quic-lab/agent-track
+node --test test/*.test.mjs
+mkdir -p work
+QUIC_WORK=./work node --test test/rung-01.test.mjs</code></pre></details>
+      <p class="agent-track-actions">
+        
+        <a class="agent-track-btn agent-track-btn-primary" href="courses/http2-quic-lab/agent-project.zip" download="">Download 5-Rung Agent Track (agent-project.zip)</a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/http2-quic-lab/AGENT-TRACK.md" rel="noreferrer noopener" title="Opens online">Read AGENT-TRACK.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/http2-quic-lab/agent-track/README.md" rel="noreferrer noopener" title="Opens online">Open agent-track/README.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+      </p>
+    </section>
+  </main>
+<footer>
+<details><summary>Hands-on coding project (5 rungs)</summary>
+<p>Download the project folder to build these five delivery rules step by step with your coding assistant.</p>
+<a class="project" href="courses/http2-quic-lab/agent-project.zip" download="">Download the coding project (.zip)</a>
+</details>
+</footer>
+<details class="source"><summary>Source for the eight lessons</summary>
+<p>To check out the lesson files locally, run these commands.</p>
+<pre><code>git clone https://github.com/itsHabib/free-to-learn.git
+cd free-to-learn
+git switch --detach eddb03d042089bb317728773b6702850c8a1d399
+cd courses/http2-quic-lab</code></pre>
+<a href="https://github.com/itsHabib/free-to-learn/tree/eddb03d042089bb317728773b6702850c8a1d399/courses/http2-quic-lab" rel="noreferrer noopener" title="Opens online">Browse the lesson source <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a> · <a href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/LICENSE.md" rel="noreferrer noopener" title="Opens online">Reuse terms <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></details>
+<p class="feedback-link"></p>
+</div>
+
+  
+
+
+<section class="shelf-files" id="included-files" tabindex="-1" aria-label="Included files">
+    <h2>Files for this course</h2>
+    <ul><li><a href="courses/http2-quic-lab/agent-project.zip" download="">agent-project.zip</a></li></ul>
+    </section><div class="shelf-end"><a href="index.html#http2-quic-lab">← Course library</a><a href="../index.html">School home</a></div></body></html>

@@ -13,9 +13,9 @@ import (
 )
 
 const (
-	nodeInstall   = "Install Node.js 22 or newer from https://nodejs.org/ and open a new terminal"
-	goInstall     = "Install Go from https://go.dev/dl/"
-	pythonInstall = "Install Python 3 from https://www.python.org/downloads/ and check that python3 is on PATH"
+	nodeHint   = "install Node.js 20+ with node on PATH"
+	goHint     = "install Go with go on PATH"
+	pythonHint = "install Python 3 with python3 on PATH"
 )
 
 type RuntimeCheck struct {
@@ -93,13 +93,13 @@ func Doctor(assets fs.FS) *DoctorReport {
 		rep.Issues = append(rep.Issues, "embedded skills/ftl/SKILL.md missing")
 	}
 
-	nodeCheck := probeBinary("node", []string{"--version"}, "Run JavaScript lab checks with ftl verify", nodeInstall)
+	nodeCheck := probeBinary("node", []string{"--version"}, "Runner for Practical Lab .mjs verification suites", nodeHint)
 	if !nodeCheck.Available {
 		rep.Healthy = false
-		rep.Issues = append(rep.Issues, "Node.js is missing. "+nodeInstall+", then run `ftl doctor` again.")
+		rep.Issues = append(rep.Issues, "node runtime missing. For Practical Lab verification, "+nodeHint+". Browser labs and ftl learn work without Node.")
 	}
-	goCheck := probeBinary("go", []string{"version"}, "Optional runner for Go workspaces", goInstall)
-	pyCheck := probeBinary("python3", []string{"--version"}, "Optional runner for Python workspaces", pythonInstall)
+	goCheck := probeBinary("go", []string{"version"}, "Optional runner for Go workspaces", goHint)
+	pyCheck := probeBinary("python3", []string{"--version"}, "Optional runner for Python workspaces", pythonHint)
 
 	rep.Runtimes = []RuntimeCheck{nodeCheck, goCheck, pyCheck}
 	return rep

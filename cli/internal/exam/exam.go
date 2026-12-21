@@ -703,10 +703,10 @@ func FormatPartBHuman(v *PartBView) string {
 			status = "VERIFIED"
 		}
 		fmt.Fprintf(&b, "\n[Case %d · %s · %s] %s\n", c.CaseNumber, c.Tier, status, c.Title)
-		fmt.Fprintf(&b, "  Tamper-Locked Invariants: %d\n", c.InvariantCount)
+		fmt.Fprintf(&b, "  Checks your repair must pass: %d\n", c.InvariantCount)
 		if c.WorkspaceDir != "" {
 			fmt.Fprintf(&b, "  Workspace: %s\n", c.WorkspaceDir)
-			fmt.Fprintf(&b, "  Verify:    %s\n", jam.VerifyCommand(c.WorkspaceDir))
+			fmt.Fprintf(&b, "  Verify:    ftl verify --dir %s\n", c.WorkspaceDir)
 		} else {
 			fmt.Fprintf(&b, "  Start Lab: %s\n", c.MaterializeCmd)
 		}
@@ -858,6 +858,6 @@ func FormatPartCPromptHuman(v *PartCPromptView) string {
 		fmt.Fprintf(&b, "\n[%d/%d · %s]\n  %s\n", ch.Number, len(v.Challenges), ch.Category, strings.TrimSpace(ch.Prompt))
 	}
 	b.WriteString("\n----------------------------------------------------------------------\n")
-	fmt.Fprintf(&b, "Examiner rubric is omitted from learner view. Your BYO agent loads `ftl exam %s --part c --examiner-rubric` under `ftl skill install`.\n", v.Slug)
+	fmt.Fprintf(&b, "You write the answers for Part C. FTL does not score them automatically.\nAfter you write, compare your reasoning with `ftl exam %s --part c --examiner-rubric`. You can ask a partner or your own coding assistant to use the same guide.\n", v.Slug)
 	return b.String()
 }

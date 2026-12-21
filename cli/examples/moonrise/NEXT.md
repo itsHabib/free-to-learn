@@ -1,4 +1,4 @@
-# Encore
+# Time the last song
 
 Design a phone screen for a concert. A singer needs to know when to start the encore. The stage crew needs to know when to begin packing. The hall closes at 10 pm. Allow 15 minutes to pack and 7 minutes for the encore. Switch roles. Give the next action the most space and show all three labeled times in both views. Use the band’s own colors. Keep the content readable without a picture.
 

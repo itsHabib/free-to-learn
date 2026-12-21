@@ -1,0 +1,130 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Decide which pictures a photo filter can read. Try the working model in your browser, then repair permission checks in Rust, a programming language.">
+  <meta name="theme-color" content="#008080">
+  <title>Low-level sandbox security in Rust — Free to Learn</title>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="courses/sandbox-model/3d-stage.css">
+  <script defer="" src="courses/sandbox-model/3d-stage.js"></script>
+  
+  <link rel="stylesheet" href="courses/course-front-door.css">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="./library.css"></head>
+<body class="book-page"><nav class="shelf" aria-label="School">
+    <a class="shelf-home" href="../index.html"><img width="31" height="31" src="mark.svg" alt="">Free to Learn</a>
+    <a href="#included-files">Files ↓</a><a href="index.html#sandbox-model">← Course library</a></nav><a class="shelf-skip" href="#main">Skip to content</a><svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="folder" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M1 7h12l3 3h15v19H1z"></path><path fill="#ffff80" d="M2 8h10l3 3h15v17H2z"></path><path fill="#808000" d="M3 12h27v16H3z"></path><path fill="#000" d="M5 14h26v15H1z"></path><path fill="#ffff80" d="M6 15h24l-3 13H2z"></path><path fill="#fff" d="M6 15h24v1H6z"></path><path fill="#c0c000" d="M29 16h1l-3 12H3v-1h23z"></path></g></symbol>
+    <symbol id="note" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M5 1h19l5 5v24H5z"></path><path fill="#fff" d="M6 2h17v5h5v22H6z"></path><path fill="#c0c0c0" d="M24 3l3 3h-3zM7 3h2v25H7z"></path><path fill="#000080" d="M12 10h12v1H12zM12 14h12v1H12zM12 18h12v1H12zM12 22h8v1h-8z"></path></g></symbol>
+    <symbol id="globe" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M10 1h12v2h4v4h3v5h2v10h-3v5h-5v3H10v-2H5v-5H2V10h3V5h5z"></path><path fill="#00f" d="M10 2h12v2h4v4h2v5h2v8h-3v5h-5v3H11v-2H6v-5H3V11h3V6h4z"></path><path fill="#0ff" d="M10 3h10v2H9v3H7v6H4v-3h2V7h4z"></path><path fill="#0f0" d="M15 4h6v3h5v5h-5v3h-5v-4h-5V7h4zM6 15h7v4h6v4h-4v5h-4v-5H8v-4H6zM23 20h4v4h-4z"></path></g></symbol>
+    <symbol id="arcade" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M6 1h20v6h-2v11l3 4v9H5v-9l3-4V7H6z"></path><path fill="#000080" d="M9 7h14v12H9zM6 23h20v7H6z"></path><path fill="#8080ff" d="M9 7h2v11H9zM6 23h2v7H6z"></path><path fill="#ff8000" d="M7 2h18v4H7zM9 19h14l2 3H7z"></path><path fill="#ffff80" d="M8 2h16v1H8zM10 4h4v1h-4zM17 4h4v1h-4z"></path><path fill="#c0c0c0" d="M11 8h11v9H11z"></path><path fill="#000" d="M12 9h9v7h-9zM11 18h1v3h-1zM17 25h4v4h-4z"></path><path fill="#00ff80" d="M14 11h1v1h3v-1h1v3h-1v1h-1v-1h-2v1h-1z"></path><path fill="#ff0000" d="M10 17h3v2h-3zM18 20h2v1h-2z"></path><path fill="#fff" d="M21 20h2v1h-2zM18 26h2v1h-2z"></path></g></symbol>
+      <symbol id="ftl-dos" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M2 4h28v24H2z"></path><path fill="#c0c0c0" d="M3 5h26v22H3z"></path><path fill="#fff" d="M3 5h25v1H4v20H3z"></path><path fill="#808080" d="M28 6h1v21H4v-1h24zM5 12h22v1H6v11H5z"></path><path fill="#000080" d="M5 7h22v4H5z"></path><path fill="#fff" d="M6 8h5v1H6z"></path><path fill="#c0c0c0" d="M21 8h2v2h-2zM24 8h2v2h-2z"></path><path fill="#000" d="M6 13h21v12H6z"></path><path fill="#00ff80" d="M8 15h2v1H8zM9 16h2v1H9zM10 17h2v1h-2zM11 18h2v1h-2zM10 19h2v1h-2zM9 20h2v1H9zM8 21h2v1H8zM14 21h6v2h-6z"></path></g></symbol>
+      <symbol id="youtube" viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="4" fill="#c00"></rect><path d="m10 8 7 4-7 4z" fill="#fff"></path></symbol>
+  </defs></svg><main id="main" tabindex="-1" class="webpage" itemscope="" itemtype="https://schema.org/Course">
+      
+      
+      
+      <span itemprop="provider" itemscope="" itemtype="https://schema.org/Organization"></span>
+      <span itemprop="offers" itemscope="" itemtype="https://schema.org/Offer"></span>
+      
+      
+      <header class="overview-heading">
+        <p class="eyebrow">Project course · 8 units · Free</p>
+        <h1 itemprop="name">Low-Level Sandbox Security</h1>
+        <div class="course-offer" data-course-overview="">
+          <div><span>Free course · Browser preview · Local Rust project</span><strong>Give a photo filter what it needs while keeping the rest of your album private.</strong></div>
+          <a data-course-start="" href="#sandbox-stage">Try the photo filter <span aria-hidden="true">→</span></a>
+        </div>
+        <p itemprop="description">A photo editor lets you add a filter, a small program that changes a picture. You picked one photo, and the editor copied it into a folder just for this job. The rest of your album stays outside. Should the filter be able to open those other photos? A <strong>sandbox</strong> is a set of limits on what a program can do. In this course, <strong>low-level</strong> means you check each request the filter makes, down to a single file read.</p>
+
+      </header>
+      <section class="ns-front-door" id="course-front-door" aria-label="Course overview and contents">
+        <nav class="ns-toc-box" aria-label="Table of contents">
+          <div class="ns-toc-head"><h2 class="ns-toc-title">Contents</h2><span class="ns-toc-meta">4 chapters</span></div>
+          <ol class="ns-toc-list">
+            <li class="ns-toc-item"><a class="ns-toc-link" href="https://github.com/itsHabib/free-to-learn/tree/84456703dd444e705404f59f31c0de786703b1ea/courses/boundary-lab" rel="noreferrer noopener" title="Opens online"><span class="ns-toc-num">1.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Bytecode Instruction Allowlisting &amp; Static Decode</span></span> <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="https://github.com/itsHabib/free-to-learn/tree/84456703dd444e705404f59f31c0de786703b1ea/courses/boundary-lab" rel="noreferrer noopener" title="Opens online"><span class="ns-toc-num">2.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Contiguous Memory-Bounds Verification</span></span> <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="https://github.com/itsHabib/free-to-learn/tree/84456703dd444e705404f59f31c0de786703b1ea/courses/boundary-lab" rel="noreferrer noopener" title="Opens online"><span class="ns-toc-num">3.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Per-Job Execution Budgets &amp; Non-Interference</span></span> <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="https://github.com/itsHabib/free-to-learn/tree/84456703dd444e705404f59f31c0de786703b1ea/courses/boundary-lab" rel="noreferrer noopener" title="Opens online"><span class="ns-toc-num">4.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Time-of-Check vs. Time-of-Use Permission Revocation</span></span> <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></li>
+          </ol>
+        </nav>
+        <div class="ns-quick-jumps">
+          <a class="ns-jump-btn ns-jump-primary" href="https://github.com/itsHabib/free-to-learn/tree/84456703dd444e705404f59f31c0de786703b1ea/courses/boundary-lab" rel="noreferrer noopener" title="Opens online">Read Chapter 1 (4 Chapters Total) → <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+        </div>
+      </section><!-- /ns-front-door -->
+      <section class="sandbox-primer" aria-labelledby="sandbox-primer-title">
+        <h2 id="sandbox-primer-title">Start here</h2>
+        <p>The photo editor gives the filter a pass to this job’s folder, which holds only the photo you picked. The pass stands for permission to use that folder, called a <strong>capability</strong>. The filter asks for it by a number called a <strong>handle</strong>. The editor checks who owns that handle.</p>
+        <p>The editor also keeps a list of allowed actions, an <strong>allowlist</strong>. Here it allows reading a picture. A request for the computer to do work such as reading a file is a <strong>system call</strong>, or <strong>syscall</strong>. The model checks that request without opening a real file.</p>
+        <p>A <strong>path</strong> tells the computer where to find a file. A path that leads out of the allowed folder crosses the boundary, a problem called <strong>path traversal</strong>. Even inside the folder, the editor gives each job just three reads. This spending limit is its <strong>resource quota</strong>.</p>
+      </section>
+      <section class="sandbox-stage" id="sandbox-stage" tabindex="-1" aria-labelledby="sandbox-stage-title">
+        <header class="sb-intro"><p class="sb-eyebrow">Interactive model · Turn the gates to see their depth</p>
+          <h2 id="sandbox-stage-title">Can the filter read this photo?</h2>
+          <p>Start with a read in this job’s folder. Predict whether it will pass, then choose <b>Send request</b>. Follow the photo card through the checks. Keep <b>This job’s pass</b> and <b>Read photo</b>. Change <b>Photo location</b> to <b>Outside folder</b> and send the next request. <b>Start new job</b> gives you three fresh reads and restores the starting choices.</p>
+        </header>
+        <div class="sb-sheet">
+          <div class="sb-instrument"><span>Photo editor</span><span id="sb-budget">3 reads left</span></div>
+          <div class="sb-view"><canvas width="760" height="325" tabindex="0" aria-label="Turn the three-dimensional photo permission model" aria-describedby="sb-camera sb-result"></canvas></div>
+          <p class="sb-receipt" role="status" aria-live="polite" aria-atomic="true" id="sb-result">Ready. The card is waiting at the entrance.</p>
+        </div>
+        <form class="sb-form" id="sb-form" hidden="">
+          <fieldset><legend>What should the filter ask for?</legend>
+            <div class="sb-choices">
+              <label>Folder pass<select name="pass"><option value="own">This job’s pass</option><option value="other">Other job’s pass</option></select></label>
+              <label>Action<select name="action"><option value="read">Read photo</option><option value="write">Change photo</option></select></label>
+              <label>Photo location<select name="folder"><option value="inside">Inside folder</option><option value="outside">Outside folder</option></select></label>
+            </div>
+          </fieldset>
+          <div class="sb-actions"><button type="submit">Send request</button><button type="button" id="sb-reset">Start new job</button></div>
+        </form>
+        <p class="sb-hint" id="sb-camera">Drag the model sideways to turn it. With the model selected, use the left and right arrow keys to turn and the Home key to restore the view.</p>
+        <p class="sb-hint">To find the limit, keep sending a request that passes.</p>
+        <noscript><p>Enable JavaScript, the feature that runs this page’s controls, to try a request. In this example, reading inside the folder with this job’s pass costs one read. A denied request costs none.</p></noscript>
+      </section>
+      <section class="course-at-glance" aria-label="Course at a glance"><dl>
+        <div><dt>What you’ll learn</dt><dd itemprop="teaches">Check who owns a pass, which part of memory a program can read, and how much work it can do. Check permission again when a delayed request finally runs.</dd></div>
+        <div><dt>Your project</dt><dd>Repair the rules for a photo editor model written in Rust, a programming language. Use the results of your own checks to explain each repair.</dd></div>
+        <div><dt>How you’ll work</dt><dd>Try the picture above, then download the eight lessons and starter code to your computer.</dd></div>
+      </dl></section>
+      <div class="overview-body"><section><h2>What you’ll build</h2>
+        <ul>
+          <li>Decide which filter instructions the editor understands before it runs them. Those instructions are stored as numbers called <strong>bytecode</strong>.</li>
+          <li>Check the whole stretch of memory the filter wants to read, from the first position through the last. Give each job a separate pass and a budget.</li>
+          <li>Take away a permission while a request is waiting. Check that the editor catches the change when the request reaches the front of the line.</li>
+        </ul>
+        <h2>Before you start</h2>
+        <p>For the downloaded project you’ll need to write small Rust functions (named pieces of code), group values in structs, choose between cases with enums, and use slices (views of a sequence). You’ll also work with whole-number arithmetic.</p>
+        <p>Use a <strong>terminal</strong>, a window for typing commands. Install Rust and Cargo, its tool for building and running programs. The course checks use Python, a programming language, and require version 3.12 or later. The project uses only the tools that come with Rust. The course was tested with Rust and Cargo 1.97.1 and Python 3.14.6 on a Mac with an Apple processor.</p>
+        <p class="overview-note">All eight lessons use a model. The exercise that would enforce limits on actual programs in Linux, a computer operating system, is unavailable. The model leaves your computer’s permissions alone.</p>
+      </section>
+      <section><h2>Run the course locally</h2>
+        <p><a class="classic-button" href="courses/sandbox-model/sandbox-model.zip" download="">Download the course files</a></p>
+        <p>Open the downloaded package and enter its <code>boundary-lab</code> folder in your terminal. <code>status</code> shows the model’s available exercises. <code>demo</code> runs an example filter. Cargo’s <code>--offline</code> and <code>--locked</code> options use the installed files and the package’s recorded versions.</p>
+        <pre class="project-commands"><code>cargo run --offline --locked -- status
+cargo run --offline --locked -- demo</code></pre>
+        <p>Write down what you expect the first checks to find. The next command runs the main checks (<code>core</code>), saves the first try under <code>attempts/first</code>, and records your prediction and any help you used. Replace the words in quotes with your prediction. Replace <code>none</code> if you used help.</p>
+        <pre class="project-commands"><code>python3 run.py check core --attempt attempts/first --prediction "My expected result and reason" --help-used none</code></pre>
+        <p>The starter deliberately fails checks. Read the expected and actual results, then edit the rules in <code>src/learner.rs</code>. Each run saves your code and prediction before it builds the program. Give every new try its own folder, such as <code>attempts/second</code>, to keep earlier results.</p>
+        <p class="overview-note">Optional help from an artificial intelligence (AI) tool that suggests answers uses your own account. Check its suggestions against the results from your program.</p>
+      </section></div>
+      <section><h2>Exact learner source</h2><p>GitHub, the site that stores the course’s code, keeps an identifier for each edition. The <a href="https://github.com/itsHabib/free-to-learn/tree/84456703dd444e705404f59f31c0de786703b1ea/courses/boundary-lab" rel="noreferrer noopener" title="Opens online">learner edition of this project <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a> has the identifier <code class="sb-edition">84456703dd444e705404f59f31c0de786703b1ea</code>. You can also use <strong>Git</strong>, a tool that keeps copies of earlier editions, to get the files. In the commands below, <code>clone</code> copies the project, <code>cd</code> enters a folder, and <code>checkout</code> selects that edition.</p>
+        <pre class="project-commands"><code>git clone https://github.com/itsHabib/free-to-learn.git
+cd free-to-learn
+git checkout 84456703dd444e705404f59f31c0de786703b1ea
+cd courses/boundary-lab</code></pre>
+        <p>The picture above illustrates permission checks. The downloaded project runs and checks your own Rust code.</p></section>
+    </main><section class="shelf-files" id="included-files" tabindex="-1" aria-label="Included files">
+    <h2>Files for this course</h2>
+    <ul><li><a href="courses/sandbox-model/sandbox-model.zip" download="">sandbox-model.zip</a></li></ul>
+    </section><div class="shelf-end"><a href="index.html#sandbox-model">← Course library</a><a href="../index.html">School home</a></div></body></html>

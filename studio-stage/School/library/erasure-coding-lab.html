@@ -1,0 +1,195 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Learn from zero what erasure coding and RAID-6 are, why AWS S3 and Backblaze use math shards instead of 3x copies, and how drives survive dual failures.">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>Erasure Coding &amp; RAID-6: What It Is &amp; How It Works — Free to Learn</title>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="courses/erasure-coding-lab/styles.css">
+  <link rel="stylesheet" href="courses/erasure-coding-lab/studio.css">
+  <script defer="" src="courses/erasure-coding-lab/studio.js"></script>
+  <link rel="stylesheet" href="courses/agent-track-card.css">
+  
+  <link rel="stylesheet" href="courses/course-front-door.css">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="./library.css"></head>
+<body data-ftl-course="erasure-coding-lab"><nav class="shelf" aria-label="School">
+    <a class="shelf-home" href="../index.html"><img width="31" height="31" src="mark.svg" alt="">Free to Learn</a>
+    <a href="#included-files">Files ↓</a><a href="index.html#erasure-coding-lab">← Course library</a></nav>
+  <div id="studio" class="studio">
+    
+      <section class="ns-front-door ns-standalone-front" id="course-front-door" aria-label="Course overview and contents">
+        <p class="ns-eyebrow">8 Chapters · Free &amp; Open Source</p>
+        <h1 class="ns-book-title">Rebuild a file after a drive fails</h1>
+        <div class="course-offer" data-course-overview="">
+          <div><span>Free interactive course · In your browser</span><strong>Choose which drives fail, predict whether you can recover a file and check the result.</strong></div>
+          <a data-course-start="" href="courses/erasure-coding-lab/index.html">Try a file repair <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="ns-pitch">Keeping three full copies of every photo survives two dead drives, but it costs 3 bytes of disk for every byte stored, a 200% overhead. Reed-Solomon erasure coding buys the same safety for far less: split a block into k = 4 data shards, compute m = 2 parity shards with byte arithmetic in GF(2^8), and any 4 of the 6 shards rebuild the block byte for byte. That cuts the physical disk footprint in half compared with 3x replication, which is why object stores such as S3 and Backblaze Vaults, and RAID-6 arrays, are built on this trade.</p>
+        <div class="ns-aside"><p class="ns-section-kicker">What you’ll build</p><p>GF(2^8) byte-safe finite-field arithmetic, Vandermonde/Cauchy encoding matrices, multi-drive failure matrix inversion recovery, and scrubbing bit-rot verifiers.</p></div>
+        <div class="ns-diagram" aria-labelledby="ecl-flow-heading">
+          <div class="ns-map-head">
+            <h3 class="ns-map-title" id="ecl-flow-heading">One Block Through a 4+2 Erasure-Coded Store</h3>
+            <p class="ns-map-caption">Four stages turn one block into six shards that survive any two failed drives.</p>
+          </div>
+          <ol class="ns-flow">
+            <li class="ns-flow-step">
+              <strong>1. Split Into k Data Shards</strong>
+              <span>A 4,096-byte block is cut into 4 shards of 1,024 bytes, and the original length is recorded so padding is never mistaken for data.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>2. GF(2^8) Parity Encoding</strong>
+              <span>Each parity byte is a weighted sum of data bytes in carry-free field arithmetic: addition is XOR, and multiplication never overflows a byte.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>3. Spread k+m Shards Across Drives</strong>
+              <span>The 6 shards land on 6 different drives, each sealed with a <code>CRC32</code> checksum so silent bit rot is caught before decode.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>4. Any-k Reconstruction</strong>
+              <span>When up to 2 drives fail, solve for the missing shards from any 4 survivors and rebuild them byte for byte.</span>
+            </li>
+          </ol>
+        </div>
+        <nav class="ns-toc-box" aria-label="Table of contents">
+          <div class="ns-toc-head"><h2 class="ns-toc-title">Contents</h2><span class="ns-toc-meta">8 chapters</span></div>
+          <ol class="ns-toc-list">
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/erasure-coding-lab/index.html"><span class="ns-toc-num">1.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Can this file be rebuilt?</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/erasure-coding-lab/index.html"><span class="ns-toc-num">2.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Does a second copy help?</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/erasure-coding-lab/index.html"><span class="ns-toc-num">3.</span><span class="ns-toc-body"><span class="ns-toc-chapter">When a byte spills over</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/erasure-coding-lab/index.html"><span class="ns-toc-num">4.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Which four drives will do?</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/erasure-coding-lab/index.html"><span class="ns-toc-num">5.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Which drive changed?</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/erasure-coding-lab/index.html"><span class="ns-toc-num">6.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Run the repair backwards</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/erasure-coding-lab/index.html"><span class="ns-toc-num">7.</span><span class="ns-toc-body"><span class="ns-toc-chapter">When every drive says “OK”</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/erasure-coding-lab/index.html"><span class="ns-toc-num">8.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Sign off on the rebuild</span></span></a></li>
+          </ol>
+        </nav>
+        <div class="ns-quick-jumps">
+          <a class="ns-jump-btn ns-jump-primary" href="courses/erasure-coding-lab/index.html">Open Interactive Course (8 Chapters) →</a>
+          <a class="ns-jump-btn" href="#agent-track">5-Rung Coding-Agent Track ↓</a>
+        </div>
+      </section><!-- /ns-front-door -->
+      <section class="ns-worked-walkthrough" aria-labelledby="ecl-worked-heading">
+        <h2 id="ecl-worked-heading">Worked example: rebuild two lost shards from one byte column</h2>
+        <p>Before you run the experiments, follow one byte position through a k = 4, m = 2 stripe. The four data bytes are d0 = 0x0A, d1 = 0x03, d2 = 0x05, d3 = 0x07. In GF(2^8), adding two bytes means XOR, written ⊕.</p>
+        <ol class="ns-worked-steps">
+        <li><strong>Parity P.</strong> P = d0 ⊕ d1 ⊕ d2 ⊕ d3 = 0x0A ⊕ 0x03 ⊕ 0x05 ⊕ 0x07 = <code>0x0B</code>.</li>
+        <li><strong>Parity Q.</strong> Q weights each byte by 1, 2, 4 and 8 using field multiplication: 0x0A ⊕ 0x06 ⊕ 0x14 ⊕ 0x38 = <code>0x20</code>. These small products fit in one byte, so no reduction step is needed.</li>
+        <li><strong>Lose one drive.</strong> Drive 1 dies. XOR the survivors with P: 0x0B ⊕ 0x0A ⊕ 0x05 ⊕ 0x07 = 0x03, which is d1 exactly.</li>
+        <li><strong>Lose two drives.</strong> Drives 1 and 2 both die. Removing the known bytes from P leaves d1 ⊕ d2 = 0x06. Removing them from Q leaves 2·d1 ⊕ 4·d2 = 0x12. Substituting d1 = 0x06 ⊕ d2 gives <code>6·d2 = 0x1E</code>, and 6·0x05 = 0x14 ⊕ 0x0A = 0x1E, so d2 = 0x05 and d1 = 0x03.</li>
+        </ol>
+        <p>Six bytes on disk protect four bytes of data against any two failures. Three full copies of the same four bytes would take twelve.</p>
+      </section>
+    <main class="studio-body" aria-labelledby="studio-title">
+      <h1 id="studio-title">Keep data alive when drives die</h1>
+      <p class="studio-lede">Hard drives die, and some quietly damage what they hold. Five quick experiments show how storage systems rebuild lost data. Each time, predict first, then run the real repair math and compare.</p>
+      <nav class="studio-tabs" id="studio-tabs" aria-label="Five experiments"></nav>
+      <section class="studio-panel" aria-labelledby="step-title">
+        <p class="part-number" id="part-number">Part 1 of 5</p>
+        <h2 id="step-title">Copies vs Check Slices</h2>
+        <p id="step-intro" class="step-intro"></p>
+        <figure class="studio-figure">
+          <svg id="picture" viewBox="0 0 360 200" role="img" aria-label="Experiment picture"></svg>
+          <figcaption id="picture-caption"></figcaption>
+        </figure>
+        <div class="control"><label for="knob" id="knob-label">Setting</label><output id="knob-value" for="knob"></output><input type="range" id="knob"></div>
+        <div class="control toggle" id="toggle-row" hidden=""><input type="checkbox" id="toggle"><label for="toggle" id="toggle-label"></label></div>
+        <div class="predict-card"><h3 id="question">Your prediction</h3><div id="choices" class="choices" role="radiogroup" aria-labelledby="question"></div></div>
+        <button type="button" id="run" class="run">Run the experiment</button>
+        <p id="need-prediction" class="need" role="alert"></p>
+        <section id="outcome" class="outcome" role="status" hidden="">
+          <p id="verdict" class="verdict"></p>
+          <p id="observed" class="observed"></p>
+          <p id="explain"></p>
+        </section>
+      </section>
+      <p id="history-status" role="status"></p>
+      <details class="history"><summary id="history-count">Your predictions (0)</summary><ol id="history"></ol></details>
+      <nav class="studio-links" aria-label="Keep going"><a href="courses/erasure-coding-lab/index.html?lessons#start-here">Open the 8-lesson deep dive →</a></nav>
+      <section class="ns-guide-questions" aria-labelledby="ecl-guide-heading">
+        <h2 id="ecl-guide-heading">Engineering guide questions</h2>
+        <p class="ns-guide-intro">Answer each one in your own words before you open it. Every term was introduced earlier on this page.</p>
+        <ol class="ns-guide-list">
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why does a 4+2 Reed-Solomon stripe with <code>k = 4</code> cost 1.5 bytes of disk per byte while three copies cost 3, when both survive two dead drives?</summary>
+              <div class="ns-guide-a"><p>Replication stores every byte three times, so four data bytes take twelve. The 4+2 stripe stores the four data bytes once plus two parity bytes, six in total, and any four of those six can still rebuild the original data.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">With only drive 1 missing, how does the parity byte <code>0x0B</code> give back d1 = 0x03?</summary>
+              <div class="ns-guide-a"><p>P is the XOR of all four data bytes, and XOR undoes itself. XORing P with the three surviving bytes cancels them out: 0x0B ⊕ 0x0A ⊕ 0x05 ⊕ 0x07 leaves exactly the missing byte, 0x03.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why does losing two data drives need a second parity built with <code>GF(2^8)</code> multiplication rather than a second plain XOR?</summary>
+              <div class="ns-guide-a"><p>A second plain XOR would repeat the same equation, d1 ⊕ d2 = 0x06, which has 256 possible answers. Weighting each byte differently gives an independent second equation, and field multiplication keeps every result inside one byte so the pair can be solved exactly.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why must each shard <code>CRC32</code> be checked before decoding instead of trusting the first four shards that answer?</summary>
+              <div class="ns-guide-a"><p>Reed-Solomon assumes every surviving shard is correct. A shard with silent bit rot still answers, and decoding with it folds the corruption into rebuilt data. Checking CRC32 first lets the store discard the bad shard and decode from a healthy one.</p></div>
+            </details>
+          </li>
+        </ol>
+      </section>
+          <section class="agent-track-card" id="agent-track" aria-labelledby="agent-track-title">
+      <p class="agent-track-eyebrow">Three Ways In · Layer 3 of 3 · ftl v0.3.0 BYO-Agent CLI + Node.js 22+</p>
+      <h2 id="agent-track-title">Build With Your Coding Agent — 5 Rungs + Planted Traps</h2>
+      <nav class="three-ways-strip" aria-label="Three ways into this course">
+        <a href="#studio">1 · 5-Step Parity Studio</a>
+        <a href="courses/erasure-coding-lab/index.html?lessons#start-here">2 · 8 Interactive Lessons</a>
+        <span class="three-ways-active">3 · 5-Rung Agent Track</span>
+      </nav>
+      <p class="agent-track-lead">Build a fault-tolerant erasure-coded block store with your coding agent across five rungs: framed XOR stripes, GF(256) byte arithmetic, Cauchy/Vandermonde parity matrices, matrix-inversion shard reconstruction, and CRC-verified bit-rot scrubbing. Each rung gives you an architect prompt for Claude Code, Codex, or Cursor, a planted bug that unguided agents write, and a deterministic test suite that catches it.</p>
+      <ol class="agent-track-rungs">
+        <li><strong>Framed XOR stripe:</strong> Fixed-size data shards + single parity shard preserving exact file byte length <span class="agent-track-trap">— Planted trap: Trimming trailing zero bytes on decode instead of framing original byte length.</span></li>
+        <li><strong>GF(256) byte math:</strong> Carry-free Galois Field addition, log/exp multiplication, and inverses <span class="agent-track-trap">— Planted trap: Wrapping log exponents mod 256 instead of mod 255, corrupting products that cross 255.</span></li>
+        <li><strong>Cauchy parity rows:</strong> Encoding matrix where every k-row subset is invertible <span class="agent-track-trap">— Planted trap: Building parity rows that become linearly dependent for specific two-drive losses.</span></li>
+        <li><strong>Any-k reconstruction:</strong> Gauss-Jordan inversion rebuilding missing data from any k surviving shards <span class="agent-track-trap">— Planted trap: Skipping row pivot swaps when a diagonal entry hits zero during elimination.</span></li>
+        <li><strong>Silent bit-rot scrub:</strong> Per-shard CRC32 sealing and corrupt-shard quarantine before decode <span class="agent-track-trap">— Planted trap: Decoding from the first k shards without verifying checksums, folding silent corruption into output.</span></li>
+      </ol>
+      
+      <details class="agent-track-zip-steps"><summary>Or run the standalone 5-rung Node.js suite from the project ZIP</summary><pre class="agent-track-cmd"><code>unzip agent-track.zip &amp;&amp; cd erasure-coding-lab/agent-track
+node --test test/*.test.mjs
+mkdir -p src/mine
+EC_CANDIDATE=src/mine node --test test/rung-01.test.mjs</code></pre></details>
+      <p class="agent-track-actions">
+        
+        <a class="agent-track-btn agent-track-btn-primary" href="courses/erasure-coding-lab/agent-track.zip" download="">Download 5-Rung Agent Track (agent-track.zip)</a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/erasure-coding-lab/AGENT-TRACK.md" rel="noreferrer noopener" title="Opens online">Read AGENT-TRACK.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/erasure-coding-lab/agent-track/README.md" rel="noreferrer noopener" title="Opens online">Open agent-track/README.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+      </p>
+    </section>
+      <details class="studio-source"><summary>Run the course tests on your own computer</summary><pre><code>git clone https://github.com/itsHabib/free-to-learn.git
+cd free-to-learn
+git switch --detach eddb03d042089bb317728773b6702850c8a1d399
+cd courses/erasure-coding-lab
+node --test tests/erasure.test.mjs</code></pre><p><a href="https://github.com/itsHabib/free-to-learn/tree/eddb03d042089bb317728773b6702850c8a1d399/courses/erasure-coding-lab" rel="noreferrer noopener" title="Opens online">Browse the pinned source on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a> · <a href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/LICENSE.md" rel="noreferrer noopener" title="Opens online">Reuse terms <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></p></details>
+      <noscript><p>The five experiments run in JavaScript. <a href="courses/erasure-coding-lab/index.html?lessons#start-here">Read the lessons instead</a>.</p></noscript>
+    </main>
+  </div>
+  
+  
+
+
+<section class="shelf-files" id="included-files" tabindex="-1" aria-label="Included files">
+    <h2>Files for this course</h2>
+    <ul><li><a href="courses/erasure-coding-lab/agent-track.zip" download="">agent-track.zip</a></li></ul>
+    </section><div class="shelf-end"><a href="index.html#erasure-coding-lab">← Course library</a><a href="../index.html">School home</a></div></body></html>

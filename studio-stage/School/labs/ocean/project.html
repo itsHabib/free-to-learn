@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cabin 7 · Trace a moving label · Ocean Lab</title>
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="lab/studio.css">
+<link rel="stylesheet" href="lab/compare.css">
+<link rel="stylesheet" href="lab/project.css">
+<script defer src="lab/local-project.js"></script>
+</head>
+<body>
+<a class="skip" href="#frame">Go to the recording</a>
+<header class="container compare-bar">
+  <a class="identity" href="index.html"><img src="mark.svg" width="42" alt=""><div><strong>Ocean Lab</strong><small>Free to Learn</small></div></a>
+  <nav aria-label="Investigations">
+    <a href="#cabin" id="use-example">Cabin 7</a>
+    <a href="#mine" id="use-mine">Try my project</a>
+  </nav>
+</header>
+<main class="container" id="field">
+  <p role="alert" id="load-note" hidden></p>
+  <div id="example-heading" class="intro">
+    <p class="kicker">Field trip · Cable railway</p>
+    <h1>Why did the pin miss the roof?</h1>
+    <p>Dispatch needs to mark cabin 7 on a live camera. A gold pin points to its roof until the operator narrows the window. Find the first miss, trace it to one line of code and see if your repair holds on a different screen.</p>
+  </div>
+  <div id="my-heading" class="intro" hidden>
+    <p class="kicker">A local experiment · JavaScript</p>
+    <h1>Where does your pin slip?</h1>
+    <p>Pick a function that positions a label. Record its answer beside a point you measured yourself. Change one line and replay the same inputs. The viewer reads only the recording you choose.</p>
+  </div>
+  <section id="importer" hidden aria-label="Use a local project">
+    <div id="files">
+      <div>
+        <p class="kicker">First run</p>
+        <label for="before">Choose the first recording (.json)</label>
+        <input type="file" id="before" accept=".json,application/json">
+        <p id="before-info" role="status">Create one with the recorder below.</p>
+      </div>
+      <div>
+        <p class="kicker">Same inputs · optional</p>
+        <label for="after">Choose a second recording (.json)</label>
+        <input type="file" id="after" accept=".json,application/json" disabled>
+        <p role="status" id="after-info">Open the first file to compare a change.</p>
+      </div>
+    </div>
+    <p id="error" role="alert" hidden></p>
+    <div class="inline"><a href="#record">Make a recording ↓</a><button class="guide" id="forget" hidden>Clear files</button></div>
+  </section>
+  <section id="explorer" aria-label="Inspect the recording" hidden>
+    <div class="filmstrip">
+      <div class="screen">
+        <div class="monitor"><span id="station">Summit line</span><span id="frame-label"></span></div>
+        <div id="view" aria-hidden="true"></div>
+        <div id="rail" aria-hidden="true"></div>
+        <p class="chart-key"><span>Gap over time</span><span id="peak"></span></p>
+        <div class="stepper">
+          <button id="earlier" aria-label="Previous frame">←</button>
+          <label><span class="sr">Recording frame</span><input id="frame" type="range" min="1" max="7" value="4"></label>
+          <button id="later" aria-label="Next frame">→</button>
+        </div>
+        <div class="readouts">
+          <div><span id="witness">Roof centre</span><b id="seen"></b></div>
+          <div><span id="pin-name">Gold pin</span><b id="actual"></b></div>
+          <div><span>Offset</span><b id="gap"></b></div>
+        </div>
+        <p class="sr" id="speak" role="status"></p>
+      </div>
+      <div class="inline" id="display-switch">
+        <button class="secondary" id="show-before" aria-pressed="true">First run</button>
+        <button class="secondary" id="show-after" aria-pressed="false" disabled>My edit</button>
+      </div>
+      <div class="explain-key">
+        <p id="geometry"></p>
+        <p id="axis">Positions are pixels from the left and top of the screen. The white circle marks the roof. The line under the picture shows the distance between pin and roof over time.</p>
+      </div>
+    </div>
+    <section id="case" aria-label="Investigate cabin 7">
+      <div id="detect">
+        <p class="kicker">01 · Isolate the change</p>
+        <h2>Is the pin just late?</h2>
+        <p>We paused the cabin midway. A one-frame delay and a bad calculation could both put the pin in the wrong place. Study the frames around the pause.</p>
+        <p>The camera calls the middle <b>x = 0</b>, the left edge <b>−1</b> and the right edge <b>+1</b>. The same x means the same place along the track, even if the window changes size.</p>
+        <form id="predict">
+          <fieldset>
+            <legend>Which pair keeps x fixed while the window narrows?</legend>
+            <label><input type="radio" name="pair" value="2" required>Frames 2 and 3</label>
+            <label><input type="radio" name="pair" value="3">Frames 3 and 4</label>
+            <label><input type="radio" name="pair" value="4">Frames 4 and 5</label>
+          </fieldset>
+          <div class="inline"><button class="primary">Check these frames</button><button class="guide" type="button" id="clue">Hint</button></div>
+          <p id="reply" class="feedback-text" role="status" tabindex="-1" hidden></p>
+        </form>
+      </div>
+      <div id="delay-test" hidden>
+        <p class="kicker">02 · Try to disprove a delay</p>
+        <h2 tabindex="-1" id="delay-title">What should the next frame show?</h2>
+        <p>Frames 3 and 4 keep x at zero while the width shrinks. The roof moves from column 300 to 200. The pin stays at 300. One frame of delay would fit that evidence.</p>
+        <p>In frame 5 the cabin moves again. A pin that always shows the roof’s position exactly one frame late would use the <b>previous roof column</b>.</p>
+        <form id="delay-form">
+          <label for="delayed">Which column would it use in frame 5?</label>
+          <div class="inline"><input id="delayed" type="number" required inputmode="decimal" step="any" autocomplete="off"><button class="primary">Compare with frame 5</button></div>
+          <p class="feedback-text" id="late-result" hidden tabindex="-1" role="status"></p>
+          <button type="button" class="secondary" id="repair-link" hidden>Find the calculation →</button>
+        </form>
+      </div>
+      <div id="repair" hidden>
+        <p class="kicker">03 · Follow the measurement</p>
+        <h2 tabindex="-1" id="repair-title">The same point, two windows</h2>
+        <p>On the first run, frame 5 uses x = 0.3. The pin lands at (0.3 + 1) × 600 ÷ 2 = 390. But the window is only 400 pixels wide. Which part of the calculation still assumes the old window?</p>
+        <p>The tracking function takes a camera point and a rectangle. <b>left</b> gives the window’s left edge in pixels. <b>width</b> gives its current width. <b>x</b> gives the cabin’s position from −1 to +1.</p>
+        <form id="edit-pin">
+          <div class="editor">
+            <label for="formula">label.mjs · line 5</label>
+            <code>const column =</code>
+            <textarea id="formula" required rows="2" maxlength="160" autocapitalize="off" spellcheck="false">left + (x + 1) * 600 / 2</textarea>
+            <output for="formula frame" id="current"></output>
+          </div>
+          <p id="scope" class="minor">Edit the arithmetic. Use + − * / and parentheses. The pin moves with your edit.</p>
+          <div class="inline"><button class="primary">Test the recording</button><button type="button" id="show-clue" class="guide">Hint</button></div>
+          <p id="result" class="feedback-text" tabindex="-1" role="status" hidden></p>
+          <button id="return-to-pin" class="guide" type="button">See the pin ↑</button>
+        </form>
+        <details><summary>See the complete function</summary><pre id="example-source"></pre></details>
+      </div>
+      <div id="transfer" hidden>
+        <p class="kicker">04 · A window inside a window</p>
+        <h2 tabindex="-1" id="transfer-title">What if there’s a sidebar?</h2>
+        <p>On the new display, the camera starts 72 pixels from the left edge. It’s 320 pixels wide. The roof sits at x = 0.5, three quarters of the way across the picture.</p>
+        <form id="test-transfer">
+          <label for="guess">Which column on the full screen should the pin touch?</label>
+          <div class="inline"><input id="guess" required inputmode="decimal" type="number" step="any" autocomplete="off"><span>pixels</span><button class="primary">Test this case</button></div>
+          <p class="feedback-text" id="transfer-reply" tabindex="-1" role="status" hidden></p>
+        </form>
+      </div>
+      <div id="keep" hidden>
+        <button id="save-function" class="secondary">Save label.mjs</button>
+        <p>Next, try a pin from a project of your own. It calls a function that takes the same two inputs and gives back a point.</p>
+        <a href="#mine">Try my project →</a>
+      </div>
+    </section>
+    <section id="insights" aria-label="Your project diagnosis" hidden>
+      <p class="kicker">Read the evidence</p>
+      <h2 id="diagnosis"></h2>
+      <p id="origin"></p>
+      <p id="why"></p>
+      <div class="inline"><button class="primary" id="miss">Show first miss</button><button id="prior" class="guide">One frame earlier</button></div>
+      <div id="run-comparison" hidden></div>
+      <p id="check-at-source"></p>
+      <p><a href="craft.html#pin-a-label">Practice the conversion in 3D →</a></p>
+    </section>
+  </section>
+  <details id="table" hidden><summary>Read every frame</summary>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Timeline of measurements"><table><thead><tr><th>Frame</th><th>Time</th><th>Camera x, y</th><th>Left, top</th><th>Size</th><th>Measured</th><th>Pin</th><th>Gap</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </details>
+  <div id="save-bar" class="inline">
+    <button class="secondary" id="download-log">Download attempts</button>
+    <span class="minor">Cabin 7 predictions, hints and edits since you opened this tab. Your local recordings stay out of the file.</span>
+  </div>
+  <section aria-labelledby="record" id="instructions">
+    <div>
+      <p class="kicker">Take the instrument with you</p>
+      <h2 id="record" tabindex="-1">Measure your own project</h2>
+      <p>Use a JavaScript file you trust on your computer and Node.js 20 or later. The recorder runs that file and anything it imports with your usual access. The viewer only reads the saved numbers and a reference to the function.</p>
+      <p><a href="marker-kit.zip" download>Get the recorder and cabin example (.zip)</a></p>
+      <p class="minor">Keep your measurements local. The recorder needs no account, model or network. A file you choose to run could have its own dependencies and network access.</p>
+    </div>
+    <ol>
+      <li>Extract the kit, then open a terminal in that folder. On Windows, use Extract All, open the new folder and type <b>powershell</b> in its address bar.</li>
+      <li>Try the example. The terminal will point to the function and give the first missed frame.
+        <pre>node record.mjs label.mjs pin frames.json before.json</pre>
+      </li>
+      <li>Open <b>label.mjs</b> in your editor. Change the column calculation. Save it and rerun the same inputs under a new output name.
+        <pre>node record.mjs label.mjs pin frames.json after.json</pre>
+      </li>
+      <li><a href="#mine">Choose both recordings above.</a> To use your own file, pass its path in quotes instead of <b>label.mjs</b>. Replace <b>pin</b> with your function’s name. See <a href="skills/replay-kit/project/README.md" download>the recording guide</a> for the two arguments and how to measure a point independently.</li>
+    </ol>
+  </section>
+  <footer class="inline"><a href="craft.html#pin-a-label">Pin a label</a><a href="bindings.html">Check the recording clock</a><a href="index.html">Back to Ocean Lab</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tap or drag?</title>
+  <style>
+* { box-sizing: border-box }
+body { margin: 0; font: 1.0625rem/1.5 system-ui, sans-serif; background: #fff6d4; color: #132f46 }
+main { container-type: inline-size; max-width: 1300px; padding: clamp(1rem, 4.5vw, 4rem); margin: auto }
+h1, h2, p, figure { margin: 0 }
+header { display: flex; align-items: center; justify-content: space-between; gap: 2rem; margin-bottom: 2rem }
+h1 { font-size: clamp(3.2rem, 7vw, 6.3rem); font-weight: 830; letter-spacing: -.035em; line-height: 1.03 }
+h1 span { color: #cb361a }
+header p { max-width: 42ch }
+.layout { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(20rem, 1fr); gap: clamp(1.75rem, 3.7vw, 3.5rem) }
+[data-scene] { position: relative; border-radius: 1.25rem; overflow: hidden; background: #ffc965; user-select: none }
+img { display: block; width: 100%; pointer-events: none }
+#sticker { position: absolute; width: 25%; aspect-ratio: 1; padding: 0; background: none; border: none; border-radius: 50%; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent; transform: translate(-50%, -50%) }
+#sticker img { filter: drop-shadow(2px 4px 2px #2a172655) }
+#sticker:hover img, #sticker.active img { filter: drop-shadow(3px 7px 4px #12224382) }
+#sticker.active { cursor: grabbing }
+#sticker:focus-visible { outline: 4px dashed #0e1e44; outline-offset: 1px; box-shadow: 0 0 0 6px white }
+figcaption { padding-top: 1rem; display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between }
+#keys { flex: 1 1 23rem }
+.nudges { display: flex; gap: .45rem }
+.nudges button { min-width: 44px; min-height: 44px; border: 1.5px solid #132f46; border-radius: 50%; background: #fffdf2; color: #132f46; cursor: pointer; font: 700 1.35rem/1 system-ui, sans-serif; padding: 0 }
+.nudges button:hover { background: #ffbc5c }
+section { padding-top: .35rem }
+h2 { font-size: 1.125rem; line-height: 1.35; letter-spacing: -.03em }
+.pair, .samples { display: flex; flex-wrap: wrap; gap: .65rem; margin: .8rem 0 0 }
+section button { cursor: pointer; flex: 1 1 max(44%, 8.5rem); min-height: 46px; color: inherit; border: 2px solid #132f46; background: #fffdf2; box-shadow: 0 3px 0 #132f46; border-radius: .55rem; padding: .55rem .4rem; font: 700 1rem/1.3 system-ui, sans-serif }
+section button[aria-pressed=true] { background: #132f46; color: white }
+section button:hover { box-shadow: inset 0 0 0 3px #ffb345, 0 3px 0 #132f46 }
+section button:active { transform: translateY(3px); box-shadow: none }
+:focus-visible { outline: 3px solid #b0391f; outline-offset: 5px }
+[role=status] { margin: 1.75rem 0 1.4rem; border-block: 1.5px dashed #817554; padding: 1.12rem 0 }
+#action { display: block; overflow-wrap: anywhere; font-size: clamp(1.9rem, 3vw, 2.5rem); color: #b7321b; line-height: 1.1; letter-spacing: -.03em; font-weight: 800 }
+#why { margin: .48rem 0 }
+#pose { font: 650 .95rem ui-monospace, monospace }
+details { margin-top: 1.8rem; border-top: 2px solid; padding-top: 1rem }
+summary { font-weight: 750; cursor: pointer; min-height: 44px }
+details p { max-width: 68ch; margin: .65rem 0 }
+@container (max-width: 55rem) {
+  header, .layout { display: block }
+  header p { margin-top: .9rem }
+  section { margin-top: 1rem }
+}
+@media (max-width: 62rem) {
+  main { max-width: 790px }
+  header, .layout { display: block }
+  header { margin-bottom: 1.3rem }
+  header p { max-width: 62ch; margin-top: .9rem }
+  section { margin-top: 1.05rem }
+  [role=status] { margin: 1.25rem 0; padding: .9rem 0 }
+}
+@media (max-width: 480px) {
+  body { font-size: 1rem }
+  h1 { font-size: clamp(2.8rem, 14vw, 4rem) }
+  figcaption { padding-top: .8rem; gap: .75rem }
+  .pair, .samples { gap: .5rem }
+}
+
+</style>
+
+
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Tap or drag<span>?</span></h1>
+      <p>In your suitcase editor a tap turns the orange sticker. A drag moves it. Your finger wobbled 5 pixels during a tap and the orange slid. Try <strong>Allow wobble</strong> on that same tap.</p>
+    </header>
+    <div class="layout">
+      <figure>
+        <div data-scene>
+          <img src="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20960%20600%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22sun%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%22.88%22%3E%0A%20%20%20%20%20%20%3Cstop%20stop-color%3D%22%23ffe38e%22%2F%3E%3Cstop%20offset%3D%22.45%22%20stop-color%3D%22%23ffb657%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23d55e3d%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22shell%22%20x1%3D%22.3%22%20y1%3D%220%22%20x2%3D%22.72%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20stop-color%3D%22%23d8ffe3%22%2F%3E%3Cstop%20offset%3D%22.05%22%20stop-color%3D%22%2370e6c9%22%2F%3E%3Cstop%20offset%3D%22.3%22%20stop-color%3D%22%2336c2bc%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22.67%22%20stop-color%3D%22%231597a5%22%2F%3E%3Cstop%20offset%3D%22.95%22%20stop-color%3D%22%23076477%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230a3c55%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22leather%22%20x2%3D%22.12%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20stop-color%3D%22%23f9a65a%22%2F%3E%3Cstop%20offset%3D%22.16%22%20stop-color%3D%22%23a83d24%22%2F%3E%3Cstop%20offset%3D%22.63%22%20stop-color%3D%22%23813020%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23441c24%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22metal%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%22.82%22%20y2%3D%22.8%22%3E%0A%20%20%20%20%20%20%3Cstop%20stop-color%3D%22%23ffefba%22%2F%3E%3Cstop%20offset%3D%22.17%22%20stop-color%3D%22%23c2722e%22%2F%3E%3Cstop%20offset%3D%22.38%22%20stop-color%3D%22%23ffd577%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22.48%22%20stop-color%3D%22%23fff7cb%22%2F%3E%3Cstop%20offset%3D%22.56%22%20stop-color%3D%22%23f7be5e%22%2F%3E%3Cstop%20offset%3D%22.9%22%20stop-color%3D%22%23ae5724%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23ffda76%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22lock%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20stop-color%3D%22%23ffefba%22%2F%3E%3Cstop%20offset%3D%22.17%22%20stop-color%3D%22%23b16429%22%2F%3E%3Cstop%20offset%3D%22.38%22%20stop-color%3D%22%23ffd577%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22.65%22%20stop-color%3D%22%23f9ca72%22%2F%3E%3Cstop%20offset%3D%22.94%22%20stop-color%3D%22%23c27839%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2360221e%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpattern%20id%3D%22grain%22%20width%3D%226%22%20height%3D%225%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Ccircle%20r%3D%22.8%22%20cx%3D%222%22%20cy%3D%222%22%20fill%3D%22%23e4ffff%22%2F%3E%3Ccircle%20r%3D%22.9%22%20cx%3D%224%22%20cy%3D%224%22%20fill%3D%22%23003741%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%20%20%3Cfilter%20id%3D%22blur%22%20x%3D%22-40%25%22%20y%3D%22-120%25%22%20width%3D%22180%25%22%20height%3D%22340%25%22%3E%3CfeGaussianBlur%20stdDeviation%3D%2212%22%2F%3E%3C%2Ffilter%3E%0A%20%20%20%20%3Ccircle%20id%3D%22stud%22%20r%3D%226.5%22%20fill%3D%22url(%23metal)%22%20stroke%3D%22%2360251c%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cg%20id%3D%22corner%22%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M0%2088V58Q0%200%2059%200H90Q103%200%20103%2016L102%2047Q51%2053%2047%20102H16Q0%20102%200%2088%22%20fill%3D%22url(%23leather)%22%20stroke%3D%22%236b1f1e%22%20stroke-width%3D%223%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M5%2084V58Q5%206%2058%206H90M12%2094H40Q49%2050%2096%2041V16%22%20fill%3D%22none%22%20stroke%3D%22%23ffce89%22%20stroke-width%3D%222.3%22%20stroke-dasharray%3D%226%204%22%2F%3E%0A%20%20%20%20%20%20%3Cuse%20href%3D%22%23stud%22%20x%3D%2223%22%20y%3D%2279%22%2F%3E%3Cuse%20href%3D%22%23stud%22%20x%3D%2279%22%20y%3D%2223%22%2F%3E%0A%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3Cg%20id%3D%22belt%22%3E%0A%20%20%20%20%20%20%3Crect%20x%3D%22-26%22%20y%3D%220%22%20width%3D%2264%22%20height%3D%22406%22%20rx%3D%228%22%20fill%3D%22%23031632%22%20opacity%3D%22.27%22%2F%3E%0A%20%20%20%20%20%20%3Crect%20x%3D%22-32%22%20y%3D%22-4%22%20width%3D%2264%22%20height%3D%22407%22%20rx%3D%227%22%20fill%3D%22url(%23leather)%22%20stroke%3D%22%23572122%22%20stroke-width%3D%223%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M-25%207V394M25%207V394%22%20stroke%3D%22%23f4c18d%22%20stroke-dasharray%3D%226%205%22%20stroke-width%3D%222.2%22%2F%3E%0A%20%20%20%20%20%20%3Crect%20x%3D%22-39%22%20y%3D%2246%22%20width%3D%2278%22%20height%3D%2278%22%20rx%3D%2214%22%20fill%3D%22%23612621%22%2F%3E%0A%20%20%20%20%20%20%3Crect%20x%3D%22-38%22%20y%3D%2241%22%20width%3D%2276%22%20height%3D%2278%22%20rx%3D%2213%22%20fill%3D%22none%22%20stroke%3D%22url(%23metal)%22%20stroke-width%3D%2211%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M-27%2056H27V147L0%20162L-27%20147Z%22%20fill%3D%22url(%23leather)%22%20stroke%3D%22%235d221e%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M-21%2059H21V141L0%20154L-21%20141Z%22%20fill%3D%22none%22%20stroke%3D%22%23ffcb82%22%20stroke-width%3D%222%22%20stroke-dasharray%3D%225%204%22%2F%3E%0A%20%20%20%20%20%20%3Crect%20x%3D%22-35%22%20y%3D%2278%22%20width%3D%2270%22%20height%3D%2218%22%20rx%3D%226%22%20fill%3D%22url(%23lock)%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M0%2087V125%22%20stroke%3D%22url(%23metal)%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%229%22%2F%3E%0A%20%20%20%20%20%20%3Cuse%20href%3D%22%23stud%22%20y%3D%22186%22%2F%3E%3Cuse%20href%3D%22%23stud%22%20y%3D%22350%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M0%20222v70%22%20stroke%3D%22%23472025%22%20stroke-width%3D%228%22%20stroke-linecap%3D%22round%22%20stroke-dasharray%3D%221%2024%22%2F%3E%0A%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3Cg%20id%3D%22hinge%22%3E%0A%20%20%20%20%20%20%3Crect%20x%3D%22-29%22%20y%3D%22-8%22%20width%3D%2258%22%20height%3D%2264%22%20rx%3D%2212%22%20fill%3D%22url(%23lock)%22%20stroke%3D%22%2360301c%22%20stroke-width%3D%223%22%2F%3E%0A%20%20%20%20%20%20%3Crect%20x%3D%22-13%22%20y%3D%2216%22%20width%3D%2226%22%20height%3D%2224%22%20rx%3D%226%22%20fill%3D%22%2393411f%22%2F%3E%0A%20%20%20%20%20%20%3Crect%20x%3D%22-12%22%20y%3D%2214%22%20width%3D%2224%22%20height%3D%2220%22%20rx%3D%225%22%20fill%3D%22url(%23metal)%22%2F%3E%0A%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3Cg%20id%3D%22tree%22%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M0%200L-15%2027H-8L-23%2047H-14L-33%2075H32L15%2047H23L8%2027H15Z%22%20fill%3D%22%23173451%22%2F%3E%0A%20%20%20%20%3C%2Fg%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Cpath%20fill%3D%22url(%23sun)%22%20d%3D%22M0%200H960V600H0Z%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M0%200H321L0%20356ZM390%200H620L168%20518H0V443Z%22%20fill%3D%22%23fff2ac%22%20opacity%3D%22.5%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M0%20419L960%20378V600H0Z%22%20fill%3D%22%23ffa658%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M9%20518L882%20377L960%20428V590L402%20551Z%22%20fill%3D%22%23b75037%22%20opacity%3D%22.71%22%2F%3E%0A%20%20%3Cellipse%20cx%3D%22510%22%20cy%3D%22540%22%20rx%3D%22415%22%20ry%3D%2227%22%20fill%3D%22%23652921%22%20opacity%3D%22.88%22%20filter%3D%22url(%23blur)%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M170%20494V542Q170%20553%20184%20553H251Q261%20553%20261%20541V494ZM699%20494V542Q699%20553%20710%20553H776Q790%20553%20790%20541V494Z%22%20fill%3D%22%23452326%22%2F%3E%0A%20%20%3Cg%20fill%3D%22none%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22M347%20136V97Q347%2055%20390%2055H570Q613%2055%20613%2097V136%22%20stroke%3D%22%23431e25%22%20stroke-width%3D%2236%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M347%20130V93Q347%2050%20390%2050H570Q613%2050%20613%2093V130%22%20stroke%3D%22url(%23leather)%22%20stroke-width%3D%2225%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M347%20127V93Q347%2049%20390%2049H570Q613%2049%20613%2093V127%22%20stroke%3D%22%23ffd68d%22%20stroke-dasharray%3D%227%205%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%20%20%3Cpath%20d%3D%22M319%20101h56v42h-56zM585%20101h56v42h-56z%22%20fill%3D%22url(%23lock)%22%20stroke%3D%22%23653122%22%20stroke-width%3D%223%22%2F%3E%0A%20%20%3Crect%20x%3D%2289%22%20y%3D%22126%22%20width%3D%22782%22%20height%3D%22409%22%20rx%3D%2268%22%20fill%3D%22%2309384c%22%20stroke%3D%22%23282439%22%20stroke-width%3D%224%22%2F%3E%0A%20%20%3Crect%20x%3D%2292%22%20y%3D%22118%22%20width%3D%22776%22%20height%3D%22400%22%20rx%3D%2263%22%20fill%3D%22url(%23shell)%22%20stroke%3D%22%23164553%22%20stroke-width%3D%223%22%2F%3E%0A%20%20%3Crect%20x%3D%2292%22%20y%3D%22118%22%20width%3D%22776%22%20height%3D%22400%22%20rx%3D%2262%22%20fill%3D%22url(%23grain)%22%20opacity%3D%22.33%22%2F%3E%0A%20%20%3Crect%20x%3D%22109%22%20y%3D%22136%22%20width%3D%22742%22%20height%3D%22371%22%20rx%3D%2253%22%20fill%3D%22none%22%20stroke%3D%22%23044552%22%20stroke-width%3D%223%22%2F%3E%0A%20%20%3Crect%20x%3D%22114%22%20y%3D%22141%22%20width%3D%22732%22%20height%3D%22361%22%20rx%3D%2248%22%20fill%3D%22none%22%20stroke%3D%22%23a6f8dc%22%20stroke-width%3D%222%22%20stroke-dasharray%3D%227%205%22%2F%3E%0A%20%20%3Cuse%20href%3D%22%23corner%22%20x%3D%2292%22%20y%3D%22118%22%2F%3E%0A%20%20%3Cuse%20href%3D%22%23corner%22%20transform%3D%22translate(868%20118)%20scale(-1%201)%22%2F%3E%0A%20%20%3Cuse%20href%3D%22%23corner%22%20transform%3D%22translate(92%20518)%20scale(1%20-1)%22%2F%3E%0A%20%20%3Cuse%20href%3D%22%23corner%22%20transform%3D%22translate(868%20518)%20scale(-1%20-1)%22%2F%3E%0A%20%20%3Cuse%20href%3D%22%23belt%22%20x%3D%22245%22%20y%3D%22118%22%2F%3E%3Cuse%20href%3D%22%23belt%22%20x%3D%22715%22%20y%3D%22118%22%2F%3E%0A%20%20%3Cuse%20href%3D%22%23hinge%22%20x%3D%22347%22%20y%3D%22118%22%2F%3E%3Cuse%20href%3D%22%23hinge%22%20x%3D%22613%22%20y%3D%22118%22%2F%3E%0A%20%20%3Cg%20transform%3D%22translate(222%20346)%20rotate(-16)%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22M-89%2043Q-117%2015%20-77%20-74H77Q117%2015%2089%2043L0%20101Z%22%20fill%3D%22%2306162c%22%20opacity%3D%22.4%22%20transform%3D%22translate(2%205)%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M-89%2043Q-117%2015%20-77%20-74H77Q117%2015%2089%2043L0%20101Z%22%20fill%3D%22%231a4c79%22%20stroke%3D%22%23fffcdf%22%20stroke-width%3D%228%22%2F%3E%0A%20%20%20%20%3CclipPath%20id%3D%22badge%22%3E%3Cpath%20d%3D%22M-89%2043Q-117%2015%20-77%20-74H77Q117%2015%2089%2043L0%20101Z%22%2F%3E%3C%2FclipPath%3E%0A%20%20%20%20%3Cg%20clip-path%3D%22url(%23badge)%22%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M-110%20-74H110V26H-110Z%22%20fill%3D%22%2377c5dc%22%2F%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%2240%22%20cy%3D%22-34%22%20r%3D%2227%22%20fill%3D%22%23ffe066%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M-109%2018L-45%20-35L-32%20-21L-10%20-60L30%20-10L51%20-26L93%2024Z%22%20fill%3D%22%23206585%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M-66%20-17L-45%20-35L-32%20-21L-10%20-60L16%20-27L-2%20-36L-4%20-18L-14%20-30L-32%20-12L-45%20-20L-51%20-12Z%22%20fill%3D%22%23fff9df%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M-96%207Q-35%20-15%2025%2012L104%20-6V100H-96Z%22%20fill%3D%22%23173451%22%2F%3E%0A%20%20%20%20%20%20%3Cuse%20href%3D%22%23tree%22%20x%3D%22-71%22%20y%3D%22-16%22%2F%3E%3Cuse%20href%3D%22%23tree%22%20x%3D%2273%22%20y%3D%22-31%22%2F%3E%0A%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3Cpath%20d%3D%22M-89%2043Q-117%2015%20-77%20-74H77Q117%2015%2089%2043L0%20101Z%22%20fill%3D%22none%22%20stroke%3D%22%23fffcdf%22%20stroke-width%3D%228%22%2F%3E%0A%20%20%20%20%3Ctext%20text-anchor%3D%22middle%22%20y%3D%2247%22%20font-family%3D%22Helvetica%2C%20sans-serif%22%20font-size%3D%2242%22%20font-weight%3D%22900%22%20letter-spacing%3D%223%22%20fill%3D%22%23fffcdf%22%3EALPS%3C%2Ftext%3E%0A%20%20%20%20%3Cpath%20d%3D%22M-13%2065H13L0%2077Z%22%20fill%3D%22%23ffd633%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%20%20%3Cg%20transform%3D%22translate(713%20344)%20rotate(15)%22%3E%0A%20%20%20%20%3Crect%20x%3D%22-108%22%20y%3D%22-52%22%20width%3D%22222%22%20height%3D%22124%22%20rx%3D%2255%22%20fill%3D%22%23041832%22%20opacity%3D%22.36%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%22-111%22%20y%3D%22-62%22%20width%3D%22222%22%20height%3D%22124%22%20rx%3D%2255%22%20fill%3D%22%23fff6d7%22%2F%3E%0A%20%20%20%20%3Crect%20x%3D%22-100%22%20y%3D%22-51%22%20width%3D%22200%22%20height%3D%22102%22%20rx%3D%2246%22%20stroke%3D%22%23e33c29%22%20stroke-width%3D%225%22%20fill%3D%22none%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M-67%20-9L-30%20-16L-58%20-39L-45%20-39L1%20-22Q22%20-24%2023%20-18Q24%20-11%201%20-7L-41%2030L-54%2031L-31%20-2L-67%207L-83%2020L-90%2019L-81%20-1L-92%20-18L-85%20-19Z%22%20fill%3D%22%23e33c29%22%2F%3E%0A%20%20%20%20%3Ctext%20x%3D%2248%22%20text-anchor%3D%22middle%22%20y%3D%2228%22%20font-family%3D%22Helvetica%2C%20sans-serif%22%20font-size%3D%2245%22%20font-weight%3D%22900%22%20fill%3D%22%23172e55%22%3EAIR%3C%2Ftext%3E%0A%20%20%20%20%3Cpath%20d%3D%22M31%20-25H68M31%20-15H80%22%20stroke%3D%22%23172e55%22%20stroke-width%3D%224%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A" alt="A turquoise suitcase with two travel stickers. A smiling orange can move across the case.">
+          <button id="sticker" aria-label="Orange sticker" aria-describedby="keys pose"><img src="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20240%20240%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%0A%20%20%3Cpath%20d%3D%22M108%2054Q100%2035%2083%2031L90%2014Q108%2016%20121%2032Q153%20-6%20206%2019Q199%2048%20176%2065C254%20106%20220%20225%20121%20225C-12%20226%20-19%2057%20108%2054Z%22%20fill%3D%22%23fffcef%22%20stroke%3D%22%23fffcef%22%20stroke-width%3D%2217%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M118%2060C237%2040%20244%20227%20117%20223C-9%20218%20-5%2044%20118%2060Z%22%20fill%3D%22%23ff6b17%22%20stroke%3D%22%23292439%22%20stroke-width%3D%226%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M37%20117Q61%2066%20113%2071Q55%2081%2037%20117M28%20147Q50%20200%20117%20197Q177%20201%20209%20151Q192%20224%20114%20220Q42%20215%2028%20147%22%20fill%3D%22%23f4451f%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M87%2023Q113%2030%20119%2074%22%20stroke%3D%22%23292439%22%20stroke-width%3D%2210%22%20fill%3D%22none%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M118%2059Q126%202%20202%2020Q193%2080%20118%2059Z%22%20fill%3D%22%2339ce81%22%20stroke%3D%22%23292439%22%20stroke-width%3D%226%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M120%2057L179%2033%22%20stroke%3D%22%23292439%22%20stroke-width%3D%225%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M53%20103L59%2097M69%2090L78%2085M179%2096L185%20101M86%20186L97%20190M161%20179L167%20174%22%20fill%3D%22none%22%20stroke%3D%22%23ffca55%22%20stroke-width%3D%226%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M78%20121V131M151%20121V131%22%20stroke%3D%22%23292439%22%20stroke-width%3D%2213%22%2F%3E%0A%20%20%3Cellipse%20cx%3D%2259%22%20cy%3D%22144%22%20rx%3D%2215%22%20ry%3D%228%22%20fill%3D%22%23ffab69%22%2F%3E%0A%20%20%3Cellipse%20cx%3D%22174%22%20cy%3D%22144%22%20rx%3D%2215%22%20ry%3D%228%22%20fill%3D%22%23ffab69%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M94%20145Q116%20175%20138%20145%22%20fill%3D%22none%22%20stroke%3D%22%23292439%22%20stroke-width%3D%227%22%2F%3E%0A%3C%2Fsvg%3E%0A" alt="" draggable="false"></button>
+        </div>
+        <figcaption>
+          <p id="keys">Tap the orange or press <b>Enter</b> to turn it. Drag to move, or use the arrows. <b>Escape</b> cancels a drag.</p>
+          <div class="nudges" role="group" aria-label="Move the orange">
+            <button data-direction="ArrowLeft" aria-label="Move left">←</button>
+            <button data-direction="ArrowUp" aria-label="Move up">↑</button>
+            <button data-direction="ArrowDown" aria-label="Move down">↓</button>
+            <button data-direction="ArrowRight" aria-label="Move right">→</button>
+          </div>
+        </figcaption>
+      </figure>
+      <section aria-label="Compare the last gesture">
+        <h2>When should a drag start?</h2>
+        <div class="pair">
+          <button id="any" aria-pressed="true">Any motion</button>
+          <button data-fix aria-pressed="false">Allow wobble</button>
+        </div>
+        <div role="status" aria-atomic="true">
+          <strong id="action"></strong>
+          <p id="why"></p>
+          <span id="pose"></span>
+        </div>
+        <h2>Try a sample from the middle</h2>
+        <div class="samples">
+          <button data-test="wobble">5 px wobble</button>
+          <button data-test="slide">32 px slide</button>
+          <button data-test="return">Out and back</button>
+          <button data-test="cancel">Cancel a drag</button>
+        </div>
+      </section>
+    </div>
+    <details>
+      <summary>Why measure the farthest point?</summary>
+      <p>The wobble travels 3 pixels right and 4 down. The straight line from the press to that point is 5 pixels long. <b>Allow wobble</b> waits for a distance of <span class="limit"></span> pixels before starting a drag. If you release inside that distance without crossing it, the press counts as a tap. Try it on the orange.</p>
+      <p>What if you drag away and come back to the exact spot you pressed? Try <b>Out and back</b>. Keeping the largest distance prevents the return trip from turning the orange. If the device cancels the gesture, discard the move and leave the angle alone.</p>
+    </details>
+  </main>
+<script>
+// rule.js
+// Measure pointer positions in CSS pixels, before converting to artwork units.
+const dragDistance = 4
+
+function begin(point) {
+  return { start: point, dx: 0, dy: 0, farthest: 0 }
+}
+
+function move(press, point) {
+  const dx = point.x - press.start.x
+  const dy = point.y - press.start.y
+  return { start: press.start, dx, dy, farthest: Math.max(press.farthest, Math.hypot(dx, dy)) }
+}
+
+function decide(press, useDistance, cancelled = false) {
+  if (cancelled) return 'cancel'
+  const dragging = useDistance ? press.farthest >= dragDistance : press.farthest > 0
+  return dragging ? 'drag' : 'tap'
+}
+
+</script>
+<script>
+// app.js
+const stage = document.querySelector('[data-scene]')
+const sticker = document.querySelector('#sticker')
+const any = document.querySelector('#any')
+const fix = document.querySelector('[data-fix]')
+const home = { x: 480, y: 328, angle: 0 }
+const zero = { x: 0, y: 0 }
+let pose = home
+let guarded = false
+let pointer = null
+let last
+
+function gesture(origin, start) {
+  return { origin, press: begin(start), ratio: 960 / stage.getBoundingClientRect().width, cancelled: false }
+}
+
+function result(gesture, action) {
+  const { origin, press, ratio } = gesture
+  if (action === 'tap') return { ...origin, angle: (origin.angle + 90) % 360 }
+  if (action === 'cancel') return origin
+  return {
+    x: Math.max(236, Math.min(724, origin.x + press.dx * ratio)),
+    y: Math.max(244, Math.min(394, origin.y + press.dy * ratio)),
+    angle: origin.angle
+  }
+}
+
+function place({ x, y, angle }) {
+  sticker.style.left = (x / 960 * 100) + '%'
+  sticker.style.top = (y / 600 * 100) + '%'
+  sticker.firstElementChild.style.transform = 'rotate(' + angle + 'deg)'
+}
+
+function explain(action, distance) {
+  if (action === 'cancel') return 'The gesture ended early. The sticker kept its starting position and angle.'
+  if (distance === 0) return 'The pointer stayed still, so releasing it turned the sticker.'
+  if (!guarded) return 'Any movement starts a drag, even during a tap. The sticker keeps its angle.'
+  if (action === 'tap') return 'The pointer stayed within ' + dragDistance + ' px of the start. The sticker turned 90°.'
+  return 'The pointer reached the ' + dragDistance + ' px limit. Coming back cannot turn this drag into a tap.'
+}
+
+// Keep the original pose so the same gesture can be reinterpreted either way.
+function show() {
+  const { press, cancelled } = last
+  const action = decide(press, guarded, cancelled)
+  pose = result(last, action)
+  place(pose)
+  any.setAttribute('aria-pressed', !guarded)
+  fix.setAttribute('aria-pressed', guarded)
+  const labels = { tap: 'Tap', drag: 'Drag', cancel: 'Cancelled' }
+  const far = Number(press.farthest.toFixed(2))
+  document.querySelector('#action').textContent = labels[action] + ' · ' + far + ' px'
+  document.querySelector('#why').textContent = explain(action, press.farthest)
+  const shift = Math.hypot(pose.x - last.origin.x, pose.y - last.origin.y) / last.ratio
+  document.querySelector('#pose').textContent = 'Angle ' + pose.angle + '° · Moved ' + Number(shift.toFixed(1)) + ' px'
+}
+
+function trace(origin, points, cancelled = false) {
+  if (pointer !== null) return
+  last = gesture(origin, zero)
+  last.press = points.reduce(move, last.press)
+  last.cancelled = cancelled
+  show()
+}
+
+function position(event) {
+  return { x: event.clientX, y: event.clientY }
+}
+
+sticker.onpointerdown = event => {
+  if (pointer !== null || event.button !== 0 || !event.isPrimary) return
+  sticker.setPointerCapture(event.pointerId)
+  pointer = event.pointerId
+  last = gesture(pose, position(event))
+  sticker.classList.add('active')
+}
+sticker.onpointermove = event => {
+  if (event.pointerId !== pointer) return
+  last.press = move(last.press, position(event))
+  if (decide(last.press, guarded) === 'drag') place(result(last, 'drag'))
+}
+function finish(cancelled) {
+  if (pointer === null) return
+  const id = pointer
+  pointer = null
+  if (sticker.hasPointerCapture(id)) sticker.releasePointerCapture(id)
+  sticker.classList.remove('active')
+  last.cancelled = cancelled
+  show()
+}
+sticker.onpointerup = event => {
+  if (event.pointerId !== pointer) return
+  last.press = move(last.press, position(event))
+  finish(false)
+}
+sticker.onpointercancel = sticker.onlostpointercapture = event => {
+  if (event.pointerId === pointer) finish(true)
+}
+window.addEventListener('blur', () => finish(true))
+window.addEventListener('keydown', event => {
+  if (event.key === 'Escape') finish(true)
+})
+
+// Native buttons produce a zero-detail click for a keyboard activation.
+sticker.onclick = event => { if (event.detail === 0) trace(pose, []) }
+const arrows = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowDown: [0, 16], ArrowUp: [0, -16] }
+function nudge(direction) {
+  const [x, y] = arrows[direction]
+  trace(pose, [{ x, y }])
+}
+sticker.onkeydown = event => {
+  if (!arrows[event.key]) return
+  event.preventDefault()
+  nudge(event.key)
+}
+document.querySelectorAll('[data-direction]').forEach(button => {
+  button.onclick = () => nudge(button.dataset.direction)
+})
+
+function choose(sample) {
+  const slide = { x: 32, y: 0 }
+  const paths = { wobble: [{ x: 3, y: 4 }], slide: [slide], return: [slide, zero], cancel: [slide] }
+  trace(home, paths[sample], sample === 'cancel')
+}
+document.querySelectorAll('[data-test]').forEach(button => button.onclick = () => choose(button.dataset.test))
+function compare(useDistance) {
+  if (pointer !== null) return
+  guarded = useDistance
+  show()
+}
+any.onclick = () => compare(false)
+fix.onclick = () => compare(true)
+document.querySelector('.limit').textContent = dragDistance
+choose('wobble')
+
+</script>
+</body>
+</html>
+
+<!--
+Free to Learn · sticker-shift · Worked edit
+
+# Reusing this example
+
+Original code is MIT. Keep the notice below with copies or substantial portions of the code.
+
+Original lesson text and illustrations © 2026 Free to Learn, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit Free to Learn and describe modifications when sharing.
+
+MIT License
+
+Copyright (c) 2026 Free to Learn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->

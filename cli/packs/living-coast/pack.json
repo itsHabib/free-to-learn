@@ -1,0 +1,546 @@
+{
+  "schema_version": 2,
+  "slug": "living-coast",
+  "order": 23,
+  "title": "Living Coast",
+  "summary": "Keep a school of fish moving smoothly. Find nearby fish, test a faster search against a full scan and repair a replay after a missed input.",
+  "url": "labs/living-coast/index.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-circle",
+      "title": "Who can change this turn?",
+      "read_minutes": 5,
+      "stakes_hook": "Welcome to Living Coast. Two riders on boards cut through a school of fish. You are tracing fish 17 to find out why it turns. Fish within 48 units of its centre can influence it. They count as neighbours. At this instant fish 23 is 40 units right and 40 down from fish 17. Does it count?",
+      "diagram_ascii": "Offsets from fish 17       across    down\nfish 17 itself                  0       0\nfish  6                        48       0\nfish  9                        -8      14\nfish 23                        40      40\n\n+ across goes right. + down goes toward the bottom.",
+      "mental_model": [
+        {
+          "label": "Use a circle",
+          "explanation": "The radius is the distance from fish 17 to the edge of its watch circle. The across and down paths meet at a right angle. For this triangle the two shorter sides squared add up to the diagonal squared. For example, 3 across and 4 down give 3² + 4² = 25, or 5². Measure both sides in the same units. Fish 23 gives 40² + 40² = 3,200. The radius gives 48² = 2,304. Both offsets fit separately, yet the diagonal lies outside."
+        },
+        {
+          "label": "Keep the boundary",
+          "explanation": "Fish 6 gives 48² + 0² = 2,304. It counts right on the circle. Reduce the radius by one unit and it leaves. Fish 9 gives (−8)² + 14² = 260 and lies inside. The distance of −8 from zero is 8. That unsigned size is called its absolute value."
+        },
+        {
+          "label": "Check the ID",
+          "explanation": "Each fish has its own number, or ID. Fish 17 is zero units from itself. Exclude its own ID before counting neighbours. Another fish at that same point still counts."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Watch fish 3. Radius = 50.\nID     across     down\n 3          0        0\n 4          0        0\n 5        -30       40\n 6         30       41",
+        "question": "Which IDs can influence fish 3? Calculate the squared distances of the two diagonal candidates.",
+        "why_intuition_fails": "Fish 4 counts even at zero distance. Fish 5 gives 900 + 1,600 = 2,500, exactly the squared radius. Fish 6 gives 900 + 1,681 = 2,581, which is too far. Exclude fish 3 by ID. The answer is 4 and 5."
+      },
+      "one_variable_flip": {
+        "change": "Reduce just the watch radius from 50 to 49.",
+        "before_after": "The squared limit changes to 2,401. Only fish 4 stays inside.",
+        "mental_model_check": "Could replacing both offsets by their absolute values change this result?",
+        "expected_insight": "Squaring either signed offset gives the same distance. Keep the original signs for the next step, when a fish must turn toward or away from a neighbour."
+      },
+      "transfer_check": {
+        "prompt": "A photo app selects every star within 10 pixels of a cursor. Two stars are 6 across and 8 up, and 8 across and 8 up. Which should the app select, including the boundary?",
+        "answer_key": "The first gives 36 + 64 = 100 and counts. The second gives 64 + 64 = 128 and lies outside. A square selector would include both."
+      },
+      "takeaways": [
+        "For the first star, go 6 pixels right and 8 up. The sloping side has length 10 because 6² + 8² = 36 + 64 = 100 = 10².\n                          * star\n                        / |\n                 10   /   | 8 up\n                    /     |\n           cursor +-------+\n                    6 right",
+        "ftl is the program that printed this lesson. Type commands at the same terminal prompt and press Enter. The Studio edition includes browser labs. If you downloaded Studio, extract it all and open a terminal in the folder containing ftl and labs. Replace ftl in each command with .\\ftl.exe in Windows PowerShell or ./ftl on a Mac.",
+        "To try the lab, run “ftl play living-coast”. Look for “FTL Studio / living-coast” and open the printed address if the browser stays closed. Or extract the full browser ZIP and open labs/living-coast/index.html.",
+        "Choose Follow 17. Pick an answer, then Record prediction and Inspect this step. The lab stays at state 0, the positions and speeds before any fish moves. One step would take it to state 1. While still at 0, move Radius in units from 48 to 47 and back. Watch fish 6 leave and rejoin the list.",
+        "If you ran play, press Ctrl+C in the terminal when you finish. Run the command after Next step below. The --complete 1 option saves progress. Run the command it prints to read the next module."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-push",
+      "title": "Which way will fish 17 turn?",
+      "read_minutes": 5,
+      "stakes_hook": "Fish 17 is swimming down the screen. A nearby fish crowds it from below. A rider approaches from the lower left. Both can push it upward. Fish 17 also tries to match nearby velocities by swimming more like its neighbours in speed and direction. Decide whether the rider changes the direction or just the speed.",
+      "diagram_ascii": "Vertical speed for one step       down is positive\nold speed                                 +0.3125\nmatch nearby velocities                  -0.046875\nmove toward the group                     0\nmake room around a close fish            -0.203125\nrider A                                  -0.1875\nrider B and current                       0",
+      "mental_model": [
+        {
+          "label": "Read the signs on the screen",
+          "explanation": "The table shows only up and down. This part of the speed is its vertical component. Positive means down. A negative push slows a downward swimmer and can reverse its direction. The model calculates the left and right component separately."
+        },
+        {
+          "label": "Work out the first push",
+          "explanation": "Neighbours 6, 9, 14 and 20 each move at −0.25 vertically. Fish 17 moves at +0.3125. It closes 9% of the gap to their average speed. That gives 0.09 × (−0.25 − 0.3125) = −0.050625. The game rounds each push to the nearest 1/64. At this scale, adding whole counts of those small units gives the same sum in any order. Multiply by 64. The result, −3.24, is closer to −3 than to −4. Divide back by 64 to get −3/64 = −0.046875."
+        },
+        {
+          "label": "Add the separate pushes",
+          "explanation": "Fish 9 is the only neighbour closer than 18 units. It sits 14 units below fish 17. The rule pushes away by 1.5% of that distance. That gives 14 × (−0.015) = −0.21. Multiplying by 64 gives −13.44, which rounds to −13. Divide by 64 to get −0.203125. Without riders the vertical speed becomes +0.3125 − 0.046875 − 0.203125 = +0.0625."
+        },
+        {
+          "label": "Limit the final speed",
+          "explanation": "Limit the final sum on each axis to the range −3 through +3. A proposed +3.25 becomes +3. A proposed −3.25 becomes −3. Apply the limit once all the pushes are in. Rounding has to happen earlier. Try three pushes of +0.007 and one of −0.008 from rest. Rounded separately they give 0 + 0 + 0 − 1/64, an upward step. Rounding their total of +0.013 instead gives +1/64, a downward step."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Fish 17 after the other fish act     +0.0625\nRider A                               -0.1875\nRider B and current                    0",
+        "question": "Find the new vertical speed with the riders. Which way does the fish move? Would it turn the same way without them?",
+        "why_intuition_fails": "Adding −0.1875 to +0.0625 gives −0.125. Fish 17 moves up. Without the riders its speed is still positive, so it moves down. Keep the initial positions the same when comparing these two first steps."
+      },
+      "one_variable_flip": {
+        "change": "In a second example, begin at +2 and apply +2 followed by −2. Change only when you enforce the limit.",
+        "before_after": "Adding first gives +2. Stopping at +3 after the first push and then subtracting 2 gives +1.",
+        "mental_model_check": "What could you learn by reversing the order of these pushes?",
+        "expected_insight": "The rule that limits each push would give a different result. Limiting only the final sum gives +2 in either order."
+      },
+      "transfer_check": {
+        "prompt": "A music mixer combines a +4 adjustment and a −4 adjustment on a track starting at 8. Its displayed maximum is 10. Which display should you expect when the mixer caps only the final setting? What result would suggest an early cap?",
+        "answer_key": "The adjustments cancel, so a final cap leaves 8. A premature cap would turn 12 into 10 and then leave 6. Try reversing the adjustments as a check."
+      },
+      "takeaways": [
+        "Within 112 units, the game pushes fish away from a rider. At state 0 rider A is 75.072 units left and 50.4656 below fish 17. The push fades with distance. Divide 75.072² + 50.4656² by 112² to get about 0.652. At the usual strength, multiply the upward offset by 0.011 × (1 − 0.652). The result, −50.4656 × 0.011 × 0.348, is about −0.193. That rounds to −12/64 = −0.1875.",
+        "In browser lesson 2, open Inspect at state 0. Compare the Down (+y) column before and after Remove both pushes. Use Restore rider push, then choose Fish 9 under Ignore one neighbour for this step. Which two rows change?",
+        "Make room goes to zero. The four neighbours’ vertical offsets are 0, 14, −33 and 15. Their mean is −1. Without fish 9 it is (0 − 33 + 15) / 3 = −6. Stay together takes 0.3% of that mean. Its push changes from −0.003 to −0.018, rounded to 0 and −1/64. Match speed stays the same because all three still swim at −0.25 vertically."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-grid",
+      "title": "How many squares should you search?",
+      "read_minutes": 5,
+      "stakes_hook": "Scanning the entire school for every fish takes time. You divide the lagoon into square cells and search only near the watcher. After you make the cells smaller, a fish 25 units away disappears from a circle of radius 48. Read x as distance right from the left shore and y as distance down from the top. Fish with the same y lie on one horizontal line. Find the skipped column.",
+      "diagram_ascii": "Cell width = 24 units\ncolumn      0             1             2\nx        0 ... 23      24 ... 47     48 ... 71\n               ^ watcher              ^ neighbour\n               +------ 25 units ------+",
+      "mental_model": [
+        {
+          "label": "Find a cell",
+          "explanation": "Divide a coordinate by the cell width and round down. Position 23 is in column 0. Position 48 is in column 2. Even these nearby fish have a whole column between their cells."
+        },
+        {
+          "label": "Cover the radius",
+          "explanation": "For the reach in cells, divide the radius by the width and round up. Here 48 / 24 = 2, so try two columns each way and the one you are in. Even at the edge of column 0, x is less than 24. Adding 48 still leaves x below 72, where column 3 starts. From column 0 try −2, −1, 0, 1, 2. The shore cuts off both negative columns. Search 0, 1 and 2. Do the same for rows."
+        },
+        {
+          "label": "Keep the circle test",
+          "explanation": "A candidate is a fish in one of the searched squares. A fish in a corner square can still lie outside the circle. Test the squared distance before counting a neighbour. Check the final IDs against a full scan of the same positions."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Watcher x = 23         Other fish x = 72\nTheir y values match.  Cell width = 24\nWatch radius = 49",
+        "question": "Which columns contain these fish? If you round 49 / 24 down, which neighbour do you lose?",
+        "why_intuition_fails": "The watcher is in column 0. The other fish is in column 3. Their separation is 49, exactly on the boundary. Rounding down gives a reach of 2 and skips column 3. Rounding up to 3 keeps the candidate."
+      },
+      "one_variable_flip": {
+        "change": "Keep the positions and radius. Double the cell width to 48.",
+        "before_after": "The fish are now in columns 0 and 1. The general reach for radius 49 is 2.",
+        "mental_model_check": "Why search two offsets when this pair needs only one?",
+        "expected_insight": "A watcher near the right side of its cell can reach farther into later columns. At x = 47 the same 49-unit radius reaches x = 96, which starts column 2."
+      },
+      "transfer_check": {
+        "prompt": "A map groups cafes into 100 m squares. A user asks for every cafe within 110 m. Which squares should you inspect? Should every cafe in them appear?",
+        "answer_key": "Inspect offsets through two cells in each direction, within the map. Then compare each exact distance with 110 m. The corner cells include places beyond the requested radius."
+      },
+      "takeaways": [
+        "Round down to locate a point. Round up to cover a radius.",
+        "The grid narrows the search. The circle decides who counts."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-cost",
+      "title": "Did the faster search buy a smooth frame?",
+      "read_minutes": 5,
+      "stakes_hook": "Your school grows to 2,048 fish. You can cut distance checks by searching cells, but building the grid and drawing every fish also take time. You need evidence that a faster method preserves the turn and meets the drawing deadline.",
+      "diagram_ascii": "A full search with three fish\nwatcher 1 checks 2 and 3\nwatcher 2 checks 1 and 3\nwatcher 3 checks 1 and 2        total = 6 directed checks\n\nWatch time gaps as well as check counts.",
+      "mental_model": [
+        {
+          "label": "Count each direction",
+          "explanation": "When fish 1 tests fish 2, that is one directed check. Fish 2 testing fish 1 makes two. Each of n fish tests n − 1 others. For 2,048 fish this gives 2,048 × 2,047 = 4,192,256 checks in one step."
+        },
+        {
+          "label": "First test whether the faster search agrees",
+          "explanation": "Try cells 24 units wide and a radius of 48. Put three fish in one row at x = 1, 49 and 70 with the same y. Columns 0 and 2 are within search range. Each fish tests two others, six checks in all. The first and third test each other but lie 69 units apart.\n      The recorded opening uses 168 fish. A full search makes 28,056 checks. The grid needs 2,272 for that step. Both give fish 17 the same neighbours, IDs 6, 9, 14 and 20. Compare every fish’s next position and speed before judging the speedup."
+        },
+        {
+          "label": "Measure the drawing deadline",
+          "explanation": "A frame is one picture. At 30 pictures per second the gap between frames should be at most 1,000 / 30 milliseconds, about 33.33 ms. Count gaps above that limit. A gap includes the search, movement, drawing and the browser’s own wait. A smaller comparison count need not shorten it."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Budget for this trial      20 ms\nMeasured gaps              17, 20, 20, 31 ms\nThe grid and full scan agree on the next state.",
+        "question": "How many gaps missed this budget? If the calculation is correct, can you now blame the grid for the visible pause?",
+        "why_intuition_fails": "One gap, 31 ms, exceeds 20. Both 20 ms gaps just fit. Agreement checks the resulting state, but the timing includes other work. Measure the search and the drawing separately on the same recording."
+      },
+      "one_variable_flip": {
+        "change": "Keep the 168 fish. Move them into one cell.",
+        "before_after": "Each watcher now considers all 167 others even with the grid.",
+        "mental_model_check": "Can the grid still promise fewer distance tests?",
+        "expected_insight": "No. With everyone in one cell the candidate set is the whole school. Building the grid also costs time. Compare a spread-out school and a crowded one."
+      },
+      "transfer_check": {
+        "prompt": "Give each photo a number tag for brightness. Nearby tags differ by at most one, so tag 7 is near 6, 7 and 8. A contact sheet has 40 photographs. Each photo compares itself with every other photo for similarity. A new search checks only nearby tags. Give the full directed count and a way to test whether the new search loses matches.",
+        "answer_key": "The full count is 40 × 39 = 1,560. On a set small enough to scan fully, compare the matching IDs for each photo. Identical totals can hide different missing photos."
+      },
+      "takeaways": [
+        "A comparison count measures one kind of work. Check elapsed time on the intended device.",
+        "In browser lesson 4 choose Inspect, then Time both searches. Open All frame gaps in milliseconds below the map. The browser counts gaps over 33⅓ ms. The 31 ms gap above is a separate paper example. To split a delay, you would need extra timers around the search and drawing."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-rewind",
+      "title": "Where does the replay first differ?",
+      "read_minutes": 5,
+      "stakes_hook": "Two recordings start with the same fish and riders. Each step takes one input, the positions of both riders. The second school misses input 17, so neither rider pushes it for that step. The next input arrives normally. By state 30 the schools look different. Use a saved copy of state 12 to find the first change and test a repair.",
+      "diagram_ascii": "Coast labels an input by the state it LEAVES.\nstate 12 -- input 12 --> state 13\n    ...\nstate 17 -- input 17 --> state 18\n    ...\nstate 29 -- input 29 --> state 30",
+      "mental_model": [
+        {
+          "label": "Restore a known state",
+          "explanation": "A checkpoint saves positions and speeds. On paper we saved state 12. Input 12 produces state 13. To reach 30, apply inputs 12 through 29. Those 18 moves visit 19 states including the checkpoint."
+        },
+        {
+          "label": "Read the missing row",
+          "explanation": "The starter race is the recording that opens with the lab. It shows two riders crossing the school. Input 17 gives their positions as [0.54312, 0.40447, 0.65782, 0.49771]. Each pair gives the fraction across from the left and down from the top, first for A and then for B. Only the rider push goes missing. The fish still take that step.\n      Move          Full run       Second run\n      17 to 18      input 17       no rider push\n      18 to 19      input 18       input 18"
+        },
+        {
+          "label": "Find the first difference",
+          "explanation": "Compare the same state in both runs. Check each fish in ID order, first its position across and down, then both speed components. At state 18 the first difference is fish 3’s horizontal position, called x. It reads 648.0625 with the riders and 647.921875 without their push."
+        },
+        {
+          "label": "Read one state before writing the next",
+          "explanation": "All fish choose their next movement from the same old positions and speeds. Set the radius to 48. Two fish start 48 units apart. The first moves one unit away. If the second reads that new position it sees a gap of 49 and misses a neighbour. Write all the new positions to a separate state so both fish see 48."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "Start from state 12.\nRestore the original rider input 17.\nStop as soon as you reach state 18.",
+        "question": "Which input labels do you apply? What can matching state 18 prove about the whole replay?",
+        "why_intuition_fails": "Apply 12, 13, 14, 15, 16 and 17. A match at 18 verifies the first disputed transition for the fields you compared. Continue through 30 to check the rest. A matching position can still hide a speed difference."
+      },
+      "one_variable_flip": {
+        "change": "Start instead from a saved state 20 that came from the faulty run.",
+        "before_after": "Input 17 is already behind the checkpoint. Changing it in the earlier recording leaves the loaded state untouched.",
+        "mental_model_check": "Which saved state is usable for this repair?",
+        "expected_insight": "Choose a trusted state at or before 17 and replay from there. State 17 is still before input 17 in this lab."
+      },
+      "transfer_check": {
+        "prompt": "A ledger stores the opening balance of day 8. Transactions carry the number of the day they occur. Which transaction days rebuild the opening balance of day 11? When could a bad day 9 entry first change an opening balance?",
+        "answer_key": "Apply days 8, 9 and 10. A bad entry on day 9 can first affect the opening balance on day 10. Label whether a number marks the state before or after the event."
+      },
+      "takeaways": [
+        "In browser lesson 5 choose Inspect on the starter race. Set Missing input to 17. Choose Drop input, then First difference. Look for fish 3 at state 18. Press Reconnect and check that all 672 position and speed values match. That is four numbers for each of 168 fish.",
+        "The browser saves every 15 steps, so it restores state 15 here. The paper exercise supplied state 12. Either save comes before the missed input.",
+        "In Coast, input 17 leaves state 17. In Replay Booth, a separate race course, move 17 reaches state 17. You can do this exercise entirely in Coast."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Who counts as a neighbour"
+      },
+      {
+        "id": "D2",
+        "title": "Grid search"
+      },
+      {
+        "id": "D3",
+        "title": "Motion and timing"
+      },
+      {
+        "id": "D4",
+        "title": "Replay and repair"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "Two candidates in a corner",
+        "scenario": "Fish 12 watches a circle of radius 25. Fish 7 is 15 units left and 20 down. Fish 9 is 20 right and 20 up. The boundary counts. Which neighbours belong in the list?",
+        "options": {
+          "A": "Both 7 and 9.",
+          "B": "Only fish 9.",
+          "C": "Neither fish.",
+          "D": "Only fish 7."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "Two fish at one point",
+        "scenario": "After a reset, fish 8 and fish 14 share the same position. Fish 8 is the watcher. A third fish, 22, is well outside the circle. Which test preserves the intended list?",
+        "options": {
+          "A": "Exclude every zero-distance candidate.",
+          "B": "Exclude ID 8, then allow zero distance for ID 14.",
+          "C": "Keep every candidate whose distance is within the radius.",
+          "D": "Keep the lower ID from every pair of equal positions."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "An extra swimmer",
+        "scenario": "Each fish inspects every other fish, counting the two directions separately. A 17-fish school becomes an 18-fish school. How many extra checks occur on the next full scan?",
+        "options": {
+          "A": "34.",
+          "B": "17.",
+          "C": "18.",
+          "D": "35."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "A watcher near a boundary",
+        "scenario": "Cells are 20 units wide and start at x = 0. A watcher is at x = 19, y = 10. Another fish is at x = 60, y = 10. The radius is 41. Which search is sufficient for every position of the watcher?",
+        "options": {
+          "A": "Search two offsets because 41 contains two full cell widths.",
+          "B": "Search one offset because both fish share a row.",
+          "C": "Search three cell offsets each way and apply the circle test.",
+          "D": "Search three offsets and accept everything found there."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "A precise multiple",
+        "scenario": "A watcher sits away from the shoreline. Its radius is 72 and each cell is 24 units wide. The grid searches the same number of offsets in both directions on both axes. How many cells are in the smallest guaranteed square search?",
+        "options": {
+          "A": "9 cells.",
+          "B": "36 cells.",
+          "C": "49 cells.",
+          "D": "81 cells."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "A fast but suspicious search",
+        "scenario": "A full scan and a grid search each give fish 11 exactly three neighbours. The full scan lists IDs 2, 5 and 7. The grid lists 2, 5 and 8. Their current horizontal speeds happen to match. What is the most useful next check?",
+        "options": {
+          "A": "Trace the visited cells and distances for IDs 7 and 8.",
+          "B": "Accept the grid because the counts agree.",
+          "C": "Accept the grid if the first horizontal speeds agree.",
+          "D": "Increase the radius until all four fish count."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "A turn near the limit",
+        "scenario": "Down is positive. A fish starts at +2.5 vertical units per step. Changes in order are +1, +1 and −0.75. Add them all and limit the final speed to the interval from −3 to +3. Which speed is used?",
+        "options": {
+          "A": "+3.",
+          "B": "+2.25.",
+          "C": "+3.75.",
+          "D": "+1.25."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "A crowd at the pier",
+        "scenario": "All 100 fish fall into the same grid cell. The search tests every candidate in the visited cells except the watcher and counts each direction separately. What can you say about the distance checks and runtime compared with a full scan?",
+        "options": {
+          "A": "The grid needs 100 checks because only one cell is visited.",
+          "B": "Both perform 9,900 distance checks. Measure runtime separately.",
+          "C": "The grid needs 4,950 checks because pairs share a cell.",
+          "D": "Both perform 10,000 distance checks and take the same time."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "The smooth average",
+        "scenario": "The drawing budget is 20 ms per gap. The measured gaps are 12, 18, 20 and 26 ms. The average is 19 ms. Which report accurately describes the run?",
+        "options": {
+          "A": "No gaps missed because the average stayed under 20 ms.",
+          "B": "Two gaps missed because 20 and 26 both reached the budget.",
+          "C": "One of four gaps exceeded the budget by 6 ms.",
+          "D": "Six frames were missed because the worst gap was 6 ms late."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "A checkpoint near the end",
+        "scenario": "In Coast, input k moves the school from state k to state k + 1. A saved state 26 is trusted. Which inputs produce state 30?",
+        "options": {
+          "A": "27, 28, 29, 30.",
+          "B": "26, 27, 28, 29, 30.",
+          "C": "26, 27, 28.",
+          "D": "26, 27, 28, 29."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "An invisible difference",
+        "scenario": "Two replays agree through state 6. At state 7 all positions still match, but fish 2 has a different horizontal speed. The first visible position difference comes at state 8. Which transition should you inspect first?",
+        "options": {
+          "A": "Input 7 because state 8 is the first visual change.",
+          "B": "Input 8 because the picture differs there.",
+          "C": "Only the drawing scale at state 8.",
+          "D": "Input 6 and the calculation from state 6 to state 7."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "Processing backwards",
+        "scenario": "Every fish should choose its next movement from one shared starting state. Without changing any inputs, an engineer reverses the order in which fish are updated. In a small test with exactly representable sums, fish 1 now turns the other way. Which repair directly tests the suspected state-order bug?",
+        "options": {
+          "A": "Always run fish 1 first and keep updating the state in place.",
+          "B": "Read one old state, write a new one and retry both orders.",
+          "C": "Double the radius and compare the resulting counts.",
+          "D": "Draw the sorted IDs without changing movement calculations."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "title": "Which fish steered this turn?",
+      "pager_alert": "At the edge of a school, a fish turns a step too late. It ignores a neighbour exactly 50 units away. The scan counter also reports a different number of checks from the one you computed by hand. Audit the circle, the counter and the speed change.",
+      "observable_symptom": "An offset of 30 across and 40 down lands exactly on the radius. The starter misses that fish, charges each fish for checking itself and lets a large push exceed the speed limit.",
+      "socratic_rules": [
+        "Draw a circle around fish 17. Test another fish at the same coordinates, at the boundary and just outside it. Treat each direction of influence separately.",
+        "The recorded changes affect one speed component. Combine them in the order given and limit the result to the range from −3 to +3. An empty list leaves the speed alone.",
+        "Edit solution.mjs and run ftl verify. Trace the recorded turn of fish 17 once with every contribution and once with the two rider contributions removed."
+      ],
+      "socratic_nudges": [
+        "In module 1, what is the square of the distance for a 30 by 40 offset?",
+        "Who must be removed from a list of 2,048 candidates in each scan?",
+        "Module 2 adds every signed change before limiting the result. Try two opposite pushes near the upper limit."
+      ],
+      "invariants": [
+        "[INV-1] M1. A short diagonal lies inside the circle",
+        "[INV-2] M1. The boundary counts in either direction",
+        "[INV-3] M1. Identity separates a second fish at the same spot from self",
+        "[INV-4] M4. Both directions count and self checks disappear",
+        "[INV-5] M2. The rider contributions reverse the vertical speed of fish 17",
+        "[INV-6] M2. Limit once after summing all pushes"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "c1efc795d2f86088e9f0523d051bc86d34e112abffc7e8a701aecba55807a339",
+      "tier": "Core Mechanism Lab"
+    },
+    {
+      "id": "case-2",
+      "title": "The fish across two cell boundaries",
+      "pager_alert": "A faster search divides the lagoon into squares. Reducing their width from 48 to 24 makes fish vanish from a watcher’s list. Keep the smaller squares and recover the same neighbours as a full scan.",
+      "observable_symptom": "With the watcher at x = 23, another fish at x = 48 is only 25 units away. They lie in columns 0 and 2 when squares are 24 units wide. The starter never inspects that second column.",
+      "socratic_rules": [
+        "Work on a bounded lagoon with nonnegative coordinates. Divide each coordinate by cell width and round down to find its square. Search a square of candidate cells around the watcher.",
+        "Return both the sorted IDs inside the circle and the number of other fish whose distances you tested. Search counts may change with cell width. Nearby IDs must remain exact.",
+        "Edit solution.mjs and run ftl verify. Draw the boundary case where a fish in a corner cell gets tested but must stay off the neighbour list."
+      ],
+      "socratic_nudges": [
+        "In module 3, how many whole cells cover the radius when it ends partway across a cell?",
+        "Can offsets of 47 across and 47 down fit in a radius of 48?",
+        "Which number should change when you widen cells but keep every fish still?"
+      ],
+      "invariants": [
+        "[INV-1] M3. A cell as wide as the radius needs one offset each way",
+        "[INV-2] M3. Round partial reach up to a whole cell",
+        "[INV-3] M3. A close fish can be two or three columns away",
+        "[INV-4] M3. A corner candidate still needs a circle test",
+        "[INV-5] M3. The watcher can sit in a later cell with two neighbours sharing a position"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "ebed621c80a2dcf9a5b7160180ea740f68fb2270f8ddd8a97b604085c5a6bae3",
+      "tier": "Fault Diagnosis Lab"
+    },
+    {
+      "id": "case-3",
+      "title": "Recover the first changed frame",
+      "pager_alert": "A replay drifted after a lost input. A saved position at state 12 still matches the recording. Recover every position through state 30, locate the first disagreement and decide whether slow drawing explains the changed path.",
+      "observable_symptom": "The current replay applies an input beyond the finish, loses the saved position from the plot and labels the wrong step. The frame report counts an exactly on-time frame as late.",
+      "socratic_rules": [
+        "Use a short one-fish trace to isolate indexing. Each input is an already computed displacement along x. The full school has other forces, which are deliberately fixed for this exercise.",
+        "In solution.mjs return the ordered input indices from the saved state to the requested target. Rebuild the trace including the saved position and compare two traces from the same state.",
+        "Use ftl verify. If you remove the movement at input 17, write down the last matching state and first differing state. Time the gaps between drawings separately."
+      ],
+      "socratic_nudges": [
+        "Module 5 labels a movement by the state it leaves. Which movement arrives at state 30?",
+        "If start and target agree, how many positions and how many inputs do you need?",
+        "Module 4 sets a maximum time per frame. Does a gap exactly equal to that limit exceed it?"
+      ],
+      "invariants": [
+        "[INV-1] M5. Identical recordings have no first mismatch",
+        "[INV-2] M5. A same-state restore keeps the checkpoint and consumes no input",
+        "[INV-3] M5. The last input leaves the state just before the target",
+        "[INV-4] M5. A checkpoint uses absolute input numbers and includes the target",
+        "[INV-5] M5. A skipped push at input 17 first changes state 18",
+        "[INV-6] M5. A bad checkpoint can disagree from the first state",
+        "[INV-7] M4. Only frame gaps strictly beyond the budget are late"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "1d35b15d0729728e71d46fe5d32e22cbb1686cbdf16d30f3e88368355b5768b3",
+      "tier": "Application Capstone Lab"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "A visitor will run the lagoon on a small computer at 30 pictures per second. It must handle 2,048 fish. The watch radius is 50 units. You can choose cells 24, 48 or 96 units wide. Draw the search region around one watcher, compare the three choices and explain how you would decide which to ship. Include both a spread-out lagoon and a crowded corner.",
+        "required_insights": [
+          "A full directed scan costs 2,048 × 2,047 = 4,192,256 comparisons per step. The three cell widths require reaches of 3, 2 and 1, or squares of 49, 25 and 9 cells away from the boundary.",
+          "Smaller cells cost more lookups yet may exclude more fish. Larger cells can contain extra candidates. Keep a final circle test, including the boundary and excluding self.",
+          "Check the neighbour IDs, next positions and speeds against a full scan on matching states. Time grid construction, search and drawing separately. Count frame gaps over 1,000/30 ms for each layout."
+        ],
+        "common_handwaves_to_probe": [
+          "Choosing the fewest cells ignores how many fish each contains.",
+          "A smaller directed check count alone cannot promise a frame deadline.",
+          "Testing a single spread-out picture misses the case where everyone occupies one cell."
+        ],
+        "socratic_follow_up": "Your chosen grid halves the time on the open lagoon. It takes longer at the crowded corner. Which measurements would distinguish indexing overhead from a drawing pause?",
+        "cross_domain_mapping": "A map index can reduce the number of exact distance checks in quiet areas and still face a dense crowd near one venue.",
+        "passing_bar": "Give correct reaches and directed work, a concrete comparison against the trusted scan and a decision rule based on measurements in both layouts."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "Your first mismatch report names fish 3 at state 18. The expected x position is 648.0625 and the observed one is 647.921875. A rider input at 17 may have gone missing. You have a trusted checkpoint at 12 and another from the suspect run at 20. Design a replay that can support or overturn the missing-input explanation. Report which inputs you would apply through state 30 and what observations you would retain.",
+        "required_insights": [
+          "The horizontal difference is 0.140625 units. Inspect the full state at 17, then the transition to 18, including the rider contribution.",
+          "Start at trusted state 12. Use inputs 12 through 29. Make two runs differing only at 17. A suspect state 20 can already contain the error and cannot replay the disputed transition.",
+          "Compare positions and speeds across all fish at every step. An earlier difference or disagreement after restoring the correct input calls for another explanation. Keep the original recording alongside the repaired one."
+        ],
+        "common_handwaves_to_probe": [
+          "The first visible wrong position does not alone identify a missing input.",
+          "A checkpoint later than the divergence can preserve the mistake.",
+          "Matching one coordinate at state 30 can conceal earlier or remaining disagreements."
+        ],
+        "socratic_follow_up": "The two runs differ before state 17 only when you reverse the fish update order. Which additional comparison would separate the input hypothesis from an update-order bug?",
+        "cross_domain_mapping": "A spreadsheet that recalculates rows using a mixture of old and new cells can change when the iteration order changes. Keep the input sheet fixed and compare each output row.",
+        "passing_bar": "Name the correct checkpoint and interval, give two different predicted traces, and state what evidence would reject the main hypothesis."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "An archive displays labels near a moving magnifier on a scanned map. At one zoom level a 30-pixel radius covers 15 map units. The index uses 10-unit cells. Your colleague searches only adjacent cells and converts every hit directly into a label. Design a repair, then describe the test you would run after doubling the number of pixels per map unit.",
+        "required_insights": [
+          "At the initial zoom a 15-unit radius needs a reach of 2 around the magnifier’s cell. Search the square, then discard points beyond the circle using squared distances in map units.",
+          "At twice the pixel density a fixed 30-pixel radius covers 7.5 map units. Reach drops to 1. Recompute on zoom change while preserving the map’s coordinates.",
+          "Construct points exactly at the radius, just outside and in a corner cell. Compare IDs with an exhaustive scan using the same centre and zoom. Distinct labels can legitimately share coordinates."
+        ],
+        "common_handwaves_to_probe": [
+          "A constant grid reach after zoom can waste work or miss candidates at another zoom.",
+          "Comparing pixels directly with map distances silently changes the radius.",
+          "Equal counts can conceal one missing and one extra label."
+        ],
+        "socratic_follow_up": "The magnifier has no fish ID. Which parts of the original identity check still apply, and should a label exactly under the pointer survive?",
+        "cross_domain_mapping": "Spatial indexing still supplies candidates. A map marker at the query point remains relevant because the pointer is a different object.",
+        "passing_bar": "Convert the radius at both scales, explain the exact filter and show a test that can distinguish a skipped cell from an unchecked corner."
+      }
+    ]
+  }
+}

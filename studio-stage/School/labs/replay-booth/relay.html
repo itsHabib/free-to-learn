@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>The Lantern Cup · Replay Booth</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="relay/cup.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div class="mast">
+        <svg viewBox="0 0 70 72" width="66" height="68" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+          <path d="M21 16H6q0 20 20 20M49 16h15q0 20-20 20" fill="#ffc34a"/>
+          <path d="M17 10h36c0 22-5 29-13 33v8l10 5v5H20v-5l10-5v-8C22 39 17 32 17 10Z" fill="#ffb834"/>
+          <path d="M25 15q0 18 7 20M30 52h9" stroke="#fff8da" stroke-width="4"/>
+          <path d="M39 16l2.6 6.5 6.4 2.6-6.4 2.4-2.6 6.5-2.5-6.5-6.5-2.4 6.5-2.6Z" fill="#173647" stroke="none"/>
+          <path d="M5 65q5-5 10 0t10 0t10 0t10 0t10 0t10 0" stroke="#098577"/>
+        </svg>
+        <div>
+          <div class="eyeline"><span class="checks"></span><span id="heat">Final heat</span><span>•</span> Judge’s replay</div>
+          <h1>The Lantern Cup</h1>
+        </div>
+      </div>
+      <div class="files">
+        <button type="button" data-action="picker" aria-controls="fileMenu" aria-expanded="false">Races &amp; files <span aria-hidden="true">⌄</span></button>
+        <button type="button" data-action="save" class="dark">Save cup <span aria-hidden="true">↓</span></button>
+      </div>
+    </header>
+    <div id="fileMenu" hidden>
+      <div>
+        <h2>Pick a heat</h2>
+        <p>A new heat starts a fresh scorebook. Save your current cup first to keep your calls.</p>
+        <div class="line">
+          <button data-action="starter">Final heat</button>
+          <button data-action="second">Second heat</button>
+        </div>
+      </div>
+      <div>
+        <h2>Open a recording</h2>
+        <p>Reopen all three events or bring a full race from Replay Booth. Files stay in this browser.</p>
+        <div class="line">
+          <button data-file="cup">Open cup</button>
+          <button data-file="race">Open race</button>
+          <button data-action="raceFile">Save race ↓</button>
+        </div>
+      </div>
+      <div>
+        <h2>Use your jumps</h2>
+        <p>Open an Ocean Lab replay from lesson 6 or 8. Replacing a jump resets just the cup predictions.</p>
+        <div class="line">
+          <button data-file="A">Load A’s jump</button><button data-file="B">Load B’s jump</button>
+        </div>
+      </div>
+    </div>
+    <input type="file" hidden id="file" accept=".json,application/json" aria-label="Open a saved recording">
+    <div role="status" aria-live="polite" id="notice"></div>
+    <div class="intro">
+      <p id="story"></p>
+      <nav aria-label="Events">
+        <button data-stage="race"><span>01</span>Finish</button>
+        <button data-stage="gate"><span>02</span>Jumps</button>
+        <button data-stage="school"><span>03</span>Fish</button>
+      </nav>
+    </div>
+
+    <div class="workbench">
+      <section class="player" aria-label="Replay">
+        <div class="panelTop">
+          <div id="sources" class="tabs" role="group" aria-label="Choose a recording">
+            <button data-source="A">A’s screen</button>
+            <button data-source="B">B’s screen</button>
+            <button data-source="ref">Official</button>
+          </div>
+          <div id="gates" class="tabs" role="group" aria-label="Jump frame" hidden>
+            <button data-step="0">Launch</button>
+            <button data-step="16">At the bar</button>
+            <button data-step="32">Landing</button>
+          </div>
+          <div id="streams" class="tabs" role="group" aria-label="Fish replay" hidden>
+            <button data-stream="missing">Missing input</button>
+            <button data-stream="reference">Complete</button>
+          </div>
+          <div class="mono clock" id="clock"></div>
+        </div>
+        <div class="stage">
+          <canvas aria-label="Two riders on the water" role="img" aria-describedby="sceneDescription"></canvas>
+          <span id="flagA" aria-hidden="true" class="flag a">A</span><span id="flagB" aria-hidden="true" class="flag b">B</span>
+          <span id="flagFish" aria-hidden="true" class="flag f"></span>
+          <span class="time" id="shotStamp"></span>
+        </div>
+        <span class="sr" id="sceneDescription"></span>
+        <div class="deck">
+          <div class="transport">
+            <button id="play" data-action="play" aria-label="Play in slow motion"><span aria-hidden="true">▶</span></button>
+            <button data-action="back" title="Previous step" aria-label="Previous step">−1</button>
+            <button data-action="forward" title="Next step" aria-label="Next step">+1</button>
+            <input id="time" type="range" min="0" step="1" value="0" aria-label="Replay position">
+            <output id="stamp" for="time" class="mono"></output>
+          </div>
+          <div class="cameras" role="group" aria-label="Camera">
+            <span class="kicker">Camera</span>
+            <button data-view="wide">Both</button>
+            <button data-view="overhead">Above</button>
+            <button data-view="followA">Follow A</button>
+            <button data-view="followB">Follow B</button>
+            <button data-view="fish">Fish</button>
+            <span id="engine" class="mono"></span>
+          </div>
+        </div>
+      </section>
+      <aside aria-label="Judge’s scorebook">
+        <div id="racePanel">
+          <div class="kicker">01 / 18 m race</div>
+          <h2 id="raceTitle"></h2>
+          <p id="raceTask"></p>
+          <table aria-label="Distance of board centres from start at the selected clock" class="distances">
+            <thead><tr><th scope="col">Screen</th><th scope="col">Tick</th><th scope="col"><b class="dot a">A</b> m</th><th scope="col"><b class="dot b">B</b> m</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <p id="spread" class="spread"></p>
+          <div class="line markers">
+            <button data-action="split" id="split">First split</button>
+            <button data-action="line" id="line">Finish</button>
+          </div>
+          <p id="observation" class="observation"></p>
+        </div>
+        <div id="gatePanel" hidden>
+          <div class="kicker">02 / Qualifying jumps</div>
+          <h2>Who earned a place?</h2>
+          <p id="qualify"></p>
+          <div id="jumps"></div>
+          <div class="line markers">
+            <button data-action="resetJump">Reset jumps</button>
+            <button data-action="jumpA">Save A ↓</button><button data-action="jumpB">Save B ↓</button>
+          </div>
+          <p id="gateMeasure" class="observation"></p>
+        </div>
+        <div id="schoolPanel" hidden>
+          <div class="kicker">03 / Below the race</div>
+          <h2>One missing moment</h2>
+          <p id="fishTask"></p>
+          <label class="rangeLabel" for="drop">Skip rider input <output id="dropNo" for="drop"></output></label>
+          <input id="drop" type="range" min="0" step="1">
+          <div class="line markers">
+            <button data-action="before">Before</button>
+            <button data-action="after">After</button>
+            <button data-action="fix">Repair</button>
+          </div>
+          <div id="fishProbe"></div>
+          <p id="fishNote" class="observation"></p>
+        </div>
+        <section class="guess" aria-label="Make your call">
+          <div class="kicker">Your call</div>
+          <h3 id="question"></h3>
+          <div class="line picks" role="group" aria-labelledby="question" id="choices"></div>
+          <div id="feedback" role="status" aria-live="polite"></div>
+          <button class="link" data-action="hint">Give me a clue</button>
+          <p id="hint"></p>
+        </section>
+      </aside>
+    </div>
+
+    <section class="actionRow">
+      <div><h2 id="why"></h2><p id="try"></p></div>
+      <button data-action="next" class="gold" id="next"></button>
+    </section>
+    <details>
+      <summary>How the clocks and scores work</summary>
+      <div class="notes">
+        <div>
+          <h3>Source vs. camera</h3>
+          <p>The clock ticks 30 times a second. A screen can hold an old tick or guess a press before the referee confirms it. The table compares the two screens and the accepted presses at the same clock. A camera just changes your view. The nose can cross before the centre does.</p>
+        </div>
+        <div>
+          <h3>Two tests for each jump</h3>
+          <p>At 0.400 s the board’s underside must be at least as high as the bar. The centre must also land from 2.48 to 2.84 m, including the ends. A positive gap means clearance. Forward speed is 4 m/s. Each slider changes upward speed. The flight continues for measurement even if the board clips a bar.</p>
+        </div>
+        <div>
+          <h3>One input per step</h3>
+          <p>At state 0 the school has seen no riders. Input 0 gives both rider positions to all 168 fish to make state 1. The copy can skip that push, while still letting the fish swim. Restoring replays the complete log from a shared checkpoint and compares all positions and velocities.</p>
+        </div>
+      </div>
+    </details>
+    <footer>
+      <span id="receipt" class="mono"></span>
+      <div class="line"><span id="extras"><a href="index.html">Replay Booth</a><a href="reply/index.html">Trace the awards</a><a href="lantern-cup.zip" download>Get the code ↓</a></span><button data-action="waterFile" class="link">Save for Living Coast ↓</button></div>
+    </footer>
+    <noscript>Enable JavaScript to play the recording. The source kit also includes a Node exercise.</noscript>
+  </main>
+  <script src="relay/compare.js"></script>
+  <script defer src="relay/local-app.js"></script>
+</body>
+</html>

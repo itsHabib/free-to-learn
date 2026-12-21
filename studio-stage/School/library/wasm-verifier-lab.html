@@ -1,0 +1,174 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Learn from zero how WebAssembly runs untrusted C++ and Rust safely at near-native speed by verifying every stack op, jump, and memory wall upfront.">
+  <meta name="theme-color" content="#008080">
+  <title>WebAssembly &amp; Bytecode Verifier Lab — Free to Learn</title>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="courses/agent-track-card.css">
+  
+  <link rel="stylesheet" href="courses/course-front-door.css">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="./library.css"></head>
+<body data-ftl-course="wasm-verifier-lab" class="book-page"><nav class="shelf" aria-label="School">
+    <a class="shelf-home" href="../index.html"><img width="31" height="31" src="mark.svg" alt="">Free to Learn</a>
+    <a href="#included-files">Files ↓</a><a href="index.html#wasm-verifier-lab">← Course library</a></nav><a class="shelf-skip" href="#main">Skip to content</a><svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="folder" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M1 7h12l3 3h15v19H1z"></path><path fill="#ffff80" d="M2 8h10l3 3h15v17H2z"></path><path fill="#808000" d="M3 12h27v16H3z"></path><path fill="#000" d="M5 14h26v15H1z"></path><path fill="#ffff80" d="M6 15h24l-3 13H2z"></path><path fill="#fff" d="M6 15h24v1H6z"></path><path fill="#c0c000" d="M29 16h1l-3 12H3v-1h23z"></path></g></symbol>
+    <symbol id="note" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M5 1h19l5 5v24H5z"></path><path fill="#fff" d="M6 2h17v5h5v22H6z"></path><path fill="#c0c0c0" d="M24 3l3 3h-3zM7 3h2v25H7z"></path><path fill="#000080" d="M12 10h12v1H12zM12 14h12v1H12zM12 18h12v1H12zM12 22h8v1h-8z"></path></g></symbol>
+    <symbol id="globe" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M10 1h12v2h4v4h3v5h2v10h-3v5h-5v3H10v-2H5v-5H2V10h3V5h5z"></path><path fill="#00f" d="M10 2h12v2h4v4h2v5h2v8h-3v5h-5v3H11v-2H6v-5H3V11h3V6h4z"></path><path fill="#0ff" d="M10 3h10v2H9v3H7v6H4v-3h2V7h4z"></path><path fill="#0f0" d="M15 4h6v3h5v5h-5v3h-5v-4h-5V7h4zM6 15h7v4h6v4h-4v5h-4v-5H8v-4H6zM23 20h4v4h-4z"></path></g></symbol>
+    <symbol id="arcade" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M6 1h20v6h-2v11l3 4v9H5v-9l3-4V7H6z"></path><path fill="#000080" d="M9 7h14v12H9zM6 23h20v7H6z"></path><path fill="#8080ff" d="M9 7h2v11H9zM6 23h2v7H6z"></path><path fill="#ff8000" d="M7 2h18v4H7zM9 19h14l2 3H7z"></path><path fill="#ffff80" d="M8 2h16v1H8zM10 4h4v1h-4zM17 4h4v1h-4z"></path><path fill="#c0c0c0" d="M11 8h11v9H11z"></path><path fill="#000" d="M12 9h9v7h-9zM11 18h1v3h-1zM17 25h4v4h-4z"></path><path fill="#00ff80" d="M14 11h1v1h3v-1h1v3h-1v1h-1v-1h-2v1h-1z"></path><path fill="#ff0000" d="M10 17h3v2h-3zM18 20h2v1h-2z"></path><path fill="#fff" d="M21 20h2v1h-2zM18 26h2v1h-2z"></path></g></symbol>
+      <symbol id="ftl-dos" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M2 4h28v24H2z"></path><path fill="#c0c0c0" d="M3 5h26v22H3z"></path><path fill="#fff" d="M3 5h25v1H4v20H3z"></path><path fill="#808080" d="M28 6h1v21H4v-1h24zM5 12h22v1H6v11H5z"></path><path fill="#000080" d="M5 7h22v4H5z"></path><path fill="#fff" d="M6 8h5v1H6z"></path><path fill="#c0c0c0" d="M21 8h2v2h-2zM24 8h2v2h-2z"></path><path fill="#000" d="M6 13h21v12H6z"></path><path fill="#00ff80" d="M8 15h2v1H8zM9 16h2v1H9zM10 17h2v1h-2zM11 18h2v1h-2zM10 19h2v1h-2zM9 20h2v1H9zM8 21h2v1H8zM14 21h6v2h-6z"></path></g></symbol>
+      <symbol id="youtube" viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="4" fill="#c00"></rect><path d="m10 8 7 4-7 4z" fill="#fff"></path></symbol>
+  </defs></svg><main id="main" tabindex="-1" class="webpage">
+      
+      
+      <header class="overview-heading"><p class="eyebrow">Compilers &amp; Sandboxes · Zero Background Needed · Visual Guide + 8 Fieldbook Chapters · Free</p><h1>WebAssembly &amp; Bytecode Verification: What It Is &amp; How It Works</h1>
+        <div class="course-offer" data-course-overview="">
+          <div><span>Free interactive course · In your browser</span><strong>Predict which instructions a browser can accept before it runs a program.</strong></div>
+          <a data-course-start="" href="courses/wasm-verifier-lab/index.html">Open the fieldbook <span aria-hidden="true">→</span></a>
+        </div><p>How does your browser, Cloudflare Workers, or a desktop app's plugin system run untrusted compiled C++ and Rust code at near-native speed without letting a rogue plugin crash the machine or steal passwords? <strong>WebAssembly (Wasm)</strong> replaces raw CPU machine code with a compact, portable instruction stream—and before allowing the CPU to execute a single instruction, its <strong>bytecode verifier</strong> scans every stack push, jump target, and 64 KB memory wall in one fast linear pass.</p> <a class="classic-button" href="courses/wasm-verifier-lab/watch-and-poke/index.html">5-step interactive studio <span aria-hidden="true">»</span></a></header>
+      <section class="ns-front-door" id="course-front-door" aria-label="Course overview and contents">
+        <p class="ns-pitch">A plugin arrives as WebAssembly bytes that contain <code>i32.add</code> with a single number on the operand stack. On a normal CPU that instruction would read whatever stale value sat in the next slot, and in a browser that could leak another site’s memory. Wasm refuses the module before running any of it. A validator walks the instructions once, keeping a type stack of i32, i64, f32 and f64 values, and rejects any pop that finds an empty stack or the wrong type. Because every instruction is proven type-safe up front, the runtime needs no per-instruction checks and still runs at near-native speed.</p>
+        <div class="ns-aside"><p class="ns-section-kicker">What you’ll build</p><p>A WebAssembly binary decoder, operand type-stack simulator, structured block/loop/if label stack, unreachable polymorphism handler, and linear-time bytecode verifier.</p></div>
+        <div class="ns-diagram" aria-labelledby="wasm-flow-heading">
+          <div class="ns-map-head">
+            <h3 class="ns-map-title" id="wasm-flow-heading">How One Function Body Is Validated</h3>
+            <p class="ns-map-caption">Four stages decide whether a module is allowed to run at all.</p>
+          </div>
+          <ol class="ns-flow">
+            <li class="ns-flow-step">
+              <strong>1. Decode the Bytes</strong>
+              <span>The decoder turns raw bytes such as <code>41 07</code> into instructions like <code>i32.const 7</code>.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>2. Simulate the Type Stack</strong>
+              <span>Each instruction pops the operand types it needs and pushes its result type.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>3. Check Labels &amp; Jumps</strong>
+              <span>Every <code>block</code>, <code>loop</code> and <code>if</code> opens a label, and every branch must target one that exists.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>4. Accept or Reject Before Run</strong>
+              <span>Only if the stack ends holding exactly the declared result type may the module execute.</span>
+            </li>
+          </ol>
+          <p class="ns-flow-caption">
+            A body that fails at any stage never runs a single instruction.
+          </p>
+        </div>
+        <nav class="ns-toc-box" aria-label="Table of contents">
+          <div class="ns-toc-head"><h2 class="ns-toc-title">Contents</h2><span class="ns-toc-meta">8 chapters</span></div>
+          <ol class="ns-toc-list">
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/wasm-verifier-lab/index.html"><span class="ns-toc-num">1.</span><span class="ns-toc-body"><span class="ns-toc-chapter">A skipped add and a four-byte write</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/wasm-verifier-lab/lesson-02.html"><span class="ns-toc-num">2.</span><span class="ns-toc-body"><span class="ns-toc-chapter">What does the add take?</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/wasm-verifier-lab/lesson-03.html"><span class="ns-toc-num">3.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Which label receives the jump?</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/wasm-verifier-lab/lesson-04.html"><span class="ns-toc-num">4.</span><span class="ns-toc-body"><span class="ns-toc-chapter">How far can an empty stack reach?</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/wasm-verifier-lab/lesson-05.html"><span class="ns-toc-num">5.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Will the address wrap?</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/wasm-verifier-lab/lesson-06.html"><span class="ns-toc-num">6.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Which host function can run?</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/wasm-verifier-lab/lesson-07.html"><span class="ns-toc-num">7.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Two paths, one result</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="courses/wasm-verifier-lab/lesson-08.html"><span class="ns-toc-num">8.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Sign off on a new plug-in</span></span></a></li>
+          </ol>
+        </nav>
+        <div class="ns-quick-jumps">
+          <a class="ns-jump-btn ns-jump-primary" href="courses/wasm-verifier-lab/index.html">Open Interactive Course (8 Chapters) →</a>
+          <a class="ns-jump-btn" href="#agent-track">5-Rung Coding-Agent Track ↓</a>
+        </div>
+      </section><!-- /ns-front-door -->
+      <section class="ns-worked-walkthrough" id="worked-walkthrough">
+        <h2>Worked example: validating i32.const, f32.const, i32.add</h2>
+        <p>A function declared to return one <code>i32</code> has the body bytes <code>41 07 43 00 00 20 40 6a 0b</code>. The validator keeps a <code>type stack</code>, empty at the start, and reads byte offsets from 0.</p>
+        <ol class="ns-worked-steps">
+          <li>Offset 0, bytes <code>41 07</code>, is <code>i32.const 7</code>. It pushes an <code>i32</code>, so the type stack is [i32].</li>
+          <li>Offset 2, bytes <code>43 00 00 20 40</code>, is <code>f32.const 2.5</code>. It pushes an <code>f32</code>, so the type stack is [i32, f32].</li>
+          <li>Offset 7, byte <code>6a</code>, is <code>i32.add</code>. It must pop two <code>i32</code> values. The top of the stack is <code>f32</code>, so the validator rejects the module at offset 7 with a type mismatch and nothing runs.</li>
+          <li>Replace the 5-byte <code>f32.const 2.5</code> at offset 2 with the 2-byte <code>i32.const 5</code> (bytes <code>41 05</code>), shrinking the body to <code>41 07 41 05 6a 0b</code>. Now the stack is [i32, i32]; at offset 4, byte <code>6a</code> (<code>i32.add</code>) pops both and pushes one <code>i32</code>, leaving [i32].</li>
+          <li>Offset 5, byte <code>0b</code>, is <code>end</code> (previously offset 8 before the 3-byte constant shrink). The stack [i32] matches the declared result, so the module is accepted. Delete both constants and <code>i32.add</code> would pop an empty stack, which is also rejected.</li>
+        </ol>
+      </section>
+      <section class="course-at-glance" aria-label="Course at a glance"><dl>
+        <div><dt>Zero background needed</dt><dd>Starts with an interactive Stack Machine Tray walkthrough (pushing numbers, adding them, and isolating 64 KB memory walls) so zero prior compiler or Wasm knowledge is required.</dd></div>
+        <div><dt>Real teaching before every quiz</dt><dd>Every chapter defines every opcode in plain English, traces a worked tiny example with diagrams, and lets you step the live bytecode machine <em>before</em> predicting.</dd></div>
+        <div><dt>Verified against native Wasm</dt><dd>Works completely offline in your browser, or run all 26 Node tests (230 assertions) comparing your verifier directly against real V8 <code>WebAssembly.validate</code>.</dd></div>
+      </dl></section>
+          <section class="agent-track-card" id="agent-track" aria-labelledby="agent-track-title">
+      <p class="agent-track-eyebrow">Three Ways In · Layer 3 of 3 · ftl v0.3.0 BYO-Agent CLI + Node.js 22+</p>
+      <h2 id="agent-track-title">Build With Your Coding Agent — 5 Rungs + Planted Traps</h2>
+      <nav class="three-ways-strip" aria-label="Three ways into this course">
+        <a href="courses/wasm-verifier-lab/watch-and-poke/index.html">1 · 5-Step Watch &amp; Poke Studio</a>
+        <a href="courses/wasm-verifier-lab/index.html">2 · 8 Interactive Chapters</a>
+        <span class="three-ways-active">3 · 5-Rung Agent Track</span>
+      </nav>
+      <p class="agent-track-lead">Build a single-pass WebAssembly type verifier and sandboxed linear-memory runtime with your coding agent across five rungs: frame-floored operand stacks, block vs. loop branch arity, polymorphic unreachable stack floors, overflow-proof 64 KB linear-memory bounds, and structural `call_indirect` signature checks. Each rung gives you an architect prompt for Claude Code, Codex, or Cursor, a planted bug that unguided agents write, and a deterministic test suite that catches it.</p>
+      <ol class="agent-track-rungs">
+        <li><strong>Frame-floored type stack:</strong> Single-pass operand type stack isolated per structured control frame <span class="agent-track-trap">— Planted trap: Checking only <code>stack.length &gt; 0</code> on pop so instructions inside a <code>block</code> steal outer stack values.</span></li>
+        <li><strong>Structured branch targets:</strong> Forward <code>block</code>/<code>if</code> jumps carrying result types vs. backward <code>loop</code> jumps carrying loop inputs <span class="agent-track-trap">— Planted trap: Validating <code>br 0</code> inside a <code>loop () -&gt; (i32)</code> against the loop's exit result instead of empty loop-header arity.</span></li>
+        <li><strong>Polymorphic unreachable code:</strong> Unconditional <code>return</code>/<code>br</code>/<code>unreachable</code> polymorphic stack mode confined to the current frame <span class="agent-track-trap">— Planted trap: Ignoring type mismatches after <code>br</code> or letting polymorphic <code>unknown</code> types leak past <code>end</code>.</span></li>
+        <li><strong>Overflow-free memory wall:</strong> Exact mathematical bounds check <code>addr + offset + width &lt;= byteLength</code> on 64 KB pages <span class="agent-track-trap">— Planted trap: Wrapping <code>addr + offset</code> in 32-bit signed/unsigned arithmetic so <code>0xFFFFFFFC + 8</code> slips past the wall.</span></li>
+        <li><strong>Sealed <code>call_indirect</code> table:</strong> Runtime table bounds, initialized-slot check, and structural <code>(params, results)</code> signature match <span class="agent-track-trap">— Planted trap: Checking table index bounds without structural signature equality, allowing type-confused indirect calls.</span></li>
+      </ol>
+      
+      <details class="agent-track-zip-steps"><summary>Or run the standalone 5-rung Node.js suite from the project ZIP</summary><pre class="agent-track-cmd"><code>unzip agent-track.zip &amp;&amp; cd wasm-verifier-lab/agent-track
+node --test test/*.test.mjs
+mkdir -p src/mine
+WASM_IMPL=src/mine node --test test/rung-01.test.mjs</code></pre></details>
+      <p class="agent-track-actions">
+        
+        <a class="agent-track-btn agent-track-btn-primary" href="courses/wasm-verifier-lab/agent-track.zip" download="">Download 5-Rung Agent Track (agent-track.zip)</a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/wasm-verifier-lab/AGENT-TRACK.md" rel="noreferrer noopener" title="Opens online">Read AGENT-TRACK.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/wasm-verifier-lab/agent-track/README.md" rel="noreferrer noopener" title="Opens online">Open agent-track/README.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+      </p>
+    </section>
+      <div class="overview-body"><section><h2>Inside the course</h2><ul><li><strong>Start Here — What &amp; Why:</strong> How a browser safely runs compiled C++ and Rust in a sandbox, how a stack machine replaces CPU registers with a push/pop tray, and why one upfront verification pass beats slow runtime checks.</li><li><strong>Chapters 1–4 — Stack Types &amp; Safe Jumps:</strong> See why Wasm accepts skipped dead code behind a jump while still rejecting type mismatches, check integer vs. float stack types, trace nested block/loop targets, and understand unreachable stack floors.</li><li><strong>Chapters 5–6 — Memory Walls &amp; Safe Plugin Calls:</strong> Catch integer-wrap bugs before writing past a 64 KB page boundary, and verify host function signatures at indirect call tables.</li><li><strong>Chapters 7–8 — Verifier Design &amp; Audit Exam:</strong> Compare single-pass streaming verification against two-pass control-flow graphs, then audit and patch a real plugin before sign-off.</li></ul><h2>Local test &amp; source checkout</h2><pre class="project-commands"><code>git clone https://github.com/itsHabib/free-to-learn.git
+cd free-to-learn
+git switch --detach eddb03d042089bb317728773b6702850c8a1d399
+cd courses/wasm-verifier-lab
+node --test tests/wasm-verifier.test.mjs</code></pre><p><a href="https://github.com/itsHabib/free-to-learn/tree/eddb03d042089bb317728773b6702850c8a1d399/courses/wasm-verifier-lab" rel="noreferrer noopener" title="Opens online">Browse the pinned source on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a> · <a href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/LICENSE.md" rel="noreferrer noopener" title="Opens online">Reuse terms <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></p></section><figure class="notepad"><figcaption><svg aria-hidden="true"><use href="#note"></use></svg>why_wasm.txt - Notepad</figcaption><div class="notepad-content"><p>Untrusted C++/Rust plugin arrives.<br>1. Verifier scans types &amp; jumps BEFORE run.<br>2. Memory trapped inside 64 KB sandbox wall.</p><p class="verdict">Near-native speed with zero memory escapes.</p><p>Step bytecode live across 8 chapters.<br>Verified against native WebAssembly (230 checks).</p></div></figure></div>      <section class="ns-guide-questions" id="guide-questions" aria-labelledby="wasm-guide-heading">
+        <h2 id="wasm-guide-heading">Four Engineering Guide Questions</h2>
+        <p class="ns-guide-intro">The worked validation and course architecture above show every idea you need. Answer each question in your head before opening it.</p>
+        <ol class="ns-guide-list">
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why does the validator reject <code>i32.add</code> when the type stack holds <code>i32</code> then <code>f32</code>?</summary>
+              <div class="ns-guide-a"><p>The instruction needs two <code>i32</code> operands, and the validator checks the top of its type stack against that requirement. The top entry is an <code>f32</code>, which has a different type, so adding it as an integer would be meaningless. The module is rejected before execution.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">What does <code>end</code> check that makes the fixed body with two <code>i32.const</code> instructions valid?</summary>
+              <div class="ns-guide-a"><p>At <code>end</code> the validator compares what remains on the type stack with the declared result types of the function. The fixed body leaves exactly one <code>i32</code>, matching the declaration, so nothing is missing or left over and the body is accepted.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">What would happen to a body that is only <code>i32.add</code> with nothing pushed first, and why is that caught early?</summary>
+              <div class="ns-guide-a"><p>The first pop would find an empty type stack, so the validator reports an underflow and rejects the module. It is caught because the stack is simulated with types alone, not values, so the mistake is visible without running any instruction.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why can Wasm skip per-instruction type checks while running once validation has passed?</summary>
+              <div class="ns-guide-a"><p>Validation proved that every pop finds the type it expects and that the stack height is known at each point. At runtime those facts already hold, so the engine can run straight machine code. The whole check cost is one linear pass before execution.</p></div>
+            </details>
+          </li>
+        </ol>
+      </section>
+      
+    </main><section class="shelf-files" id="included-files" tabindex="-1" aria-label="Included files">
+    <h2>Files for this course</h2>
+    <ul><li><a href="courses/wasm-verifier-lab/agent-track.zip" download="">agent-track.zip</a></li></ul>
+    </section><div class="shelf-end"><a href="index.html#wasm-verifier-lab">← Course library</a><a href="../index.html">School home</a></div></body></html>

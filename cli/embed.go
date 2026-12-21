@@ -3,9 +3,9 @@ package ftl
 import "embed"
 
 var (
-	Version   = "0.5.0-agents.1"
-	Commit    = "source"
-	BuildDate = "2026-12-18"
+	Version   = "0.6.3"
+	Commit    = "release-0.6.3"
+	BuildDate = "2026-12-21"
 )
 
 // Assets embeds all course pack manifests, sealed Part A grading envelopes,

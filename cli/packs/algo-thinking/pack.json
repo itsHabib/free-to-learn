@@ -1,0 +1,514 @@
+{
+  "schema_version": 2,
+  "slug": "algo-thinking",
+  "order": 27,
+  "title": "Algorithmic Thinking Lab: Signatures, State Graphs & Counterexamples",
+  "summary": "Replace quadratic scans and deceptive graph shortcuts with canonical symmetry keys, monotonic two-pointer invariants, memoized DAG tables, product-state BFS, stale-guarded min-heap Dijkstra, and 1-minimal shrinking counterexamples.",
+  "url": "algo/thinking/index.html",
+  "learn_modules": [
+    {
+      "number": 1,
+      "id": "m1-canonical-signatures",
+      "title": "Module 1 — Canonical Signatures vs. O(N²) Pair Scans",
+      "read_minutes": 6,
+      "stakes_hook": "An edge collector ingests 50,000 four-spoke telemetry rings and must detect identical physical loops that arrived rotated or flipped upside-down. Comparing every pair executes 1.25 billion checks and stalls the router. Instead, normalize each ring into one canonical signature across its symmetry group so duplicates collide in 50,000 O(1) hash lookups.",
+      "diagram_ascii": "R0 [1,2,4,3] -- min(rot + reflect) --> \"1,2,4,3\" --+\n                                                   +--> Bucket collision [0, 2]\nR2 [3,4,2,1] -- min(rot + reflect) --> \"1,2,4,3\" --+",
+      "mental_model": [
+        {
+          "label": "Completeness and soundness",
+          "explanation": "Every physically equivalent ring must produce the exact same canonical key (completeness), and no two non-equivalent topologies may ever share a key (soundness)."
+        },
+        {
+          "label": "Dihedral minimum over 2k tuples",
+          "explanation": "Enumerating all k clockwise rotations and k reversed reflections preserves cyclic adjacency while selecting a unique lexicographically smallest representative."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const rings = [[2,5,1,4], [1,5,2,3], [4,1,5,2], [2,4,5,1]];\nconst rotOnly = r => Math.min(...r.map((_, s) =>\n  Number(r.map((__, i) => r[(s + i) % 4]).join(\"\"))));\nconst buckets = new Set(rings.map(rotOnly));",
+        "question": "How many distinct buckets does rotation-only hashing produce, and which duplicate does it miss?",
+        "why_intuition_fails": "Ring #2 [4,1,5,2] is the mirror reflection of #0 [2,5,1,4]. Rotation-only maps #0 to 1425 and #2 to 1524, yielding 4 distinct buckets and missing duplicate pair [0, 2]."
+      },
+      "one_variable_flip": {
+        "change": "Include the k reversed reflections `r[(s - i + k) % k]` alongside the k forward rotations when picking the minimum tuple.",
+        "before_after": "Before, #0 and #2 split into 1425 and 1524 (4 buckets). After, #2 normalizes to 1425 and collides with #0 (3 buckets, pair [0, 2]).",
+        "mental_model_check": "Why would sorting each ring's digits (`[...r].sort().join(',')`) fail even though #0 and #2 share the same digits?",
+        "expected_insight": "Sorting destroys cyclic adjacency soundness: #3 [2,4,5,1] places 1 opposite 4 instead of adjacent to 4, yet sorts to 1,2,4,5 alongside #0 and #2."
+      },
+      "transfer_check": {
+        "prompt": "A PCB layout tool deduplicates 20,000 rectangular pin templates that machines can rotate by 0, 90, 180, or 270 degrees on the board but can never flip upside-down because pins face downward. Which candidates belong in the canonical key?",
+        "answer_key": "Minimize strictly over the 4 planar rotations (0, 90, 180, 270) and exclude mirror reflections. Including reflections when flipping is physically impossible violates soundness by merging chiral left/right footprints."
+      },
+      "takeaways": [
+        "Match your canonicalizer to the exact physical equivalence group—neither narrower nor wider.",
+        "Canonical hashing turns O(N²) equivalence scans into O(N) single-pass bucket lookups."
+      ]
+    },
+    {
+      "number": 2,
+      "id": "m2-monotonic-windows",
+      "title": "Module 2 — Monotonic Sliding Windows & Loop Invariants",
+      "read_minutes": 6,
+      "stakes_hook": "A congestion monitor scans positive packet latencies for the shortest burst summing to at least `target` ms. An O(N²) nested scan falls behind at 200,000 packets/sec, while a rushed two-pointer loop with an off-by-one `>` check or signed latency deltas silently drops real alerts.",
+      "diagram_ascii": "nums = [3, 4, 5, 2, 7, 5], target = 12 (all nums[i] > 0)\n[3,4,5]=12 (len 3) --> shrink left --> [7,5]=12 (len 2, <= 2N moves)",
+      "mental_model": [
+        {
+          "label": "Permanent left discard",
+          "explanation": "When all items are positive and `[left..right]` first reaches `sum >= target`, no wider `[left..right+k]` can beat `right - left + 1`, so `left` never needs to be revisited."
+        },
+        {
+          "label": "Amortized 2N pointer bound",
+          "explanation": "Both `left` and `right` start at 0, move strictly forward, and never exceed N, capping total inner and outer pointer updates at 2N."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "let left = 0, sum = 0, best = Infinity;\nfor (let r = 0; r < nums.length; r++) {\n  sum += nums[r];\n  while (sum > 12) { best = Math.min(best, r - left + 1); sum -= nums[left++]; }\n}",
+        "question": "On `nums = [3, 4, 5, 2, 7, 5]`, what `best` length does strict `sum > 12` record instead of optimal length 2 (`[7, 5]`)?",
+        "why_intuition_fails": "Both `[3, 4, 5]` and `[7, 5]` sum to exactly 12. Strict `sum > 12` refuses to enter the shrink loop on exact boundary hits and reports length 3 (`[5, 2, 7]`, sum 14)."
+      },
+      "one_variable_flip": {
+        "change": "Flip `while (sum > 12)` to inclusive `while (sum >= 12)`.",
+        "before_after": "Before, exact-12 bursts were skipped (`best = 3`). After, `[3, 4, 5]` shrinks at `r = 2` and `[7, 5]` locks `best = 2` at `r = 5`.",
+        "mental_model_check": "What happens to `while (sum >= 10)` if `nums = [5, -4, 10]` contains a negative delta?",
+        "expected_insight": "At `r = 2`, `[5, -4, 10]` sums to 11 >= 10; shrinking `5` drops sum to `6 < 10` and exits the loop before crossing `-4` to find `[10]` (len 1)."
+      },
+      "transfer_check": {
+        "prompt": "A financial ledger contains both positive charges and negative refunds, and you still need the shortest subarray with net sum >= target in O(N) time. Why must two-pointer shrinking be replaced?",
+        "answer_key": "Negative refunds destroy window-sum monotonicity, so advancing `left` can increase or decrease future sums non-monotonically. Maintain a monotonic increasing deque of prefix sums `P[0..r]` instead."
+      },
+      "takeaways": [
+        "Verify strict positivity (`nums[i] > 0`) before trusting a greedy two-pointer shrink invariant.",
+        "Test exact threshold equality (`sum === target`) explicitly so boundary windows never slip past `<` or `>`."
+      ]
+    },
+    {
+      "number": 3,
+      "id": "m3-memoized-dag",
+      "title": "Module 3 — Collapsing Recursion Trees into Memoized DAGs",
+      "read_minutes": 6,
+      "stakes_hook": "An incident responder chooses a subset of mitigation tasks within CPU budget `B` to maximize recovered capacity, breaking equal-gain ties by the lexicographically earliest task list. Naive recursion explodes exponentially on repeated `(idx, rem)` states, while sloppy keys or tie comparisons either blow up memory or pick the wrong schedule.",
+      "diagram_ascii": "skip T0, take T1 --+\n                   +--> (idx=2, rem=2) solved ONCE in DAG table\ntake T0, skip T1 --+",
+      "mental_model": [
+        {
+          "label": "Markov suffix key",
+          "explanation": "A memoization key must hold all and only the coordinates that constrain future choices—here `(idx, rem)`. Omitting `rem` corrupts answers; adding prefix history prevents branch merging."
+        },
+        {
+          "label": "Lexicographic optimal substructure",
+          "explanation": "Prepending `idx` to optimal suffixes preserves lexicographic order, and with positive gains any tied `[idx, ...]` beats a skipped `[j, ...]` because `idx < j`."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "let best = solve(idx + 1, rem); // skip idx first\nif (items[idx].cost <= rem) {\n  const sub = solve(idx + 1, rem - items[idx].cost);\n  if (items[idx].gain + sub.gain > best.gain) best = take(idx, sub);\n}",
+        "question": "With `budget = 4` and tasks `#0(2,5), #1(2,5), #2(2,5)`, `[0,1]`, `[0,2]`, and `[1,2]` all score 10. Which pair does strict `>` return?",
+        "why_intuition_fails": "Because `skip` (`solve(idx + 1, rem)`) runs first and already achieves gain 10 via `[1, 2]`, strict `>` rejects `take` at index 0 on a 10-vs-10 tie and returns `[1, 2]` instead of `[0, 1]`."
+      },
+      "one_variable_flip": {
+        "change": "Accept `take` when `takeGain > best.gain || (takeGain === best.gain && lexCmp(takePick, best.pick) < 0)`.",
+        "before_after": "Before, tied schedules drifted toward later indices `[1, 2]`. After, `[0, 1]` wins deterministically across all 9 reachable `(idx, rem)` memoized DAG states.",
+        "mental_model_check": "What happens to that 9-state table if you change the memo key from `${idx}:${rem}` to `${idx}:${rem}:${prefix}`?",
+        "expected_insight": "Every distinct prefix gets its own cache slot, preventing colliding `(idx, rem)` branches from sharing results and restoring `O(2^N)` state blowup."
+      },
+      "transfer_check": {
+        "prompt": "A compiler instruction scheduler caches basic-block latency from `(instrIdx, regMask)` and someone adds `elapsedCyclesSoFar` into the memo key even though remaining latency depends only on unscheduled instructions and live registers. What breaks?",
+        "answer_key": "Different prefixes reaching `(instrIdx, regMask)` at different cumulative cycle counts fail to merge in the cache, multiplying table size without changing the optimal remaining suffix."
+      },
+      "takeaways": [
+        "Include strictly future-constraining coordinates in DP keys—never past path history.",
+        "Make tie-breaking explicit in the recurrence rather than leaving it to branch evaluation order."
+      ]
+    },
+    {
+      "number": 4,
+      "id": "m4-product-state-graphs",
+      "title": "Module 4 — Product-State BFS & Stale-Guarded Min-Heap Dijkstra",
+      "read_minutes": 7,
+      "stakes_hook": "Two classic graph bugs ship to production every week: marking `visited[room]` when picking up a key requires backtracking through an earlier room, and using hop-count FIFO or enqueue-time `visited` on weighted network links where a 3-hop fiber bypass beats a 1-hop congested link.",
+      "diagram_ascii": "Ch 4 Key Vault: (0,0) -> (1,1) -> (0,1) -> (2,1) -> (3,1) [4 unit hops]\nCh 5 Fiber Net: pop (0,0),(1,2),(2,4),(3,5) · skip stale (3,18) via d > dist[u]",
+      "mental_model": [
+        {
+          "label": "Lift vertices to V x State",
+          "explanation": "When capabilities (`keysMask`, parity, wall-breaks) unlock doors, `(room, maskA)` and `(room, maskB)` are distinct vertices in a graph of size at most `|V| * 2^K`."
+        },
+        {
+          "label": "Popped finality & stale guard",
+          "explanation": "With non-negative edge weights (`w >= 0`), distances become optimal only when popped from a min-heap; lazy duplicate heap entries are discarded in O(1) via `if (d > dist[u]) continue`."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const seen = new Set([0]), q = [[0, 0, 0]]; // room, mask, steps\n// Edges: 0->1(req 0), 1->0(req 0), 0->2(req 1), 2->3(req 0); roomKeys=[0,1,0,0]\nfor (const [u, m, d] of q)\n  for (const [v, req] of adj[u])\n    if ((m & req) === req && !seen.has(v)) { seen.add(v); q.push([v, m | keys[v], d+1]); }",
+        "question": "Does this loop reach Goal Room 3, and at which exact edge does `seen.has(v)` lie?",
+        "why_intuition_fails": "Room 0 starts in `seen`. After `0 -> 1` picks up Key 1 (`m = 1`), edge `1 -> 0` is rejected because `seen.has(0)` is true, stranding search before `0 -> 2 -> 3` can ever unlock."
+      },
+      "one_variable_flip": {
+        "change": "Compute const key = `${v}:${m | keys[v]}` and replace both seen.has(v) and seen.add(v) with seen.has(key) and seen.add(key) (initializing seen with '0:0').",
+        "before_after": "Before, search returned `null` (trapped in Room 1). After, `(0:1)` is accepted as a brand-new vertex and Goal 3 settles in 4 steps.",
+        "mental_model_check": "If corridors also had varying non-negative travel times (`2 ms`, `18 ms`), why must the FIFO queue also become a min-heap without push-time finality?",
+        "expected_insight": "Variable weights separate first-discovered from cheapest: push-time `seen` locks in a 1-hop `18 ms` link before a 3-hop `5 ms` route is popped."
+      },
+      "transfer_check": {
+        "prompt": "An electric delivery van routes across cities with weighted road minutes (`w >= 0`) and 3 charging stations that flip battery state buckets. How do Chapters 4 and 5 combine to model this?",
+        "answer_key": "Run min-heap Dijkstra over the product-state graph `(city, batteryBucket)`, relaxing transitions with road minutes `w >= 0` and guarding pops with `if (d > dist[city][bucket]) continue`."
+      },
+      "takeaways": [
+        "Whenever traversal mutates permissions or inventory, audit `|V| * |State|` and lift the vertex key.",
+        "Use FIFO BFS for unit steps, min-heap Dijkstra with `d > dist[u]` for `w >= 0`, and never run Dijkstra on negative edges."
+      ]
+    },
+    {
+      "number": 5,
+      "id": "m5-minimal-shrinking",
+      "title": "Module 5 — Property Oracles & 1-Minimal Shrinking Counterexamples",
+      "read_minutes": 6,
+      "stakes_hook": "A property fuzzer compares a fast heuristic against a reference oracle and catches a crash on a 40-element batch. Dumping 40 noisy values into a bug report wastes hours; a deterministic 1-minimal deletion shrinker automatically strips every non-essential element until removing any single remaining item makes the failure vanish.",
+      "diagram_ascii": "[7, 10, 4, 2, 1] -- drop 7,4 --> [10, 2, 1] -- try drop 2: [10,1] passes! --> drop 1 --> [10, 2]",
+      "mental_model": [
+        {
+          "label": "Validity + failure preservation",
+          "explanation": "Every shrink candidate `cand` must still satisfy input preconditions (`requires(cand)`) AND still trigger the bug (`fails(cand)`)."
+        },
+        {
+          "label": "Fixed-point 1-minimality",
+          "explanation": "Restart deletion scans in `while (changed)` until a full pass over `0..cur.length - 1` rejects every single-element deletion, proving `forall i, !fails(cur \\ {i})`."
+        }
+      ],
+      "prediction_challenge": {
+        "snippet": "const fails = xs => JSON.stringify([...xs].sort()) !== JSON.stringify([...xs].sort((a,b)=>a-b));\nlet cur = [7, 10, 4, 2, 1];\n// Left-to-right single-item deletion loop restarting on each accepted drop",
+        "question": "Why does the shrinker return `[10, 2]` rather than `[10]` or `[10, 1]`?",
+        "why_intuition_fails": "Any 1-item array `[10]` sorts identically (`fails([10]) === false`). After dropping `7` and `4` to reach `[10, 2, 1]`, dropping `2` tests `[10, 1]`, which accidentally passes because `\"1\" < \"10\"` agrees with `1 < 10`! So `2` is kept and `1` is dropped."
+      },
+      "one_variable_flip": {
+        "change": "Replace a single non-restarting `for` pass with a `while (changed)` fixed-point restart loop.",
+        "before_after": "Before, index shifting skipped adjacent noise items (`isOneMinimal: false`). After, every surviving element is proven load-bearing (`isOneMinimal: true`).",
+        "mental_model_check": "Why does shrinking Rung 2's frog-island code `RIVER1-WWIB-UdoLScV` stop at `RIVER1-IB-UdoLScV` (`[I, B]`) instead of `[B]`?",
+        "expected_insight": "On `[B]`, dry land ahead IS the bell dock, so `Serve` delivers cleanly (`fails([B]) === false`). Keeping `I` before `B` is the smallest river that still triggers `SERVED_TO_FROG`."
+      },
+      "transfer_check": {
+        "prompt": "A SQL query optimizer crashes on a 25-clause WHERE filter, and deleting clauses one at a time stops at a 4-clause query because two clauses only fail when removed together as a pair. What does 1-minimality guarantee and what chunking pass can shrink further?",
+        "answer_key": "1-minimality guarantees no single clause can be removed alone without hiding the crash (a local fixed point, not always global minimum size). Running chunk/pair deletion (`ddmin` halving chunks before singletons) can cross coupled pairs before finishing with 1-minimal verification."
+      },
+      "takeaways": [
+        "Pair every fast optimization with a small, obviously-correct oracle on random inputs.",
+        "Always shrink fuzz failures to a 1-minimal fixed point and lock that minimal input as a permanent unit test."
+      ]
+    }
+  ],
+  "part_a": {
+    "passing_score": 10,
+    "total_questions": 12,
+    "domains": [
+      {
+        "id": "D1",
+        "title": "Canonical Signatures & Monotonic Windows"
+      },
+      {
+        "id": "D2",
+        "title": "Memoized DAGs & Lexicographic Reconstruction"
+      },
+      {
+        "id": "D3",
+        "title": "Product-State BFS & Weighted Priority Queues"
+      },
+      {
+        "id": "D4",
+        "title": "Property Oracles & 1-Minimal Counterexamples"
+      }
+    ],
+    "questions": [
+      {
+        "id": "Q01",
+        "domain": "D1",
+        "title": "Chiral sensor rings bolted face-up",
+        "scenario": "A factory deduplicates 80,000 six-pin circular connectors bolted face-up onto a conveyor: a connector can rotate through all 6 clockwise angles, but flipping it upside-down produces a physically incompatible mirror part. A teammate reuses a snowflake canonicalizer that minimizes across both 6 rotations and 6 reflections, while another sorts the 6 pin heights numerically. Which canonical signature preserves both completeness and soundness?",
+        "options": {
+          "A": "Keep the 12-candidate rotation-and-reflection minimum so mirrored parts share one hash bucket and reduce memory footprint.",
+          "B": "Sort the 6 pin heights into ascending order so every rotated orientation maps to a single key in O(k log k).",
+          "C": "Pick the lexicographically smallest 6-tuple across the 6 clockwise rotations only (no mirrors).",
+          "D": "Sum the 6 pin heights and multiply by the max pin value for O(k) hashing."
+        }
+      },
+      {
+        "id": "Q02",
+        "domain": "D1",
+        "title": "Exact-threshold burst missed in production",
+        "scenario": "A telemetry guard tracks strictly positive 1-second packet counts `nums` (`nums[i] >= 1`) and must page whenever a contiguous window of minimal length reaches at least `target = 50` packets. On `[18, 32, 11, 25, 25]`, the on-call engineer sees `minLen = 3` (`[18, 32, 11]`) instead of `minLen = 2` (`[18, 32]` or `[25, 25]`). Inspection shows `while (windowSum > target)` inside the right-pointer scan. Which repair fixes both length and earliest-tie determinism in O(N) time?",
+        "options": {
+          "A": "Keep `while (windowSum > target)` and subtract `1` on odd lengths.",
+          "B": "Replace `if (len < bestLen)` with `if (len <= bestLen)` while keeping `while (windowSum > target)`.",
+          "C": "Change the inner guard to `while (windowSum >= target)` so exact-50 bursts shrink, and update `bestRange` strictly when `len < bestLen`.",
+          "D": "Reset `left = 0` after every inner shrink step so exact-threshold 50-packet bursts are re-scanned from index 0 across every prefix."
+        }
+      },
+      {
+        "id": "Q03",
+        "domain": "D1",
+        "title": "Refund deltas inside a latency-style window",
+        "scenario": "A billing auditor adapts the `O(N)` positive-number two-pointer loop (`while (sum >= 100) { record; sum -= xs[left++]; }`) to daily net ledger entries that include negative chargeback adjustments. On `xs = [60, -50, 100]` with `target = 100`, the function reports `minLen = 3` (`[60, -50, 100]`, sum 110) and misses the 1-day window `[100]`. Why did the two-pointer invariant fail?",
+        "options": {
+          "A": "Entry `-50` breaks sum monotonicity: dropping `60` leaves `50 < 100` and halts `while` before `left` reaches `[100]`.",
+          "B": "The outer `right` loop terminates early at index 1 whenever a negative chargeback adjustment drops the cumulative ledger delta below the initial zero baseline.",
+          "C": "Two-pointer shrink loops require `if (len <= bestLen)` tie-breaking whenever the target threshold equals the final element of the ledger array.",
+          "D": "Signed ledger integers cause `right - left + 1` to evaluate to 3 even after `left` advances past `-50` all the way to index 2."
+        }
+      },
+      {
+        "id": "Q04",
+        "domain": "D2",
+        "title": "A memo cache that stopped collapsing",
+        "scenario": "A capacity planner solves 0/1 task selection over `N = 40` tasks and integer budget `B = 60` (`2,501` grid slots of `(idx, rem)` across `0..40 × 0..60`). During code review, an engineer changes the memo key from `${idx}:${rem}` to `${idx}:${rem}:${chosenPrefix.join(',')}` so each cached entry remembers how it arrived. In staging, memory spikes and latency times out. What happened to the DP table?",
+        "options": {
+          "A": "Including `chosenPrefix` inside the key causes `maxGain` to double-count task gains whenever two distinct prefixes share equal cost.",
+          "B": "Composite string keys exceeding 16 UTF-16 code units disable V8 hash-table bucketing and force quadratic key comparisons across all 2,501 table slots.",
+          "C": "The recursion base case `idx === N` can no longer return `0` whenever `chosenPrefix` is non-empty.",
+          "D": "Distinct prefixes reaching identical `(idx, rem)` get distinct keys, preventing DAG cache hits and restoring `O(2^N)`."
+        }
+      },
+      {
+        "id": "Q05",
+        "domain": "D2",
+        "title": "Tied gain, wrong incident schedule",
+        "scenario": "Every mitigation task has strictly positive gain (`gain >= 1`) and cost (`cost >= 1`). Runbooks require returning the lexicographically earliest index array `[i0, i1, ...]` among all maximum-gain schedules within budget. In `solve(idx, rem)`, `skip = solve(idx + 1, rem)` runs first, followed by `take = [idx, ...solve(idx + 1, rem - cost)]`. When `take.gain === skip.gain` (`gain > 0`), which rule selects the required schedule?",
+        "options": {
+          "A": "Keep `skip` whenever `skip.pick.length < take.pick.length`, because shorter schedules precede longer ones in array order.",
+          "B": "Pick `take`, since positive-gain `skip` starts at `> idx`.",
+          "C": "Keep `skip` because `solve(idx + 1, rem)` ran first in recursion.",
+          "D": "Sort tasks by descending gain before running DP so index ties cannot occur at root `(0, budget)`."
+        }
+      },
+      {
+        "id": "Q06",
+        "domain": "D2",
+        "title": "Under-keyed budget subproblems",
+        "scenario": "To cut memory in `planSchedule(budget, items)`, a developer keys `memo` solely by task index `idx` instead of `${idx}:${rem}`. On `budget = 5` with items `#0(cost 3, gain 6), #1(cost 2, gain 5), #2(cost 3, gain 7)`, the skip branch `idx = 0 -> idx = 1 (rem = 5)` runs before the take branch `idx = 0 -> idx = 1 (rem = 2)`. What corruption can occur when the take branch hits `memo.get(1)`?",
+        "options": {
+          "A": "The take branch always reads a zeroed default gain of `0` from `memo.get(1)`, causing it to discard optimal feasible schedules without ever exceeding budget.",
+          "B": "The `rem = 2` branch reuses `memo.get(1)` cached under `rem = 5` (`[1, 2]`, cost `5`) atop `#0` (cost `3`), yielding over-budget cost `8`.",
+          "C": "Memoizing solely by `idx` stays exact whenever item costs are pre-sorted descending.",
+          "D": "The recursion enters an infinite cycle between `idx = 1` and `idx = 2`."
+        }
+      },
+      {
+        "id": "Q07",
+        "domain": "D3",
+        "title": "Stranded with the brass key",
+        "scenario": "In a 6-room maintenance tunnel (`goal = 5`), Room 2 contains a badge (`bit 1`) needed to open door `0 -> 4`, and the only path to Room 2 and back is `0 -> 1 -> 2 -> 1 -> 0`. Every corridor takes 1 minute. A BFS implementation marks `visited[room] = true` on enqueue and returns `unreachable`. What minimal state change guarantees finding the true shortest time?",
+        "options": {
+          "A": "Drop `visited` completely and run DFS capped at `5` steps.",
+          "B": "Keep `visited[room]` in place, but flush and zero the entire global `visited` boolean array every time any popped corridor enters a room holding a badge.",
+          "C": "Run unweighted FIFO BFS backward from Goal Room 5 using `visited[room]` so locked badge doors are traversed before collecting their badges.",
+          "D": "Track `visited` on the lifted Cartesian product state `(room, badgesMask)` inside a standard unit-step FIFO queue, bounding total reachable states by `6 * 2^K`."
+        }
+      },
+      {
+        "id": "Q08",
+        "domain": "D3",
+        "title": "Enqueue-time visited inside weighted Dijkstra",
+        "scenario": "A network router runs a binary min-heap on non-negative link latencies (`w >= 0`), but the author copies one habit from BFS: setting `visited[v] = true` the first time `[v, candCost]` is pushed into the heap, and refusing any later push to `v`. On `0 -> 3 (18 ms)` and `0 -> 1 (2 ms) -> 2 (2 ms) -> 3 (1 ms)`, what cost does the router assign to Node 3?",
+        "options": {
+          "A": "It assigns `18 ms`, because popping Node 0 immediately pushes `(3, 18)` and locks `visited[3] = true` before the 3-hop `5 ms` fiber route reaches Node 3.",
+          "B": "It assigns `5 ms`, because the binary min-heap automatically sift-reorders `(1, 2)` ahead of `(3, 18)` before `visited[3]` is committed during Node 0's scan.",
+          "C": "It assigns `19 ms` by summing the initial direct `18 ms` link from Node 0 together with the final `1 ms` hop arriving from Node 2 into Node 3.",
+          "D": "It throws an empty-heap runtime exception as soon as Node 2 attempts to push a second relaxation entry toward already-visited Node 3."
+        }
+      },
+      {
+        "id": "Q09",
+        "domain": "D3",
+        "title": "Shifting negative weights by a constant",
+        "scenario": "A directed graph without cycles has edges `0 -> 1 (cost 5)`, `0 -> 2 (cost 2)`, and `1 -> 2 (cost -10)`. True shortest cost from `0` to `2` is `-5` via `0 -> 1 -> 2`. Knowing Dijkstra requires non-negative weights, a colleague adds `+10` to every edge (`0 -> 1 (15)`, `0 -> 2 (12)`, `1 -> 2 (0)`) and runs Dijkstra. Which path does shifted Dijkstra select and why?",
+        "options": {
+          "A": "It picks 1-hop `0 -> 2` (shifted cost `12` vs `15`), because adding `+C` per edge charges `+k*C` to a `k`-hop route and penalizes multi-hop paths.",
+          "B": "It picks 2-hop `0 -> 1 -> 2` because directed acyclic graphs without negative cycles preserve all shortest-path rankings under uniform positive weight shifts.",
+          "C": "It fails to terminate because shifted edge `1 -> 2` has weight `0`.",
+          "D": "It picks 2-hop `0 -> 1 -> 2` automatically as long as the caller subtracts `10` once from the final settled distance popped at Goal Node 2."
+        }
+      },
+      {
+        "id": "Q10",
+        "domain": "D4",
+        "title": "Single-pass deletion leaves noise behind",
+        "scenario": "A developer writes a counterexample shrinker that loops `for (let i = 0; i < cur.length; i++)` once without restarting: whenever `fails(cur without i)` is true, it mutates `cur.splice(i, 1)` and lets `i++` increment in the same pass. On `cur = [9, 4, 6, 8]` where only `6` triggers the bug, trace `i = 0`: `9` is removed (`cur` becomes `[4, 6, 8]`), then `i` increments to `1`. What happens?",
+        "options": {
+          "A": "It deletes both `9` and `4` during the `i = 0` iteration and returns the exact 1-minimal single-element witness `[6]` in one scan.",
+          "B": "Splicing index `0` causes `i = 1` to delete `6` from the shortened array `[4, 6, 8]`, returning `[4, 8]` and erasing the failing reproduction completely.",
+          "C": "Splicing slot `0` shifts `4` to index `0` while `i` moves to `1`, skipping `4` (`[4, 6]`).",
+          "D": "Mutating the array length in place throws an out-of-bounds RangeError as soon as loop counter `i` increments to index `3` on the shortened batch."
+        }
+      },
+      {
+        "id": "Q11",
+        "domain": "D4",
+        "title": "Coupled pair bugs and 1-minimality",
+        "scenario": "A stateful parser crashes whenever an input batch contains BOTH an `OPEN_TX` event AND a later `ROLLBACK_EMPTY` event together. A 30-event fuzz trace shrinks via single-event deletion (`while (changed)`) down to `[OPEN_TX, ROLLBACK_EMPTY]` (length 2). Removing either event alone makes the crash disappear. Which statement accurately characterizes this 2-event output?",
+        "options": {
+          "A": "The shrinker has a bug: every 1-minimal witness has length `1`.",
+          "B": "The output is not 1-minimal because deleting both events simultaneously in one batch makes the crash disappear.",
+          "C": "Single-element deletion loops forever whenever two remaining events depend on each other.",
+          "D": "The 2-event trace IS 1-minimal (`forall i, !fails(cur \\ {i})`): every surviving element is individually necessary to reproduce the crash, even as a coupled pair."
+        }
+      },
+      {
+        "id": "Q12",
+        "domain": "D4",
+        "title": "Shrinking a Rung-2 river without erasing the bug",
+        "scenario": "In the Cross-Rung Bridge, Tack's buggy program `Until dry_ahead: Lay, Step; Serve` fails on `RIVER1-WWIB-UdoLScV` (`[W, W, I, B]`) with `SERVED_TO_FROG`. The shrinker deletes travel cells while preserving terminal Bell `B`. Deleting both `W` cells yields `[I, B]` (`SERVED_TO_FROG`). Next it probes deleting `I`, leaving `[B]`. What must the shrinker check on `[B]`?",
+        "options": {
+          "A": "Accept `[B]` automatically because `[B]` is a syntactically legal 1-cell river (`requires([B]) === true`) and strictly shorter than 2-cell `[I, B]`.",
+          "B": "Reject `[B]` and keep `RIVER1-IB-UdoLScV` (`[I, B]`), because on `[B]` `dry_ahead` is already the Bell so `Serve` succeeds (`DELIVERED_TO_BELL`).",
+          "C": "Reject `[B]` because evaluating `Until dry_ahead` when Tack spawns directly in front of terminal Bell `[B]` executes 32 empty passes and hits `LOOP_LIMIT`.",
+          "D": "Delete terminal `B` instead of `I` so the minimal river is `[I]`."
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1",
+      "tier": "Core Mechanism Lab",
+      "title": "Mirrored Rings and Exact-Threshold Bursts",
+      "pager_alert": "Edge telemetry collectors missed 14% of duplicate 4-spoke topology rings overnight while the packet-burst monitor reported 3-second windows when 2-second bursts had already hit the exact threshold of 12 packets. Audit canonical ring normalization and the two-pointer window loop before re-enabling auto-mitigation.",
+      "observable_symptom": "Mirrored reflection rings split into separate hash buckets, and exact-boundary windows (`windowSum === target`) fail to shrink or record.",
+      "socratic_rules": [
+        "Trace `[2, 5, 1, 4]` and its mirror `[4, 1, 5, 2]` across all 4 rotations and 4 reflections on paper before editing `solution.mjs`.",
+        "Trace `[3, 4, 5, 2, 7, 5]` at `target = 12` when `right` reaches index 2 (`sum = 12`) and index 5 (`sum = 12`). Keep `verify.test.mjs` untouched.",
+        "Verify tie-breaking when two windows achieve the exact same minimum length."
+      ],
+      "socratic_nudges": [
+        "Which 8 candidate 4-tuples belong to the dihedral equivalence class of `[2, 5, 1, 4]`?",
+        "At exact `windowSum === target`, does the window already satisfy the burst contract?",
+        "Why does strict `len < bestLen` preserve the earliest start index across monotonic right expansions?"
+      ],
+      "invariants": [
+        "[INV-1] Forward-rotated rings collapse into one canonical bucket without false positives",
+        "[INV-2] Mirrored reflection rings normalize to the same canonical key and report earliest duplicate pair",
+        "[INV-3] Inclusive threshold sum >= target captures exact-boundary 2-packet bursts",
+        "[INV-4] Tied shortest burst lengths preserve the earliest start index deterministically",
+        "[INV-5] Unreachable burst threshold returns null range without false window matches",
+        "[INV-6] Non-positive latencies and malformed ring inputs throw RangeError"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-1/buggy.mjs",
+      "test_file": "cases/case-1/verify.test.mjs",
+      "test_sha256": "69352e152988bed53ecb1e303ddf4b1101ac286053f6fc89ca2abfd54651e885"
+    },
+    {
+      "id": "case-2",
+      "tier": "Fault Diagnosis Lab",
+      "title": "The Key Vault Lie and the 18-ms 1-Hop Trap",
+      "pager_alert": "Two graph services paged within an hour: the maintenance-vault planner declared Room 3 unreachable whenever picking up a key required crossing Room 0 twice, and the fiber router chose an 18 ms congested 1-hop link over a 6 ms multi-hop fiber path while accepting negative test weights without error.",
+      "observable_symptom": "Room-only `seenRoom` blocks valid key-carrying return trips, and unweighted hop-FIFO settles nodes on first arrival instead of min-heap cumulative cost.",
+      "socratic_rules": [
+        "Write out the exact `(room, keysMask)` sequence from `0:0` to `3:1` on the 4-room vault before touching code.",
+        "Implement a self-contained binary min-heap with `(cost, lexPath)` ordering and an explicit `d > bestCost[u]` stale-entry skip. Do not modify `verify.test.mjs`.",
+        "Enforce the non-negative edge precondition (`w >= 0`) required by Dijkstra's popped-finality invariant."
+      ],
+      "socratic_nudges": [
+        "How does `(0, mask=0)` differ in outgoing reachable doors from `(0, mask=1)`?",
+        "When Node 4 is pushed at cost 18, then 11, then 6, what happens when `(4, 11)` and `(4, 18)` eventually pop from the heap?",
+        "Between two equal-cost paths `[0, 2, 4]` and `[0, 1, 4]`, which node comparison decides the tie?"
+      ],
+      "invariants": [
+        "[INV-1] Open vault without locked doors reaches goal in shortest hop count",
+        "[INV-2] Key pickup in Room 1 allows backtracking through Room 0 via lifted (room, keysMask) state",
+        "[INV-3] Multi-key bitmask requirement (mask 3) merges key collection into product states",
+        "[INV-4] Weighted min-heap Dijkstra beats 1-hop congested link and skips stale heap entries",
+        "[INV-5] Equal-cost weighted paths break ties by lexicographically smallest node sequence",
+        "[INV-6] Negative edge weights throw RangeError because popped finality requires w >= 0"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-2/buggy.mjs",
+      "test_file": "cases/case-2/verify.test.mjs",
+      "test_sha256": "655ecaef22c4e2830982aa72e50d748a4fe058458c09db2d024d789da30c0bc4"
+    },
+    {
+      "id": "case-3",
+      "tier": "Application Capstone Lab",
+      "title": "Collapsing the Incident DAG & Shrinking Fuzz Failures",
+      "pager_alert": "The incident mitigation planner returned an infeasible or late-indexed task schedule whenever branches hit the same task index with different remaining budgets, and the nightly fuzz harness dumped unminimized multi-element crash arrays instead of 1-minimal counterexamples.",
+      "observable_symptom": "Memoization conflates distinct remaining budgets under `String(idx)`, equal-gain ties drop earlier task indices, and single-pass deletion leaves redundant noise items in shrunk witnesses.",
+      "socratic_rules": [
+        "Identify the minimal Markov coordinates `(idx, rem)` that determine future legality and gain.",
+        "Prove how lexicographic tie-breaking behaves when `take` (`[idx, ...sub]`) ties `skip` (`solve(idx + 1, rem)`).",
+        "Loop the deletion shrinker to a true fixed point (`while (progress)`) so every single-element deletion on the returned witness passes the oracle."
+      ],
+      "socratic_nudges": [
+        "Why does keying by `idx` alone corrupt answers while keying by `idx:rem:prefix` destroys DAG state collapse?",
+        "On `[7, 10, 4, 2, 1]` under `lexSortFails`, why does deleting `2` from `[10, 2, 1]` pass the oracle?",
+        "What postcondition check proves `shrunk` is genuinely 1-minimal?"
+      ],
+      "invariants": [
+        "[INV-1] Zero-budget schedule and non-failing batch return clean baselines",
+        "[INV-2] Memoized (idx, rem) key distinguishes remaining budgets across branches",
+        "[INV-3] Equal-gain schedules deterministically select lexicographically earliest task indices",
+        "[INV-4] Overlapping subproblems collapse exponential tree into exact reachable DAG state count",
+        "[INV-5] Deletion shrinker isolates 1-minimal [6] on greedy [4, 3, 1] coin-change failure",
+        "[INV-6] Deletion shrinker isolates 1-minimal [10, 2] on UTF-16 string sort failure",
+        "[INV-7] Invalid negative budgets, malformed items, and non-function oracles throw"
+      ],
+      "runner": "node",
+      "workspace_file": "solution.mjs",
+      "buggy_file": "cases/case-3/buggy.mjs",
+      "test_file": "cases/case-3/verify.test.mjs",
+      "test_sha256": "7ceba3dc4da310dba3f825ab54e327291e3da71c409606adb64368dd0623c364"
+    }
+  ],
+  "part_c": {
+    "challenges": [
+      {
+        "id": "c1",
+        "category": "C1 · System Architecture & Trade-offs",
+        "prompt": "A multi-region packet auditor receives 120,000 8-hop ring topologies per minute (rings may rotate or reverse symmetrically) and routes recovery probes across a 2,000-node network with non-negative link latencies `w >= 0` and up to `K` region-unlock tokens collected along nodes. Design the deduplication key and shortest-path architecture, including explicit memory/latency guardrails as `K` grows.",
+        "required_insights": [
+          "Canonicalize each 8-hop ring across its 16 dihedral orientations (8 rotations + 8 reflections) into one lexicographically minimal signature for O(N) hash-bucket deduplication instead of 7.2 billion pairwise comparisons.",
+          "Model probe routing as min-heap Dijkstra over the lifted product-state graph `(node, tokenBitmask)` with pop-time finality and lazy stale-entry guard `if (d > dist[node][mask]) continue`, enforcing `w >= 0`.",
+          "Audit product-state cardinality `2,000 * 2^K`: for small `K <= 8` (`512,000` states), exact bitmask Dijkstra fits tight memory/latency budgets; if `K` grows to `25+`, `2^K` explodes and requires token-dominance pruning, hierarchical decomposition, or bounded-token admission."
+        ],
+        "common_handwaves_to_probe": [
+          "Sorting the 8 hop identifiers inside a ring breaks cyclic adjacency soundness and merges distinct ring topologies.",
+          "Marking `(node, mask)` visited when pushing into the min-heap locks suboptimal heavy links before cheaper multi-hop paths pop.",
+          "Claiming bitmask Dijkstra scales seamlessly without bounding `K` ignores the exponential `2^K` multiplier on vertices and heap entries."
+        ],
+        "socratic_follow_up": "Suppose two regions issue mutually redundant unlock tokens (holding Token A unlocks a strict superset of Token B's links). How can you canonicalize `tokenBitmask` during state transitions to shrink the live product graph without losing optimality?",
+        "cross_domain_mapping": "Compiler register allocation and game puzzle solvers face the same `Location x CapabilityBitmask` explosion: canonicalizing dominated capability masks plays the exact same role as canonicalizing dihedral symmetries before hashing.",
+        "passing_bar": "Specify a sound and complete 16-orientation ring key, pop-settled product-state Dijkstra with `w >= 0` and stale guards, an explicit `|V| * 2^K` budget threshold, and dominance canonicalization on the follow-up."
+      },
+      {
+        "id": "c2",
+        "category": "C2 · Production Incident & Failure Autopsy",
+        "prompt": "During an outage, two regressions fired together: (1) a credit-adjusted latency SLA monitor using a two-pointer `while (sum >= target)` loop missed a 1-frame spike `[140]` inside `[55, -50, 140]` for `target = 120`, and (2) an engineer tried fixing negative SLA credits inside the router's Dijkstra solver by adding `+50` to every edge weight before running min-heap extraction. Perform a root-cause autopsy on both bugs and prescribe verified replacements.",
+        "required_insights": [
+          "In `[55, -50, 140]`, total sum at `right = 2` is `145 >= 120`; advancing `left` once drops sum to `90 < 120` and halts the `while` loop before crossing `-50` to reach `[140]`. Negative entries violate sum monotonicity, requiring a monotonic prefix-sum deque (`P[r] - P[l] >= target`).",
+          "Adding `+50` to every edge adds `+50 * k` to a `k`-hop path (`+50` for 1 hop vs `+150` for 3 hops), distorting relative path costs and biasing Dijkstra toward fewer hops rather than true minimum signed weight.",
+          "Replace shifted Dijkstra with Bellman-Ford / SPFA (with negative-cycle detection) or Johnson's potential reweighting (`w'(u,v) = w(u,v) + h(u) - h(v)`, which telescopes to `h(start) - h(goal)` independent of hop count!)."
+        ],
+        "common_handwaves_to_probe": [
+          "Suggesting `while (sum > target)` or clamping negatives to zero alters the defined metric rather than solving signed shortest subarrays.",
+          "Claiming `+C` edge shifting works whenever the graph is a DAG overlooks hop-count distortion (`k * C`) even on acyclic graphs.",
+          "Running lazy Dijkstra without a settled guard on graphs that might contain negative cycles risks exponential re-pops or non-termination."
+        ],
+        "socratic_follow_up": "Why does Johnson's potential transform `w'(u,v) = w(u,v) + h(u) - h(v) >= 0` preserve the exact optimal path across different hop counts whereas `w(u,v) + C` broke it?",
+        "cross_domain_mapping": "Potential reweighting is identical to A* search with a consistent heuristic `h`: intermediate `h(v)` terms telescope along every `s -> t` path, leaving all `s -> t` path comparisons shifted by the same constant `h(s) - h(t)`.",
+        "passing_bar": "Trace `[55, -50, 140]` accurately, replace two-pointer shrinking with a monotonic prefix-sum deque, prove why `+50` distorts hop counts, and explain telescoping potentials."
+      },
+      {
+        "id": "c3",
+        "category": "C3 · Cross-Domain Engineering Transfer",
+        "prompt": "A distributed storage team fuzz-tests a fast log-compaction heuristic against a slow crash-recovery oracle. Nightly runs catch failures on 60-operation traces (`WRITE`, `SNAP`, `GC`, `FENCE`), and a single-pass `for` shrinker leaves 18-operation traces full of unrelated writes—or occasionally shrinks a trace until it crashes the harness with an illegal `GC_BEFORE_INIT` precondition error instead of the compaction mismatch. Design a trustworthy shrinking pipeline.",
+        "required_insights": [
+          "Gate every shrink candidate on the compound predicate `isValidTrace(cand) && triggersCompactionMismatch(cand)` so shrinking never morphs a real logic failure into a trivial precondition violation (matching the `[I, B]` vs `[B]` preservation rule).",
+          "Wrap deletion passes in a fixed-point `while (changed)` loop until a complete sweep rejects every single-operation deletion, establishing verified 1-minimality.",
+          "Because operations are coupled (e.g., `SNAP` + `GC` pairs), run binary chunk deletion (`ddmin`) or semantic slice deletion (dropping an entire key's operations together) first, finishing with a 1-minimal single-op sweep."
+        ],
+        "common_handwaves_to_probe": [
+          "Checking only ` anyExceptionThrown(cand) ` lets the shrinker delete `INIT` and swap a subtle compaction bug for a trivial startup error.",
+          "A single forward `splice` pass skips adjacent elements after index shifts and fails the 1-minimal postcondition.",
+          "Assuming 1-minimal deletion always finds the globally smallest trace ignores coupled multi-event pairs that must be dropped together."
+        ],
+        "socratic_follow_up": "Your 1-minimal trace still has 4 operations with large 64-bit timestamps `[1700009912, ...]`. How do you extend shrinking from sequence deletion to value shrinking without losing determinism?",
+        "cross_domain_mapping": "Git `bisect` / Zeller delta-debugging on ASTs, Rung 2's shrinking `RIVER1-WWIB-UdoLScV` to `RIVER1-IB-UdoLScV`, and QuickCheck value-tree shrinking all enforce the exact same `requires(x') && fails(x')` fixed-point contract.",
+        "passing_bar": "Enforce validity + exact-symptom preservation, prove why `while (changed)` achieves 1-minimality, address coupled event pairs via chunking, and extend cleanly to deterministic value/coordinate shrinking."
+      }
+    ]
+  }
+}

@@ -285,7 +285,7 @@ func (p *playground) run(opts Options, stdin io.Reader, stdout io.Writer) error 
 		}
 		sim.Apply(key)
 	}
-	if opts.Once || opts.AsJSON || !isTerminal(stdout) {
+	if opts.Once || opts.AsJSON || !canPlayLive(stdin, stdout) {
 		frame, elapsed := p.frame(sim, opts.columns(stdout), opts.AsJSON)
 		if opts.AsJSON {
 			tele := sim.Telemetry()
@@ -308,13 +308,11 @@ func (p *playground) run(opts Options, stdin io.Reader, stdout io.Writer) error 
 	defer stop()
 	ctx, cancel := context.WithCancel(signals)
 	defer cancel()
-	out, ownedOut, err := openPlayOutput(stdout.(*os.File))
+	out, ownedOut, restoreOutput, err := prepareOutput(stdout.(*os.File))
 	if err != nil {
 		return fmt.Errorf("opening terminal output: %w", err)
 	}
-	if ownedOut {
-		defer out.Close()
-	}
+	defer restoreOutput()
 	if f, ok := stdin.(*os.File); ok && isTerminal(f) {
 		conn, err := f.SyscallConn()
 		if err != nil {

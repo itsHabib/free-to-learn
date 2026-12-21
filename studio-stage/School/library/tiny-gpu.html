@@ -1,0 +1,456 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build a tiny GPU: write a software GPU in JavaScript · Free to Learn</title>
+<meta name="description" content="Free course: write a small GPU in JavaScript, from which pixels a triangle covers to shaders run eight pixels at a time, and compare its pictures with your browser's GPU.">
+
+
+
+
+
+
+
+
+
+
+
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="courses/tiny-gpu/bench/bench.css">
+<link rel="stylesheet" href="courses/tiny-gpu/bench/studio.css">
+<link rel="stylesheet" href="courses/tiny-gpu/overview.css">
+
+  <link rel="stylesheet" href="courses/agent-track-card.css">
+  
+  <link rel="stylesheet" href="courses/course-front-door.css">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="./library.css"><script src="./notebooks.js" defer=""></script></head>
+<body data-ftl-course="tiny-gpu"><nav class="shelf" aria-label="School">
+    <a class="shelf-home" href="../index.html"><img width="31" height="31" src="mark.svg" alt="">Free to Learn</a>
+    <a href="#included-files">Files ↓</a><a href="index.html#tiny-gpu">← Course library</a></nav>
+<main>
+  <header class="site">
+    
+    <nav class="ftl-push-right" aria-label="Course"><a href="#build">The project</a> · <a href="#start">Start</a> · <a href="https://freetolearn.world/live-tutor.html?lesson=tiny-gpu" rel="noreferrer noopener" title="Opens online">Studio audio <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></nav>
+    
+    <h1>Build a tiny GPU</h1>
+        <div class="course-offer" data-course-overview="">
+          <div><span>Free course · Browser lab · Node.js for the project</span><strong>Decide which pixels a triangle covers. Then see what slows your graphics processor down.</strong></div>
+          <a data-course-start="" href="#watch-poke">Try the GPU studio <span aria-hidden="true">→</span></a>
+        </div>
+  </header>
+      <section class="ns-front-door ns-standalone-front" id="course-front-door" aria-label="Course overview and contents">
+        <p class="ns-eyebrow">10 Chapters · Free &amp; Open Source</p>
+        <p class="ns-pitch">Every frame on your phone or laptop paints millions of pixels in under 16 milliseconds. One CPU loop running one pixel at a time is orders of magnitude too slow—so graphics hardware (a GPU) groups 8 to 32 tiny workers into lockstep lanes called warps, all running one instruction together. That speed has two sharp edges. When lanes in one warp take different branches, the hardware runs both branches and masks off the lanes that did not choose each one, so half the warp waits. When neighbouring lanes read addresses that land in the same memory bank instead of lining up side by side, the whole warp queues behind one door. In this course you build a real working software GPU in JavaScript from zero, comparing every picture your code draws against your browser’s hardware GPU.</p>
+        <div class="ns-aside"><p class="ns-section-kicker">What you’ll build</p><p>A complete triangle rasterizer, perspective-correct depth &amp; texture pipeline, custom shader assembler, SIMT warp scheduler with divergence masks, and shared-memory bank-conflict analyzer.</p></div>
+        <div class="ns-diagram" aria-labelledby="tgpu-flow-heading">
+          <div class="ns-map-head">
+            <h3 class="ns-map-title" id="tgpu-flow-heading">One Frame Through Your GPU</h3>
+            <p class="ns-map-caption">Four stages turn a list of 3D triangles into a finished picture in under 16 milliseconds.</p>
+          </div>
+          <ol class="ns-flow">
+            <li class="ns-flow-step">
+              <strong>1. 3D Triangles &amp; Clip</strong>
+              <span>Move every corner onto the screen, cut away anything behind the camera, and snap corners to a 1/16-pixel grid.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>2. Edge-Function Raster &amp; Top-Left Seam Rule</strong>
+              <span>Three edge tests decide which pixel centres a triangle covers; the top-left rule gives each pixel on a shared edge to exactly one triangle.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>3. 32-Lane SIMT Warp &amp; Active Mask</strong>
+              <span>Covered pixels run the shader in lockstep warps; an active mask silences lanes that miss the triangle or chose the other branch.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>4. Coalesced Shared-Memory Tile &amp; Framebuffer</strong>
+              <span>Neighbouring lanes read neighbouring addresses in one trip; a shared tile padded with a <code>+1</code> column avoids bank queues before colours land in the framebuffer.</span>
+            </li>
+          </ol>
+          <p class="ns-flow-caption">Every picture your software GPU draws is compared pixel by pixel against the browser's hardware GPU, the oracle.</p>
+        </div>
+        <nav class="ns-toc-box" aria-label="Table of contents">
+          <div class="ns-toc-head"><h2 class="ns-toc-title">Contents</h2><span class="ns-toc-meta">10 chapters</span></div>
+          <ol class="ns-toc-list">
+            <li class="ns-toc-item"><a class="ns-toc-link" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tiny-gpu/lessons/01.md" rel="noreferrer noopener" title="Opens online"><span class="ns-toc-num">1.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Edge functions and the fill rule</span></span> <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tiny-gpu/lessons/02.md" rel="noreferrer noopener" title="Opens online"><span class="ns-toc-num">2.</span><span class="ns-toc-body"><span class="ns-toc-chapter">From 3D to the screen: transform, clip, snap</span></span> <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tiny-gpu/lessons/03.md" rel="noreferrer noopener" title="Opens online"><span class="ns-toc-num">3.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Perspective-correct interpolation and depth</span></span> <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tiny-gpu/lessons/04.md" rel="noreferrer noopener" title="Opens online"><span class="ns-toc-num">4.</span><span class="ns-toc-body"><span class="ns-toc-chapter">The browser's GPU as the oracle</span></span> <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tiny-gpu/lessons/05.md" rel="noreferrer noopener" title="Opens online"><span class="ns-toc-num">5.</span><span class="ns-toc-body"><span class="ns-toc-chapter">A shader core: a small shader language, an assembler and one lane</span></span> <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tiny-gpu/lessons/06-warp-banks.md" rel="noreferrer noopener" title="Opens online"><span class="ns-toc-num">6.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Which pixels have to wait?</span></span> <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tiny-gpu/lessons/06.md" rel="noreferrer noopener" title="Opens online"><span class="ns-toc-num">7.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Warps, masks and divergence</span></span> <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tiny-gpu/lessons/07.md" rel="noreferrer noopener" title="Opens online"><span class="ns-toc-num">8.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Memory transactions, coalescing and the texture cache</span></span> <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tiny-gpu/lessons/08.md" rel="noreferrer noopener" title="Opens online"><span class="ns-toc-num">9.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Tiled rendering</span></span> <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tiny-gpu/lessons/09.md" rel="noreferrer noopener" title="Opens online"><span class="ns-toc-num">10.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Capstone: a scene you have not seen, under a budget</span></span> <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></li>
+          </ol>
+        </nav>
+        <div class="ns-quick-jumps">
+          <a class="ns-jump-btn ns-jump-primary" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tiny-gpu/lessons/01.md" rel="noreferrer noopener" title="Opens online">Read Chapter 1 (10 Chapters Total) → <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+          <a class="ns-jump-btn" href="#agent-track">5-Rung Coding-Agent Track ↓</a>
+        </div>
+        <div class="ns-colab-note">
+          <p class="ns-colab-copy"><strong>Optional Python &amp; GPU Notebook</strong> — Benchmark 32-worker lockstep rows (warps) under branch splits, eliminate multi-way shared-memory bank stalls with single-column tile padding, verify the top-left shared-seam triangle rule, and measure memory coalescing on multi-dimensional number arrays (tensors) in Google Colab (optional free graphics chip (GPU) or local CPU, zero setup, auto-releases Colab session when done).</p>
+          <p class="ns-colab-actions">
+            <a class="ns-colab-link" href="https://colab.research.google.com/github/itsHabib/free-to-learn/blob/f1a8b54a5a0ff2e1bf088045b9ab9c3d03f51fee/colab/tiny-gpu/tiny_gpu_cuda_warps_lab.ipynb" target="_blank" rel="noreferrer noopener" title="Opens online">Open in Google Colab ↗</a>
+            <a class="ns-colab-dl" href="courses/tiny-gpu/tiny-gpu-colab.ipynb" download="">Download .ipynb</a>
+          </p>
+        </div>
+      </section><!-- /ns-front-door -->
+
+  <section aria-labelledby="studio-title" id="watch-poke" tabindex="-1" class="studio">
+    <h2 id="studio-title"><span id="studio">Watch &amp; Poke: 5 steps</span></h2>
+    <p>Your screen repaints millions of dots 60 times every second (16 milliseconds per frame). One worker is too slow — predict how a graphics chip (GPU) directs 32 tiny workers at once.</p>
+
+    <div class="ns-worked-walkthrough" aria-labelledby="tgpu-worked-heading">
+      <h3 id="tgpu-worked-heading">Worked example: one warp, one branch, one seam pixel</h3>
+      <p>Before you predict anything, walk one small asymmetric case by hand. Take a miniature row of 8 lanes, numbered 0 to 7, one pixel each. The shader says: if your pixel's x is less than 4, run branch A (3 steps); otherwise run branch B (2 steps).</p>
+      <ol class="ns-worked-steps">
+        <li><strong>One instruction, 8 lanes.</strong> The conductor issues the test once and all 8 lanes evaluate it together. Lanes 0 to 3 pass, lanes 4 to 7 fail. The warp writes that down as an active mask, <code>activeMask = 0b00001111</code>: a 1 for every lane allowed to write a result.</li>
+        <li><strong>Branch A runs.</strong> For 3 steps the conductor calls branch A. Lanes 4 to 7 still sit in the row and still wait through each step, because their mask bit is 0, so they write nothing.</li>
+        <li><strong>The mask flips.</strong> The mask becomes <code>0b11110000</code> and branch B runs for 2 more steps while lanes 0 to 3 wait. The row spent 3 + 2 = 5 serialized steps even though no single lane ran more than 3 steps of its own work: that serialization penalty is branch divergence.</li>
+        <li><strong>Testing pixel centres against an edge.</strong> For a single counter-clockwise triangle edge directed from (8, 8) to (0, 0) (with <code>x</code> pointing right and <code>y</code> pointing up, as in <code>bench/raster.mjs</code>), the half-space test evaluates <code>w = 8·x − 8·y</code> at each pixel centre. At pixel (5, 2) with centre (5.5, 2.5), <code>w = +24</code> (strictly inside); at pixel (1, 5) with centre (1.5, 5.5), <code>w = −32</code> (strictly outside). The centre of pixel (3, 3) sits at (3.5, 3.5), exactly on that edge, so the edge function gives <code>w = 0</code>. Hardware rasterizers label each boundary edge geometrically by its winding direction (a downward-running edge is a left edge; a flat horizontal top boundary is a top edge) so Step 4 and the code bench below can break exact <code>w = 0</code> ties cleanly without gaps or double-shading.</li>
+      </ol>
+      <p>Keep those two pictures in mind: lanes waiting behind a mask, and one pixel that must belong to exactly one triangle. The five steps below ask you to predict the same effects at full warp width.</p>
+    </div>
+
+    <article class="rung" id="rung1" aria-labelledby="rung1-title">
+      <h3 id="rung1-title">Step 1 of 5 · Lockstep row</h3>
+      <p>One conductor calls a line for the row (a <strong>warp</strong>). Each worker (a <strong>lane</strong>) reads its own <code>x</code> from memory, updates it (<code>=</code> saves the result), and writes it back. Line 2 doubles <code>x</code>.</p>
+      <ol id="rung1-code" class="studio-code" aria-label="The program"><li>read x</li><li>x = x * 2</li><li>x = x + 1</li><li>write x</li></ol>
+      <figure class="studio-figure">
+        <svg id="rung1-svg" class="studio-svg" role="img" aria-label="One box per worker. Before line 2, their numbers run from 1 to 32."></svg>
+        <figcaption class="worker-legend">Workers 0–15 on top, 16–31 below.</figcaption>
+      </figure>
+      <form id="rung1-predict" class="predict studio-predict">
+        <fieldset>
+          <legend>The conductor calls line 2. How many different lines do the 32 workers run?</legend>
+          <label><input type="radio" name="r1" value="one"> Just one — line 2</label>
+          <label><input type="radio" name="r1" value="many"> Up to 32 — each picks a line</label>
+          <label><input type="radio" name="r1" value="turns"> One worker at a time, taking turns</label>
+        </fieldset>
+        <button type="submit" class="lock">Lock in prediction</button>
+        <p class="hint" id="rung1-hint" aria-live="polite"></p>
+      </form>
+      <div id="rung1-reveal" class="studio-reveal" hidden="">
+        <p id="rung1-verdict" class="verdict" tabindex="-1"></p>
+        <div class="buttons"><button type="button" id="rung1-step">Call the next line</button><button type="button" id="rung1-play">Play</button></div>
+        <p class="status" id="rung1-status" aria-live="polite"></p>
+      </div>
+    </article>
+
+    <details id="rungs" class="studio-menu">
+      <summary>Jump to any step</summary>
+      <ol class="studio-nav" aria-label="The five steps">
+        <li><a href="#rung1">Lockstep row</a></li>
+        <li><a href="#rung2">Split detours</a></li>
+        <li><a href="#rung3">32 memory doors</a></li>
+        <li><a href="#rung4">Shared seam rule</a></li>
+        <li><a href="#rung5">Shared tile</a></li>
+      </ol>
+    </details>
+
+    <article class="rung" id="rung2" aria-labelledby="rung2-title">
+      <h3 id="rung2-title">Step 2 of 5 · Split detours</h3>
+      <p>Sometimes the program says: if your number passes a test, take detour A, otherwise take detour B. One conductor can call only one detour at a time. So it calls A while the B workers stand idle, then calls B while the A workers wait. Each detour here is 4 steps long.</p>
+      <figure class="studio-figure">
+        <svg id="rung2-svg" class="studio-svg" role="img" aria-label="32 lanes coloured by the detour each one needs. After your guess, two bands show each detour's working and waiting lanes."></svg>
+        <figcaption>
+          <ul class="key" aria-label="Key"><li><span class="sw blue"></span>works on detour A</li><li><span class="sw orange"></span>works on detour B</li><li><span class="sw idle"></span>waits</li></ul>
+        </figcaption>
+      </figure>
+      <form id="rung2-predict" class="predict studio-predict">
+        <fieldset>
+          <legend>Workers 0 to 15 take detour A, workers 16 to 31 take detour B. How many steps does the whole row need?</legend>
+          <label><input type="radio" name="r2" value="four"> 4</label>
+          <label><input type="radio" name="r2" value="eight"> 8</label>
+          <label><input type="radio" name="r2" value="sixtyfour"> 64</label>
+        </fieldset>
+        <button type="submit" class="lock">Lock in prediction</button>
+        <p class="hint" id="rung2-hint" aria-live="polite"></p>
+      </form>
+      <div id="rung2-reveal" class="studio-reveal" hidden="">
+        <p id="rung2-verdict" class="verdict" tabindex="-1"></p>
+        <div class="studio-controls">
+          <label for="rung2-rule">Which workers take detour A</label>
+          <select id="rung2-rule"><option value="below">a block from worker 0</option><option value="even">every other worker</option><option value="all">every worker</option><option value="none">no worker</option></select>
+          <label for="rung2-n">Workers taking detour A: <output id="rung2-n-out" for="rung2-n">16</output> of 32</label>
+          <input type="range" id="rung2-n" min="0" max="32" step="1" value="16">
+        </div>
+        <p class="note">A worker-turn is one worker during one step. A useful turn does work; an idle turn waits.</p>
+        <p class="status" id="rung2-status" aria-live="polite"></p>
+      </div>
+    </article>
+
+    <article class="rung" id="rung3" aria-labelledby="rung3-title">
+      <h3 id="rung3-title">Step 3 of 5 · 32 memory doors</h3>
+      <p>The workers fetch numbers from a fast shared workbench on the chip. Its 32 doors, called <strong>banks</strong>, lead to numbered items in memory.</p>
+      <p>The items wrap around the doors: item 0 is behind door 0, item 31 behind door 31, and item 32 wraps back to door 0. A door hands out one item per trip, but it can hand that item to many workers at once.</p>
+      <p>The <strong>step size</strong> (programmers say <strong>stride</strong>) is how many items apart adjacent workers read. With step size 2, worker 0 reads item 0, worker 1 reads item 2 and worker 2 reads item 4. The row waits for as many trips as its busiest door needs.</p>
+      <svg id="rung3-svg" class="studio-svg" role="img" aria-label="32 doors in a row. Above each door, one box for each different item it must hand out. The tallest stack is the number of trips."></svg>
+      <form id="rung3-predict" class="predict studio-predict">
+        <fieldset>
+          <legend>Start at step size 1: each worker reads an item behind its own door, so 1 trip. Suppose the step size were 32 instead: worker 0 reads item 0, worker 1 item 32, worker 2 item 64. How many trips would the row wait for?</legend>
+          <label><input type="radio" name="r3" value="one"> 1</label>
+          <label><input type="radio" name="r3" value="two"> 2</label>
+          <label><input type="radio" name="r3" value="thirtytwo"> 32</label>
+        </fieldset>
+        <button type="submit" class="lock">Lock in prediction</button>
+        <p class="hint" id="rung3-hint" aria-live="polite"></p>
+      </form>
+      <div id="rung3-reveal" class="studio-reveal" hidden="">
+        <p id="rung3-verdict" class="verdict" tabindex="-1"></p>
+        <div class="studio-controls">
+          <label for="rung3-stride">Step size (stride): <output id="rung3-stride-out" for="rung3-stride">1</output></label>
+          <input type="range" id="rung3-stride" min="0" max="33" step="1" value="1">
+        </div>
+        <p class="note">Try 1, 2, 32, 33 and 0 (every worker reads the same item).</p>
+        <p class="status" id="rung3-status" aria-live="polite"></p>
+      </div>
+    </article>
+
+    <article class="rung" id="rung4" aria-labelledby="rung4-title">
+      <h3 id="rung4-title">Step 4 of 5 · Shared seam rule</h3>
+      <p>Two triangles, blue and orange, share an edge, the seam. It runs exactly through the centres of 8 pixels. A triangle draws a pixel when the pixel’s centre is inside it, so a centre exactly on the seam needs a rule. If both triangles claim it, the pixel is drawn twice and glows. If neither does, a crack appears. The <strong>top-left rule</strong> settles this. As you look at the picture, a seam pixel goes to the triangle whose inside lies to the right of the shared edge; that edge is the triangle’s <strong>left edge</strong>. If the shared edge is flat and horizontal, the pixel goes to the triangle below it, whose <strong>top edge</strong> it is. Here orange lies to the right of the seam, so the seam is orange’s left edge: orange draws those pixels and blue skips them.</p>
+      <svg id="rung4-svg" class="studio-svg studio-square" role="img" aria-label="An 8 by 8 pixel square cut along its diagonal into a blue and an orange triangle. The 8 pixels on the diagonal wait for a rule."></svg>
+      <form id="rung4-predict" class="predict studio-predict">
+        <fieldset>
+          <legend>Under “neither claims it”, how many of the square’s 64 pixels get drawn?</legend>
+          <label><input type="radio" name="r4" value="56"> 56</label>
+          <label><input type="radio" name="r4" value="64"> 64</label>
+          <label><input type="radio" name="r4" value="72"> 72</label>
+        </fieldset>
+        <button type="submit" class="lock">Lock in prediction</button>
+        <p class="hint" id="rung4-hint" aria-live="polite"></p>
+      </form>
+      <div id="rung4-reveal" class="studio-reveal" hidden="">
+        <p id="rung4-verdict" class="verdict" tabindex="-1"></p>
+        <ul class="key" aria-label="Key"><li><span class="sw blue"></span>blue draws it</li><li><span class="sw orange"></span>orange draws it</li><li><span class="sw both"></span>both: double glow</li><li><span class="sw ring"></span>neither: a crack</li></ul>
+        <fieldset id="rung4-rules" class="rules">
+          <legend>A centre exactly on the seam</legend>
+          <label><input type="radio" name="r4rule" value="both"> Both claim it</label>
+          <label><input type="radio" name="r4rule" value="neither"> Neither claims it</label>
+          <label><input type="radio" name="r4rule" value="topleft"> Top-left rule</label>
+        </fieldset>
+        <p class="status" id="rung4-status" aria-live="polite"></p>
+      </div>
+    </article>
+
+    <article class="rung" id="rung5" aria-labelledby="rung5-title">
+      <h3 id="rung5-title">Step 5 of 5 · Shared tile</h3>
+      <p>To blur a pixel, a worker averages its brightness with its eight neighbors. Two workers blurring adjacent pixels need some of the same inputs.</p>
+      <p>Main memory is a warehouse outside the chip, hundreds of steps away. Load these 12 pixels (a <strong>tile</strong>) once onto the shared workbench, the small fast memory on the chip from Step 3. In this model, each of its 32 banks can serve a read in one step.</p>
+      <p>The workers each load part of the tile, then pause together at a quick checkpoint, called a <strong>barrier</strong>, until every input has arrived. Only then does anyone start blurring.</p>
+      <fieldset id="tile-choices" class="rules">
+        <legend>Which pixel are you blurring?</legend>
+        <label><input type="radio" name="tile-pixel" value="left" checked=""> Left pixel</label>
+        <label><input type="radio" name="tile-pixel" value="right"> Right pixel</label>
+      </fieldset>
+      <figure class="studio-figure">
+        <svg id="tile-svg" class="studio-svg tile-grid" role="img" aria-label="A tile of 12 brightness values in three rows of four."></svg>
+        <figcaption>The outline marks the nine inputs for one blur. Switch pixels and watch the middle two columns. Both workers read those six values from the workbench after a single load of the tile.</figcaption>
+      </figure>
+      <h4>While the tile is on its way</h4>
+      <p>The part of the chip that runs a row is a <strong>core</strong>. While a row waits for main memory, the <strong>scheduler</strong> gives the core to another ready row. A cycle is one tick of the core’s clock.</p>
+      <p>To make the wait visible, this timeline uses a 10-cycle fetch. Each row does two math steps, starts its fetch, then does two more math steps when its data arrives. Each math step takes one cycle.</p>
+      <figure class="studio-figure">
+        <svg id="rung5-svg" class="studio-svg studio-tall" role="img" aria-label="A timeline that runs downwards, one column per row and a core column on the right. Each box is one cycle: a math step, a fetch, parked, or waiting its turn."></svg>
+        <figcaption>
+          <ul class="key" aria-label="Key"><li><span class="sw blue"></span>quick math step</li><li><span class="sw deep"></span>starts the slow fetch</li><li><span class="sw amber"></span>parked</li><li><span class="sw idle"></span>ready, waiting its turn</li><li><span class="sw coreidle"></span>core idle</li></ul>
+        </figcaption>
+      </figure>
+      <form id="rung5-predict" class="predict studio-predict">
+        <fieldset>
+          <legend>With only 1 row, the core sits idle while that row waits for its fetch. With 4 rows taking turns instead, what happens to the idle cycles?</legend>
+          <label><input type="radio" name="r5" value="fewer"> Fewer idle cycles</label>
+          <label><input type="radio" name="r5" value="same"> The same</label>
+          <label><input type="radio" name="r5" value="more"> More idle cycles</label>
+        </fieldset>
+        <button type="submit" class="lock">Lock in prediction</button>
+        <p class="hint" id="rung5-hint" aria-live="polite"></p>
+      </form>
+      <div id="rung5-reveal" class="studio-reveal" hidden="">
+        <p id="rung5-verdict" class="verdict" tabindex="-1"></p>
+        <div class="studio-controls">
+          <label for="rung5-rows">Rows taking turns: <output id="rung5-rows-out" for="rung5-rows">1</output> of 8</label>
+          <input type="range" id="rung5-rows" min="1" max="8" step="1" value="1">
+        </div>
+        <p class="status" id="rung5-status" aria-live="polite"></p>
+      </div>
+    </article>
+  </section>
+
+      <section class="agent-track-card" id="agent-track" aria-labelledby="agent-track-title">
+      <p class="agent-track-eyebrow">Three Ways In · Layer 3 of 3 · ftl v0.3.0 BYO-Agent CLI + Node.js 22+</p>
+      <h2 id="agent-track-title">Build With Your Coding Agent — 5 Rungs + Planted Traps</h2>
+      <nav class="three-ways-strip" aria-label="Three ways into this course">
+        <a href="#rung1">1 · 5-Step GPU Studio</a>
+        <a href="#start">2 · 10-Unit GPU Course</a>
+        <span class="three-ways-active">3 · 5-Rung Agent Track</span>
+      </nav>
+      <p class="agent-track-lead">Build a 32-lane SIMT software GPU core in JavaScript with your coding agent across five rungs: lockstep warp execution &amp; lane shuffles, nested SIMT divergence masks, 32-bank shared-memory conflict &amp; broadcast accounting, top-left subpixel tile rasterization, and scoreboarded dual-warp latency hiding. Each rung gives you an architect prompt for Claude Code, Codex, or Cursor, a planted bug that unguided agents write, and a deterministic test suite that catches it.</p>
+      <ol class="agent-track-rungs">
+        <li><strong>32-lane SIMT warp:</strong> Predicated lockstep execution and simultaneous cross-lane register shuffle <span class="agent-track-trap">— Planted trap: Reading and writing lane registers in one pass so earlier lanes overwrite values later lanes still need.</span></li>
+        <li><strong>Nested branch masks:</strong> Control-flow reconvergence stack computing <code>elseMask = parentMask &amp; ~thenMask</code> <span class="agent-track-trap">— Planted trap: Computing <code>~thenMask</code> without intersecting <code>parentMask</code>, waking inactive outer-branch lanes.</span></li>
+        <li><strong>32 shared-memory banks:</strong> Cycle counter distinguishing multi-row bank conflicts from single-word broadcasts <span class="agent-track-trap">— Planted trap: Counting 32 lanes reading the exact same address as a 32-cycle conflict instead of a 1-cycle broadcast.</span></li>
+        <li><strong>Top-left tile rasterizer:</strong> Half-space edge functions with exact Direct3D/Vulkan/WebGL top-left tie-breaking <span class="agent-track-trap">— Planted trap: Treating every horizontal edge <code>dy === 0</code> as a top edge regardless of winding direction, double-drawing seams.</span></li>
+        <li><strong>Scoreboarded warp scheduler:</strong> Zero-overhead warp switching hiding global-memory load latency via RAW/WAW hazard checks <span class="agent-track-trap">— Planted trap: Tracking pending load destinations for WAW hazards while letting a warp read an unready register (RAW).</span></li>
+      </ol>
+      
+      <details class="agent-track-zip-steps"><summary>Or run the standalone 5-rung Node.js suite from the project ZIP</summary><pre class="agent-track-cmd"><code>unzip agent-track.zip &amp;&amp; cd tiny-gpu/agent-track
+node --test test/*.test.mjs
+mkdir -p work
+AGENT_TRACK_IMPL=work node --test test/rung-01.test.mjs</code></pre></details>
+      <p class="agent-track-actions">
+        
+        <a class="agent-track-btn agent-track-btn-primary" href="courses/tiny-gpu/agent-track.zip" download="">Download 5-Rung Agent Track (agent-track.zip)</a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tiny-gpu/AGENT-TRACK.md" rel="noreferrer noopener" title="Opens online">Read AGENT-TRACK.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tiny-gpu/agent-track/README.md" rel="noreferrer noopener" title="Opens online">Open agent-track/README.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+      </p>
+    </section>
+
+  <details class="bench-advanced">
+    <summary>Advanced Lesson 6 code bench (3 exercises)</summary>
+    <section aria-labelledby="seam-title" id="seam">
+      <h2 id="seam-title">1. Two triangles, one edge</h2>
+      <p>A GPU draws a picture as triangles. For each pixel it tests the pixel's centre against the triangle's three edges and colours the pixels whose centres fall inside.</p>
+      <p>A square of 8 by 8 pixels is cut along its diagonal into two triangles, blue below and orange above. The diagonal runs exactly through the centres of 8 pixels. For each edge the test gives a number, <code>w</code>, positive on the triangle's side and 0 on the edge itself. For those 8 centres <code>w</code> is 0, so the test can't say which side they are on.</p>
+      <canvas id="seam-canvas" class="grid" role="img" aria-label="A square of 8 by 8 pixels split along its diagonal into two triangles. The 8 pixels on the diagonal are not decided yet."></canvas>
+      <ul class="key" aria-label="Key">
+        <li><span class="sw blue"></span>drawn by the blue triangle</li>
+        <li><span class="sw orange"></span>drawn by the orange triangle</li>
+        <li><span class="sw both"></span>drawn by both</li>
+        <li><span class="sw ring grey"></span>a centre on the diagonal, not decided yet</li>
+        <li id="seam-key-miss" hidden=""><span class="sw ring"></span>a centre on the diagonal drawn by neither</li>
+      </ul>
+      <form id="seam-predict" class="predict">
+        <fieldset>
+          <legend>Say the inside test is "on an edge counts as inside". Who draws the 8 pixels on the diagonal?</legend>
+          <label><input type="radio" name="guess" value="one"> Exactly one triangle draws each pixel</label>
+          <label><input type="radio" name="guess" value="both"> Both triangles</label>
+          <label><input type="radio" name="guess" value="neither"> Neither triangle</label>
+        </fieldset>
+        <button type="submit" id="seam-commit">Lock in my answer</button>
+        <p class="hint" id="seam-hint" aria-live="polite"></p>
+      </form>
+      <div id="seam-rules" hidden="">
+        <fieldset class="rules">
+          <legend>The inside test for a centre exactly on an edge</legend>
+          <label><input type="radio" name="rule" value="ge"> On an edge counts as inside (<code>w &gt;= 0</code>)</label>
+          <label><input type="radio" name="rule" value="gt"> On an edge counts as outside (<code>w &gt; 0</code>)</label>
+          <label><input type="radio" name="rule" value="tie"> The tie rule: the triangle to the right of the edge keeps it</label>
+        </fieldset>
+        <p class="status" id="seam-status" aria-live="polite"></p>
+        <div id="seam-result" class="result" tabindex="-1"></div>
+      </div>
+    </section>
+
+    <section aria-labelledby="warp-title" id="warp">
+      <h2 id="warp-title">2. Drag a corner, count the warps</h2>
+      <p>The course's GPU works out pixel colours, or <strong>shades</strong> them, a 4 by 2 block at a time. Each block is one <strong>warp</strong> of 8 lanes, one lane per pixel, all running the same instructions. Real GPUs use wider warps, 32 or 64 lanes. A lane whose pixel the triangle misses does no work, but the warp still carries it. The faint lines mark the blocks.</p>
+      <canvas id="warp-canvas" class="grid" tabindex="0" role="application" aria-label="A triangle on a 32 by 24 pixel grid. After your guess, pick a corner and use the arrow keys to move it." aria-describedby="warp-status warp-keys"></canvas>
+      <ul class="key" aria-label="Key">
+        <li><span class="sw blue"></span>a pixel the triangle covers: its lane does work</li>
+        <li><span class="sw wait"></span>a lane that waits</li>
+        <li><span class="sw box"></span>one warp, a 4 by 2 block</li>
+      </ul>
+      <p class="status" id="warp-status" aria-live="polite"></p>
+      <form id="warp-predict" class="predict">
+        <fieldset>
+          <legend>The big triangle keeps most of its lanes busy. A thin sliver, one pixel wide, crosses the grid. How busy will its lanes be?</legend>
+          <label><input type="radio" name="guess" value="same"> About as busy as the big triangle's</label>
+          <label><input type="radio" name="guess" value="less"> Much less busy</label>
+          <label><input type="radio" name="guess" value="more"> Busier</label>
+        </fieldset>
+        <button type="submit" id="warp-commit">Lock in and show the sliver</button>
+        <p class="hint" id="warp-hint" aria-live="polite"></p>
+      </form>
+      <div id="warp-result" class="result" tabindex="-1"></div>
+      <div id="warp-play" hidden="">
+        <div class="buttons" role="group" aria-label="Corner to move with the arrow keys">
+          <button type="button" class="corner" data-k="0" aria-pressed="true">Corner A</button>
+          <button type="button" class="corner" data-k="1" aria-pressed="false">Corner B</button>
+          <button type="button" class="corner" data-k="2" aria-pressed="false">Corner C</button>
+        </div>
+        <p class="note" id="warp-keys">Drag a corner, or pick one with the buttons and press an arrow key. Each press moves it 1/16 of a pixel, the grid the course snaps corners to. Hold Shift to move a whole pixel.</p>
+        <div class="buttons" role="group" aria-label="Try a shape">
+          <button type="button" data-shape="big">A big triangle</button>
+          <button type="button" data-shape="sliver">A thin sliver</button>
+          <button type="button" data-shape="tiny">A tiny triangle</button>
+        </div>
+        <p class="note" id="warp-coords"></p>
+      </div>
+    </section>
+
+    <section aria-labelledby="stage3d-title" id="stage3d-section">
+      <h2 id="stage3d-title">3. One warp, eight memory banks</h2>
+      <p>A <strong>warp</strong> is a group of 8 GPU pixel workers, called lanes, running the same instruction together — explored in Lesson 6. When that instruction reads memory, all 8 reads go out at once. Memory is split into 8 <strong>banks</strong>, and each bank hands out one word per round. Pick a reading pattern and count the rounds the whole warp waits. Drag the picture to turn it.</p>
+      <div id="stage3d"></div>
+    </section>
+  </details>
+
+  <section aria-labelledby="build-title" id="build">
+    <h2 id="build-title">What you build</h2>
+    <p>Over ten units you write a GPU in JavaScript for Node. It takes a scene of triangles and makes a picture: it moves the corners into place on the screen, decides exactly which pixels each triangle covers, blends colours across it, keeps the nearest surface in front, and runs shaders, small programs that decide each pixel's colour, eight pixels at a time. Then you trace SIMT warp divergence and 32-bank shared-memory conflicts cycle by cycle, count the memory it reads and writes, and make those numbers smaller.</p>
+    <ul class="toolkit">
+      <li><b>A rasterizer,</b> the code that decides which pixels each triangle covers: edge functions, the tie rule from the exercise above, and corners snapped to a grid of 1/16 pixel.</li>
+      <li><b>A 3D pipeline.</b> A camera, the clipping of triangles that reach behind it, colours that stay even across a surface seen at an angle, a depth buffer that keeps the nearest surface in front, and textures, images painted onto surfaces.</li>
+      <li><b>A shader core.</b> An assembler that turns a small shader language into instructions, warps of eight pixels that share each instruction with an active mask across branches, plus a local 32-lane warp and shared-memory bank workbench (<code>bench/warp-banks.html</code>) showing how stride padding removes bank conflicts.</li>
+      <li><b>Memory you can count.</b> Memory moves in 32-byte pieces called transactions, so you count them. Then you add a texture cache, a small store of recently read texture bytes, a texture layout whose cache misses stay low however a textured floor is turned, and a renderer that draws the picture one 16 by 16 square, or tile, at a time.</li>
+    </ul>
+    <p>From unit 4 on, a local page draws the same scenes with your browser's GPU through WebGL, the browser's interface to it, and shows where your picture differs. The last unit, the capstone, is a scene no lesson shows, under a budget for shading and for memory.</p>
+  </section>
+
+  <section aria-labelledby="start-title" id="start">
+    <h2 id="start-title">Start the course</h2>
+    <p>You need Node.js 22 or newer and to write JavaScript comfortably: functions, loops and typed arrays. No graphics background is needed. On a computer, clone the public repository, make your own project folder and open lesson 1 in your terminal:</p>
+<pre><code>git clone https://github.com/itsHabib/free-to-learn.git
+cd free-to-learn
+git switch --detach eddb03d042089bb317728773b6702850c8a1d399
+cd courses/tiny-gpu
+node lab.mjs start project
+node lab.mjs lesson 1</code></pre>
+    <p><a href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tiny-gpu/README.md" rel="noreferrer noopener" title="Opens online">Open the project on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a> · <a href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/tiny-gpu/lessons/01.md" rel="noreferrer noopener" title="Opens online">Read lesson 1 <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></p>
+  </section>
+
+  <section class="ns-guide-questions" aria-labelledby="tgpu-guide-heading">
+    <h2 id="tgpu-guide-heading">Engineering guide questions</h2>
+    <p class="ns-guide-intro">Answer each one in your own words before you open it. Every term was introduced earlier on this page.</p>
+    <ol class="ns-guide-list">
+      <li>
+        <details class="ns-guide-item">
+          <summary class="ns-guide-q">When lanes 0 to 3 take branch A and lanes 4 to 7 take branch B, why does the warp pay for both branches, and what does <code>activeMask</code> record?</summary>
+          <div class="ns-guide-a"><p>A warp has one conductor, so it can issue only one instruction stream at a time. It runs branch A with the mask set to the lanes that chose A, then flips the mask and runs branch B. The mask records which lanes may write results; masked lanes still occupy the step, so the warp pays the length of A plus the length of B.</p></div>
+        </details>
+      </li>
+      <li>
+        <details class="ns-guide-item">
+          <summary class="ns-guide-q">When a 32-lane warp reads down one column of a 32-wide shared tile, why do those addresses queue at the same memory bank, and how does a <code>+1</code> padding column fix it?</summary>
+          <div class="ns-guide-a"><p>Items wrap around the 32 banks, so with a row width of 32 every item in one column sits behind the same bank, and that bank hands out one item per trip. Padding each row to 33 items shifts each row by one bank, the column's 32 items land behind 32 different banks, and the warp is served in a single trip.</p></div>
+        </details>
+      </li>
+      <li>
+        <details class="ns-guide-item">
+          <summary class="ns-guide-q">For the worked edge <code>w = 8·x − 8·y</code> (with <code>x</code> right and <code>y</code> up), how does <code>w</code> change when a rasterizer steps one pixel right versus one pixel down, and why does stepping diagonally from one pixel centre to the next along that boundary keep <code>w = 0</code>?</summary>
+          <div class="ns-guide-a"><p>Because the half-space edge function is linear in <code>x</code> and <code>y</code>, stepping one pixel right adds <code>+8</code> to <code>w</code>, stepping one pixel down subtracts 1 from <code>y</code> and also adds <code>+8</code> (moving deeper into the lower-right interior), and stepping one pixel up subtracts 8. Hardware evaluates <code>w</code> once at a tile corner and advances across pixels with single integer additions; moving one pixel right and one pixel up together adds <code>+8 − 8 = 0</code>, keeping every diagonal centre pinned at <code>w = 0</code>.</p></div>
+        </details>
+      </li>
+      <li>
+        <details class="ns-guide-item">
+          <summary class="ns-guide-q">Why compare your software GPU against the browser's hardware GPU as an oracle instead of judging the picture by eye?</summary>
+          <div class="ns-guide-a"><p>A single cracked or double-drawn seam pixel, or one pixel off at a clipped corner, is invisible to the eye in a full frame. Rendering the same scene on the hardware GPU and diffing pixel by pixel turns every fill-rule or snapping mistake into a counted difference you can find, fix and lock with a test.</p></div>
+        </details>
+      </li>
+    </ol>
+  </section>
+
+  <footer><p>The course and this page are original to Free to Learn. The exercises run with <code>bench/raster.mjs</code>, copied from lesson 1, where learners write the code that turns a triangle into pixels.</p></footer>
+</main>
+<script defer="" src="courses/tiny-gpu/bench/bench.js"></script>
+<script defer="" src="courses/tiny-gpu/bench/studio.js"></script>
+  
+
+
+<section class="shelf-files" id="included-files" tabindex="-1" aria-label="Included files">
+    <h2>Files for this course</h2>
+    <ul><li><a href="courses/tiny-gpu/agent-track.zip" download="">agent-track.zip</a></li><li><a href="courses/tiny-gpu/tiny-gpu-colab.ipynb" download="">tiny-gpu-colab.ipynb</a></li></ul>
+    </section><div class="shelf-end"><a href="index.html#tiny-gpu">← Course library</a><a href="../index.html">School home</a></div></body></html>

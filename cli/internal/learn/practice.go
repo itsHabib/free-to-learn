@@ -61,7 +61,7 @@ func Practice(pack *catalog.Pack, number int, answer string, assisted bool) (*Pr
 	cmd := "ftl practice " + pack.Slug + " --question "
 	v := &PracticeView{
 		Slug: pack.Slug, Question: number, Total: len(pack.Practice), ID: q.ID,
-		Reading: strings.Join([]string{pack.Title, q.Section}, " · "),
+		Reading: fmt.Sprintf("%s · Chapter %d · %s", pack.URL, q.Chapter, q.Section),
 		Context: pack.Summary, Prompt: q.Prompt, Options: q.Options,
 		NextCommand: fmt.Sprintf("%s%d --answer LETTER", cmd, number),
 	}

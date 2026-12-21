@@ -220,9 +220,7 @@ func buildRightPaneRows(sel catalog.Pack, selProg *progress.CourseProgress, tick
 		ansi.Pill("✓ TAMPER SHIELD INTACT", colDark, colEmerald),
 		ansi.Color(colMuted), shaShort, ansi.Reset,
 	))
-	if len(sel.Practice) > 0 {
-		rows = append(rows, ansi.Color(colEmerald)+"  ftl practice "+sel.Slug+ansi.Reset)
-	} else if _, hasPlay := play.CanonicalPlaygroundSlug(sel.Slug); hasPlay {
+	if _, hasPlay := play.CanonicalPlaygroundSlug(sel.Slug); hasPlay {
 		rows = append(rows, fmt.Sprintf("  %sRun:%s ftl play %s  %s·%s  ftl watch %s",
 			ansi.Color(colMuted), ansi.Color(colEmerald), sel.Slug, ansi.Color(colMuted), ansi.Color(colCyan), sel.Slug)+ansi.Reset)
 	} else {

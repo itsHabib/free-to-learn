@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Where can the trail note fit?</title>
+  <style>
+:root { --forest: #143d32; --page: #fbf4df; --sun: #ffc866; }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--page); background: var(--forest); font: 1rem/1.5 system-ui, sans-serif; }
+main { max-width: 64rem; padding: clamp(1rem, 3vw, 2rem); margin: auto; }
+header { display: flex; gap: 2rem; justify-content: space-between; align-items: center; margin-bottom: 1.55rem; }
+h1, h2, p { margin: 0; }
+h1 { font: bold clamp(2.5rem, 5vw, 4rem)/.97 Georgia, serif; letter-spacing: -.05em; }
+header p { max-width: 25rem; font-size: 1.08rem; }
+header strong, footer b { color: var(--sun); }
+.map { width: 100%; aspect-ratio: 8/5; min-height: 18.5rem; position: relative; background: #ccd69a; overflow: clip; }
+img { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+.compass { position: absolute; width: 10%; top: 10.13%; left: 6.75%; transform: translate(-50%, -50%); }
+button, select { font: inherit; font-weight: 650; cursor: pointer; }
+.pin {
+  width: 2.875rem; height: 2.875rem; padding: 0; display: grid; place-items: center; position: absolute;
+  margin: 0; transform: translate(-50%, -50%); font-size: 1.18rem; line-height: 1;
+  border: 3px solid var(--page); border-radius: 50%; color: var(--page); background: #153e35;
+  box-shadow: 0 0 0 2px #16392c, 0 4px 8px #08251961;
+}
+.pin[aria-pressed="true"] { background: #ad3317; box-shadow: 0 0 0 3px #ad3317, 0 4px 8px #08251961; }
+.pin:hover, .pin:focus-visible { color: var(--forest); background: var(--sun); z-index: 2; }
+#note {
+  pointer-events: none; width: min(18.5rem, calc(100% - 20px)); color: #193e32; background: #fffaed;
+  padding: 1.2rem 1.3rem; box-shadow: 0 4px 13px #132b2354; line-height: 1.48;
+}
+.map #note { position: absolute; }
+#note h2 { font: bold 1.26rem/1.2 Georgia, serif; margin-bottom: .36rem; }
+.map #note::after {
+  content: ""; position: absolute; left: var(--pointer); transform: translateX(-50%);
+  border: 10px solid transparent; border-bottom: 0; border-top-color: #fffaed; top: 100%;
+}
+.map #note[data-side="below"]::after { top: auto; bottom: 100%; transform: translateX(-50%) rotate(180deg); }
+#shelf #note { margin: .85rem auto 0; }
+.tools { display: flex; align-items: center; gap: .8rem; margin-top: 1.2rem; flex-wrap: wrap; }
+select { border: 1px solid #c1d3bf; border-radius: 0; background: var(--page); color: var(--forest); min-height: 2.95rem; padding: .45rem .68rem; }
+.check { display: flex; align-items: center; gap: .55rem; margin-left: .8rem; min-height: 2.75rem; cursor: pointer; }
+input { width: 1.3rem; height: 1.3rem; margin: 0; accent-color: var(--sun); cursor: pointer; }
+[data-fix] { background: var(--sun); color: #11372b; border: 0; margin-left: auto; padding: .72rem 1.15rem; min-width: 13rem; }
+[data-fix]:hover { background: var(--page); }
+:focus-visible { outline: 3px solid #ffdc68; outline-offset: 4px; }
+.pin:focus-visible { outline-color: #171923; }
+section, footer { border-top: 1px solid #7d9b86; padding-top: 1.25rem; margin-top: 1.25rem; }
+section { display: grid; grid-template-columns: 1fr 1.22fr; gap: 2.25rem; }
+[role=status] { font: bold 1.48rem/1.25 Georgia, serif; color: var(--sun); }
+footer { max-width: 65ch; color: #e2ebda; }
+@media (max-width: 47rem) {
+  header { display: block; margin-bottom: 1rem; }
+  h1 { font-size: clamp(2.15rem, 7.5vw, 3rem); }
+  h1 br { display: none; }
+  header p { font-size: 1rem; margin-top: .75rem; }
+  .tools { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .9rem; }
+  .check { margin: 0; }
+  [data-fix] { min-width: 0; margin: 0; padding-inline: .55rem; }
+  select { width: 100%; }
+  section { display: block; }
+  [role=status] { font-size: 1.3rem; margin-bottom: .6rem; }
+}
+@media (max-width: 40rem) {
+  #note { width: min(13.25rem, calc(100% - 20px)); padding: .625rem .8rem; line-height: 1.3; }
+  #note h2 { font-size: 1.08rem; margin-bottom: .25rem; }
+}
+@media (max-width: 23rem) {
+  .tools { grid-template-columns: 1fr; gap: .45rem; }
+}
+@media (forced-colors: active) {
+  .pin[aria-pressed=true] { outline: 3px solid; }
+}
+
+</style>
+
+
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Where can the<br> trail note fit?</h1>
+      <p>A walker opens a note on the ridge map. The edge cuts off part of the message. <strong>Try stop 2.</strong> Would the note fit above that pin?</p>
+    </header>
+    <div class="map" data-scene>
+      <img src="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xmlns%3Axlink%3D%22http%3A%2F%2Fwww.w3.org%2F1999%2Fxlink%22%20viewBox%3D%220%200%201200%20750%22%20width%3D%221200%22%20height%3D%22750%22%20preserveAspectRatio%3D%22none%22%3E%0A%20%20%3Ctitle%3EIllustrated%20trail%20from%20the%20red%20cabin%20to%20the%20north%20lookout%3C%2Ftitle%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3Cfilter%20id%3D%22fibres%22%3E%0A%20%20%20%20%20%20%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.51%22%20numOctaves%3D%222%22%20stitchTiles%3D%22stitch%22%2F%3E%0A%20%20%20%20%20%20%3CfeColorMatrix%20type%3D%22saturate%22%20values%3D%220%22%2F%3E%0A%20%20%20%20%3C%2Ffilter%3E%0A%20%20%20%20%3Cpattern%20id%3D%22screen%22%20width%3D%226%22%20height%3D%226%22%20patternUnits%3D%22userSpaceOnUse%22%20patternTransform%3D%22rotate(30)%22%3E%0A%20%20%20%20%20%20%3Ccircle%20cx%3D%221.5%22%20cy%3D%221.5%22%20r%3D%221.5%22%20fill%3D%22%23254c37%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%20%20%3Cpattern%20id%3D%22slope%22%20width%3D%228%22%20height%3D%228%22%20patternUnits%3D%22userSpaceOnUse%22%20patternTransform%3D%22rotate(30)%22%3E%0A%20%20%20%20%20%20%3Cpath%20stroke%3D%22%23466743%22%20stroke-width%3D%221.6%22%20d%3D%22M1%200V8%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%20%20%3Cpattern%20id%3D%22grid%22%20width%3D%22150%22%20height%3D%22150%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M0%20150V0H150%22%20stroke%3D%22%23347260%22%20stroke-width%3D%221.8%22%20fill%3D%22none%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%20%20%3Cg%20id%3D%22fir%22%3E%0A%20%20%20%20%20%20%3Cpath%20fill%3D%22%23294938%22%20opacity%3D%22.45%22%20d%3D%22M0%200L51-11%2057-6%201%204Z%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M0-79L-11-52-5-54-17-32-10-35-23-10-4-14-2%202H2L4-14%2019-10%2010-32%2015-30%206-49%2010-49Z%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20fill%3D%22%23eee581%22%20d%3D%22M-1-71L-8-56-5-57-13-36-7-37-18-16-5-21Z%22%20opacity%3D%22.57%22%2F%3E%0A%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3Cg%20id%3D%22wood%22%3E%0A%20%20%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23fir%22%20transform%3D%22translate(58%20-29)%20scale(1.11)%22%2F%3E%0A%20%20%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23fir%22%20transform%3D%22translate(17%20-11)%20scale(.79)%22%2F%3E%0A%20%20%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23fir%22%20transform%3D%22translate(94%20-10)%20scale(.67)%22%2F%3E%0A%20%20%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23fir%22%20transform%3D%22translate(39%208)%20scale(.66)%22%2F%3E%0A%20%20%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23fir%22%20transform%3D%22translate(72%2021)%20scale(.93)%22%2F%3E%0A%20%20%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23fir%22%20transform%3D%22translate(10%2032)%20scale(.83)%22%2F%3E%0A%20%20%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23fir%22%20transform%3D%22translate(104%2027)%20scale(.63)%22%2F%3E%0A%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3Cg%20id%3D%22peak%22%3E%0A%20%20%20%20%20%20%3Cpath%20fill%3D%22%23fcf5d6%22%20stroke%3D%22%23345745%22%20stroke-width%3D%223.5%22%20stroke-linejoin%3D%22round%22%20d%3D%22M-195%20158L-130%20107-114%2081-91%2074-55%2018-40%2024-22%200%200-2%2018%2029%2044%2046%2089%2095%20114%2093%20126%20117%20178%20157%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20fill%3D%22%23b8c58d%22%20d%3D%22M-194%20159L-131%20110-111%2079-90%2080-68%2053-53%2077-18%2042-13%2083%2018%2049%2049%2076%2071%2083%2087%2096%20116%2095%20136%20126%20176%20158Z%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20fill%3D%22%2372916b%22%20d%3D%22M0%200L22%2067%209%2071%2060%20147%2074%20158%20177%20157%20124%20116%20112%2094%2090%2099%2042%2045%2016%2028Z%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20fill%3D%22%23fcf5d6%22%20d%3D%22M-19%206L-56%2040-81%20101-52%2065-49%2082-10%2038-13%2065%200%2052%201%2080%205%2052%2042%2086%2015%2036%2017%2059%202%2014-8%208Z%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20fill%3D%22%23345745%22%20d%3D%22M-18%2013L-50%2053-40%2045-84%20126-54%2084-62%20120-40%2064-32%2062ZM2%2014L25%2049%2051%20117%2077%20162%2047%20132ZM52%2064L84%2095%20127%20146%2079%20113ZM-2%2078L-31%20133-38%20157-1%20120-8%20120Z%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20fill%3D%22url(%23slope)%22%20d%3D%22M-180%20162L-109%2084-85%2083-36%2048-96%20157ZM28%2073L72%20116%2098%20113%20147%20160%2040%20158Z%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23335b48%22%20stroke-width%3D%223%22%20d%3D%22M-136%20145L-102%20106M-108%20131L-84%2098M-37%20141L-11%2097M21%20132L7%20101M109%20137L133%20158M-4%20141L10%20119%22%2F%3E%0A%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3Cg%20id%3D%22lines%22%20fill%3D%22none%22%20stroke%3D%22%23668251%22%20stroke-width%3D%222.4%22%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M-214%20113Q-168%2046-99%2062T25%2046Q107-2%20231%2027%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M-223%20102Q-168%2027-115%2040T30%2024Q133-22%20244%208%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M-211%2077Q-176%2011-103%2020T35%201Q140-37%20259-10%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M-192%2017Q-165-4-100-2T44-21Q118-54%20237-34%22%2F%3E%0A%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3Cg%20id%3D%22clump%22%20fill%3D%22none%22%20stroke%3D%22%23607546%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M0%200l-4-9M7%200l4-11M22%205l3-6M-12%2015l-6-5%22%2F%3E%0A%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3Cg%20id%3D%22rock%22%3E%0A%20%20%20%20%20%20%3Cpath%20fill%3D%22%23436b55%22%20d%3D%22M0%200l5-17%2017-8%2012%207%206%2017-13%204Z%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20fill%3D%22%23f0e3ba%22%20d%3D%22M2-2l4-14%2016-6%205%2012-12-3-4%2011Z%22%2F%3E%0A%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3Cpath%20id%3D%22trail%22%20d%3D%22M107%20750Q82%20681%20132%20585C187%20544%20299%20560%20334%20500S269%20473%20247%20438%20271%20385%20319%20376%20373%20335%20331%20315%20258%20287%20276%20251%20401%20200%20408%20120C432%2066%20556%2041%20560%20109S449%20228%20534%20253%20763%20236%20759%20275%20587%20333%20620%20372%20722%20346%20770%20401%20696%20433%20696%20480C710%20538%20827%20604%20892%20539S862%20441%20888%20389%201061%20374%201039%20324%20914%20318%20944%20257%201022%20254%201068%20184Q1076%20158%201130%20150%22%2F%3E%0A%20%20%3C%2Fdefs%3E%0A%0A%20%20%3C!--%20The%20ground%20changes%20from%20dry%20grass%20to%20dark%20woods.%20--%3E%0A%20%20%3Cpath%20fill%3D%22%23e8e3b1%22%20d%3D%22M0%200H1200V750H0Z%22%2F%3E%0A%20%20%3Cpath%20fill%3D%22%23ccd69a%22%20d%3D%22M0%2070Q174%2033%20272%2085T451%2034L692%200H0M1200%20175Q1045%2078%20963%20178T786%20306Q710%20316%20782%20356T897%20465Q953%20448%20967%20400T1200%20349M0%20430Q177%20395%20207%20446T410%20472Q489%20504%20466%20581T569%20750H0Z%22%2F%3E%0A%20%20%3Cpath%20fill%3D%22%2390af7b%22%20d%3D%22M0%2090Q99%2026%20162%20110T276%20160Q157%20239%20243%20333T133%20430Q15%20413%200%20468ZM663%20750Q635%20606%20746%20632Q803%20655%20933%20536T1200%20487V750ZM530%20278Q570%20188%20583%20154T675%20172Q639%20211%20756%20250T683%20323Q558%20326%20530%20278Z%22%2F%3E%0A%20%20%3Cpath%20fill%3D%22%23608b67%22%20d%3D%22M0%20307Q58%20289%2067%20334T161%20404Q164%20480%2082%20530T0%20520ZM830%20750Q819%20633%20939%20613T1098%20497%201200%20486V750Z%22%2F%3E%0A%20%20%3Cpath%20fill%3D%22url(%23screen)%22%20opacity%3D%22.42%22%20d%3D%22M0%20110Q159%2056%20119%20171T190%20347%200%20439ZM0%20750V551L172%20608Q221%20704%20456%20566T720%20699V750ZM826%20750Q884%20564%201012%20519T1200%20408V750Z%22%2F%3E%0A%20%20%3Cg%20opacity%3D%22.62%22%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23lines%22%20transform%3D%22translate(72%20159)%20rotate(-62)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23lines%22%20transform%3D%22translate(337%20634)%20rotate(-13)%20scale(1.17)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23lines%22%20transform%3D%22translate(495%20749)%20rotate(13)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23lines%22%20transform%3D%22translate(1078%20420)%20rotate(-34)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23lines%22%20transform%3D%22translate(902%20529)%20rotate(157)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23lines%22%20transform%3D%22translate(1187%20188)%20rotate(111)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23lines%22%20transform%3D%22translate(652%20189)%20rotate(19)%20scale(.81)%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%20%20%3Cg%20fill%3D%22%2331634f%22%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(2%20215)%20scale(1.08)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(63%20290)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(-21%20335)%20scale(1.1)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(142%20318)%20scale(.72)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(1039%20672)%20scale(1.32)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(934%20710)%20scale(1.12)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(834%20770)%20scale(.87)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(1012%20738)%20scale(.82)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(1133%20542)%20scale(.9)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(1111%20755)%20scale(1.16)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(615%20238)%20scale(.8)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(1075%20321)%20scale(.8)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(18%20688)%20scale(.69)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23fir%22%20transform%3D%22translate(427%20581)%20scale(.9)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23fir%22%20transform%3D%22translate(467%20575)%20scale(.65)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23fir%22%20transform%3D%22translate(810%20488)%20scale(.68)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23fir%22%20transform%3D%22translate(849%20493)%20scale(.91)%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%0A%20%20%3C!--%20Tapered%20ridgelines%20and%20a%20pass%20leave%20the%20switchbacks%20exposed.%20--%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23peak%22%20transform%3D%22translate(671%2022)%20scale(.77%20.74)%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23peak%22%20transform%3D%22translate(879%2038)%20scale(1.04%201.04)%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23peak%22%20transform%3D%22translate(758%2064)%20scale(.86%20.83)%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23peak%22%20transform%3D%22translate(251%2036)%20scale(.68%20.65)%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23peak%22%20transform%3D%22translate(437%20290)%20scale(.78%20.87)%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23peak%22%20transform%3D%22translate(538%20346)%20scale(.53%20.59)%22%2F%3E%0A%20%20%3Cg%20fill%3D%22%23244c3d%22%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(388%20471)%20scale(.81)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23fir%22%20transform%3D%22translate(498%20482)%20scale(.84)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(764%20256)%20scale(.95)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23fir%22%20transform%3D%22translate(873%20244)%20scale(.75)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23fir%22%20transform%3D%22translate(916%20260)%20scale(.91)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(108%20438)%20scale(1.02)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(175%20733)%20scale(.95)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(601%20716)%20scale(.86)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23fir%22%20transform%3D%22translate(596%20665)%20scale(1.16)%22%2F%3E%0A%20%20%20%20%3Cuse%20xlink%3Ahref%3D%22%23wood%22%20transform%3D%22translate(753%20681)%20scale(.6)%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23clump%22%20x%3D%22577%22%20y%3D%22535%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23clump%22%20x%3D%22368%22%20y%3D%22661%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23clump%22%20x%3D%221062%22%20y%3D%22488%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23clump%22%20x%3D%22488%22%20y%3D%22119%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23clump%22%20x%3D%22202%22%20y%3D%22188%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23clump%22%20x%3D%22861%22%20y%3D%22355%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23clump%22%20x%3D%22696%22%20y%3D%22601%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23rock%22%20x%3D%22488%22%20y%3D%22636%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23rock%22%20transform%3D%22translate(525%20643)%20scale(.59)%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23rock%22%20x%3D%22572%22%20y%3D%22332%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23rock%22%20transform%3D%22translate(549%20336)%20scale(.68)%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23rock%22%20x%3D%221095%22%20y%3D%22431%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23rock%22%20x%3D%22357%22%20y%3D%22252%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23rock%22%20transform%3D%22translate(355%20256)%20scale(-.54%20.54)%22%2F%3E%0A%20%20%3Cpath%20fill%3D%22url(%23grid)%22%20opacity%3D%22.25%22%20d%3D%22M0%200H1200V750H0Z%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23trail%22%20fill%3D%22none%22%20stroke%3D%22%23fff4d8%22%20stroke-width%3D%2221%22%2F%3E%0A%20%20%3Cuse%20xlink%3Ahref%3D%22%23trail%22%20fill%3D%22none%22%20stroke%3D%22%23cf4b2c%22%20stroke-width%3D%229%22%20stroke-linecap%3D%22round%22%20stroke-dasharray%3D%2215%2013%22%2F%3E%0A%20%20%3Cpath%20fill%3D%22%23234836%22%20d%3D%22M592%20497l35%203-8-14%2014-7-27-13%208%2015ZM288%20462l-19-22%2031%207-15%204ZM963%20285l20%205-13-20-2%2013Z%22%2F%3E%0A%0A%20%20%3C!--%20The%20red%20cabin%20and%20timber%20lookout%20are%20the%20ends%20of%20the%20route.%20--%3E%0A%20%20%3Cg%20transform%3D%22translate(198%20596)%22%20stroke%3D%22%23294938%22%20stroke-width%3D%224%22%20stroke-linejoin%3D%22round%22%3E%0A%20%20%20%20%3Cpath%20fill%3D%22%23305844%22%20opacity%3D%22.61%22%20stroke%3D%22none%22%20d%3D%22M-8%2036l167-1%2032%2017-139%2015Z%22%2F%3E%0A%20%20%20%20%3Cpath%20fill%3D%22%23fff4ce%22%20d%3D%22M0%2036V-7l38-37L78-9V41Z%22%2F%3E%0A%20%20%20%20%3Cpath%20fill%3D%22%23ad9252%22%20d%3D%22M78%2041V-9l51-2v42Z%22%2F%3E%0A%20%20%20%20%3Cpath%20fill%3D%22%23c24426%22%20d%3D%22M-8%200L33-53l67-4%2042%2046-60%208-45-38L-4%204Z%22%2F%3E%0A%20%20%20%20%3Cpath%20fill%3D%22%23fff4ce%22%20d%3D%22M109-44V-68H93v11Z%22%2F%3E%0A%20%20%20%20%3Cpath%20fill%3D%22%23294938%22%20d%3D%22M29%2039V5H48V40ZM93%202v15h14V0Z%22%2F%3E%0A%20%20%20%20%3Ccircle%20fill%3D%22%23294938%22%20cx%3D%2237%22%20cy%3D%22-15%22%20r%3D%225%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%20%20%3Cg%20transform%3D%22translate(1127%2095)%22%20stroke%3D%22%23244839%22%20stroke-width%3D%226%22%20stroke-linejoin%3D%22round%22%3E%0A%20%20%20%20%3Cpath%20fill%3D%22none%22%20d%3D%22M-22%200l-12%2055M20%200l14%2055M-29%2011L32%2046M30%2010L-31%2047%22%2F%3E%0A%20%20%20%20%3Cpath%20fill%3D%22%23ffe5ad%22%20d%3D%22M-29-28h58V7H-29Z%22%2F%3E%0A%20%20%20%20%3Cpath%20fill%3D%22%23d34e2e%22%20d%3D%22M-45-28L0-62l45%2034Z%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M-44%207H44M-18-13h12M6-13h12%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%20%20%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M0%200H1200V750H0Z%22%20filter%3D%22url(%23fibres)%22%20opacity%3D%22.29%22%20style%3D%22mix-blend-mode%3Amultiply%22%2F%3E%0A%3C%2Fsvg%3E%0A" alt="A winding path leads from a red cabin at the lower left, past rocky peaks, to a lookout tower at the upper right.">
+      <svg class="compass" viewBox="-60 -60 120 120" aria-hidden="true">
+    <circle fill="#fcf5d6" stroke="#234536" stroke-width="3" r="53"/>
+    <path fill="#243e32" d="M0-42L15 24 0 15-15 24Z"/>
+    <path fill="#d74621" d="M0-42V14L-15 24Z"/>
+    <path fill="none" stroke="#243e32" stroke-width="3" d="M-38 0H-25M25 0H38M0 26V40"/>
+      </svg>
+      <button class="pin" aria-label="Stop 1, Red cabin" style="left:11%; top:78%">1</button>
+      <button class="pin" aria-label="Stop 2, High pass" style="left:34%; top:16%">2</button>
+      <button class="pin" aria-label="Stop 3, Pine bend" style="left:66%; top:75.6%">3</button>
+      <button class="pin" aria-label="Stop 4, North lookout" style="left:90%; top:19.5%">4</button>
+      <aside id="note" aria-label="Trail note" aria-live="polite" aria-atomic="true">
+        <h2></h2>
+        <p></p>
+      </aside>
+    </div>
+    <div id="shelf"></div>
+    <div class="tools">
+      <label for="stop">Trail stop</label>
+      <select id="stop">
+        <option>1 · Red cabin</option>
+        <option>2 · High pass</option>
+        <option>3 · Pine bend</option>
+        <option selected>4 · North lookout</option>
+      </select>
+      <label class="check"><input type="checkbox"> Longer note</label>
+      <button data-fix>Fit the note</button>
+    </div>
+    <section aria-label="Placement">
+      <p role="status"></p>
+      <p id="reason"></p>
+    </section>
+    <footer>Follow the triangle as the box slides sideways. Does it stay over the pin? Try <b>Longer note</b> and see when the map runs out of space.</footer>
+  </main>
+<script>
+// rule.js
+"use strict";
+
+// Pin coordinates, map bounds and note size all use the same CSS pixels.
+function placeNote(map, pin, note, fit, others = []) {
+  const inset = 10;
+  const gap = pin.radius + 12;
+  const above = pin.y - gap - note.height;
+  const below = pin.y + gap;
+  const centered = pin.x - note.width / 2;
+  const leftLimit = map.width - inset - note.width;
+  let side = "above";
+  let x = centered;
+  if (fit) {
+    if (leftLimit < inset) return { side: "outside" };
+    if (above < inset && below + note.height > map.height - inset) return { side: "outside" };
+    if (above < inset) side = "below";
+    x = Math.max(inset, Math.min(centered, leftLimit));
+  }
+  const y = side === "above" ? above : below;
+  // Other stops must remain available even when the note itself fits.
+  const overlaps = other =>
+    other.x + other.radius > x && other.x - other.radius < x + note.width &&
+    other.y + other.radius > y && other.y - other.radius < y + note.height;
+  if (fit && others.some(overlaps)) return { side: "outside" };
+  return { side, x, y, pointer: pin.x - x };
+}
+
+</script>
+<script>
+// app.js
+"use strict";
+
+const notes = [
+  ["Red cabin", "Look for the red roof among the firs.", "The trail starts beside the cabin door and bends around the first grove."],
+  ["High pass", "Two peaks frame the path here.", "Look back toward the red cabin. Its roof is the last spot of red before the trees."],
+  ["Pine bend", "The trail curves around a pair of pines.", "From here you can pick out the wooden legs of the lookout across the meadow."],
+  ["North lookout", "The last bend leads up to the timber tower.", "From the top, trace the path back through the pass to the cabin."],
+];
+const map = document.querySelector(".map");
+const pins = [...map.querySelectorAll(".pin")];
+const note = document.querySelector("#note");
+const stopList = document.querySelector("#stop");
+const longer = document.querySelector("input");
+const toggle = document.querySelector("[data-fix]");
+let fit = false;
+
+function describe(pos, bounds, box) {
+  if (pos.side === "outside") return "The full note sits under the map.";
+  const losses = [
+    [-pos.y, "top"], [-pos.x, "left"],
+    [pos.x + box.width - bounds.width, "right"],
+    [pos.y + box.height - bounds.height, "bottom"],
+  ];
+  const hidden = losses.filter(([amount]) => amount > 0.1)
+    .map(([amount, edge]) => Math.ceil(amount) + " px at the " + edge);
+  if (hidden.length) return "The map hides " + hidden.join(" and ") + ".";
+  return "The full note fits " + pos.side + " the pin.";
+}
+
+function position() {
+  const bounds = map.getBoundingClientRect();
+  const centers = pins.map(button => {
+    const marker = button.getBoundingClientRect();
+    return {
+      x: marker.left + marker.width / 2 - bounds.left,
+      y: marker.top + marker.height / 2 - bounds.top,
+      radius: marker.height / 2,
+    };
+  });
+  const [pin] = centers.splice(stopList.selectedIndex, 1);
+  const box = note.getBoundingClientRect();
+  const pos = placeNote(bounds, pin, box, fit, centers);
+  const outside = pos.side === "outside";
+  const parent = outside ? document.querySelector("#shelf") : map;
+  if (note.parentNode !== parent) parent.append(note);
+  note.dataset.side = pos.side;
+  if (!outside) {
+    note.style.left = pos.x + "px";
+    note.style.top = pos.y + "px";
+    note.style.setProperty("--pointer", pos.pointer + "px");
+  }
+  document.querySelector("[role=status]").textContent = describe(pos, bounds, box);
+  document.querySelector("#reason").textContent = !fit
+    ? "Each note opens above its pin with the box centered on it. The map trims anything that reaches past an edge."
+    : outside
+      ? "On the map this note would run past an edge or cover another pin. Moving it below leaves all four stops in view."
+      : "Measure the space above the pin first. Open below if needed, then slide the box away from the edge. The triangle keeps the pin’s horizontal position.";
+}
+
+function selectStop(index) {
+  stopList.selectedIndex = index;
+  pins.forEach((pin, i) => pin.setAttribute("aria-pressed", i === index));
+  const [title, short, extra] = notes[index];
+  note.querySelector("h2").textContent = title;
+  note.querySelector("p").textContent = short + (longer.checked ? " " + extra : "");
+  position();
+}
+
+pins.forEach((pin, i) => pin.addEventListener("click", () => selectStop(i)));
+stopList.addEventListener("change", () => selectStop(stopList.selectedIndex));
+longer.addEventListener("change", () => selectStop(stopList.selectedIndex));
+toggle.addEventListener("click", () => {
+  fit = !fit;
+  toggle.textContent = fit ? "Always open above" : "Fit the note";
+  position();
+});
+const resize = new ResizeObserver(position);
+resize.observe(map);
+resize.observe(note);
+selectStop(stopList.selectedIndex);
+
+</script>
+</body>
+</html>
+
+<!--
+Free to Learn · switchback · Worked edit
+
+# Reusing this example
+
+Original code is MIT. Keep the notice below with copies or substantial portions of the code.
+
+Original lesson text and illustrations © 2026 Free to Learn, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit Free to Learn and describe modifications when sharing.
+
+MIT License
+
+Copyright (c) 2026 Free to Learn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->

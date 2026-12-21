@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pin a wave · Ocean Lab</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="lab/studio.css" />
+    <link rel="stylesheet" href="lab/bench.css" />
+    <link rel="stylesheet" href="lab/probe.css" />
+    <script defer src="lab/local-probe.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#panel">Jump to the experiment</a>
+    <header class="container bench-bar">
+      <a class="identity" href="index.html"
+        ><img src="mark.svg" width="46" alt="" />
+        <div><strong>Ocean Lab</strong><small>Free to Learn</small></div></a
+      >
+      <nav aria-label="Other experiments">
+        <a href="bench.html#crossing">Wave bench</a>
+        <a href="index.html#lesson-4-predict">Light the water</a>
+      </nav>
+    </header>
+    <main class="container">
+      <header class="welcome">
+        <div>
+          <span class="kicker">Pin a wave</span>
+          <h1>Is the glint a peak?</h1>
+        </div>
+        <p id="intro">
+          You’re finding a high spot for a surfer to catch a wave. Tap the
+          brightest patch of water. The orange pin measures its height relative
+          to calm water. What will happen to that reading if we move the sun?
+        </p>
+      </header>
+      <div class="labroom">
+        <section class="instrument-pane" aria-label="Water and readings">
+          <div id="player">
+            <div id="stage">
+              <canvas
+                id="bay"
+                role="group"
+                tabindex="0"
+                aria-describedby="scene-note"
+                aria-label="Water. Tap to pin or use the two position sliders. Drag or use arrows to orbit."
+              ></canvas>
+              <svg id="projection" aria-hidden="true"></svg>
+              <div class="hud-top">
+                <div class="hud" role="group" id="views" aria-label="Camera">
+                  <button id="perspective" aria-pressed="true">Orbit</button>
+                  <button id="top" aria-pressed="false">Top</button>
+                  <button id="side" aria-pressed="false">Side</button>
+                </div>
+                <button class="hud" id="relief" aria-pressed="false">
+                  Heights
+                </button>
+              </div>
+              <div class="key" id="map-key" hidden>
+                <span>−32</span><i></i><span>+32 cm</span>
+              </div>
+            </div>
+            <div class="instrument-band">
+              <div id="tape">
+                <strong>At pin</strong><output id="sample">Waiting</output
+                ><span id="stamp"></span>
+              </div>
+              <svg
+                id="trace"
+                role="img"
+                aria-label="Water over four seconds at the pin"
+              ></svg>
+              <div class="scrubber">
+                <button id="prior" aria-label="Step back 25 milliseconds">
+                  −
+                </button>
+                <input
+                  type="range"
+                  id="timeMs"
+                  min="0"
+                  max="4000"
+                  step="25"
+                  value="0"
+                  aria-label="Replay time"
+                />
+                <button id="after" aria-label="Step forward 25 milliseconds">
+                  +
+                </button>
+              </div>
+              <div id="marks">
+                <span>First <b id="one">Pending</b></span
+                ><span>Second <b id="two">Pending</b></span>
+                <span id="meter-mark" hidden>Meter <b id="value">Pending</b></span>
+              </div>
+            </div>
+          </div>
+          <p id="pick-result" role="status"></p>
+          <details id="rounding" hidden>
+            <summary>Why does the sum look different?</summary>
+            <p id="precision"></p>
+          </details>
+          <p id="scene-note">
+            Tap within 3 m of the centre along both axes. Drag to orbit. Use +
+            or − to zoom and Home to reset the view. The bright line tracks the
+            pin through four seconds.
+          </p>
+          <div class="fields coordinates">
+            <div>
+              <label for="xMm"
+                >Across · x <output id="xMm-reading"></output></label
+              ><input
+                type="range"
+                id="xMm"
+                min="-3000"
+                max="3000"
+                step="1"
+                value="0"
+              />
+            </div>
+            <div id="depth">
+              <label for="zMm"
+                >Depth · z <output id="zMm-reading"></output></label
+              ><input
+                type="range"
+                id="zMm"
+                min="-3000"
+                max="3000"
+                step="1"
+                value="0"
+              />
+            </div>
+          </div>
+          <div class="backline">
+            <a class="to-settings" href="#panel">Try a change ↓</a
+            ><button id="centre" class="secondary">Centre pin</button
+            ><button id="reset" class="secondary">Reset scene</button>
+          </div>
+          <p id="connection" hidden></p>
+          <p id="notice" role="status" hidden></p>
+        </section>
+        <section id="panel" tabindex="-1" aria-label="Try an experiment">
+          <nav id="presets" aria-label="Steps">
+            <button id="light" aria-pressed="true">1 · Light</button>
+            <button id="waves" aria-pressed="false">2 · Waves</button>
+            <button id="code" aria-pressed="false">3 · Meter</button>
+          </nav>
+          <div id="light-pane">
+            <h2>Move just the sun</h2>
+            <p id="light-question">
+              Keep time frozen. Choose a prediction to raise the sun to 55°.
+              What happens to the pin?
+            </p>
+            <div class="choices">
+              <button data-guess="rise">The pin rises</button>
+              <button data-guess="same">No change in height</button>
+              <button data-guess="fall">The pin falls</button>
+            </div>
+            <div class="fields" id="lamp">
+              <label for="sun"
+                >Sun above horizon <output id="sun-reading"></output
+              ></label>
+              <input
+                type="range"
+                id="sun"
+                min="2"
+                max="72"
+                step="1"
+                value="5"
+                disabled
+              />
+            </div>
+            <div id="light-result" role="status"></div>
+            <button
+              class="primary forward"
+              data-to="waves"
+              id="to-waves"
+              hidden
+            >
+              Separate the two waves →
+            </button>
+          </div>
+          <div id="waves-pane" hidden>
+            <h2 id="waves-heading">What’s hiding at zero?</h2>
+            <p id="waves-invite">
+              Two waves meet at the centre at zero seconds. The first is at its
+              highest, the second at its lowest. Predict the reading if you
+              switch the second one off. You can also pick your own spot and time.
+            </p>
+            <p id="away" role="status" hidden></p>
+            <div class="choices" id="wave-choices">
+              <button data-gap="16">+16 cm</button
+              ><button data-gap="0">Zero</button
+              ><button data-gap="-16">−16 cm</button>
+            </div>
+            <div class="fields">
+              <label for="crossPct"
+                >Second wave <output id="crossPct-reading"></output
+              ></label>
+              <input type="range" id="crossPct" min="0" max="100" value="100" />
+            </div>
+            <div id="waves-result" role="status"></div>
+            <div class="buttons">
+              <button class="secondary" id="meet">Return to the meeting</button
+              ><button class="primary" data-to="code">Fix the meter →</button>
+            </div>
+          </div>
+          <form id="code-pane" hidden>
+            <h2>Fix a faulty meter</h2>
+            <p id="reconnected"></p>
+            <p>
+              The white curve shows the height of the water. The dotted line starts
+              with the first wave alone. Make it follow the water for four
+              seconds, even when you move the pin.
+            </p>
+            <div id="here"></div>
+            <div class="return-line">
+              <label for="rewrite">function heightCm(first, second) {</label>
+              <div>
+                <code>return</code
+                ><input
+                  id="rewrite"
+                  aria-label="Height in centimetres"
+                  maxlength="160"
+                  autocomplete="off"
+                  spellcheck="false"
+                  value="first"
+                  required
+                />
+              </div>
+              <code>}</code>
+            </div>
+            <p>
+              Each input is a height in cm, measured from calm water. Use
+              <code>first</code>, <code>second</code>, numbers, parentheses and
+              <code>+ − * /</code>.
+            </p>
+            <div class="buttons">
+              <button type="submit" class="primary">Test my meter</button
+              ><button id="tip" class="secondary" type="button">Hint</button>
+            </div>
+            <div id="outcome" role="status"></div>
+            <div id="results" hidden>
+              <table>
+                <caption>
+                  Test readings in cm
+                </caption>
+                <thead>
+                  <tr>
+                    <th>Pin</th>
+                    <th>First</th>
+                    <th>Second</th>
+                    <th>Meter</th>
+                    <th>Water</th>
+                  </tr>
+                </thead>
+                <tbody id="examples"></tbody>
+              </table>
+              <p>
+                Tap a row number to inspect that test. The first row uses your
+                pin when you pressed Test. Numbers round after the calculation.
+              </p>
+            </div>
+            <button id="take" class="primary" type="button" hidden>
+              Save heightCm.mjs
+            </button>
+          </form>
+          <a class="to-pin" href="#bay">Inspect the pin ↑</a>
+          <section class="formula" aria-labelledby="live">
+            <div>
+              <h3 id="live">Inside this pixel</h3>
+              <span>scene/waves.mjs</span>
+            </div>
+            <pre id="call"></pre>
+            <details id="inspect">
+              <summary>See the calculation</summary>
+              <p>
+                The two horizontal distances are in metres. The first wave
+                covers 2 m in one second. Its pattern repeats every 4 m. The
+                second wave travels across it at an angle.
+              </p>
+              <pre id="calculation"></pre>
+              <p>
+                Here <code>k</code> converts a metre into a turn of the wave,
+                measured in radians. A full turn is 2π. The sine function
+                <code>sin</code> goes from −1 to 1 on each turn. A quarter turn
+                puts the first wave at its highest at the centre when time is
+                zero.
+              </p>
+              <p>
+                The second wave starts three quarters of a turn around. Its two
+                distance factors set the angle, and 1.24 changes how fast it
+                goes through a turn. <code>cross</code> sets its strength. The
+                sun enters only when the computer colours the water.
+              </p>
+            </details>
+          </section>
+          <details class="record">
+            <summary>My attempts <span id="count"></span></summary>
+            <ol id="history"></ol>
+            <p>
+              Keep the coordinates, readings and any attempts from this visit.
+            </p>
+            <button id="save" class="secondary">Save experiment</button>
+          </details>
+        </section>
+      </div>
+      <section class="further">
+        <details id="ray-lab">
+          <summary>One pixel, three possible hits</summary>
+          <p>
+            Look from the dot marked Eye along the sloping line. To pick the
+            wave you see, should the pin stop when the line reaches calm level
+            or when it first touches water? Try both.
+          </p>
+          <div class="surveyor">
+            <svg id="ray" viewBox="0 0 640 368" role="img"></svg>
+            <div class="fields">
+              <div class="buttons">
+                <button class="secondary" id="flat" aria-pressed="true">
+                  Calm level</button
+                ><button class="secondary" id="near" aria-pressed="false">
+                  First contact
+                </button>
+              </div>
+              <p id="explain-ray"></p>
+              <label for="ridge"
+                >Near peak <output id="ridge-value"></output
+              ></label>
+              <input
+                type="range"
+                min="5"
+                max="20"
+                step="1"
+                value="16"
+                id="ridge"
+              />
+            </div>
+          </div>
+          <p>
+            Move the peak to 10 cm. The line just grazes it. Predict where the
+            pin will land at 9 cm. The example in
+            <code>skills/pick-water</code> measures these straight sections. The
+            full scene uses two smooth waves.
+          </p>
+        </details>
+        <details>
+          <summary>What does the pin follow?</summary>
+          <p>
+            The pin is a ruler planted at a fixed spot on the seabed. Its tip
+            follows the water straight up and down. The waves pass through it.
+            In Top view, x increases to the right and z toward the bottom. Side
+            view cuts along x at the depth you chose.
+          </p>
+          <p>
+            In Orbit, a tap sends a straight line from the camera through that
+            pixel. We stop at the first place it hits the waves. We round x and
+            z to the nearest millimetre, then use the height formula again. The
+            picture draws tiny flat triangles between sample points, so a high
+            zoom can reveal a small gap.
+          </p>
+        </details>
+        <details id="map-help">
+          <summary>Read the height map</summary>
+          <p>
+            In Orbit or Top, choose Heights. It strips the water of glare and
+            reflections. Dark blue marks the lowest water and pale yellow marks
+            the highest. The white line traces zero. Each thin curve is another
+            4 cm up or down.
+          </p>
+        </details>
+        <details>
+          <summary>Make another test</summary>
+          <p id="challenge">
+            In Waves, restore 100%. Set x to 0 m and move z until the two
+            readings are both near +16 cm. Does the height reach +32 cm? Keep
+            the pin in place and advance the clock. Can you get within 1 cm of
+            zero? A step of 0.025 s can skip over zero. Look for two steps
+            with opposite signs.
+          </p>
+          <p>
+            To bring the pin to another scene, open
+            <code>skills/pick-water/SKILL.md</code> in the Ocean project. The
+            example includes a test for a point hidden behind a higher wave.
+          </p>
+        </details>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The dropped jump · Free to Learn</title>
+  <style>
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #16132a;
+  color: #fff2d9;
+  font:
+    1.0625rem/1.52 system-ui,
+    sans-serif;
+  color-scheme: dark;
+}
+main {
+  width: min(69rem, 94%);
+  margin: clamp(1rem, 4vw, 3rem) auto;
+}
+header {
+  margin-bottom: 1.5rem;
+  max-width: 49rem;
+}
+h1,
+h2 {
+  font-family: Georgia, serif;
+  margin: 0;
+  line-height: 1.12;
+}
+h1 {
+  font-size: clamp(2.1rem, 5vw, 3.9rem);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+h2 {
+  font-size: 1.6rem;
+  color: #ffcf82;
+}
+p {
+  margin: 0.55rem 0 0;
+  color: #e7dced;
+}
+b {
+  color: #ffe3a7;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr);
+  gap: 3%;
+}
+[data-scene] {
+  border-radius: 1.2rem;
+  overflow: hidden;
+  box-shadow: 0 10px 32px #06001348;
+}
+svg {
+  display: block;
+  width: 100%;
+}
+button,
+input {
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  min-width: 0;
+}
+button {
+  border: 1px solid #9786b3;
+  background: #2c2348;
+  color: #fff3e0;
+  border-radius: 0.72rem;
+  min-height: 46px;
+  padding: 0.5rem 0.75rem;
+  font:
+    700 1rem/1.25 system-ui,
+    sans-serif;
+}
+button:hover {
+  border-color: #ffce71;
+  background: #47336b;
+}
+button:active {
+  transform: translateY(2px);
+}
+button[aria-pressed='true'],
+#jump {
+  color: #281836;
+  background: #ffce71;
+  border-color: #ffe4b0;
+}
+:focus-visible {
+  outline: 3px solid #83f2e6;
+  outline-offset: 3px;
+}
+input {
+  width: 100%;
+  accent-color: #ffbd76;
+  min-height: 44px;
+  margin: 0;
+}
+.seek,
+.row,
+.pair {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.pair {
+  align-items: stretch;
+}
+.pair button {
+  flex: 1;
+}
+.seek {
+  margin: 0.9rem 0 0;
+  font-size: 1rem;
+}
+.seek button {
+  min-width: 5.8rem;
+}
+.row {
+  justify-content: space-between;
+  margin-top: 1.3rem;
+}
+#offset,
+#clock {
+  color: #ffda9b;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+#clock {
+  text-align: end;
+  white-space: nowrap;
+  min-width: 4.5rem;
+}
+.result {
+  margin: 1.1rem 0 0.8rem;
+  padding: 1.1rem;
+  background: #2d2449;
+  border-radius: 1rem;
+}
+.result p {
+  margin-top: 0.35rem;
+}
+#hint {
+  margin-top: 0.7rem;
+}
+#tap {
+  margin-bottom: 0.8rem;
+}
+#jump:disabled {
+  color: #e0cee7;
+  background: #493d61;
+  border-color: #8976a3;
+  cursor: default;
+}
+.lesson {
+  margin-top: 2rem;
+  padding: 1.55rem 0 1rem;
+  border-top: 1px solid #544568;
+  max-width: 48rem;
+}
+@media (max-width: 55rem) {
+  main {
+    max-width: 42rem;
+  }
+  .layout {
+    display: block;
+  }
+  .choices {
+    margin-top: 1.2rem;
+  }
+  .result {
+    min-height: 0;
+  }
+  .row {
+    margin-top: 0.85rem;
+  }
+}
+@media (max-width: 27rem) {
+  .seek,
+  .pair {
+    gap: 0.44rem;
+  }
+  .seek button {
+    min-width: 4.65rem;
+  }
+  button {
+    padding: 0.45rem;
+  }
+  header {
+    margin-bottom: 1rem;
+  }
+  #clock {
+    min-width: 4rem;
+  }
+  .choices {
+    margin-top: 0.9rem;
+  }
+}
+@media (min-width: 35rem) and (max-width: 55rem) {
+  main {
+    max-width: none;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.28fr) minmax(14rem, 1fr);
+  }
+  .choices {
+    margin-top: 0;
+  }
+  .pair {
+    gap: 0.45rem;
+  }
+  .pair button {
+    padding: 0.45rem 0.5rem;
+  }
+  .result {
+    padding: 0.9rem;
+  }
+  .row {
+    margin-top: 0.8rem;
+  }
+}
+
+</style>
+
+
+</head>
+<body>
+<main>
+  <header>
+    <h1>The dropped jump</h1>
+    <p>Your red panda needs a second jump to catch the lantern. You tapped just before landing and nothing happened. Try <b>Save early tap</b> on the same run. Will the panda reach it?</p>
+  </header>
+  <div class="layout">
+    <section aria-label="Lantern run">
+      <div data-scene role="img" aria-label="A red panda runs under a hanging lantern.">
+        <svg viewBox="0 0 800 500" aria-hidden="true">
+          <defs>
+            <linearGradient id="dusk" x2=".2" y2="1">
+              <stop stop-color="#292359"/><stop offset=".44" stop-color="#995985"/>
+              <stop offset=".78" stop-color="#f89674"/><stop offset="1" stop-color="#ffe39e"/>
+            </linearGradient>
+            <radialGradient id="glow">
+              <stop stop-color="#fff5ac" stop-opacity=".92"/><stop offset=".4" stop-color="#ffcb66" stop-opacity=".6"/>
+              <stop offset="1" stop-color="#ff9974" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="moon" x2="0" y2="1">
+              <stop stop-color="#fff8cc"/><stop offset="1" stop-color="#ffc781"/>
+            </linearGradient>
+            <linearGradient id="fur" x2=".18" y2="1">
+              <stop stop-color="#ffab46"/><stop offset=".6" stop-color="#e44318"/><stop offset="1" stop-color="#ae2320"/>
+            </linearGradient>
+            <linearGradient id="bark" x2="0" y2="1">
+              <stop stop-color="#7d3656"/><stop offset=".13" stop-color="#532644"/><stop offset=".8" stop-color="#1b183e"/>
+            </linearGradient>
+            <radialGradient id="silk">
+              <stop stop-color="#fff897"/><stop offset=".5" stop-color="#ffb13d"/>
+              <stop offset=".83" stop-color="#f64b26"/><stop offset="1" stop-color="#9d1536"/>
+            </radialGradient>
+            <g id="spray">
+              <path d="M0 0Q29 -29 67 -35Q28 -25 0 5" fill="currentColor"/>
+              <path d="M14 -12Q3 -28 19 -54Q24 -34 14 -12M24 -19Q24 -41 42 -57Q40 -33 24 -19M29 -20Q53 -29 65 -11Q43 -11 29 -20M43 -28Q57 -49 83 -45Q60 -30 43 -28M53 -31Q76 -32 91 -21Q66 -20 53 -31" fill="currentColor"/>
+            </g>
+            <g id="bloom">
+              <path d="M0 -3C-21 -19 3 -31 6 -9C18 -22 28 -4 8 0C24 10 7 23 2 7C-3 22 -20 18 -8 2C-27 4 -16 -13 0 -3" fill="currentColor"/>
+              <circle r="4" fill="#ffca8a"/>
+            </g>
+            <g id="star" fill="#fff1a7">
+              <path d="M0 -11Q1 -1 8 0Q1 1 0 11Q-1 1 -8 0Q-1 -1 0 -11"/>
+            </g>
+            <g id="tree">
+              <path d="M1 -144L9 20H-6Z M0 -158L-18 -117L-7 -122L-33 -83L-12 -92L-44 -51L-13 -59L-48 -18L0 -31L51 -19L16 -60L43 -52L10 -91L34 -84L8 -121L19 -115Z" fill="currentColor"/>
+            </g>
+            <g id="tuft" fill="currentColor">
+              <path d="M0 20Q-7 -8 -29 -12Q-8 -9 -3 3Q-7 -17 -24 -34Q1 -22 4 0Q3 -37 23 -45Q12 -24 12 -6Q29 -22 42 -19Q21 -10 12 20"/>
+            </g>
+          </defs>
+          <rect width="800" height="500" fill="url(#dusk)"/>
+          <circle cx="240" cy="180" r="228" fill="url(#glow)" opacity=".5"/>
+          <circle cx="240" cy="180" r="126" fill="url(#moon)"/>
+          <g opacity=".45" fill="#ffeed1">
+            <path d="M17 189Q73 180 115 182L85 179Q165 171 234 180L162 183Q203 188 233 194Q112 188 17 189M294 114Q373 110 423 100L400 108L486 106Q452 114 363 116ZM370 225Q413 215 526 214L495 218L583 219L561 223Z"/>
+          </g>
+          <g id="fireflies"></g>
+          <use href="#star" x="432" y="71"/><use href="#star" x="178" y="40"/><use href="#star" x="395" y="171"/>
+          <path d="M0 221L105 253L199 207L227 221L271 192L370 263L451 195L492 213L553 176L676 239L800 173V444H0Z" fill="#ad5e76" opacity=".73"/>
+          <path d="M0 188L156 262L237 250L335 295L421 252L465 264L524 233L630 284L800 170V442H0Z" fill="#6a3d70"/>
+          <g id="pine"></g>
+          <path d="M0 257Q149 229 351 335Q578 293 800 254V429H0Z" fill="#41264e"/>
+          <path d="M-12 -10H245Q144 3 93 40L156 35Q123 44 71 59Q37 92 -4 159ZM813 -3H529Q590 18 685 29Q764 93 803 183Z" fill="#221737"/>
+          <g color="#39204a">
+            <use href="#spray" transform="translate(3 200) rotate(-3) scale(1.6)"/>
+            <use href="#spray" transform="translate(52 70) rotate(32) scale(1.15)"/>
+            <use href="#spray" transform="translate(743 90) scale(-1.4 1.4)"/>
+            <use href="#spray" transform="translate(783 139) rotate(-18) scale(-1.2 1.3)"/>
+          </g>
+          <g color="#ef8491">
+            <use href="#bloom" x="72" y="50"/><use href="#bloom" x="27" y="83"/>
+            <use href="#bloom" transform="translate(102 23) scale(.62)"/><use href="#bloom" x="763" y="80"/>
+            <use href="#bloom" transform="translate(713 41) scale(.6)"/>
+            <use href="#bloom" transform="translate(786 107) scale(.76)"/>
+          </g>
+          <path d="M-10 351L34 358L105 361L182 358L233 362L385 359L504 362L612 359L741 362L804 356V512H-11Z" fill="url(#bark)"/>
+          <path d="M0 353Q198 366 355 358L475 360L497 357L554 360H793L810 365L702 373L576 367L495 372L402 368L282 372L151 366L90 374L-5 368Z" fill="#f0a063"/>
+          <path d="M1 383L145 393L122 397L250 399M316 389L417 381L487 388L507 387M559 379L713 382L791 375M133 427L289 414L324 420L519 404" fill="none" stroke="#ad5460" stroke-width="5" opacity=".53"/>
+          <g color="#181630">
+            <use href="#tuft" transform="translate(6 389) scale(2.7)"/>
+            <use href="#tuft" transform="translate(87 450) scale(1.6)"/>
+            <use href="#tuft" transform="translate(792 368) scale(-2.8 2.8)"/>
+            <use href="#spray" transform="translate(481 513) scale(1.4)"/>
+            <path d="M0 409Q115 416 210 471Q298 509 460 479Q723 438 799 391V502H0Z" fill="currentColor"/>
+          </g>
+          <g color="#623051">
+            <use href="#spray" transform="translate(-20 462) scale(2)"/>
+            <use href="#spray" transform="translate(799 487) scale(-1.9 1.9)"/>
+          </g>
+          <g color="#d4617f">
+            <use href="#bloom" x="98" y="395"/><use href="#bloom" x="47" y="431"/>
+            <use href="#bloom" x="696" y="424"/><use href="#bloom" x="746" y="453"/>
+          </g>
+          <g id="lamp">
+            <path d="M0 0V42" stroke="#281738" stroke-width="5"/>
+            <circle cy="86" r="100" fill="url(#glow)"/>
+            <g id="silkLamp">
+              <path d="M0 127V150M-5 151L-9 172H9L5 151Z" fill="#ff7049" stroke="#ffb75d" stroke-width="3"/>
+              <circle cy="148" r="5" fill="#fff5ac"/>
+              <rect x="-22" y="34" width="44" height="102" rx="6" fill="#3e1735" stroke="#ffc755" stroke-width="3"/>
+              <rect x="-41" y="43" width="82" height="84" rx="32" fill="url(#silk)" stroke="#ffd76e" stroke-width="3"/>
+              <path d="M-33 56Q0 60 33 56M-40 69Q0 75 40 69M-41 85Q0 91 41 85M-40 101Q0 107 40 101M-35 115Q0 119 35 115" fill="none" stroke="#8b2237" stroke-width="2" opacity=".37"/>
+              <path d="M0 63L15 85L0 107L-15 85Z" fill="#fffabc"/>
+            </g>
+            <g id="shine">
+              <use href="#star" transform="translate(-62 66) scale(1.9)"/><use href="#star" transform="translate(55 95) scale(1.5)"/>
+              <use href="#star" x="32" y="166"/><use href="#star" x="-70" y="133"/>
+            </g>
+          </g>
+          <path id="shadowPath" stroke="#4c1d49" stroke-width="10" stroke-linecap="round" stroke-dasharray="1 18" fill="none" opacity=".5"/>
+          <path id="trail" stroke="#fff4c3" stroke-linecap="round" stroke-width="6" stroke-dasharray="1 18" fill="none"/>
+          <g id="ground">
+            <path d="M-39 379H39L15 391H-15Z" fill="#ffdb88"/>
+            <path d="M0 374L-15 390H15Z" fill="#f58469"/>
+          </g>
+          <ellipse id="shade" cy="364" rx="58" ry="7" fill="#210f31" opacity=".6"/>
+          <g id="panda" stroke="#31152f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M-20 -21Q-49 0 -90 -29Q-130 -68 -97 -78C-63 -84 -82 -39 -25 -44Z" fill="url(#fur)"/>
+            <path d="M-90 -30Q-107 -46 -109 -60Q-99 -58 -81 -72L-71 -55Q-89 -49 -90 -30M-78 -21Q-78 -37 -61 -49L-45 -45Q-63 -35 -60 -14M-48 -12Q-50 -31 -34 -42L-20 -25L-26 -14Z" fill="#6a2438" stroke="none"/>
+            <path d="M-40 -37L-55 -9Q-62 -1 -52 0L-35 -1L-21 -13L-16 0H-2L-1 -12L26 -13L34 -3H53Q58 -10 38 -24L16 -46Z" fill="#352039"/>
+            <path d="M-42 -19Q-61 -46 -23 -59Q10 -69 25 -32Q26 -12 -16 -14Z" fill="url(#fur)"/>
+            <path d="M-2 -27Q-30 -41 -28 -57L-65 -67L-51 -70L-66 -83Q-39 -83 -20 -66L16 -53L23 -32Z" fill="#37c4b5"/>
+            <path d="M-16 -60Q-34 -101 -16 -96L4 -85Q24 -92 33 -84Q64 -108 57 -70Q83 -37 42 -30Q-11 -25 -16 -60Z" fill="#ffdfac"/>
+            <path d="M-12 -62L-18 -88L2 -76M37 -77L52 -89L50 -64" fill="#632035" stroke="none"/>
+            <path d="M-12 -61Q-1 -94 27 -81Q46 -84 57 -58L41 -50L32 -40L16 -46L-8 -38Z" fill="url(#fur)" stroke="none"/>
+            <path d="M-9 -44L6 -65L19 -47L6 -40M43 -47L50 -62L60 -45" fill="#6e2032" stroke="none"/>
+            <path d="M4 -70L14 -73M42 -71L47 -69M22 -40Q34 -56 50 -42" stroke="#fff2cb" stroke-width="8"/>
+            <circle cx="16" cy="-58" r="4" fill="#32192f"/><circle cx="46" cy="-57" r="3.5" fill="#32192f"/>
+            <circle cx="17" cy="-60" r="2" fill="#fff" stroke="none"/>
+            <path d="M31 -47L38 -47L35 -43Z" fill="#1a1832"/>
+          </g>
+          <g id="press" stroke="#35193f" stroke-width="3">
+            <circle r="14" fill="#ffb64a"/><circle r="6" fill="#361841" stroke="none"/>
+          </g>
+        </svg>
+      </div>
+      <div class="seek">
+        <button id="replay">Replay</button>
+        <label for="time">Clock</label>
+        <input id="time" type="range" min="0" max="1600" value="1300" step="10">
+        <span id="clock"></span>
+      </div>
+    </section>
+    <section class="choices" aria-label="Jump controls">
+      <div class="pair">
+        <button id="discard" aria-pressed="true">Ground only</button>
+        <button id="save" data-fix aria-pressed="false">Save early tap</button>
+      </div>
+      <div class="row"><label for="tap">Your tap</label><span id="offset"></span></div>
+      <input id="tap" type="range" min="0" max="1600" value="920" step="10">
+      <div class="pair">
+        <button id="start">New drop</button>
+        <button id="jump" aria-keyshortcuts="J">Jump · J</button>
+      </div>
+      <div class="result" role="status">
+        <small id="preview" hidden>Run result at 1,300 ms</small>
+        <h2 id="outcome"></h2>
+        <p id="reason"></p>
+      </div>
+      <p id="hint"></p>
+    </section>
+  </div>
+  <section class="lesson">
+    <h2>How early is too early?</h2>
+    <p>At 1,000 milliseconds (ms) the panda lands on the triangle. The ring marks your tap. A <b>jump buffer</b> keeps one tap for up to <span id="limit"></span> ms. When the panda lands, the game uses that tap once or drops it if it has expired.</p>
+    <p>Try a tap 150 ms early. Which rule can still help? Then try 150 ms late. Move the clock to 1,300 ms to see how high the panda gets as it passes the lantern.</p>
+  </section>
+</main>
+<script>
+// rule.js
+// All times are milliseconds on one game clock.
+const landing = 1000
+const crossing = 1300
+const bufferMs = 60
+
+// A single press can start a single jump. An early press waits for the ground.
+function takeoff(tap, saveEarly, limit = bufferMs) {
+  if (tap === null) return null
+  if (tap >= landing) return tap
+  if (saveEarly && landing - tap <= limit) return landing
+  return null
+}
+
+// Feet stay on the path at y = 362 unless the animal is falling or jumping.
+function feet(time, jump) {
+  const x = 126 + 0.36 * time
+  const drop = 220 * (1 - (time / landing) ** 2)
+  const phase = jump === null ? 0 : (time - jump) / 300
+  const hop = phase > 0 ? 184 * Math.max(0, phase * (2 - phase)) : 0
+  return { x, y: 362 - (time < landing ? drop : hop) }
+}
+
+// Test the head once, as it passes directly under the lantern.
+function attempt(tap, saveEarly, limit = bufferMs) {
+  const jump = takeoff(tap, saveEarly, limit)
+  const head = feet(crossing, jump).y - 82
+  return { jump, head, caught: head <= 136 }
+}
+
+</script>
+<script>
+// app.js
+const $ = (id) => document.getElementById(id)
+const scene = document.querySelector('[data-scene]')
+const time = $('time')
+const tap = $('tap')
+const motion = matchMedia('(prefers-reduced-motion: reduce)')
+let saved = false
+let pending = false
+let paused = false
+let frame = null
+
+// Fixed patterns keep each replay identical.
+for (let i = 0; i < 51; i++) {
+  $('fireflies').insertAdjacentHTML(
+    'beforeend',
+    '<circle cx="' +
+      ((i * 131) % 795) +
+      '" cy="' +
+      ((i * 73) % 209) +
+      '" r="' +
+      (1 + (i % 3) * 0.8) +
+      '" fill="#ffe8a1" opacity=".68"/>',
+  )
+}
+for (let i = 0; i < 28; i++) {
+  $('pine').insertAdjacentHTML(
+    'beforeend',
+    '<use href="#tree" color="#50305f" transform="translate(' +
+      30 * i +
+      ' ' +
+      (320 + ((i * 47) % 50)) +
+      ') scale(' +
+      (0.37 + ((i * 13) % 9) / 17) +
+      ')"/>',
+  )
+}
+
+function place(id, point) {
+  $(id).setAttribute('transform', 'translate(' + point.x + ' ' + point.y + ')')
+}
+place('lamp', { x: feet(crossing, null).x, y: 0 })
+place('ground', { x: feet(landing, null).x, y: 0 })
+$('limit').textContent = bufferMs
+
+function timing(when) {
+  if (when === landing) return 'On landing'
+  return Math.abs(when - landing) + ' ms ' + (when < landing ? 'early' : 'late')
+}
+
+function draw() {
+  const now = +time.value
+  const press = pending ? null : +tap.value
+  const { jump, caught } = attempt(press, saved)
+  const point = feet(now, jump)
+  const lit = now >= crossing && caught
+  $('preview').hidden = pending || now >= crossing
+  place('panda', point)
+  place('press', feet(+tap.value, null))
+  $('press').style.visibility = !pending && now >= press ? 'visible' : 'hidden'
+  $('shade').setAttribute('cx', point.x)
+  $('shade').setAttribute('opacity', 0.15 + (point.y - 140) / 450)
+  $('shine').style.visibility = lit ? 'visible' : 'hidden'
+  $('silkLamp').style.visibility = lit ? 'hidden' : 'visible'
+  const marks = []
+  for (let t = 0; t <= now; t += 10) {
+    const p = feet(t, jump)
+    marks.push(p.x + ' ' + (p.y - 10))
+  }
+  $('trail').setAttribute('d', 'M' + marks.join('L'))
+  $('shadowPath').setAttribute('d', $('trail').getAttribute('d'))
+  $('clock').textContent = now + ' ms'
+  time.setAttribute('aria-valuetext', now + ' milliseconds')
+  const pose = point.y === 362 ? 'on the path' : now < landing ? 'falling' : 'jumping'
+  scene.setAttribute(
+    'aria-label',
+    'At ' +
+      now +
+      ' milliseconds the panda is ' +
+      pose +
+      (now >= crossing ? (lit ? ' and caught the lantern.' : ' and missed the lantern.') : '.'),
+  )
+}
+
+function describe() {
+  const when = +tap.value
+  const { jump, caught } = attempt(when, saved)
+  $('save').setAttribute('aria-pressed', saved)
+  $('discard').setAttribute('aria-pressed', !saved)
+  $('offset').textContent = pending ? 'Waiting' : timing(when)
+  tap.setAttribute('aria-valuetext', pending ? 'Move to set a tap' : timing(when))
+  if (pending) {
+    $('outcome').textContent = 'Aim for 1,000 ms'
+    $('reason').textContent = 'Press Jump near the triangle. The lantern is 300 ms farther on.'
+    return
+  }
+  $('outcome').textContent = caught ? 'Lantern caught' : 'Lantern missed'
+  let reason
+  if (jump === null) {
+    reason = saved
+      ? 'The tap expires after ' + bufferMs + ' ms, before the panda lands.'
+      : 'The panda was still falling. Ground only ignored your tap.'
+  } else if (when < landing) {
+    reason = 'The game kept the tap for ' + (landing - when) + ' ms and jumped on landing.'
+  } else if (caught) {
+    reason = 'The panda jumped at ' + jump + ' ms, with time to reach the lantern.'
+  } else {
+    reason = 'The jump at ' + jump + ' ms comes too late to reach the lantern at 1,300 ms.'
+  }
+  $('reason').textContent = 'Tap at ' + when + ' ms. ' + reason
+}
+
+function stop(ready = false) {
+  cancelAnimationFrame(frame)
+  frame = null
+  $('jump').disabled = false
+  if (pending && +time.value === +time.max) {
+    $('outcome').textContent = 'No jump recorded'
+    $('reason').textContent = 'Try a new drop or move the clock back and press Jump.'
+  }
+  paused = ready && +time.value < +time.max
+  $('replay').textContent = motion.matches ? 'Step' : paused ? 'Resume' : 'Replay'
+  $('hint').textContent = motion.matches
+    ? 'New drop resets the clock. Step by 100 ms or move the clock, then press Jump.'
+    : 'New drop starts a slow run. Tap Jump or press J near the triangle. Replay keeps your timing.'
+}
+
+function play() {
+  if (frame !== null) return stop(true)
+  if (motion.matches) {
+    time.value = +time.value === +time.max ? 0 : +time.value + 100
+    if (pending) describe()
+    stop()
+    return draw()
+  }
+  if (pending) describe()
+  const start = performance.now()
+  const from = paused ? +time.value : 0
+  $('replay').textContent = 'Pause'
+  $('jump').disabled = !pending
+  function tick(stamp) {
+    time.value = from + Math.max(0, stamp - start) / 2
+    draw()
+    if (+time.value >= +time.max) return stop()
+    frame = requestAnimationFrame(tick)
+  }
+  frame = requestAnimationFrame(tick)
+}
+
+function compare(save, useTap = false) {
+  if (useTap) pending = false
+  saved = save
+  if (useTap || (!pending && +time.value === +time.max)) time.value = crossing
+  stop(pending || +time.value < crossing)
+  describe()
+  draw()
+}
+
+function jumpNow() {
+  if (!pending && frame !== null) return
+  tap.value = time.value
+  pending = false
+  $('jump').disabled = frame !== null
+  describe()
+  if (frame === null) {
+    time.value = crossing
+    stop()
+  }
+  draw()
+}
+
+$('discard').onclick = () => compare(false)
+$('save').onclick = () => compare(true)
+$('start').onclick = () => {
+  pending = true
+  time.value = 0
+  stop()
+  describe()
+  draw()
+  if (!motion.matches) play()
+}
+$('jump').onclick = jumpNow
+document.addEventListener('keydown', (event) => {
+  if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.key.toLowerCase() === 'j') jumpNow()
+})
+tap.oninput = () => compare(saved, true)
+time.oninput = () => {
+  if (pending) describe()
+  stop(true)
+  draw()
+}
+$('replay').onclick = play
+motion.onchange = () => stop(true)
+function pausePlayback() {
+  if (frame !== null) stop(true)
+}
+window.addEventListener('blur', pausePlayback)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pausePlayback()
+})
+compare(false)
+
+</script>
+</body>
+</html>
+
+<!--
+Free to Learn · lantern-hop · Worked edit
+
+# Reusing this example
+
+Original code is MIT. Keep the notice below with copies or substantial portions of the code.
+
+Original lesson text and illustrations © 2026 Free to Learn, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit Free to Learn and describe modifications when sharing.
+
+MIT License
+
+Copyright (c) 2026 Free to Learn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->

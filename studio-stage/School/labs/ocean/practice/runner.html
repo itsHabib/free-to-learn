@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4nLHGGBu48rgY6sb4nmFHeqya+e5QZlccjTKwDp50ao=' blob:; worker-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><title>Isolated exercise runner</title><script>(() => {
+  "use strict";
+  // Only the isolated frame may create workers. It never evaluates the edited
+  // module. One private channel goes to the page and a second to the worker.
+  if (self === parent || self.origin !== "null") return;
+  addEventListener("message", start, { once: true });
+
+  function start(event) {
+    if (event.source !== parent || event.ports.length !== 1) return;
+    const reply = event.ports[0];
+    const { engine, draft } = event.data;
+    if (typeof engine !== "string" || typeof draft !== "string" ||
+        engine.length > 100000 || draft.length > 65536) return;
+
+    const channel = new MessageChannel();
+    const makeModule = source => URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+    const workerURL = makeModule(engine);
+    const moduleURL = makeModule(draft);
+    let worker;
+    let finished = false;
+    const timer = setTimeout(() => finish({ error: "timeout" }), 1500);
+
+    function finish(result) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      worker?.terminate();
+      channel.port1.close();
+      URL.revokeObjectURL(workerURL);
+      URL.revokeObjectURL(moduleURL);
+      reply.postMessage(result);
+      reply.close();
+    }
+
+    try {
+      // A classic boot script can import a module in a sandboxed opaque origin.
+      worker = new Worker(workerURL);
+      worker.onerror = () => finish({ error: "runner" });
+      channel.port1.onmessage = message => finish(message.data);
+      worker.postMessage(moduleURL, [channel.port2]);
+    } catch {
+      finish({ error: "runner" });
+    }
+  }
+})();
+</script></html>

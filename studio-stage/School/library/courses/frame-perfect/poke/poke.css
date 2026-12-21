@@ -1,0 +1,796 @@
+/* Frame Perfect: Split-Screen Rollback Netcode Arena & 5 Crafting-Interpreters Chapters.
+   Self-contained warm book-paper light theme (#FAF8F5 / #FFFFFF), strict self-only CSP. */
+.poke {
+  --pk-paper: #FBF9F4;
+  --pk-card: #FFFFFF;
+  --pk-tint: #F4EFE6;
+  --pk-ink: #1F2328;
+  --pk-body: #262B31;
+  --pk-soft: #5C626A;
+  --pk-line: #E3DCCF;
+  --pk-mine: #B5541C;
+  --pk-mine-bg: #FCEEE4;
+  --pk-rival: #1D6486;
+  --pk-rival-bg: #E5F2F8;
+  --pk-wait: #EFE4D2;
+  --pk-good: #1E6F43;
+  --pk-good-bg: #EAF6EF;
+  --pk-bad: #B3261E;
+  --pk-bad-bg: #FDECEA;
+  --pk-warn: #9A5806;
+  --pk-warn-bg: #FEF5E7;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 22px 0;
+  color: var(--pk-ink);
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+.poke *,
+.poke *::before,
+.poke *::after {
+  box-sizing: border-box;
+}
+
+.poke button {
+  font: inherit;
+  min-height: 44px;
+  padding: 6px 13px;
+  border-radius: 8px;
+  cursor: pointer;
+  border: 1px solid var(--pk-ink);
+  background: var(--pk-card);
+  color: var(--pk-ink);
+  max-width: 100%;
+}
+
+.poke button:hover:not(:disabled) {
+  background: var(--pk-tint);
+}
+
+.poke button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.poke button:focus-visible,
+.poke input:focus-visible,
+.poke textarea:focus-visible {
+  outline: 3px solid var(--pk-rival);
+  outline-offset: 2px;
+}
+
+/* Arena Box — clean focal sandbox separated by quiet rule */
+.fp-arena-card {
+  background: var(--pk-tint);
+  border: 1px solid var(--pk-line);
+  border-radius: 8px;
+  padding: 18px 18px;
+  margin: 12px 0 32px;
+}
+
+.fp-kicker {
+  margin: 0 0 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pk-rival);
+}
+
+.fp-arena-title {
+  margin: 0 0 6px;
+  font-family: Georgia, "Iowan Old Style", serif;
+  font-size: clamp(1.25rem, 3.6vw, 1.55rem);
+  line-height: 1.22;
+  color: var(--pk-ink);
+}
+
+.fp-arena-lead {
+  margin: 0 0 12px;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--pk-body);
+}
+
+/* 3-Mode Netcode Switcher */
+.fp-mode-bar {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+
+@media (min-width: 720px) {
+  .fp-mode-bar {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.poke .fp-mode-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 12px;
+  text-align: left;
+  border: 1px solid var(--pk-line);
+  background: var(--pk-paper);
+  border-radius: 8px;
+}
+
+.poke .fp-mode-btn[aria-pressed="true"] {
+  border: 2px solid var(--pk-rival);
+  background: var(--pk-rival-bg);
+}
+
+.fp-mode-name {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--pk-ink);
+}
+
+.fp-mode-sub {
+  font-size: 0.79rem;
+  color: var(--pk-soft);
+  line-height: 1.3;
+}
+
+/* Ping & Status Bar */
+.fp-ping-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  background: var(--pk-paper);
+  border: 1px solid var(--pk-line);
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+
+.fp-ping-row label {
+  font-size: 0.88rem;
+  font-weight: 700;
+  min-height: 0;
+  padding: 0;
+}
+
+.fp-ping-row input[type="range"] {
+  flex: 1 1 150px;
+  min-width: 110px;
+  min-height: 36px;
+  accent-color: var(--pk-mine);
+}
+
+.fp-ping-readout {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--pk-body);
+}
+
+/* Split-Screen Canvas & Banner */
+.fp-status-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  margin-bottom: 10px;
+  border: 1px solid var(--pk-line);
+  background: var(--pk-paper);
+}
+
+.fp-status-banner.is-synced {
+  background: var(--pk-good-bg);
+  border-color: var(--pk-good);
+  color: var(--pk-good);
+}
+
+.fp-status-banner.is-desynced {
+  background: var(--pk-bad-bg);
+  border-color: var(--pk-bad);
+  color: var(--pk-bad);
+}
+
+.fp-status-banner.is-rollback {
+  background: var(--pk-warn-bg);
+  border-color: var(--pk-warn);
+  color: #7A4303;
+}
+
+.fp-canvas-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+@media (min-width: 720px) {
+  .fp-canvas-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.fp-screen-box {
+  border: 1px solid var(--pk-line);
+  border-radius: 8px;
+  background: var(--pk-paper);
+  overflow: hidden;
+}
+
+.fp-screen-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 6px 10px;
+  background: var(--pk-tint);
+  border-bottom: 1px solid var(--pk-line);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.fp-screen-hash {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.76rem;
+  color: var(--pk-soft);
+}
+
+.fp-arena-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #FBF9F4;
+}
+
+.fp-arena-legend {
+  margin: 0 0 12px;
+  padding: 7px 11px;
+  background: var(--pk-paper);
+  border: 1px solid var(--pk-line);
+  border-radius: 7px;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--pk-soft);
+}
+
+.fp-arena-legend strong {
+  color: var(--pk-ink);
+}
+
+/* Arcade Action Controls */
+.fp-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.poke .fp-act-btn {
+  min-height: 48px;
+  font-weight: 700;
+  font-size: 0.92rem;
+  border-width: 2px;
+}
+
+.poke .fp-act-punch {
+  background: var(--pk-mine);
+  border-color: var(--pk-mine);
+  color: #FFFFFF;
+}
+
+.poke .fp-act-punch:hover:not(:disabled) {
+  background: #964314;
+}
+
+.poke .fp-act-dash {
+  background: var(--pk-card);
+  border-color: var(--pk-mine);
+  color: var(--pk-mine);
+}
+
+.poke .fp-act-block {
+  background: var(--pk-card);
+  border-color: var(--pk-rival);
+  color: var(--pk-rival);
+}
+
+.fp-aux-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.poke .fp-aux-btn {
+  min-height: 40px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 5px 11px;
+}
+
+/* 16-Frame Timeline Tape Scrubber */
+.fp-tape-box {
+  padding: 10px 12px;
+  background: var(--pk-paper);
+  border: 1px solid var(--pk-line);
+  border-radius: 8px;
+}
+
+.fp-tape-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 10px;
+  margin-bottom: 8px;
+  font-size: 0.82rem;
+}
+
+.fp-tape-title {
+  font-weight: 700;
+  color: var(--pk-ink);
+}
+
+.fp-tape-legend {
+  color: var(--pk-soft);
+  font-size: 0.77rem;
+}
+
+.fp-tape-strip {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+}
+
+@media (min-width: 680px) {
+  .fp-tape-strip {
+    grid-template-columns: repeat(16, minmax(0, 1fr));
+  }
+}
+
+.poke .fp-tape-cell {
+  min-height: 44px;
+  padding: 3px 2px;
+  border-radius: 5px;
+  border: 1px solid var(--pk-line);
+  background: var(--pk-card);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.7rem;
+  line-height: 1.15;
+}
+
+.poke .fp-tape-cell.is-predicted {
+  border-style: dashed;
+  border-color: var(--pk-rival);
+  background: var(--pk-rival-bg);
+}
+
+.poke .fp-tape-cell.is-rewound {
+  border-color: var(--pk-warn);
+  background: var(--pk-warn-bg);
+  font-weight: 700;
+}
+
+.poke .fp-tape-cell.is-desync {
+  border-color: var(--pk-bad);
+  background: var(--pk-bad-bg);
+}
+
+.poke .fp-tape-cell.is-selected {
+  outline: 2px solid var(--pk-ink);
+  outline-offset: 1px;
+}
+
+.fp-tape-detail {
+  margin: 8px 0 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  color: var(--pk-body);
+}
+
+/* Chapter Quick-Jump Strip */
+.pk-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  background: var(--pk-card);
+  border: 1px solid var(--pk-line);
+  border-radius: 10px;
+}
+
+.poke .pk-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--pk-line);
+  background: var(--pk-paper);
+  color: var(--pk-ink);
+  font-size: 0.83rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.poke .pk-step:hover {
+  border-color: var(--pk-mine);
+  background: var(--pk-mine-bg);
+}
+
+.poke .pk-step.is-done {
+  border-color: var(--pk-good);
+  background: var(--pk-good-bg);
+  color: var(--pk-good);
+}
+
+/* Individual Crafting-Interpreters Chapters */
+.fp-chapters-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.fp-chapter {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--pk-line);
+  border-radius: 0;
+  padding: 32px 0 10px;
+  scroll-margin-top: 16px;
+}
+
+.fp-chapter-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding-bottom: 0;
+  margin-bottom: 14px;
+  border-bottom: 0;
+}
+
+.fp-chapter-eyebrow {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--pk-mine);
+}
+
+.fp-chapter-badge {
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  background: var(--pk-tint);
+  border: 1px solid var(--pk-line);
+  color: var(--pk-soft);
+}
+
+.fp-chapter-badge.is-done {
+  background: var(--pk-good-bg);
+  border-color: var(--pk-good);
+  color: var(--pk-good);
+}
+
+.fp-chapter h2 {
+  margin: 6px 0 2px;
+  width: 100%;
+  font-family: Georgia, "Iowan Old Style", serif;
+  font-size: clamp(1.32rem, 3.8vw, 1.62rem);
+  line-height: 1.25;
+  color: var(--pk-ink);
+}
+
+.fp-prose p {
+  margin: 0 0 1.15em;
+  font-size: 1.09375rem;
+  line-height: 1.72;
+  color: var(--pk-body);
+  max-width: 65ch;
+}
+
+.fp-prose code,
+.fp-callout code,
+.fp-wb-goal code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--pk-tint);
+  color: var(--pk-ink);
+}
+
+.fp-callout {
+  margin: 22px 0;
+  padding: 2px 0 2px 16px;
+  background: transparent;
+  border-left: 2px solid #C8B89E;
+  border-radius: 0;
+  font-size: 0.99rem;
+  line-height: 1.65;
+  color: var(--pk-body);
+}
+
+/* Interactive Figure Panel inside each Chapter */
+.fp-fig-box {
+  margin: 26px 0;
+  padding: 14px 14px;
+  background: var(--pk-tint);
+  border: 1px solid var(--pk-line);
+  border-radius: 8px;
+}
+
+.fp-fig-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+}
+
+.fp-fig-controls label {
+  font-size: 0.87rem;
+  font-weight: 700;
+  min-height: 0;
+  padding: 0;
+}
+
+.fp-fig-controls input[type="range"] {
+  flex: 1 1 150px;
+  min-width: 110px;
+  min-height: 36px;
+  accent-color: var(--pk-mine);
+}
+
+.pk-visual {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: var(--pk-card);
+  border: 1px solid var(--pk-line);
+  border-radius: 7px;
+}
+
+.fp-fig-readout {
+  margin: 8px 0 0;
+  font-size: 0.89rem;
+  line-height: 1.48;
+  color: var(--pk-body);
+}
+
+/* Editable & Runnable JS Workbench */
+.fp-workbench {
+  margin-top: 14px;
+  border: 1px solid var(--pk-line);
+  border-radius: 8px;
+  background: var(--pk-paper);
+  overflow: hidden;
+}
+
+.fp-wb-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  background: var(--pk-tint);
+  border-bottom: 1px solid var(--pk-line);
+}
+
+.fp-wb-title {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--pk-ink);
+}
+
+.fp-wb-goal {
+  padding: 9px 12px 6px;
+  margin: 0;
+  font-size: 0.89rem;
+  line-height: 1.45;
+  color: var(--pk-body);
+}
+
+.fp-wb-sig {
+  margin: 0;
+  padding: 6px 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem;
+  color: var(--pk-soft);
+  background: #F7F4EC;
+  border-top: 1px solid var(--pk-line);
+}
+
+.fp-wb-editor {
+  display: block;
+  width: 100%;
+  min-height: 128px;
+  padding: 10px 12px;
+  border: 0;
+  border-top: 1px solid var(--pk-line);
+  border-bottom: 1px solid var(--pk-line);
+  background: #FFFFFF;
+  color: var(--pk-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.fp-wb-sig-end {
+  margin: 0;
+  padding: 4px 12px 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem;
+  color: var(--pk-soft);
+  background: #F7F4EC;
+  border-bottom: 1px solid var(--pk-line);
+}
+
+.fp-wb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 12px;
+}
+
+.poke .fp-wb-run {
+  background: var(--pk-ink);
+  border-color: var(--pk-ink);
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 0.87rem;
+}
+
+.poke .fp-wb-run:hover:not(:disabled) {
+  background: #3A332B;
+}
+
+.poke .fp-wb-sec {
+  min-height: 40px;
+  font-size: 0.83rem;
+  padding: 5px 11px;
+}
+
+.fp-wb-hint {
+  margin: 0 12px 10px;
+  padding: 8px 11px;
+  background: var(--pk-warn-bg);
+  border: 1px solid #E8C589;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: #5F3708;
+}
+
+.fp-wb-results {
+  padding: 0 12px 12px;
+}
+
+.fp-wb-verdict {
+  padding: 8px 11px;
+  border-radius: 6px;
+  font-size: 0.87rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.fp-wb-verdict.is-pass {
+  background: var(--pk-good-bg);
+  border: 1px solid var(--pk-good);
+  color: var(--pk-good);
+}
+
+.fp-wb-verdict.is-fail {
+  background: var(--pk-bad-bg);
+  border: 1px solid var(--pk-bad);
+  color: var(--pk-bad);
+}
+
+.fp-wb-cases {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fp-wb-case {
+  padding: 6px 9px;
+  border-radius: 5px;
+  background: var(--pk-card);
+  border: 1px solid var(--pk-line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.79rem;
+  line-height: 1.4;
+  color: var(--pk-body);
+}
+
+.fp-wb-case.is-pass {
+  border-left: 4px solid var(--pk-good);
+}
+
+.fp-wb-case.is-fail {
+  border-left: 4px solid var(--pk-bad);
+}
+
+/* SVG classes */
+.pk-axis { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--pk-soft); }
+.pk-label { font: 700 12px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--pk-ink); }
+.pk-note { font: 600 11.5px -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--pk-soft); }
+.pk-bad-text { fill: var(--pk-bad); font-weight: 700; }
+.pk-good-text { fill: var(--pk-good); font-weight: 700; }
+.pk-cell { stroke: var(--pk-line); stroke-width: 1.2; fill: var(--pk-card); }
+.pk-cell-text { font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--pk-ink); }
+.pk-mine { fill: #F6DCC9; stroke: var(--pk-mine); }
+.pk-rival { fill: #D6E7EF; stroke: var(--pk-rival); }
+.pk-guess { fill: var(--pk-card); stroke: var(--pk-rival); stroke-dasharray: 4 2; }
+.pk-rewound { fill: #FEF5E7; stroke: var(--pk-warn); stroke-width: 1.6; }
+.pk-good-cell { fill: #EAF6EF; stroke: var(--pk-good); stroke-width: 1.5; }
+.pk-bad-cell { fill: #FDECEA; stroke: var(--pk-bad); stroke-width: 1.5; }
+.pk-wait { fill: var(--pk-wait); stroke: var(--pk-line); }
+.pk-empty { fill: var(--pk-card); }
+.pk-now { stroke: var(--pk-ink); stroke-width: 1.6; stroke-dasharray: 4 3; }
+.pk-ground { stroke: var(--pk-line); stroke-width: 1.5; }
+.pk-snap { stroke: var(--pk-rival); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.pk-true { fill: none; stroke: var(--pk-rival); stroke-width: 2.5; }
+.pk-shown { fill: none; stroke: var(--pk-mine); stroke-width: 2; stroke-dasharray: 5 3; }
+.pk-dot { fill: var(--pk-mine); }
+
+/* Standalone poke page support */
+body.pk-page {
+  margin: 0;
+  background: #FAF8F5;
+  color: #1F1B16;
+  font: 16px/1.55 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+body.pk-page main {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+@media (max-width: 520px) {
+  .fp-arena-card {
+    padding: 14px 13px;
+  }
+  .fp-chapter {
+    padding: 26px 0 8px;
+  }
+  .fp-controls-grid {
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+  }
+  .poke .fp-act-btn {
+    padding: 6px 6px;
+    font-size: 0.83rem;
+  }
+  .fp-wb-editor {
+    font-size: 0.81rem;
+    padding: 8px 9px;
+  }
+}

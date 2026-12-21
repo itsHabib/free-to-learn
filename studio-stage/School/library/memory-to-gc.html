@@ -1,0 +1,141 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Free course: build a bounded allocator and a tracing garbage collector, then test how memory layout and collection order change the work a program does. Uses Go.">
+  <meta name="theme-color" content="#008080">
+  <title>Memory to GC: build an allocator and a garbage collector — Free to Learn</title>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="courses/memory-to-gc/3d-stage.css">
+  
+  <link rel="stylesheet" href="courses/course-front-door.css">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="./library.css"></head>
+<body class="book-page"><nav class="shelf" aria-label="School">
+    <a class="shelf-home" href="../index.html"><img width="31" height="31" src="mark.svg" alt="">Free to Learn</a>
+    <a href="#included-files">Files ↓</a><a href="index.html#memory-to-gc">← Course library</a></nav><a class="shelf-skip" href="#main">Skip to content</a><svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <symbol id="folder" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M1 7h12l3 3h15v19H1z"></path><path fill="#ffff80" d="M2 8h10l3 3h15v17H2z"></path><path fill="#808000" d="M3 12h27v16H3z"></path><path fill="#000" d="M5 14h26v15H1z"></path><path fill="#ffff80" d="M6 15h24l-3 13H2z"></path><path fill="#fff" d="M6 15h24v1H6z"></path><path fill="#c0c000" d="M29 16h1l-3 12H3v-1h23z"></path></g></symbol>
+    <symbol id="note" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M5 1h19l5 5v24H5z"></path><path fill="#fff" d="M6 2h17v5h5v22H6z"></path><path fill="#c0c0c0" d="M24 3l3 3h-3zM7 3h2v25H7z"></path><path fill="#000080" d="M12 10h12v1H12zM12 14h12v1H12zM12 18h12v1H12zM12 22h8v1h-8z"></path></g></symbol>
+    <symbol id="globe" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M10 1h12v2h4v4h3v5h2v10h-3v5h-5v3H10v-2H5v-5H2V10h3V5h5z"></path><path fill="#00f" d="M10 2h12v2h4v4h2v5h2v8h-3v5h-5v3H11v-2H6v-5H3V11h3V6h4z"></path><path fill="#0ff" d="M10 3h10v2H9v3H7v6H4v-3h2V7h4z"></path><path fill="#0f0" d="M15 4h6v3h5v5h-5v3h-5v-4h-5V7h4zM6 15h7v4h6v4h-4v5h-4v-5H8v-4H6zM23 20h4v4h-4z"></path></g></symbol>
+    <symbol id="arcade" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M6 1h20v6h-2v11l3 4v9H5v-9l3-4V7H6z"></path><path fill="#000080" d="M9 7h14v12H9zM6 23h20v7H6z"></path><path fill="#8080ff" d="M9 7h2v11H9zM6 23h2v7H6z"></path><path fill="#ff8000" d="M7 2h18v4H7zM9 19h14l2 3H7z"></path><path fill="#ffff80" d="M8 2h16v1H8zM10 4h4v1h-4zM17 4h4v1h-4z"></path><path fill="#c0c0c0" d="M11 8h11v9H11z"></path><path fill="#000" d="M12 9h9v7h-9zM11 18h1v3h-1zM17 25h4v4h-4z"></path><path fill="#00ff80" d="M14 11h1v1h3v-1h1v3h-1v1h-1v-1h-2v1h-1z"></path><path fill="#ff0000" d="M10 17h3v2h-3zM18 20h2v1h-2z"></path><path fill="#fff" d="M21 20h2v1h-2zM18 26h2v1h-2z"></path></g></symbol>
+      <symbol id="ftl-dos" viewBox="0 0 32 32"><g shape-rendering="crispEdges"><path fill="#000" d="M2 4h28v24H2z"></path><path fill="#c0c0c0" d="M3 5h26v22H3z"></path><path fill="#fff" d="M3 5h25v1H4v20H3z"></path><path fill="#808080" d="M28 6h1v21H4v-1h24zM5 12h22v1H6v11H5z"></path><path fill="#000080" d="M5 7h22v4H5z"></path><path fill="#fff" d="M6 8h5v1H6z"></path><path fill="#c0c0c0" d="M21 8h2v2h-2zM24 8h2v2h-2z"></path><path fill="#000" d="M6 13h21v12H6z"></path><path fill="#00ff80" d="M8 15h2v1H8zM9 16h2v1H9zM10 17h2v1h-2zM11 18h2v1h-2zM10 19h2v1h-2zM9 20h2v1H9zM8 21h2v1H8zM14 21h6v2h-6z"></path></g></symbol>
+      <symbol id="youtube" viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="4" fill="#c00"></rect><path d="m10 8 7 4-7 4z" fill="#fff"></path></symbol>
+  </defs></svg><main id="main" tabindex="-1" class="webpage">
+      
+      
+      <header class="overview-heading"><p class="eyebrow">Engineering · 11 units · Free</p><h1>Memory to GC</h1>
+        <div class="course-offer" data-course-overview="">
+          <div><span>Free course · Browser lab · Go for the local project</span><strong>Arrange objects in memory and discover why five free slots might have no room for three more objects.</strong></div>
+          <a data-course-start="" href="learn/memory-to-gc/index.html?read=01/1">Open lesson 1 <span aria-hidden="true">→</span></a>
+        </div><p>Two garbage collectors (GC) find the same live objects, the ones still reachable. Why can one do more memory work?</p><a class="classic-button" href="learn/memory-to-gc/index.html">Start the course <span aria-hidden="true">»</span></a></header>
+      <section class="ns-front-door" id="course-front-door" aria-label="Course overview and contents">
+        <p class="ns-pitch">A Go service allocates 100,000 small objects, drops half of them, and then asks for one 64 KB block. The memory is free, but only as thousands of 48-byte holes, so the request fails or the heap grows. A bump allocator never has holes because it only moves one pointer forward, yet it cannot reuse a byte until something copies the survivors out. A free-list allocator reuses holes at once but pays in fragmentation and in walking the list. You will build both allocators and a tracing collector, then measure which one does less memory work on the same live objects.</p>
+        <div class="ns-diagram" aria-labelledby="mem-flow-heading">
+          <div class="ns-map-head">
+            <h3 class="ns-map-title" id="mem-flow-heading">How One Allocation Becomes Reclaimed Memory</h3>
+            <p class="ns-map-caption">Four stages take an address from handed-out to reusable.</p>
+          </div>
+          <ol class="ns-flow">
+            <li class="ns-flow-step">
+              <strong>1. Bump or Free-List Allocation</strong>
+              <span>The allocator returns an address: bump moves one <code>next</code> pointer, a free list searches for a hole that fits.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>2. Drop References</strong>
+              <span>The program overwrites pointers, so some objects become garbage but still occupy their bytes.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>3. Mark From Roots</strong>
+              <span>The collector starts at the roots and flags every object it can reach as live.</span>
+            </li>
+            <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+            <li class="ns-flow-step">
+              <strong>4. Sweep &amp; Reuse</strong>
+              <span>Unflagged objects go back on the free list, and the next allocation can reuse their addresses.</span>
+            </li>
+          </ol>
+          <p class="ns-flow-caption">
+            Free bytes are not enough: a request needs one contiguous hole, which is what stage 4 may fail to provide.
+          </p>
+        </div>
+        <nav class="ns-toc-box" aria-label="Table of contents">
+          <div class="ns-toc-head"><h2 class="ns-toc-title">Contents</h2><span class="ns-toc-meta">11 chapters</span></div>
+          <ol class="ns-toc-list">
+            <li class="ns-toc-item"><a class="ns-toc-link" href="learn/memory-to-gc/index.html?read=01/1"><span class="ns-toc-num">1.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Objects live somewhere</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="learn/memory-to-gc/index.html?read=02/1"><span class="ns-toc-num">2.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Following pointers has a cost</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="learn/memory-to-gc/index.html?read=03/1"><span class="ns-toc-num">3.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Find what is still alive</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="learn/memory-to-gc/index.html?read=04/1"><span class="ns-toc-num">4.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Which kind of page?</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="learn/memory-to-gc/index.html?read=05/1"><span class="ns-toc-num">5.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Measure the machine</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="learn/memory-to-gc/index.html?read=06/1"><span class="ns-toc-num">6.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Collect by page</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="learn/memory-to-gc/index.html?read=07/1"><span class="ns-toc-num">7.</span><span class="ns-toc-body"><span class="ns-toc-chapter">The collector that runs while the program runs</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="learn/memory-to-gc/index.html?read=08/1"><span class="ns-toc-num">8.</span><span class="ns-toc-body"><span class="ns-toc-chapter">Read Green Tea and defend your model</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="learn/memory-to-gc/index.html?read=09/1"><span class="ns-toc-num">9.</span><span class="ns-toc-body"><span class="ns-toc-chapter">One byte heap</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="learn/memory-to-gc/index.html?read=10/1"><span class="ns-toc-num">10.</span><span class="ns-toc-body"><span class="ns-toc-chapter">A hardened allocator</span></span></a></li>
+            <li class="ns-toc-item"><a class="ns-toc-link" href="learn/memory-to-gc/index.html?read=11/1"><span class="ns-toc-num">11.</span><span class="ns-toc-body"><span class="ns-toc-chapter">A heap inspector</span></span></a></li>
+          </ol>
+        </nav>
+        <div class="ns-quick-jumps">
+          <a class="ns-jump-btn ns-jump-primary" href="learn/memory-to-gc/index.html">Open Interactive Course (11 Chapters) →</a>
+        </div>
+      </section><!-- /ns-front-door -->
+      <section class="ns-worked-walkthrough" id="worked-walkthrough">
+        <h2>Worked example: a 64-byte arena and one mark-sweep cycle</h2>
+        <p>An arena has 64 bytes at addresses 0 to 63. Every object takes 16 bytes. A bump pointer called <code>next</code> starts at address 0.</p>
+        <ol class="ns-worked-steps">
+          <li>The program allocates four objects. <code>next</code> moves 0 → 16 → 32 → 48 → 64, so A sits at address 0, B at 16, C at 32 and D at 48. The arena is full and a fifth 16-byte request fails.</li>
+          <li>The program keeps only a root pointer to A. A holds a pointer to C. Nothing points at B or D.</li>
+          <li>Mark starts at the root. It flags A at address 0, follows A’s pointer and flags C at address 32. B at 16 and D at 48 stay unflagged.</li>
+          <li>Sweep puts the unflagged addresses 16 and 48 on the <code>free list</code>. Now 32 bytes are free, but as two separate 16-byte holes.</li>
+          <li>The program asks for one 32-byte object. The <code>free list</code> has no hole of 32 contiguous bytes, so the request fails even though 32 bytes are free. That is fragmentation.</li>
+          <li>A copying collector fixes it differently. It moves C from 32 to address 16, rewrites A’s pointer to 16, and resets <code>next</code> to 32. The 32-byte request now succeeds at address 32, at the price of copying one object and updating one pointer.</li>
+        </ol>
+      </section>
+      <section class="s3d-primer" aria-labelledby="primer-title"><h2 id="primer-title">Start here</h2><p>Every value a program uses lives somewhere in memory, a long row of numbered slots. Each slot number is an address, and a pointer is a value that holds an address. Some memory is handed back automatically when a function returns. Other memory must be returned on purpose, either by the programmer or by a garbage collector (GC), a part of the language runtime (the support code that runs alongside every program written in that language) that finds objects nothing can reach and frees them. Objects that are still reachable are called live.</p><p>This course builds an allocator (the code that hands out memory) and a collector, and measures what each costs. The picture below walks through the mistakes they exist to prevent.</p></section><section class="s3d-wrap" aria-labelledby="stage-title"><p class="s3d-kicker">Interactive 3D · Where a program keeps its data</p><h2 id="stage-title" class="s3d-heading">Watch the stack, the heap and a dangling pointer</h2><div data-stage3d="memory-to-gc"></div></section>
+      <section class="ns-guide-questions" id="guide-questions" aria-labelledby="mem-guide-heading">
+        <h2 id="mem-guide-heading">Four Engineering Guide Questions</h2>
+        <p class="ns-guide-intro">The worked arena above shows every idea you need. Answer each question in your head before opening it.</p>
+        <ol class="ns-guide-list">
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Why does <code>next</code> reach 64 and fail the fifth allocation even though the program keeps only 2 live objects?</summary>
+              <div class="ns-guide-a"><p>A bump allocator only ever moves its pointer forward. It has no record of which earlier objects are dead, so the 32 bytes held by garbage B and D cannot be reused until a collector reclaims them. The pointer has reached the end of the arena.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">Which objects does the mark phase flag, starting from the root at address 0, and why are B and D left unflagged?</summary>
+              <div class="ns-guide-a"><p>Mark follows pointers from the roots. The root points at A, and A points at C, so both are flagged. Nothing reachable points at B at 16 or D at 48, so mark never visits them and sweep treats them as garbage.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">After the sweep the <code>free list</code> holds 32 free bytes. Why can it still not satisfy a 32-byte request?</summary>
+              <div class="ns-guide-a"><p>The two free holes sit at addresses 16 and 48, separated by the live object C at 32. An object must occupy one contiguous range, and neither hole is larger than 16 bytes. Total free space is not the same as the largest free hole.</p></div>
+            </details>
+          </li>
+          <li>
+            <details class="ns-guide-item">
+              <summary class="ns-guide-q">What does copying C down to address 16 change, and what does it cost?</summary>
+              <div class="ns-guide-a"><p>Copying slides the live objects together so all free space joins into one 32-byte hole starting at address 32, and <code>next</code> can simply resume there. The cost is copying C’s bytes and rewriting every pointer to C, here the one inside A.</p></div>
+            </details>
+          </li>
+        </ol>
+      </section>
+      <div class="overview-body"><section aria-labelledby="build-title"><h2 id="build-title">What you’ll build</h2><ul><li>A bounded allocator and a cache-line model (how the processor fetches memory in small fixed-size blocks).</li><li>A tracing collector and a page-oriented scheduler (one that plans work page by page, a page being a larger fixed-size block of memory), with traces from your own code.</li><li>A controlled Go experiment and an explanation you can challenge on a different workload.</li><li>In part two, a write barrier (a small check on every pointer write) for a collector that runs while the program runs, an allocator and collector that share one byte heap, a hardened allocator (one built to catch memory misuse instead of silently allowing it) and a heap inspector.</li></ul><h2>Before you start</h2><p>Go functions, loops, slices and tests. Read and use the visuals in your browser; download the project to code on your computer with Node.js 22+ and Go 1.22+. No account, API key or paid tools.</p><p>Time: roughly 8–12 hours over several sittings for the core route, including projects. Part two adds several more sittings. This is the author’s estimate; we have not yet timed learners taking the course or measured how hard they find it.</p><p class="overview-note">Browser notes and predictions stay on this device. Go submissions stay in your downloaded project. Imported traces are not uploaded. Local checks cover finite cases; written reasoning, human learning gains and physical-device accessibility remain unverified.</p></section>
+      <figure class="notepad"><figcaption><svg aria-hidden="true"><use href="#note"></use></svg>memory_work.txt - Notepad</figcaption><div class="notepad-content"><p>Same starting pointers (roots).<br>Same reachable objects.<br>Different traversal order.</p><p class="verdict">Which cost actually changes?</p><p>Write the collector.<br>Inspect its trace.<br>Try to disprove your explanation.</p></div></figure></div>
+    </main><script defer="" src="courses/memory-to-gc/3d-stage.js"></script><section class="shelf-files" id="included-files" tabindex="-1" aria-label="Included files">
+    <h2>Files for this course</h2>
+    <ul><li><a href="courses/memory-to-gc/memory-to-gc.zip" download="">memory-to-gc.zip</a></li></ul>
+    </section><div class="shelf-end"><a href="index.html#memory-to-gc">← Course library</a><a href="../index.html">School home</a></div></body></html>

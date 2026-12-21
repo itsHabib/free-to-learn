@@ -98,6 +98,9 @@ func readKeyChunks(ctx context.Context, r io.Reader, file *os.File, chunks chan<
 	if r == nil {
 		return
 	}
+	if file != nil && readConsoleEvents(ctx, file, chunks) {
+		return
+	}
 	var conn syscall.RawConn
 	if file != nil {
 		var err error

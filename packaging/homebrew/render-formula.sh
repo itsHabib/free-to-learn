@@ -124,9 +124,12 @@ class Ftl < Formula
     assert_match "post-quantum-cryptography", output
     assert_match "rule-lab-masterclass", output
     assert_match "one-file-world", output
+    assert_match "ocean-lab", output
+    assert_match "replay-booth", output
+    assert_match "living-coast", output
 
     catalog_out = shell_output("#{bin}/ftl catalog")
-    assert_match "45 total Free to Learn courses", catalog_out
+    assert_match "46 total Free to Learn courses", catalog_out
 
     dash_out = shell_output("#{bin}/ftl dash --snapshot --select tiny-gpu")
     assert_match "SYSTEMS ENGINEERING STUDIO", dash_out

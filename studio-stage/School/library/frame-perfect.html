@@ -1,0 +1,317 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frame Perfect: How Rollback Netcode Bends the Speed of Light · Free to Learn</title>
+<meta name="description" content="Learn from zero how GGPO-style rollback netcode turns circular input buffers, deterministic state snapshots, and 1ms history rewinds into zero-lag online action games.">
+
+
+
+
+
+
+
+
+
+
+
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="courses/frame-perfect/bench/bench.css">
+<link rel="stylesheet" href="courses/course-front-door.css">
+<link rel="stylesheet" href="courses/frame-perfect/overview.css">
+<link rel="stylesheet" href="courses/frame-perfect/poke/poke.css">
+
+<link rel="stylesheet" href="courses/agent-track-card.css">
+
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="./library.css"></head>
+<body data-ftl-course="frame-perfect"><nav class="shelf" aria-label="School">
+    <a class="shelf-home" href="../index.html"><img width="31" height="31" src="mark.svg" alt="">Free to Learn</a>
+    <a href="#included-files">Files ↓</a><a href="index.html#frame-perfect">← Course library</a></nav>
+<main>
+  
+
+  <section class="ns-front-door" id="front-door" aria-labelledby="book-title">
+    <p class="ns-eyebrow">5 Illustrated Chapters + Live Split-Screen Arena · Free</p>
+    <h1 class="ns-book-title" id="book-title">Frame Perfect: How Rollback Netcode Bends the Speed of Light</h1>
+        <div class="course-offer" data-course-overview="">
+          <div><span>Free course · Browser lab · Optional JavaScript project</span><strong>Delay a player’s move and replay the exact frame where two screens disagree.</strong></div>
+          <a data-course-start="" href="#poke">Try the arena <span aria-hidden="true">→</span></a>
+        </div>
+
+    <p class="ns-pitch">
+      Tap <strong>Punch</strong> in a fast fighting game—<em>Street Fighter 6</em>, <em>Guilty Gear</em>, or <em>Super Smash Bros. Melee</em> through the fan-built <strong>Slippi online mod</strong>. Your screen repaints 60 times a second, one frame every <code>16.67 ms</code>. When your rival sits across an ocean (<code>120 ms</code> round-trip ping), light moving through undersea glass fiber cannot deliver their button press to your machine until <strong>four frames after they pressed it</strong>.
+    </p>
+    <p class="ns-pitch">
+      The first obvious fix is to wait: freeze your own fighter for four frames until your rival’s packet arrives. Both screens stay identical, <strong>but every punch feels like swinging underwater</strong>. The opposite extreme—moving immediately and applying late packets whenever they show up—feels snappy until a single late Block splits the two computers into two permanently broken fights (a <strong>desync</strong>), because without a saved, deterministic snapshot there is nothing to rewind to and correct the guess.
+    </p>
+    <p class="ns-pitch">
+      In 2006, Tony Cannon built a third way called <strong>GGPO</strong> (<em>“Good Game, Peace Out”</em>)—the <strong>rollback netcode</strong> loop we assemble from scratch in this book. You move on <strong>Frame 0</strong> by guessing your rival kept holding their last direction; whenever a late packet disagrees, you rewind a saved snapshot, fast-forward four frames in under half a millisecond, and hide the seam inside a three-frame impact freeze.
+    </p>
+
+    <div class="ns-diagram" aria-labelledby="fp-flow-heading">
+      <div class="ns-map-head">
+        <h2 class="ns-map-title" id="fp-flow-heading">The Rollback Loop in Four Stages</h2>
+        <p class="ns-map-caption">Every 16.67 ms frame walks this loop. Stage 3 is the only stage that can change the past.</p>
+      </div>
+      <ol class="ns-flow">
+        <li class="ns-flow-step">
+          <strong>1. Local Frame <code>f</code> Input &amp; Remote Repeat-Last Prediction</strong>
+          <span>Your button applies on frame <code>f</code> at once. Your rival’s packet has not landed, so assume they still hold their last input.</span>
+        </li>
+        <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+        <li class="ns-flow-step">
+          <strong>2. Ring-Buffer State Snapshot (<code>f % SIZE</code>)</strong>
+          <span>Save integer positions, timers and the random seed into slot <code>f % SIZE</code>, overwriting the oldest frame.</span>
+        </li>
+        <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+        <li class="ns-flow-step">
+          <strong>3. Late Packet Arrival &amp; Misprediction Check</strong>
+          <span>Compare the real input stamped frame <code>k</code> with the guess we used. Same input: nothing to do. Different input: <code>k</code> is the earliest wrong frame.</span>
+        </li>
+        <li class="ns-flow-arrow" aria-hidden="true"><span class="ns-arrow-v">↓</span><span class="ns-arrow-h">→</span></li>
+        <li class="ns-flow-step">
+          <strong>4. Rewind to Frame <code>k</code>, Fast-Forward <code>k..f</code> &amp; Render</strong>
+          <span>Load snapshot <code>k</code>, re-run every frame up to <code>f</code> in well under 1 ms, then draw one corrected picture.</span>
+        </li>
+      </ol>
+      <p class="ns-flow-caption">
+        Your punch still came out with <strong>0 frames of input delay</strong>, and a three-frame rewind used well under <code>1 ms</code> of your <code>16.67 ms</code> frame budget.
+      </p>
+    </div>
+
+    <nav class="ns-toc-box" aria-labelledby="fp-toc-heading">
+      <div class="ns-toc-head">
+        <h2 class="ns-toc-title" id="fp-toc-heading">Contents</h2>
+        <span class="ns-toc-meta">Live Arena + 5 JavaScript Chapters</span>
+      </div>
+
+      <ol class="ns-toc-list">
+        <li class="ns-toc-item">
+          <a class="ns-toc-link" href="#arena">
+            <span class="ns-toc-num">Lab</span>
+            <span class="ns-toc-body">
+              <span class="ns-toc-chapter">Split-Screen Netcode Arena &amp; 16-Frame Tape Scrubber</span>
+            </span>
+          </a>
+        </li>
+        <li class="ns-toc-item">
+          <a class="ns-toc-link" href="#ch-1">
+            <span class="ns-toc-num">1.</span>
+            <span class="ns-toc-body">
+              <span class="ns-toc-chapter">The 16.67 ms Frame Clock &amp; Why Waiting Kills Action Games</span>
+            </span>
+            <span class="ns-toc-badge" data-fp-toc-badge="ch-1">Chapter 1</span>
+          </a>
+        </li>
+        <li class="ns-toc-item">
+          <a class="ns-toc-link" href="#ch-2">
+            <span class="ns-toc-num">2.</span>
+            <span class="ns-toc-body">
+              <span class="ns-toc-chapter">Predicting Human Thumbs with a 64-Slot Circular Buffer</span>
+            </span>
+            <span class="ns-toc-badge" data-fp-toc-badge="ch-2">Chapter 2</span>
+          </a>
+        </li>
+        <li class="ns-toc-item">
+          <a class="ns-toc-link" href="#ch-3">
+            <span class="ns-toc-num">3.</span>
+            <span class="ns-toc-body">
+              <span class="ns-toc-chapter">Saving Time: Integer Coordinates &amp; Drift-Free Snapshots</span>
+            </span>
+            <span class="ns-toc-badge" data-fp-toc-badge="ch-3">Chapter 3</span>
+          </a>
+        </li>
+        <li class="ns-toc-item">
+          <a class="ns-toc-link" href="#ch-4">
+            <span class="ns-toc-num">4.</span>
+            <span class="ns-toc-body">
+              <span class="ns-toc-chapter">The Rewind Loop: Fast-Forwarding History in One Frame</span>
+            </span>
+            <span class="ns-toc-badge" data-fp-toc-badge="ch-4">Chapter 4</span>
+          </a>
+        </li>
+        <li class="ns-toc-item">
+          <a class="ns-toc-link" href="#ch-5">
+            <span class="ns-toc-num">5.</span>
+            <span class="ns-toc-body">
+              <span class="ns-toc-chapter">Hiding the Seam: Wind-Up Frames, Impact Freeze &amp; Sound Ledgers</span>
+            </span>
+            <span class="ns-toc-badge" data-fp-toc-badge="ch-5">Chapter 5</span>
+          </a>
+        </li>
+        <li class="ns-toc-item">
+          <a class="ns-toc-link" href="#agent-track">
+            <span class="ns-toc-num">CLI</span>
+            <span class="ns-toc-body">
+              <span class="ns-toc-chapter">5-Rung Node.js Coding-Agent Track</span>
+            </span>
+          </a>
+        </li>
+        <li class="ns-toc-item">
+          <a class="ns-toc-link" href="#wall">
+            <span class="ns-toc-num">TAS</span>
+            <span class="ns-toc-body">
+              <span class="ns-toc-chapter">Bonus 8-Unit Frame-Exact Replay (TAS — Tool-Assisted Speedrun) &amp; Glitch-Finder Lab</span>
+            </span>
+          </a>
+        </li>
+      </ol>
+
+      <div class="ns-quick-jumps">
+        <a class="ns-jump-btn ns-jump-primary" href="#arena">Try the Split-Screen Arena ↓</a>
+        <a class="ns-jump-btn" href="#ch-1">Read Chapter 1 →</a>
+      </div>
+    </nav>
+
+    <div class="ns-worked-walkthrough" id="fp-worked-example">
+      <h2>Worked Example: One Misprediction, Three Frames</h2>
+      <p>Before you touch the arena, follow one wrong guess by hand. Your fighter is on Frame 100. Your rival’s packets are late, so the game guesses they are still holding <code>IDLE</code>. The guess is cheap and usually right, because people hold a direction far longer than one frame.</p>
+      <ol class="ns-worked-steps">
+        <li><strong>Frames 100, 101, 102 run on a guess.</strong> Each frame, the game saves a snapshot into slot <code>f % SIZE</code> (with <code>SIZE = 64</code>, frame 101 lands in slot 37), then steps the simulation using your real input and the predicted <code>IDLE</code> for your rival.</li>
+        <li><strong>Frame 103: the late packet lands.</strong> It is stamped Frame 101 and says your rival pressed <code>PUNCH</code>. Frame 100 matched the guess; Frame 101 did not. Frame 101 is the earliest wrong frame, so the rewind target is 101.</li>
+        <li><strong>Rewind.</strong> Load snapshot 101 from slot 37: integer positions, timers and the random seed, exactly as they stood before Frame 101 ran. Nothing from the wrong future survives the load.</li>
+        <li><strong>Fast-forward 101 → 102 → 103.</strong> Re-run three steps with the real <code>PUNCH</code> on Frame 101 and a fresh guess for the frames still unconfirmed. A step reads only the saved state and the inputs, never <code>Math.random()</code> and never the wall clock, so both machines compute identical results. Three steps cost under <code>1 ms</code>.</li>
+        <li><strong>Render once.</strong> Draw Frame 103 a single time. You saw no stall; the only visible sign is that a punch you expected to block now connects.</li>
+      </ol>
+      <p>Keep this one trace in mind. Every guide question below is a question about one of its five steps.</p>
+    </div>
+  </section>
+
+  <section aria-label="Rollback Netcode Arena and Interactive Chapters" id="poke" tabindex="-1" class="poke">
+    <nav id="poke-rungs" class="pk-steps" aria-label="Chapter quick jump"></nav>
+    <div id="poke-stage"></div>
+    <noscript><p>Turn on JavaScript to launch the Split-Screen Netcode Arena and run the 5 interactive JavaScript workbenches.</p></noscript>
+  </section>
+
+      <section class="agent-track-card" id="agent-track" aria-labelledby="agent-track-title">
+      <p class="agent-track-eyebrow">Three Ways In · Layer 3 of 3 · ftl v0.4.1 (Optional Terminal CLI) · Bring Your Own Coding Agent (BYO-Agent)</p>
+      <h2 id="agent-track-title">Build With Your Coding Agent — 5 Rungs + Planted Traps</h2>
+      <nav class="three-ways-strip" aria-label="Three ways into this course">
+        <a href="#poke">1 · Arena &amp; 5 Chapters</a>
+        <a href="#start">2 · 8-Unit Tool-Assisted Speedrun (TAS) Replay Lab</a>
+        <span class="three-ways-active">3 · 5-Rung Agent Track</span>
+      </nav>
+      <p class="agent-track-lead">Build the deterministic rollback netcode core for a two-player fighting game with Claude Code, Codex, or Cursor—or practice from your terminal with <code>ftl</code> (Free to Learn’s optional open-source terminal CLI, <code>v0.4.1</code>). Across five rungs—integer-coordinate snapshots, hold-only input prediction, earliest-mismatch rollback, one-frame clock-drift pacing, and a played-sounds ledger—each rung gives you an architect prompt, a planted bug that unguided agents write, and a deterministic test suite that catches it.</p>
+      <ol class="agent-track-rungs">
+        <li><strong>Integer-subpixel arena &amp; snapshot ring:</strong> Hundredths-of-a-pixel integer physics, state checksums, and deep snapshot copies <span class="agent-track-trap">— Planted trap: Saving shallow <code>{ ...state }</code> copies so live ticks overwrite historical fighter snapshots.</span></li>
+        <li><strong>Input buffer &amp; prediction:</strong> Frame-indexed input history repeating held movement buttons without re-firing single-tap triggers <span class="agent-track-trap">— Planted trap: Copying newly-pressed jump or punch tap flags into predicted frames.</span></li>
+        <li><strong>Rollback session:</strong> Rewind-and-replay loop when late remote packets contradict predictions <span class="agent-track-trap">— Planted trap: Rewinding only to the newest packet instead of the earliest mismatched frame.</span></li>
+        <li><strong>Clock-drift pacing:</strong> When one machine runs a fraction of a millisecond faster and pulls a frame ahead, gently micro-stall 1 frame so the faster peer doesn’t force one-sided rollbacks <span class="agent-track-trap">— Planted trap: Reacting to a single delayed packet spike instead of sustained multi-packet clock drift.</span></li>
+        <li><strong>Rollback sound ledger:</strong> Played-sounds list kept outside the physics snapshot so rewound frames never fire the same sound twice <span class="agent-track-trap">— Planted trap: Re-emitting punch/hit sound effects every time a frame replays during rollback.</span></li>
+      </ol>
+      
+      <details class="agent-track-zip-steps"><summary>Or run the standalone 5-rung Node.js suite from the project ZIP</summary><pre class="agent-track-cmd"><code>unzip agent-track.zip &amp;&amp; cd frame-perfect/agent-track
+node --test test/*.test.mjs
+mkdir -p mine
+FP_IMPL=mine node --test test/rung-01.test.mjs</code></pre></details>
+      <p class="agent-track-actions">
+        
+        <a class="agent-track-btn agent-track-btn-primary" href="courses/frame-perfect/agent-track.zip" download="">Download 5-Rung Agent Track (agent-track.zip)</a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/frame-perfect/AGENT-TRACK.md" rel="noreferrer noopener" title="Opens online">Read AGENT-TRACK.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+        <a class="agent-track-btn" href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/frame-perfect/agent-track/README.md" rel="noreferrer noopener" title="Opens online">Open agent-track/README.md on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a>
+      </p>
+    </section>
+
+  <details class="advanced-local-lab">
+    <summary>Bonus 8-Unit Local Project · Frame-by-Frame Replay &amp; Glitch-Hunting Lab (Kettle)</summary>
+    <p>Want to go beyond online fighter netcode into frame-by-frame input replay (known as <strong>TAS</strong>, or Tool-Assisted Replay) and automated glitch discovery? Alongside the 5-rung rollback engine above, Frame Perfect includes an 8-lesson deterministic platformer project (<strong>Kettle</strong>) in Node.js where you read raw memory bytes, isolate desyncs across engine versions, and write automated shortest-path solvers.</p>
+    <section aria-labelledby="wall-title" id="wall">
+      <h2 id="wall-title">Separate local lab · Step Kettle into a wall</h2>
+      <p>Kettle is the course's small platformer. Every picture here is the game itself, run from the same code the course's checks run. This is level 2, frame <span id="wall-from">63</span> of a run found by breadth-first search, the search you write in the course. Kettle is in the air, moving right at <span id="wall-start-vx">6</span> px a frame, toward a wall one tile (8 px) thick and too tall for Kettle to clear from this height.</p>
+      <canvas id="wall-canvas" class="game" role="img" aria-label="Level 2: Kettle in the air, left of a wall one tile thick."></canvas>
+      <form id="predict" class="predict">
+        <fieldset>
+          <legend>What happens when Kettle reaches the wall?</legend>
+          <label><input type="radio" name="guess" value="stops"> It stops at the wall</label>
+          <label><input type="radio" name="guess" value="back"> It is pushed back</label>
+          <label><input type="radio" name="guess" value="through"> It goes through</label>
+        </fieldset>
+        <button type="submit" id="commit">Lock in my answer</button>
+        <p class="hint" id="predict-hint" aria-live="polite"></p>
+      </form>
+      <div id="wall-step" class="stepper" hidden="">
+        <div class="buttons">
+          <button type="button" id="wall-back">Back a frame</button>
+          <button type="button" id="wall-next">Next frame</button>
+        </div>
+        <table class="ram" aria-describedby="ram-note">
+          <caption>Read from the game's RAM after each frame</caption>
+          <thead><tr><th scope="col">Frame</th><th scope="col">Buttons</th><th scope="col">x (px)</th><th scope="col">vx (px a frame)</th></tr></thead>
+          <tbody id="wall-rows"></tbody>
+        </table>
+        <p class="note" id="ram-note">x is Kettle's left edge; Kettle is 6 px wide. The wall covers x 272 to 279.</p>
+        <div id="wall-result" class="result" aria-live="polite" tabindex="-1"></div>
+      </div>
+      <p class="more"><a href="courses/frame-perfect/bench/index.html#par">Beat level 1's par by hand</a>, with on-screen buttons and frame advance.</p>
+    </section>
+
+    <section aria-labelledby="build-title" id="build">
+      <h2 id="build-title">What you build</h2>
+      <p>Each level sets a par, a frame count to beat; level 2's is 100 frames. With the game working as its makers meant, the best run takes 186. Over eight lessons you build tools in JavaScript to find the two bugs that let Kettle beat par:</p>
+      <ul class="toolkit">
+        <li><b>A movie player.</b> A movie is a run saved as a file, one line of buttons per frame, and the game plays it back the same way every time.</li>
+        <li><b>Savestates, rollback and a desync finder.</b> Go back to any frame, find the first frame where two versions of the game disagree in seven comparisons for a 109-frame run, and inspect a two-player rollback netcode and integer-subpixel checksum lab (<code>node lab.mjs rollback ./work</code>).</li>
+        <li><b>A memory watch and a model of the jump.</b> Read the game's 32 bytes of memory and predict Kettle's arc to the hundredth of a pixel.</li>
+        <li><b>Searches that prove a route is the fastest.</b> Breadth-first search and guided shortest-path search (<code>A*</code>), which merge runs that reach the same state so the search never repeats work it has already done.</li>
+        <li><b>A minimiser and a random-number steerer.</b> Cut a run down to the exact button presses a glitch needs, and steer the game's random generator so a bell drops its stone block in whichever of its four places you choose.</li>
+      </ul>
+      <p>The last lesson is level 3, which no other lesson shows; you finish it with the toolkit you built and nothing else. You back every claim with a movie, and code you didn't write replays it on the untouched game.</p>
+    </section>
+
+    <section aria-labelledby="start-title" id="start">
+      <h2 id="start-title">Start the platform game lab</h2>
+      <p>You need Node.js 22 or newer and to write JavaScript for Node comfortably: functions, loops, arrays, Map and Set, and modules. On a computer, clone the public project and open lesson 01 in your terminal:</p>
+<pre><code>git clone https://github.com/itsHabib/free-to-learn.git
+cd free-to-learn
+git switch --detach eddb03d042089bb317728773b6702850c8a1d399
+cd courses/frame-perfect
+node lab.mjs lesson 01 ./work</code></pre>
+      <p><a href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/frame-perfect/README.md" rel="noreferrer noopener" title="Opens online">Open the platform game lab on GitHub <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a> · <a href="https://github.com/itsHabib/free-to-learn/blob/eddb03d042089bb317728773b6702850c8a1d399/courses/frame-perfect/lessons/01.md" rel="noreferrer noopener" title="Opens online">Read lesson 01 <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></p>
+    </section>
+
+  </details>
+
+  <section class="ns-guide-questions" id="fp-guide-questions" aria-labelledby="fp-guide-heading">
+    <h2 id="fp-guide-heading">Guide Questions: Can You Explain the Loop?</h2>
+    <p class="ns-guide-intro">Four questions, each answered by the four-stage map, the worked example, and the interactive netcode labs above. Open one only after you have tried to answer it aloud.</p>
+    <ol class="ns-guide-list">
+        <li>
+          <details class="ns-guide-item">
+            <summary class="ns-guide-q">Why must every step be deterministic, and what breaks if a step calls <code>Math.random()</code> or reads the wall clock?</summary>
+            <div class="ns-guide-a">Rollback only works if the same saved state and the same inputs always produce the same next frame. A call to <code>Math.random()</code> or the system clock returns a different value on each machine and on each replay, so the re-simulated frames diverge and the two fights split permanently. The fix is to keep a seeded random generator inside the snapshot and to count frames instead of reading time.</div>
+          </details>
+        </li>
+        <li>
+          <details class="ns-guide-item">
+            <summary class="ns-guide-q">How large should the ring buffer be, and why index it with <code>f % SIZE</code>?</summary>
+            <div class="ns-guide-a">The buffer must hold at least as many frames as the longest rewind you allow, which is the worst-case round trip in frames plus a safety margin. Indexing with <code>f % SIZE</code> reuses the same fixed slots forever, with no allocation and no shifting. A 64-slot buffer covers over a second of history at 60 frames a second, and anything older is confirmed and safe to overwrite.</div>
+          </details>
+        </li>
+        <li>
+          <details class="ns-guide-item">
+            <summary class="ns-guide-q">How do startup frames and hitstop hide a rollback correction from the player?</summary>
+            <div class="ns-guide-a">A correction is only visible when a character jumps to a new position between two drawn frames. A punch has wind-up startup frames before it can hit, and a hit freezes both fighters for a few frames of hitstop. Late packets usually arrive inside that window, so the rewind lands while the picture is still, and the player never sees the seam.</div>
+          </details>
+        </li>
+        <li>
+          <details class="ns-guide-item">
+            <summary class="ns-guide-q">How does pacing keep one machine from running ahead and forcing endless rollbacks?</summary>
+            <div class="ns-guide-a">If one computer’s clock runs a fraction of a millisecond fast, it drifts frames ahead of its rival and every packet it receives is late, so it rolls back constantly. Each peer measures how far ahead it is over several packets, not one spike. When the gap stays above one frame, it stalls a single frame so both sides stay in step and rewinds shrink.</div>
+          </details>
+        </li>
+    </ol>
+  </section>
+
+  <footer class="fp-footer">
+    <span><a href="index.html#courses">← All Free to Learn Courses</a> · <a href="#front-door">Back to Contents ↑</a></span>
+    <span><a href="https://freetolearn.world/live-tutor.html?lesson=frame-perfect" rel="noreferrer noopener" title="Opens online">Listen to the Frame Perfect audio walkthrough <span class="web-mark"><span aria-hidden="true">↗</span><span class="visually-hidden"> online</span></span></a></span>
+  </footer>
+</main>
+<script defer="" src="courses/frame-perfect/bench/bench.js"></script>
+<script defer="" src="courses/frame-perfect/poke/poke.js"></script>
+
+
+
+<section class="shelf-files" id="included-files" tabindex="-1" aria-label="Included files">
+    <h2>Files for this course</h2>
+    <ul><li><a href="courses/frame-perfect/agent-track.zip" download="">agent-track.zip</a></li></ul>
+    </section><div class="shelf-end"><a href="index.html#frame-perfect">← Course library</a><a href="../index.html">School home</a></div></body></html>

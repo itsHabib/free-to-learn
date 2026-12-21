@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Undo one light</title>
+  <style>
+* { box-sizing: border-box }
+body { margin: 0; background: #0f1121; color: #fdf3e6; font: 1.0625rem/1.5 system-ui, sans-serif }
+main { container-type: inline-size; max-width: 1300px; padding: clamp(1rem, 4.5vw, 3.75rem); margin: auto }
+header { display: flex; justify-content: space-between; gap: 2rem; align-items: center; margin-bottom: 2rem }
+h1, h2, p, figure { margin: 0 }
+h1 { font-size: clamp(3rem, 5.6vw, 5rem); line-height: 1; letter-spacing: -.035em; font-weight: 760 }
+em { font: italic 1.18em Georgia, serif; color: #ff948c; letter-spacing: -.04em }
+header p { max-width: 45ch }
+b { color: #8efbd9 }
+.workshop { display: grid; grid-template-columns: minmax(0, 2.05fr) minmax(21rem, 1fr); gap: clamp(2rem, 4vw, 3.5rem) }
+[data-scene] { position: relative; border-radius: .65rem; overflow: hidden; isolation: isolate }
+svg, img { display: block; width: 100%; height: auto }
+img { position: absolute; inset: 0; z-index: -1 }
+[data-colour="pink"] { --tube: #ff2161; --core: #ff9eb6 }
+[data-colour="amber"] { --tube: #ff7914; --core: #ffda7b }
+[data-colour="mint"] { --tube: #00ffb5; --core: #9cffe0 }
+[data-colour="blue"] { --tube: #008aff; --core: #80dafe }
+.neon { fill: none; stroke: var(--tube) }
+.spill { stroke-width: 37px; filter: url(#haze); opacity: .65 }
+.halo { stroke-width: 21px; filter: url(#glow) }
+.tube { stroke-width: 14px; stroke: var(--core) }
+.core { stroke-width: 6px; stroke: #fffce9 }
+figcaption, .methods { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem }
+figcaption { justify-content: space-between; margin-top: .9rem; font-size: 1rem; font-weight: 620 }
+figcaption span { display: flex; align-items: center; gap: .5rem }
+figcaption span::before { content: ""; background: var(--core); width: .8rem; height: .8rem; border-radius: 100% }
+h2 { font-size: 1.125rem; font-weight: 680; line-height: 1.25 }
+#changes { display: grid; gap: .4rem; margin: .9rem 0 1.6rem }
+button { cursor: pointer; min-height: 46px; color: inherit; font: 650 1rem system-ui, sans-serif; border: 1px solid #8a8498; border-radius: .4rem; background: transparent; padding: .6rem .65rem }
+#changes button { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem; color: #fff2e9 }
+#changes button span { color: #ede6fd; font-weight: 500 }
+#changes button[aria-pressed=true] { border-color: #ff948c; background: #402134; box-shadow: inset 4px 0 #ff948c }
+.methods { margin: .9rem 0 1.6rem }
+.methods button { flex: 1 0 auto }
+.methods button[aria-pressed=true] { border-color: #8efbd9; color: #151429; background: #8efbd9 }
+button:hover { box-shadow: inset 0 0 0 2px currentColor }
+:focus-visible { outline: 3px solid #ffcc72; outline-offset: 3px }
+[role=status], details { border-top: 1px solid #55536a; padding-top: 1rem }
+#kept { font-size: clamp(1.55rem, 2vw, 1.87rem); line-height: 1.2; letter-spacing: -.025em; font-weight: 720; color: #ffb0a9 }
+#why { margin-top: .55rem }
+details { margin-top: 1.6rem }
+summary { cursor: pointer; font-weight: 650; min-height: 44px }
+details p { max-width: 67ch; margin-top: .55rem }
+@container (max-width: 55rem) {
+  header, .workshop { display: block }
+  header p { margin-top: .9rem }
+  section { margin-top: 1rem }
+}
+@media (max-width: 62rem) {
+  main { max-width: 810px }
+  header, .workshop { display: block }
+  header { margin-bottom: 1.2rem }
+  header p { margin-top: .9rem; max-width: 62ch }
+  figure { margin-bottom: 1.4rem }
+  #changes, .methods { margin: .65rem 0 1.12rem }
+}
+@media (max-width: 480px) {
+  body { font-size: 1rem }
+  h1 { font-size: clamp(2.5rem, 11.6vw, 3.2rem) }
+  figcaption { margin-top: .7rem; gap: .4rem }
+  figcaption span { gap: .35rem }
+  .methods { gap: .4rem }
+}
+
+</style>
+
+
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Undo <em>one</em> light</h1>
+      <p>You changed the colour of the star on a motel sign, then made two more edits. You want to undo the first change. <b>Rewind</b> erased all three. Try <b>Skip one</b>. Which lights change?</p>
+    </header>
+    <div class="workshop">
+      <figure>
+        <div data-scene role="img" aria-label="A roadside motel sign at dusk. A star hangs above neon letters and a right arrow." aria-describedby="state">
+          <img src="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20960%20600%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22dusk%22%20x1%3D%22.5%22%20y1%3D%220%22%20x2%3D%22.4%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20stop-color%3D%22%23120f35%22%2F%3E%3Cstop%20offset%3D%22.45%22%20stop-color%3D%22%23573875%22%2F%3E%3Cstop%20offset%3D%22.72%22%20stop-color%3D%22%23ce5675%22%2F%3E%3Cstop%20offset%3D%22.86%22%20stop-color%3D%22%23ff9968%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23ffb969%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22windows%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20stop-color%3D%22%23d63c57%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23ffae76%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cpath%20id%3D%22glint%22%20fill%3D%22%23ffe4ad%22%20d%3D%22M-7%200Q0%200%200%20-9Q0%200%207%200Q0%200%200%209Q0%200%20-7%200%22%2F%3E%0A%20%20%20%20%3Cg%20id%3D%22frond%22%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M0%200Q54%20-71%20140%2012L125%207L127%2013L104%20-1L106%207L89%20-5L95%205L70%20-6L77%203L58%20-3L51%204L45%20-3L31%205L28%200Z%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M18%20-10Q79%20-54%20127%20-4Q72%20-46%2018%20-10%22%2F%3E%0A%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3Cg%20id%3D%22palm%22%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M0%200Q4%20-210%20-39%20-329L-46%20-335L-36%20-334L-42%20-344L-28%20-335Q17%20-204%2025%200Z%22%2F%3E%0A%20%20%20%20%20%20%3Cg%20transform%3D%22translate(-34%20-333)%22%3E%0A%20%20%20%20%20%20%20%20%3Cuse%20href%3D%22%23frond%22%20transform%3D%22rotate(-79)%20scale(.74)%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cuse%20href%3D%22%23frond%22%20transform%3D%22rotate(-43)%20scale(.94)%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cuse%20href%3D%22%23frond%22%20transform%3D%22rotate(-21)%20scale(.7)%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cuse%20href%3D%22%23frond%22%20transform%3D%22rotate(8)%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cuse%20href%3D%22%23frond%22%20transform%3D%22rotate(38)%20scale(.82)%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cuse%20href%3D%22%23frond%22%20transform%3D%22rotate(59)%20scale(.72)%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cuse%20href%3D%22%23frond%22%20transform%3D%22rotate(102)%20scale(.61)%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cuse%20href%3D%22%23frond%22%20transform%3D%22scale(-1%201)%20rotate(49)%20scale(.78)%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cuse%20href%3D%22%23frond%22%20transform%3D%22scale(-1%201)%20rotate(19)%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cuse%20href%3D%22%23frond%22%20transform%3D%22scale(-1%201)%20rotate(-10)%22%2F%3E%0A%20%20%20%20%20%20%20%20%3Cuse%20href%3D%22%23frond%22%20transform%3D%22scale(-1%201)%20rotate(-52)%20scale(.86)%22%2F%3E%0A%20%20%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3C%2Fg%3E%0A%20%20%20%20%3Cpattern%20id%3D%22rooms%22%20width%3D%2298%22%20height%3D%2266%22%20patternUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Crect%20width%3D%2298%22%20height%3D%2266%22%20fill%3D%22%2325102f%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M0%203H98M0%208H98%22%20stroke%3D%22%23bd316c%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M8%2022H54V51H8ZM69%2019H92V67H69Z%22%20fill%3D%22url(%23windows)%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M31%2022V51M12%2022V51M46%2022V51M19%2022V51%22%20stroke%3D%22%23572147%22%20stroke-width%3D%223%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M64%2018H89V67H64Z%22%20fill%3D%22%230e0e26%22%2F%3E%0A%20%20%20%20%20%20%3Cpath%20d%3D%22M67%2020H85V31H67Z%22%20fill%3D%22%23bc2853%22%2F%3E%0A%20%20%20%20%3C%2Fpattern%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Cpath%20d%3D%22M0%200H960V600H0Z%22%20fill%3D%22url(%23dusk)%22%2F%3E%0A%20%20%3Cg%20opacity%3D%22.85%22%3E%0A%20%20%20%20%3Cuse%20href%3D%22%23glint%22%20x%3D%22375%22%20y%3D%2256%22%2F%3E%3Cuse%20href%3D%22%23glint%22%20x%3D%22864%22%20y%3D%22148%22%2F%3E%0A%20%20%20%20%3Cuse%20href%3D%22%23glint%22%20x%3D%2290%22%20y%3D%2271%22%2F%3E%3Cuse%20href%3D%22%23glint%22%20x%3D%22270%22%20y%3D%22106%22%2F%3E%0A%20%20%20%20%3Cuse%20href%3D%22%23glint%22%20x%3D%22558%22%20y%3D%2293%22%2F%3E%3Cuse%20href%3D%22%23glint%22%20x%3D%22690%22%20y%3D%2231%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M118%20107h3M35%2032h2M185%2025h3M269%2042h2M315%2075h3M448%2036h2M510%2064h2M644%2022h3M714%2081h2M912%2032h3M875%2061h3M899%20127h2M847%20270h2M75%20245h2M342%20117h2M411%2087h2%22%20stroke%3D%22%23ffc5dd%22%20stroke-width%3D%222%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M813%2032A26%2026%200%201%200%20841%2071A34%2034%200%201%201%20813%2032%22%20fill%3D%22%23ffdfab%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%20%20%3Cpath%20d%3D%22M0%20382L348%20414L161%20416L246%20424L0%20407ZM960%20361L587%20432L960%20401ZM373%20470L0%20433L0%20450Z%22%20fill%3D%22%23ff9977%22%20opacity%3D%22.55%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M0%20490L81%20459L145%20491L186%20478L221%20491L304%20429L368%20456L394%20459L509%20506L532%20483L599%20472L706%20499L781%20480L818%20457L960%20400V600H0Z%22%20fill%3D%22%238a365d%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M0%20505L42%20487L100%20500L160%20496L206%20514L265%20482L353%20519L521%20533L601%20520L674%20528L793%20489L849%20505L904%20451L960%20462V600H0Z%22%20fill%3D%22%2340204e%22%2F%3E%0A%20%20%3Cg%20fill%3D%22%233b1743%22%3E%0A%20%20%20%20%3Cuse%20href%3D%22%23palm%22%20transform%3D%22translate(115%20559)%20scale(.48)%22%2F%3E%0A%20%20%20%20%3Cuse%20href%3D%22%23palm%22%20transform%3D%22translate(750%20540)%20scale(.38)%22%2F%3E%0A%20%20%20%20%3Cuse%20href%3D%22%23palm%22%20transform%3D%22translate(806%20534)%20scale(-.46%20.46)%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%20%20%3Cpath%20d%3D%22M0%20545H356V558H480V535H960V600H0Z%22%20fill%3D%22%23160e2c%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M338%20528H960V600H338Z%22%20fill%3D%22url(%23rooms)%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M329%20525H960M329%20521H960%22%20stroke%3D%22%2312112b%22%20stroke-width%3D%224%22%2F%3E%0A%20%20%3Cg%20fill%3D%22%23110e29%22%3E%0A%20%20%20%20%3Cuse%20href%3D%22%23palm%22%20transform%3D%22translate(11%20589)%20scale(-.89%20.89)%22%2F%3E%0A%20%20%20%20%3Cuse%20href%3D%22%23palm%22%20transform%3D%22translate(928%20603)%20scale(1.08)%22%2F%3E%0A%20%20%20%20%3Cuse%20href%3D%22%23palm%22%20transform%3D%22translate(885%20612)%20scale(.73)%22%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M0%20548L167%20518L283%20559L363%20572L399%20600H0ZM805%20589L871%20559L960%20537V600H786Z%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A" alt="">
+          <svg viewBox="0 0 960 600" aria-hidden="true">
+          <defs>
+            <linearGradient id="face" x1="0" y1="0" x2=".14" y2="1">
+              <stop stop-color="#37122f"/><stop offset=".48" stop-color="#240d32"/><stop offset="1" stop-color="#180f32"/>
+            </linearGradient>
+            <linearGradient id="post">
+              <stop stop-color="#130c25"/><stop offset=".12" stop-color="#462144"/><stop offset=".25" stop-color="#a33660"/>
+              <stop offset=".32" stop-color="#63274d"/><stop offset=".55" stop-color="#340d32"/><stop offset=".92" stop-color="#170c21"/><stop offset="1" stop-color="#812b44"/>
+            </linearGradient>
+            <pattern id="slats" width="13" height="14" patternUnits="userSpaceOnUse">
+              <path d="M0 12H13" stroke="#f691a9" stroke-opacity=".15" stroke-width="2"/>
+              <path d="M0 2H13" stroke="#0d0013" stroke-opacity=".6" stroke-width="4"/>
+            </pattern>
+            <filter id="haze" x="-85%" y="-85%" width="270%" height="270%" color-interpolation-filters="sRGB">
+              <feGaussianBlur stdDeviation="15"/>
+            </filter>
+            <filter id="glow" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">
+              <feGaussianBlur stdDeviation="4.5"/>
+            </filter>
+            <path id="word" d="M271 303V181L306 264Q309 272 312 264L349 181V303M399 271V215Q399 181 438 181Q477 181 477 215V271Q477 305 438 305Q399 305 399 271M516 182H600M558 196V303M704 182H644V303H708M659 242H697M754 182V303H808"/>
+            <path id="burst" d="M169 23L194 105L271 64L221 137L302 163L216 176L250 253L183 199L156 285L137 196L61 237L110 164L27 143L115 123L75 49L144 97Z"/>
+            <path id="arrow" d="M369 407H691L665 366L825 431L664 496L691 455H369Z"/>
+            <path id="board" d="M160 136H804Q846 136 846 177V313Q846 348 807 348H160Q126 348 126 314V172Q126 136 160 136Z"/>
+          </defs>
+          <g stroke="#180826" stroke-width="4">
+            <path d="M195 620L238 221H288L282 620Z" fill="url(#post)"/>
+            <path d="M275 410H551V449H272Z" fill="#241331"/>
+            <path d="M275 430H549" fill="none" stroke="#622047" stroke-width="12"/>
+            <path d="M567 265H593V452H567Z" fill="url(#post)"/>
+            <path d="M210 467H293V484H208ZM218 388H296V402H217Z" fill="url(#post)"/>
+          </g>
+          <g transform="translate(0 54) skewY(-5)" stroke-linejoin="round" stroke-linecap="round">
+            <use href="#board" y="15" fill="#220c24" stroke="#120d20" stroke-width="8"/>
+            <use href="#board" y="8" fill="#852452" stroke="#c93b5a" stroke-width="7"/>
+            <use href="#board" fill="url(#face)" stroke="#681b49" stroke-width="12"/>
+            <use href="#board" fill="url(#slats)" stroke="#ff7678" stroke-width="3"/>
+            <rect x="142" y="151" width="687" height="180" rx="24" fill="none" stroke="#ffd397" stroke-width="5" stroke-dasharray="1 18"/>
+            <use href="#word" fill="none" stroke="#0c071d" stroke-width="31"/>
+            <g id="letters" class="neon">
+              <use href="#word" class="spill"/><use href="#word" class="halo"/>
+              <use href="#word" class="tube"/><use href="#word" class="core"/>
+            </g>
+          </g>
+          <g transform="translate(9 -2) scale(.94)" stroke-linejoin="round" stroke-linecap="round">
+            <use href="#burst" y="9" fill="#120d22" stroke="#190e29" stroke-width="24"/>
+            <use href="#burst" fill="#371333" stroke="#822449" stroke-width="18"/>
+            <circle cx="162" cy="149" r="46" fill="#6c1941"/>
+            <g id="star" class="neon">
+              <use href="#burst" class="spill"/><use href="#burst" class="halo"/>
+              <use href="#burst" class="tube"/><use href="#burst" class="core"/>
+              <circle cx="163" cy="150" r="22" class="halo"/>
+              <circle cx="163" cy="150" r="22" class="tube"/>
+              <circle cx="163" cy="150" r="22" class="core"/>
+            </g>
+          </g>
+          <g transform="translate(-40 66) skewY(-6)" stroke-linejoin="round" stroke-linecap="round">
+            <use href="#arrow" y="13" fill="#190c25" stroke="#120e29" stroke-width="46"/>
+            <use href="#arrow" fill="#4f1643" stroke="#cd4167" stroke-width="39"/>
+            <use href="#arrow" fill="#441134" stroke="#281028" stroke-width="33"/>
+            <g id="arrowLight" class="neon">
+              <use href="#arrow" class="spill"/><use href="#arrow" class="halo"/>
+              <use href="#arrow" class="tube"/><use href="#arrow" class="core"/>
+            </g>
+            <path d="M399 431H732" fill="none" stroke="#ffb654" stroke-width="19" filter="url(#glow)" stroke-dasharray="1 33"/>
+            <path d="M399 431H732" fill="none" stroke="#fff5b4" stroke-width="13" stroke-dasharray="1 33"/>
+          </g>
+          </svg>
+        </div>
+        <figcaption id="state" aria-live="polite" aria-atomic="true"></figcaption>
+      </figure>
+      <section aria-label="Edit history">
+        <h2>Pick a change to undo</h2>
+        <div id="changes"></div>
+        <h2>Compare the sign</h2>
+        <div class="methods">
+          <button id="all" aria-pressed="false">All edits</button>
+          <button id="old" aria-pressed="true">Rewind</button>
+          <button data-fix aria-pressed="false">Skip one</button>
+        </div>
+        <div role="status" aria-atomic="true">
+          <strong id="kept"></strong>
+          <p id="why"></p>
+        </div>
+      </section>
+    </div>
+    <details>
+      <summary>What happens to the later changes?</summary>
+      <p>Choose <b>All edits</b> to see the finished sign. Select the second change. Which later change will disappear with Rewind but survive with Skip one? Check with <b>Rewind</b> and <b>Skip one</b>.</p>
+      <p>Each row records one action in order. Rewind stops just before the chosen action. Skip one starts from the original sign and applies every other row in order. With the last change selected, both methods should give the same sign.</p>
+    </details>
+  </main>
+<script>
+// rule.js
+// Each edit assigns one colour. IDs identify edits, even if two name the same light.
+function restore(original, edits, undoId, onlyOne) {
+  const sign = { ...original }
+  for (const edit of edits) {
+    if (edit.id === undoId && !onlyOne) break
+    if (edit.id !== undoId) sign[edit.light] = edit.colour
+  }
+  return sign
+}
+
+</script>
+<script>
+// app.js
+const original = { star: 'amber', letters: 'pink', arrow: 'blue' }
+const historyRows = [
+  { id: 'a', light: 'star', colour: 'pink' },
+  { id: 'b', light: 'star', colour: 'mint' },
+  { id: 'c', light: 'arrow', colour: 'amber' }
+]
+const lights = {
+  star: document.querySelector('#star'),
+  letters: document.querySelector('#letters'),
+  arrow: document.querySelector('#arrowLight')
+}
+const state = document.querySelector('#state')
+const changes = document.querySelector('#changes')
+const all = document.querySelector('#all')
+const old = document.querySelector('#old')
+const skip = document.querySelector('[data-fix]')
+let target = historyRows[0].id
+let method = old
+
+function title(light) {
+  return light[0].toUpperCase() + light.slice(1)
+}
+
+function explain(index) {
+  const later = historyRows.length - index - 1
+  const row = historyRows[index]
+  const label = 'change ' + (index + 1)
+  if (method === all) return ['All edits visible', 'The sign includes ' + label + '. Choose a method to undo it.']
+  if (later === 0) return ['No later edits', 'You chose the last change. Both methods leave the earlier colours in place.']
+  const count = (method === old ? 0 : later) + ' of ' + later + ' later ' + (later === 1 ? 'edit' : 'edits') + ' kept'
+  if (method === old) return [count, 'Rewind stops before ' + label + '. It loses every change that follows.']
+  if (historyRows.slice(index + 1).some(edit => edit.light === row.light)) {
+    return [count, 'A later edit sets the same light again. Its new colour stays.']
+  }
+  return [count, 'Only ' + label + ' is missing. The sign keeps the later colours.']
+}
+
+function render() {
+  const id = method === all ? null : target
+  const sign = restore(original, historyRows, id, method === skip)
+  state.replaceChildren()
+  for (const [light, colour] of Object.entries(sign)) {
+    lights[light].dataset.colour = colour
+    const label = document.createElement('span')
+    label.dataset.colour = colour
+    label.textContent = title(light) + ' ' + colour
+    state.append(label)
+  }
+  for (const button of changes.children) button.setAttribute('aria-pressed', button.dataset.id === target)
+  for (const button of [all, old, skip]) button.setAttribute('aria-pressed', method === button)
+  const [count, reason] = explain(historyRows.findIndex(edit => edit.id === target))
+  document.querySelector('#kept').textContent = count
+  document.querySelector('#why').textContent = reason
+}
+
+function addRow(edit, i) {
+  const before = restore(original, historyRows, edit.id, false)
+  const row = document.createElement('button')
+  row.dataset.id = edit.id
+  row.textContent = (i + 1) + '. ' + title(edit.light)
+  const colours = document.createElement('span')
+  colours.textContent = before[edit.light] + ' → ' + edit.colour
+  row.append(colours)
+  row.onclick = () => { target = edit.id; render() }
+  changes.append(row)
+}
+historyRows.forEach(addRow)
+for (const button of [all, old, skip]) button.onclick = () => { method = button; render() }
+render()
+
+</script>
+</body>
+</html>
+
+<!--
+Free to Learn · neon-undo · Worked edit
+
+# Reusing this example
+
+Original code is MIT. Keep the notice below with copies or substantial portions of the code.
+
+Original lesson text and illustrations © 2026 Free to Learn, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit Free to Learn and describe modifications when sharing.
+
+MIT License
+
+Copyright (c) 2026 Free to Learn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->

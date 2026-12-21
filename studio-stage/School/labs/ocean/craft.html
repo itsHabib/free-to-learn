@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Build the inspector · Ocean Lab</title>
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="lab/studio.css">
+<link rel="stylesheet" href="lab/craft.css">
+<script defer src="lab/local-craft.js"></script>
+</head>
+<body>
+<a class="skip" href="#lesson">Jump to the editor</a>
+<header class="container craft-bar">
+  <a class="identity" href="index.html#lesson-1-build"><img src="mark.svg" width="42" alt=""><div><strong>Ocean Lab</strong><small>Free to Learn</small></div></a>
+  <a href="index.html#lesson-1-build">Back to the ride</a>
+</header>
+<main class="container">
+  <section id="pixel-intro" hidden aria-label="Check a label in 3D">
+    <p>A rider wants to know how close the board came to the water. The green dot marks the underside. Your orange pin should land there too. If both use the same faulty calculation, how could you tell they missed? Turn the camera, then measure the dots or edit the pin.</p>
+    <div class="actions"><button type="button" class="primary" id="measure-now">Measure this view ↓</button><button type="button" class="secondary" id="edit-now">Edit the pin ↓</button></div>
+  </section>
+  <p id="mission"></p>
+  <section class="workbench" aria-label="Editable instrument">
+    <div id="player">
+      <div id="stage">
+        <canvas id="bay" role="group" tabindex="0" aria-label="Rider replay camera" aria-describedby="camera-keys feedback"></canvas>
+        <svg aria-hidden="true" id="projection"></svg>
+        <div class="hud-top">
+          <div class="hud" aria-label="Demo" role="group">
+            <button id="mine" aria-pressed="true">My code</button><button id="compare" aria-pressed="false">Target</button>
+          </div>
+          <button id="reset" class="hud icon" aria-label="Reset camera"></button>
+        </div>
+      </div>
+      <div class="deck">
+        <div id="ribbon">
+          <span>Elapsed <output id="elapsed"></output></span>
+          <span id="summary"></span>
+        </div>
+        <div id="clock-readings"><span id="at-frame"></span><span id="at-time"></span></div>
+        <svg id="film" role="img" aria-label="Timeline with recording times and measured heights"></svg>
+        <div class="controls">
+          <button id="earlier" aria-label="Earlier frame" class="icon"></button>
+          <input id="step" type="range" aria-label="Frame" min="0" max="4" step="1" value="1">
+          <button id="later" aria-label="Later frame" class="icon"></button>
+          <button id="width" aria-pressed="false">Phone width</button>
+        </div>
+      </div>
+    </div>
+    <div class="legend"><span>Measured</span><span>Your overlay</span><span id="view-size"></span></div>
+    <p id="camera-keys">Drag or press the arrow keys on the picture to turn the camera. Shift and a left or right arrow steps one frame. The plot uses seconds in the recording.</p>
+  </section>
+  <section id="lesson" aria-label="Editor">
+    <nav class="steps" aria-label="UI techniques">
+      <button data-stage="0"><span>01</span> Pin</button><button data-stage="1"><span>02</span> Sync</button><button data-stage="2"><span>03</span> Fit</button>
+    </nav>
+    <h1 id="headline" tabindex="-1"></h1>
+    <p id="story" class="lede"></p>
+    <div class="readings" id="inputs"></div>
+    <form id="patch">
+      <div class="code">
+        <label for="formula" id="line"></label>
+        <textarea autocomplete="off" spellcheck="false" id="formula" rows="2" maxlength="160" required aria-describedby="syntax"></textarea>
+        <output id="feedback" for="formula"></output>
+      </div>
+      <p id="syntax">Enter only the arithmetic after the equals sign. Leave off the final semicolon.</p>
+      <p id="aim"></p><p id="test-note">Test my change checks five example inputs. The picture above uses the current camera.</p>
+      <div class="actions"><button class="primary" type="submit">Test my change</button><button id="hint" class="hint" type="button">Hint</button><button type="button" id="undo">Reset</button></div>
+    </form>
+    <div id="message" role="status"></div>
+    <div class="nextline">
+      <a id="take" class="guide" download>Take the guide</a>
+      <button id="forward" class="guide">Next practice</button>
+    </div>
+    <details id="explore"><summary>See how the code fits together</summary><p id="example"></p>
+      <div id="space-quiz" hidden>
+        <p>Suppose a rider covers the space on the left and the controls fill the bottom. The 94 × 32 pixel label has a clear strip above it that is 100 pixels wide and 40 high. On the right there are only 80 pixels. Where can you put the label?</p>
+        <div class="actions">
+          <button data-side="above" class="secondary">Above</button>
+          <button data-side="right" class="secondary">On the right</button>
+          <button data-side="separate" class="secondary">In a row below the picture</button>
+        </div>
+        <p id="space-result" role="status"></p>
+      </div>
+      <pre id="source"></pre><a id="example-link" download>Download the example</a>
+      <p id="get-kit">The Ocean Lab project keeps the guide, pictures and a check in each folder under <code>skills</code>. Open a terminal in a guide’s folder and run <code>node scripts/check.mjs</code> with Node.js 20 or later.</p>
+    </details>
+    <p id="marker-link"><button id="open-marker" class="secondary" aria-controls="marker" type="button">Check against the drawn pixels ↓</button></p>
+    <p><a href="project.html">Take a pin into your own project →</a> Follow a cable car from its first bad frame back to the calculation that placed its label.</p>
+    <p id="recovery" role="status"></p>
+  </section>
+  <details id="marker">
+    <summary>Can you trust the green dot?</summary>
+    <div class="marker-setup">
+      <div>
+        <p>The pin marks a point on the board above the water. Ask the graphics card to draw a white mark at the board’s underside on a black background. Then count the pixels it lit. Does your pin meet the centre of that mark?</p>
+        <p id="capture-help">These are the same five frames as the ride above. A gap in pixels measures the pin’s error on the screen. The rider’s gap in centimetres is the distance to the water. Moving a label cannot change the jump.</p>
+      </div>
+      <div>
+        <button class="primary" id="take-pixels" type="button">Measure five frames</button>
+        <p id="pixel-status" role="status"></p>
+      </div>
+    </div>
+    <div id="marks" hidden>
+      <div class="marker-report">
+        <div class="micro">
+          <div class="micro-title"><span>Lit pixels</span><span id="mark-size"></span></div>
+          <div id="zoom" aria-hidden="true"></div>
+          <div class="micro-key"><span>⊕ Measured</span><span>× Your pin</span></div>
+        </div>
+        <div>
+          <h2 id="mark-title" tabindex="-1"></h2>
+          <div id="raster-frames" role="group" aria-label="Choose one of the five measurements"></div>
+          <p id="captured-size"></p>
+          <p id="mark-math"></p>
+          <p id="mark-judgment" role="status"></p>
+          <p id="mark-result"></p>
+          <div class="actions">
+            <button type="button" class="secondary" id="revise">Edit my pin ↑</button>
+            <button type="button" class="guide" id="show-board">Return to the board ↑</button>
+          </div>
+        </div>
+      </div>
+      <details class="marker-guide"><summary>Try the measurement outside this lesson</summary>
+        <p>Save these five measurements and your current rule. In the <a href="project.html#mine">local recorder kit</a>, put both beside <code>record.mjs</code>. On a machine with Node.js 20 or later, run the command below. Run only files you trust. Each file runs as regular code on your computer.</p>
+        <p id="saving-view" role="status"></p>
+        <div class="actions"><button class="secondary" id="keep-frames" type="button">Save board-frames.json</button><button class="secondary" id="keep-rule" type="button">Save board-pin.mjs</button></div>
+        <pre>node record.mjs board-pin.mjs pin board-frames.json first.json</pre>
+        <p>Open <b>first.json</b> in <a href="project.html#mine">Try my project</a>. Make a prediction, edit just the function and run the same command with <b>second.json</b> at the end. Use both recordings in that viewer to find any new misses.</p>
+        <p>This test checks where the camera puts one point. The isolated mark can show a point behind part of the board. To check what a viewer can actually see, inspect the normal picture too.</p>
+      </details>
+    </div>
+  </details>
+  <section id="reader">
+    <div class="row"><h2>Keep your instrument</h2><button id="export" class="secondary">Export work</button></div>
+    <form id="finish-reading">
+      <h3>What can you tell the rider?</h3>
+      <p>Step through all five frames. At the smallest measured gap, what did the recording clock and the label say? The elapsed clock starts when the clip starts.</p>
+      <div class="actions">
+        <label>Recording time (s) <input id="finish-time" required type="number" step="any" inputmode="decimal"></label>
+        <label>Gap (cm) <input id="finish-gap" required type="number" step="any" inputmode="decimal"></label>
+        <button class="primary" type="submit">Check the reading</button>
+      </div>
+      <p id="finish-reply" role="status"></p>
+    </form>
+    <p>Each test saves the code you tried, its results and any help you used in this browser. Choose <b>Use saved rules</b> after Fit. On the first ride, look for <b>Your saved rules</b> and toggle between your code and the original calculations. This uses your last passing test for each technique. If the browser keeps each file’s storage separate or blocks saving, your expressions stay on this page. Export a copy to take them with you.</p>
+    <p><a href="compare.html">Test an unfamiliar replay →</a> Compare two attempts by a small coding model to track a moving point. Then see which one received these guides.</p>
+  </section>
+</main>
+</body>
+</html>
