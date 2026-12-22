@@ -4,6 +4,20 @@ Build a leak-free, safety-guarded specialist model cascade with your coding agen
 
 Start with [`../AGENT-TRACK.md`](../AGENT-TRACK.md) for the full narrative walkthrough, or [`../README.md`](../README.md) for all three ways into the course.
 
+## Run With the `ftl` BYO-Agent CLI (`v0.2.0`)
+
+Install the zero-dependency static `ftl` binary and wire the Socratic tutor & examiner skill into Claude Code, Codex, Antigravity, or Cursor:
+
+```sh
+brew tap itsHabib/tap && brew install ftl
+ftl skill install
+
+ftl learn specialist-cascade-lab
+ftl exam specialist-cascade-lab --part a
+ftl jam specialist-cascade-lab --case 1
+ftl exam specialist-cascade-lab --part c
+```
+
 ## Quick start (Node.js 22+, zero dependencies)
 
 ```sh

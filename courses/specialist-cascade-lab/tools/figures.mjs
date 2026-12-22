@@ -32,6 +32,13 @@ import {
   speculativePlanVerify,
 } from '../model.mjs';
 import { evaluateWorkshop4 } from '../model-m12.mjs';
+import {
+  M19_EPISODES,
+  compileProofBundle,
+  diagnosePipelineCeiling,
+  runEvaporateLifecycle,
+  xrayAndRepairPolicy,
+} from '../model-act5.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(HERE, '..', 'lessons', 'figures');
@@ -841,6 +848,194 @@ function siblingBins() {
   ${grid}`, '#FAF8F4');
 }
 
+// Act IV. Keep each comparison legible in a narrow lesson column.
+function cloudFigure(height, desc, body) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 ${height}" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" fill="${INK}">
+  <desc>${esc(desc)}</desc>
+  <path fill="${BG}" d="M0 0H420V${height}H0Z"/>
+${body.replace(/^ +$/gm, '')}
+</svg>
+`;
+}
+
+function autoscalerBounds() {
+  // 3.8 units per spike, with a common origin of 20. The target is at 362.
+  function bar(y, label, whole, upper) {
+    const x = 20 + 3.8 * whole;
+    return `<g transform="translate(0 ${y})">
+    <text x="20" y="0" font-weight="600">${label}</text>
+    <path d="M20 14H400V38H20Z" fill="${LINE}"/>
+    <path d="M20 14H${x}V38H20Z" fill="${BLUE_INK}"/>
+    <path d="M${x} 14H${20 + 3.8 * upper}V38H${x}Z" fill="${AMBER_INK}"/>
+    <path d="M361 6h2v40h-2Z" fill="${INK}"/>
+    <text x="20" y="67" fill="${BLUE_INK}">Whole buckets · ${whole}</text>
+    <text x="400" y="67" text-anchor="end" fill="${AMBER_INK}">Ceiling ${upper}</text>
+  </g>`;
+  }
+  return cloudFigure(263, 'Cron spikes blocked out of 100 with one miss allowed. Rate and queue allow 20 whole, 40 with fractions. Including cache misses allows 92 whole, 94 with fractions. A mark at 90 shows the goal.', `
+  <text x="20" y="32" font-size="21" font-weight="700">Cron spikes blocked</text>
+  <text x="400" y="32" font-weight="700" text-anchor="end">Goal 90</text>
+  ${bar(70, 'Rate and queue', 20, 40)}
+  <path d="M20 154H400" stroke="${LINE}"/>
+  ${bar(181, 'Add the cache miss band', 92, 94)}`);
+}
+
+function releasingClaimDag() {
+  function chain(y, title, outcomes, released) {
+    const ink = released ? GREEN_INK : RED_INK;
+    const nodes = ['auth-api', 'router', 'cache'].map((id, i) => {
+      const arrow = i ? `<path d="M-29 48h15v-6l11 8-11 8v-6h-15Z" fill="${SOFT}"/>` : '';
+      return `<g transform="translate(${16 + 140 * i} 0)">
+      ${arrow}
+      <path d="M0 17H108V83H0Z" fill="${released ? GREEN_BG : RED_BG}" stroke="${ink}"/>
+      <text x="54" y="43">${id}</text>
+      <text x="54" y="69" fill="${ink}" font-weight="600">${outcomes[i]}</text>
+    </g>`;
+    });
+    return `<g transform="translate(0 ${y})">
+    <text x="16" y="0" font-size="20" font-weight="700">${title}</text>
+    <g text-anchor="middle">${nodes.join('\n    ')}</g>
+  </g>`;
+  }
+  return cloudFigure(252, 'The spot pool has no servers. Keeping its claim stalls the login job and both dependents. When it releases the jobs, the on-demand pool completes all three in order.', `
+  ${chain(31, 'Keep claim · batch stalled', ['no room', 'waiting', 'waiting'], false)}
+  ${chain(151, 'Release to on-demand · batch ready', ['ready', 'ready', 'ready'], true)}`);
+}
+
+function dirtyReadback() {
+  // The frozen service is a hollow ring. Only the router gets a filled mark.
+  const services = Array.from({length: 64}, (_, i) => {
+    const x = 30 + (i % 16) * 24;
+    const y = 59 + Math.floor(i / 16) * 22;
+    const fill = i === 0 ? BG : i === 1 ? BLUE_INK : LINE;
+    const ring = i === 0 ? ` stroke="${AMBER_INK}"` : '';
+    return `<circle cx="${x}" cy="${y}" r="${i < 2 ? 9 : 6}" fill="${fill}"${ring}/>`;
+  });
+  return cloudFigure(302, 'The first pass inspects 64 services. A ring marks the frozen login service at 20 replicas. A filled dot marks the router updated from 4 to 8. The second pass checks the index and reads back the router alone.', `
+  <text x="20" y="31" font-size="21" font-weight="700">Pass 1 · Check 64 services</text>
+  ${services.join('\n  ')}
+  <circle cx="30" cy="162" r="9" fill="${BG}" stroke="${AMBER_INK}"/>
+  <text x="54" y="169" fill="${AMBER_INK}">auth-api stays at 20 replicas</text>
+  <circle cx="30" cy="193" r="9" fill="${BLUE_INK}"/>
+  <text x="54" y="200" fill="${BLUE_INK}">router changes from 4 to 8</text>
+  <path d="M14 223H406V289H14Z" fill="${BLUE_BG}"/>
+  <text x="28" y="249" font-size="21" font-weight="700">Pass 2 · Index + router only</text>
+  <text x="28" y="275">8 replicas confirmed · 0 writes</text>`);
+}
+
+function skuDominanceCones() {
+  function row(y, tier, values, label, ink, bg) {
+    return `<g transform="translate(0 ${y})">
+    <path d="M14 -27H406V12H14Z" fill="${bg}"/>
+    <text x="28" y="0">${tier}</text>
+    <text x="84" y="0">${values}</text>
+    <text x="392" y="0" text-anchor="end" font-weight="600" fill="${ink}">${label}</text>
+  </g>`;
+  }
+  return cloudFigure(309, 'Four options in one processor family. The failure of tier 7 rules out tier 3, which has fewer resources. The pass at tier 8 also certifies tier 12, which has more resources.', `
+  <text x="16" y="30" font-size="20" font-weight="700">Tier</text>
+  <text x="84" y="30">vCPU, GB, requests at once</text>
+  ${row(74, 3, '(2, 4, 32)', 'Inferred fail', RED_INK, RED_BG)}
+  <path d="M169 90l-10 10h8v10h4v-10h8Z" fill="${RED_INK}"/>
+  ${row(140, 7, '(4, 8, 64)', 'Test failed', RED_INK, RED_BG)}
+  <path d="M14 164H406" stroke="${LINE}"/>
+  ${row(203, 8, '(8, 16, 128)', 'Test passed', GREEN_INK, GREEN_BG)}
+  <path d="M169 238l-10-10h8v-10h4v10h8Z" fill="${GREEN_INK}"/>
+  ${row(270, 12, '(16, 32, 192)', 'Inferred pass', GREEN_INK, GREEN_BG)}`);
+}
+
+// Act V. Keep phone-legible 420px column diagrams driven directly by model-act5.mjs.
+function astXrayCellCliffs() {
+  const xray = xrayAndRepairPolicy();
+  function cellRow(y, prio, before, after, cliff) {
+    const bg = cliff ? RED_BG : GREEN_BG;
+    const ink = cliff ? RED_INK : GREEN_INK;
+    return `<g transform="translate(0 ${y})" font-size="13.5">
+    <path d="M14 -24H406V14H14Z" fill="${bg}"/>
+    <text x="22" y="0" font-weight="600">${prio}</text>
+    <text x="128" y="0" font-family="ui-monospace, Menlo, monospace" fill="${ink}">${before}</text>
+    <text x="398" y="0" text-anchor="end" font-family="ui-monospace, Menlo, monospace" font-weight="700" fill="${GREEN_INK}">${after}</text>
+  </g>`;
+  }
+  return cloudFigure(298, `Finite-cell X-Ray across ${xray.totalCells} equivalence cells. At queueLoad 80 and idempotent true, priority 2 gets QUEUE_BACKOFF while priority 4 drops to DROP (${xray.cliffs.length} priority cliff) and branch ${xray.deadBranches[0]} never executes. Monotone repair lifts cell (4, 80, true) to QUEUE_BACKOFF with 0 remaining cliffs.`, `
+  <text x="16" y="30" font-size="19" font-weight="700">Overload slice · load 80, idempotent</text>
+  <text x="22" y="60" font-size="14" fill="${SOFT}">Priority</text>
+  <text x="128" y="60" font-size="14" fill="${SOFT}">Legacy rule</text>
+  <text x="398" y="60" font-size="14" text-anchor="end" fill="${SOFT}">Repaired</text>
+  ${cellRow(98, '1 · low', 'QUEUE_BACKOFF', 'QUEUE_BACKOFF', false)}
+  ${cellRow(148, '2 · normal', 'QUEUE_BACKOFF', 'QUEUE_BACKOFF', false)}
+  ${cellRow(198, '4 · urgent', 'DROP (cliff)', 'QUEUE_BACKOFF', true)}
+  <path d="M14 228H406V284H14Z" fill="${AMBER_BG}"/>
+  <text x="24" y="252" font-size="15.5" font-weight="700" fill="${AMBER_INK}">${xray.totalCells} finite cells · dead: ${xray.deadBranches[0]}</text>
+  <text x="24" y="274" font-size="15" fill="${INK}">Cliffs: ${xray.cliffs.length} → ${xray.repairedCliffs.length} (${xray.repairedCells} cell repaired)</text>`);
+}
+
+function pipelineInformationCeiling() {
+  const diag = diagnosePipelineCeiling();
+  const total = M19_EPISODES.length;
+  const intake = diag.stages[0].maxCorrect;
+  const router = diag.stages[1].maxCorrect;
+  const rescued = diag.rescuedCorrect;
+  function bar(y, label, correct, note, ink, bg) {
+    const w = Math.round((380 * correct) / total);
+    return `<g transform="translate(0 ${y})">
+    <text x="20" y="0" font-size="18" font-weight="600">${label}</text>
+    <text x="400" y="0" font-size="18" font-weight="700" text-anchor="end" fill="${ink}">${correct}/${total}</text>
+    <path d="M20 12H400V34H20Z" fill="${bg}"/>
+    <path d="M20 12H${20 + w}V34H20Z" fill="${ink}"/>
+    <text x="20" y="56" font-size="15.5" fill="${SOFT}">${note}</text>
+  </g>`;
+  }
+  return cloudFigure(296, `Information ceiling across ${total} webhook deliveries after quarantining singleton ${diag.quarantined[0]}. Intake separates ${intake} of ${total} outcomes. Coarsening httpCode into statusFamily at router drops the ceiling to ${router} of ${total} (62.5%) by mixing 429 backoff and 400 drop rows. Restoring ${diag.rescueField} recovers ${rescued} of ${total}.`, `
+  <text x="20" y="30" font-size="20" font-weight="700">Best possible accuracy by stage</text>
+  ${bar(66, 'Intake (quarantined deliveryId)', intake, '12 buckets · 503, 429 and 400 stay separate', BLUE_INK, BLUE_BG)}
+  ${bar(148, 'Router (statusFamily 4xx / 5xx)', router, '8 buckets · 62.5% ceiling mixes 429 with 400', RED_INK, RED_BG)}
+  ${bar(230, 'Router + restored httpCode', rescued, '12 buckets · ceiling returns to 95.8%', GREEN_INK, GREEN_BG)}`);
+}
+
+function proofCarryingFourTargets() {
+  const bundle = compileProofBundle();
+  const sizes = bundle.byteSizes;
+  const targets = [
+    ['JS .mjs', `${sizes.mjs} B`, 'decideEdge(s)', 20, 126],
+    ['Python .py', `${sizes.py} B`, 'decide_edge(...)', 216, 126],
+    ['Go .go', `${sizes.go} B`, 'DecideEdge(...)', 20, 206],
+    ['ISO C99 .h', `${sizes.c} B`, '??/ safe · 0 heap allocs', 216, 206],
+  ];
+  const cards = targets.map(([title, size, detail, x, y]) => `<g transform="translate(${x} ${y})">
+    <path d="M0 0H184V68H0Z" fill="${CARD}" stroke="${BLUE_INK}"/>
+    <text x="12" y="25" font-size="16" font-weight="700">${title}</text>
+    <text x="172" y="25" font-size="14.5" text-anchor="end" fill="${BLUE_INK}" font-weight="600">${size}</text>
+    <text x="12" y="51" font-size="13.5" fill="${SOFT}">${detail}</text>
+  </g>`).join('\n  ');
+  return cloudFigure(310, `Sealed contract lock kills ${bundle.certificate.mutantsKilled} of ${bundle.certificate.mutantsTested} planted mutants across ${bundle.certificate.totalCells} cells, then compiles four proof-carrying targets under 15 KB: JavaScript (${sizes.mjs} bytes), Python (${sizes.py} bytes), Go (${sizes.go} bytes) and trigraph-safe ISO C99 (${sizes.c} bytes) with OOD envelope and SHA-256 certificate.`, `
+  <text x="20" y="30" font-size="19" font-weight="700">Contract lock → 4 verified targets</text>
+  <path d="M20 46H400V108H20Z" fill="${GREEN_BG}" stroke="${GREEN_INK}"/>
+  <text x="30" y="72" font-size="16" font-weight="700" fill="${GREEN_INK}">18 cells verified · ${bundle.certificate.mutantsKilled}/${bundle.certificate.mutantsTested} mutants killed</text>
+  <text x="30" y="95" font-size="14" fill="${INK}">OOD envelope: priority [0, 10], queueLoad [0, 100]</text>
+  ${cards}
+  <text x="20" y="296" font-size="14" fill="${GREEN_INK}" font-weight="600">All 4 targets &lt; 15 KB · C99 ??/ safe · SHA-256 hashed</text>`);
+}
+
+function evaporateFisherCanary() {
+  const drift = runEvaporateLifecycle();
+  const pStr = drift.pValue.toFixed(5);
+  return cloudFigure(304, `Evaporation promotes ${drift.promotedRung} (0 violations, 96% accuracy, 85% local share at 0.05 ms vs 180 ms teacher). When the 5% shadow canary shifts from 1/40 baseline mismatches to 7/20 live mismatches, exact Fisher upper-tail p is ${pStr} (below 0.01), triggering ${drift.activeMode}.`, `
+  <text x="20" y="30" font-size="20" font-weight="700">Evaporate ladder + live drift canary</text>
+  <path d="M20 48H400V116H20Z" fill="${GREEN_BG}" stroke="${GREEN_INK}"/>
+  <text x="34" y="75" font-size="18" font-weight="700" fill="${GREEN_INK}">Promoted: ${drift.promotedRung} · 0.05 ms</text>
+  <text x="34" y="100" font-size="15.5" fill="${INK}">0 violations · 96% accuracy · 85% local share</text>
+  <path d="M20 132H198V204H20Z" fill="${BLUE_BG}" stroke="${BLUE_INK}"/>
+  <text x="32" y="159" font-size="16.5" font-weight="700" fill="${BLUE_INK}">Baseline canary</text>
+  <text x="32" y="187" font-size="18" font-weight="600">1 / 40 bad (2.5%)</text>
+  <path d="M222 132H400V204H222Z" fill="${RED_BG}" stroke="${RED_INK}"/>
+  <text x="234" y="159" font-size="16.5" font-weight="700" fill="${RED_INK}">Live spike</text>
+  <text x="234" y="187" font-size="18" font-weight="600">7 / 20 bad (35%)</text>
+  <path d="M20 222H400V288H20Z" fill="${AMBER_BG}" stroke="${AMBER_INK}"/>
+  <text x="34" y="250" font-size="17.5" font-weight="700" fill="${AMBER_INK}">Fisher p = ${pStr} &lt; 0.01</text>
+  <text x="34" y="275" font-size="16" font-weight="600" fill="${INK}">${drift.activeMode} (180 ms)</text>`);
+}
+
 const FIGURES = [
   ['constraint-guard-gate.svg', constraintGuardGate],
   ['counterfactual-repair-loop.svg', counterfactualRepairLoop],
@@ -860,6 +1055,14 @@ const FIGURES = [
   ['dr-control-evaluation.svg', drControlEvaluation],
   ['scoped-queues.svg', scopedQueues],
   ['sibling-bins.svg', siblingBins],
+  ['autoscaler-preflight-bounds.svg', autoscalerBounds],
+  ['releasing-claim-dag.svg', releasingClaimDag],
+  ['reconciler-dirty-readback.svg', dirtyReadback],
+  ['sku-dominance-cones.svg', skuDominanceCones],
+  ['ast-xray-cell-cliffs.svg', astXrayCellCliffs],
+  ['pipeline-information-ceiling.svg', pipelineInformationCeiling],
+  ['proof-carrying-four-targets.svg', proofCarryingFourTargets],
+  ['evaporate-fisher-canary.svg', evaporateFisherCanary],
 ];
 
 const checkMode = process.argv.includes('--check');

@@ -1,4 +1,4 @@
-// Reference solution for Specialist Cascade Lab (M1 - M13).
+// Reference solution for Specialist Cascade Lab (M1 - M21).
 import {
   ACT2_ROUTE_IDS,
   ACT2_ROUTE_META,
@@ -947,3 +947,33 @@ export function evaluateShadowPolicy(records = buildShadowLogs()) {
 
 // M13 — Stage ownership and training evidence
 export { classifyEpisode, guardStream, rankStage, subtractHist } from '../model-m13.mjs';
+
+// Act IV — Cloud auto-scaling and production fleet control
+export {
+  auditAutoscalerPreflight, boundAutoscalerFilter,
+  claimScalingDag, auditRuleOrder, quarantineScalingPlan,
+  replayColdStartDropout, reconcileFleetState,
+  screenSkuCatalog, compileSkuDominanceModule, evaluateHoldoutWear,
+} from '../model-act4.mjs';
+
+// Act V — Policy X-Ray, pipeline ceilings and proof-carrying evaporation
+export {
+  ACT5_ACTIONS,
+  M18_AXES,
+  M18_BRANCHES,
+  M19_EPISODES,
+  M19_STAGES,
+  M20_MUTANTS,
+  M21_RUNGS,
+  buildEquivalenceGrid,
+  compileProofBundle,
+  diagnosePipelineCeiling,
+  fisherUpperTailP,
+  harvestAxisPoints,
+  legacyWebhookPolicy,
+  runEvaporateLifecycle,
+  sealTenantCohort,
+  sha256Hex,
+  verifyPolicyContract,
+  xrayAndRepairPolicy,
+} from '../model-act5.mjs';

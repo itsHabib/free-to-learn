@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Cloud auto-scaling · Specialist Cascade Lab</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="bench.css">
+  <link rel="stylesheet" href="m14.css">
+</head>
+<body>
+<main>
+  <header id="experiments">
+    <p class="kicker">Specialist Cascade Lab · Act IV</p>
+    <h1>Rehearse a traffic surge</h1>
+    <p>You’re on call. If your service starts extra copies too late, requests pile up. Start them for every scheduled job and most sit idle. Predict what the fleet will do, replay the incident, then change one setting.</p>
+    <noscript>Enable JavaScript to run the local replays.</noscript>
+    <nav aria-label="Auto-scaling experiments">
+      <a href="#preflight">14 · Signals</a>
+      <a href="#dag">15 · Rollout</a>
+      <a href="#reconcile">16 · Startup</a>
+      <a href="#dominance">17 · Tests</a>
+    </nav>
+  </header>
+
+  <div class="toolbar">
+    <a href="#experiments" aria-label="Back to all experiments">↑ All</a>
+    <label for="source">Functions</label>
+    <select id="source">
+      <option value="reference">Reference</option>
+      <option value="workspace">My workspace</option>
+    </select>
+  </div>
+  <p id="source-status" role="status">Reference functions are active. This browser keeps your predictions and revisions.</p>
+
+  <section id="preflight" aria-labelledby="signals-title">
+    <div class="section-head">
+      <p class="kicker">14 · Before training</p>
+      <a href="../public/index.html#lesson-14" target="_parent">Read Lesson 14 ↗</a>
+    </div>
+    <h2 id="signals-title">Which spikes can you ignore?</h2>
+    <p class="case">Each row groups traffic spikes that look alike to the filter. Ignore a row and you miss every needed scale-up in it. You can afford to miss <strong>one</strong>. Can you ignore enough harmless spikes from scheduled jobs?</p>
+    <form id="preflight-form">
+      <div class="controls">
+        <label>Signals in each row
+          <select name="signals">
+            <option value="base">Rate + queue</option>
+            <option value="split">Add cache misses</option>
+          </select>
+        </label>
+        <label>Harmless spikes to ignore
+          <select name="target">
+            <option value="90">90 of 100</option>
+            <option value="30">30 of 100</option>
+          </select>
+        </label>
+      </div>
+      <table>
+        <caption id="signals-caption">Request rate and queue length</caption>
+        <thead><tr><th scope="col">Signals</th><th scope="col">Needed</th><th scope="col">Harmless</th></tr></thead>
+        <tbody id="buckets"></tbody>
+      </table>
+      <p class="hint">A plan must use whole rows. The extra signal splits only the busy row. For an optimistic upper bound, allow part of a row at the same mix of spikes.</p>
+      <div class="predict-row">
+        <label><span>How does the target compare with the bounds?</span>
+          <select name="prediction" required>
+            <option value="">Choose a prediction</option>
+            <option value="impossible">Above both bounds</option>
+            <option value="unresolved">Between bounds</option>
+            <option value="attainable_in_sample">Within reach here</option>
+          </select>
+        </label>
+        <button class="primary">Check the filter</button>
+      </div>
+      <div class="feedback" role="status" aria-live="polite" aria-atomic="true"></div>
+    </form>
+  </section>
+
+  <section id="dag" aria-labelledby="dag-title">
+    <div class="section-head">
+      <p class="kicker">15 · Service claims</p>
+      <a href="../public/index.html#lesson-15" target="_parent">Read Lesson 15 ↗</a>
+    </div>
+    <h2 id="dag-title">Can the whole batch finish?</h2>
+    <p class="case">Three services must start in order. The spot pool gets first choice but has <strong>zero free slots</strong>. The on-demand pool has room for every service it can claim. Each service can have only one owner.</p>
+    <ol class="chain" aria-label="Required startup order">
+      <li>auth-api</li><li>router</li><li>cache</li>
+    </ol>
+    <form id="dag-form">
+      <div class="controls">
+        <label>When the spot pool is full
+          <select name="claim">
+            <option value="keep">Keep the claim</option>
+            <option value="release">Release the claim</option>
+          </select>
+        </label>
+      </div>
+      <div class="predict-row">
+        <label><span>Which pool completes this batch?</span>
+          <select name="prediction" required>
+            <option value="">Choose a prediction</option>
+            <option value="blocked">Neither pool</option>
+            <option value="on_demand_scaler">On-demand pool</option>
+            <option value="spot_pool_scaler">Spot pool</option>
+          </select>
+        </label>
+        <button class="primary">Replay the claims</button>
+      </div>
+      <div class="feedback" role="status" aria-live="polite" aria-atomic="true"></div>
+    </form>
+  </section>
+
+  <section id="reconcile" aria-labelledby="boot-title">
+    <div class="section-head">
+      <p class="kicker">16 · Cold start</p>
+      <a href="../public/index.html#lesson-16" target="_parent">Read Lesson 16 ↗</a>
+    </div>
+    <h2 id="boot-title">Will the new region ask for help?</h2>
+    <p class="case">Eighty requests are waiting. The old policy needs a slow response time (p99 above 120 ms) <strong>and</strong> at least 80% of the cache warm. At boot neither reading exists. The fallback can also act on a queue of 50 or more.</p>
+    <table>
+      <caption>p99 is the time by which 99% of requests finish.</caption>
+      <thead><tr><th scope="col">Stage</th><th scope="col">Queue</th><th scope="col">p99</th><th scope="col">Warm</th></tr></thead>
+      <tbody id="snapshots"></tbody>
+    </table>
+    <p class="case">Meanwhile, the fleet requests four copies of auth-api and eight of router. It last set both to four. Try an on-call override during the replay.</p>
+    <form id="reconcile-form">
+      <div class="controls">
+        <label>Startup policy
+          <select name="policy">
+            <option value="archive">Old policy alone</option>
+            <option value="queue">Add queue fallback</option>
+          </select>
+        </label>
+        <label>Live copies of auth-api
+          <select name="pin">
+            <option value="human">20 · On-call override</option>
+            <option value="normal">4 · As last applied</option>
+          </select>
+        </label>
+      </div>
+      <div class="predict-row">
+        <label><span>When does the first scale-up happen?</span>
+          <select name="prediction" required>
+            <option value="">Choose a prediction</option>
+            <option value="0">At boot</option>
+            <option value="1">While warming</option>
+            <option value="2">At steady load</option>
+          </select>
+        </label>
+        <button class="primary">Replay startup</button>
+      </div>
+      <div class="feedback" role="status" aria-live="polite" aria-atomic="true"></div>
+    </form>
+  </section>
+
+  <section id="dominance" aria-labelledby="tests-title">
+    <div class="section-head">
+      <p class="kicker">17 · Load tests</p>
+      <a href="../public/index.html#lesson-17" target="_parent">Read Lesson 17 ↗</a>
+    </div>
+    <h2 id="tests-title">Can you reuse the outage cases?</h2>
+    <p class="case">Screen up to 240 server options by replaying a load test. Within each processor family, adding resources can only help in this simulation. Then check the scaling rules against a separate set of past outages.</p>
+    <p class="case">This set allows two reads. Each spends half the 0.05 allowance for false alarms, even when the check hides the outage result. You want to release the idle and reserve rules together, but each read tests just one rule.</p>
+    <form id="dominance-form">
+      <div class="controls">
+        <label>Server options
+          <select name="arch">
+            <option value="all">Both families</option>
+            <option value="arm64">arm64 only</option>
+            <option value="x86">x86 only</option>
+          </select>
+        </label>
+        <label>Outage reads
+          <select name="reads">
+            <option value="1">1 · Idle</option>
+            <option value="2">2 · Idle, then reserve</option>
+          </select>
+        </label>
+      </div>
+      <div class="predict-row">
+        <label><span>What do the checks allow?</span>
+          <select name="prediction" required>
+            <option value="">Choose a prediction</option>
+            <option value="ACTIVE">Read this set again</option>
+            <option value="WORN_OUT_ROTATE_COHORT">Fresh set required</option>
+            <option value="release">Release both rules</option>
+          </select>
+        </label>
+        <button class="primary">Run both checks</button>
+      </div>
+      <div class="feedback" role="status" aria-live="polite" aria-atomic="true"></div>
+    </form>
+  </section>
+</main>
+<script type="module" src="m14.mjs"></script>
+</body>
+</html>

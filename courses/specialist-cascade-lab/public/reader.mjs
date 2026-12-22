@@ -12,6 +12,22 @@ const LESSONS = [
   { id: '11', file: '../lessons/11.md', title: 'Selecting and Composing Cascade Architectures' },
   { id: '12', file: '../lessons/12.md', title: 'When a Better Router Loses the Rollout' },
   { id: '13', file: '../lessons/13.md', title: 'Which Queue Owns the Failure?' },
+  { id: '14', file: '../lessons/14.md', title: 'Can These Metrics Even Separate a Flash Crowd from a Cron Spike?',
+    section: 'preflight', modules: ['preflight.py', 'filter_bounds.py'] },
+  { id: '15', file: '../lessons/15.md', title: 'Why Greedy Specialists Deadlock a Multi-Service Rollout',
+    section: 'dag', modules: ['claim_fallback_dag.py', 'rule_interaction_matrix.py', 'clean_draft_quarantine.py'] },
+  { id: '16', file: '../lessons/16.md', title: 'Minute-Zero Blindness and Freezing an On-Call Human Override',
+    section: 'reconcile', modules: ['plan_time_dropout.py', 'declarative_reconciler.py'] },
+  { id: '17', file: '../lessons/17.md', title: 'Testing Every Cloud SKU in Ten Load Runs Without Wearing Out the Outage Benchmark',
+    section: 'dominance', modules: ['dominance_quotient.py', 'holdout_wear_budget.py'] },
+  { id: '18', file: '../lessons/18.md', title: 'Why Two Hundred Random Tests Missed a Priority Cliff',
+    benchFile: 'm18.html', section: 'xray', modules: ['ast_xray.py', 'cegis_repair.py'] },
+  { id: '19', file: '../lessons/19.md', title: 'Did the Router Drop the Signal Before Any Model Ran?',
+    benchFile: 'm18.html', section: 'ceiling', modules: ['pipeline_ceiling.py', 'handoff_contracts.py'] },
+  { id: '20', file: '../lessons/20.md', title: 'Sealing the Checker and Compiling Four Proof-Carrying Targets',
+    benchFile: 'm18.html', section: 'bundle', modules: ['contract_lock.py', 'proof_carrying_edge.py'] },
+  { id: '21', file: '../lessons/21.md', title: 'Evaporating the Slow Solver Without Missing a Live Drift Spike',
+    benchFile: 'm18.html', section: 'evaporate', modules: ['evaporate.py'] },
 ];
 
 const tabs = [...document.querySelectorAll('.lesson-tab')];
@@ -183,13 +199,20 @@ function wireCopyButtons() {
   }
 }
 
-async function selectLesson(id, { updateHash = true } = {}) {
+async function selectLesson(id, { updateHash = true, jump = false } = {}) {
   const meta = LESSONS.find(l => l.id === id) ?? LESSONS[0];
   activeId = meta.id;
   const cloudReplay = activeId === '13';
-  const benchPath = cloudReplay ? '../bench/m13.html' : '../bench/index.html';
+  const benchFile = meta.benchFile ?? 'm14.html';
+  const benchPath = meta.section ? `../bench/${benchFile}#${meta.section}`
+    : cloudReplay ? '../bench/m13.html' : '../bench/index.html';
   if (benchFrame.getAttribute('src') !== benchPath) benchFrame.src = benchPath;
-  const benchTitle = cloudReplay ? 'Cloud rollout simulator' : 'Cascade workbench';
+  const source = document.getElementById('workshop-modules');
+  source.hidden = !meta.modules;
+  source.textContent = meta.modules ? 'Specialist Workshop modules · ' + meta.modules.join(', ') : '';
+  const benchTitle = meta.benchFile === 'm18.html' ? 'Policy X-Ray & evaporation lab · M' + activeId
+    : meta.section ? 'Cloud auto-scaling lab · M' + activeId
+      : cloudReplay ? 'Cloud rollout simulator' : 'Cascade workbench';
   benchFrame.title = benchTitle;
   document.getElementById('wb-title').textContent = benchTitle;
   for (const link of document.querySelectorAll('[data-workbench-link]')) link.href = benchPath;
@@ -221,6 +244,11 @@ async function selectLesson(id, { updateHash = true } = {}) {
     if (activeId !== meta.id) return;
     lessonBody.innerHTML = renderMarkdown(md);
     wireCopyButtons();
+    if (jump) {
+      const article = document.getElementById('lesson-article');
+      article.focus({ preventScroll: true });
+      article.scrollIntoView();
+    }
   } catch (err) {
     if (activeId !== meta.id) return;
     lessonBody.innerHTML = `<p>Could not load <code>${escHtml(meta.file)}</code> (${escHtml(err.message)}). Serve <code>courses/specialist-cascade-lab/</code> over HTTP or open <a href="../bench/index.html">the workbench</a> directly.</p>`;
@@ -246,16 +274,14 @@ for (const tab of tabs) {
 prevBtn.addEventListener('click', () => {
   const idx = LESSONS.findIndex(l => l.id === activeId);
   if (idx > 0) {
-    selectLesson(LESSONS[idx - 1].id);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    selectLesson(LESSONS[idx - 1].id, { jump: true });
   }
 });
 
 nextBtn.addEventListener('click', () => {
   const idx = LESSONS.findIndex(l => l.id === activeId);
   if (idx < LESSONS.length - 1) {
-    selectLesson(LESSONS[idx + 1].id);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    selectLesson(LESSONS[idx + 1].id, { jump: true });
   }
 });
 
@@ -285,5 +311,12 @@ benchFrame.addEventListener('load', () => {
   }
 });
 
-const hashMatch = location.hash.match(/^#lesson-(1[0-3]|[1-9])$/);
-selectLesson(hashMatch ? hashMatch[1] : '1', { updateHash: false });
+function followLessonLink() {
+  const id = location.hash.match(/^#lesson-([1-9]\d*)$/)?.[1];
+  if (!LESSONS.some(lesson => lesson.id === id)) return;
+  selectLesson(id, { updateHash: false, jump: true });
+}
+
+window.addEventListener('hashchange', followLessonLink);
+if (LESSONS.some(lesson => location.hash === '#lesson-' + lesson.id)) followLessonLink();
+else selectLesson('1', { updateHash: false });

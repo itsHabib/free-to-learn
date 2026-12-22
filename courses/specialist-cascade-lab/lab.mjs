@@ -49,6 +49,8 @@ import {
   verifyEdgeParity,
   verifyPlanParallel,
 } from './model.mjs';
+import * as fleet from './model-act4.mjs';
+import * as act5 from './model-act5.mjs';
 import { evaluateWorkshop4 } from './model-m12.mjs';
 import {
   M13_CLUSTERS, fitPenalty, rankStage, sizeUnits, guardStream,
@@ -427,6 +429,135 @@ function cmdTransferCheck(args) {
   console.log(`  Exact Grid Oracle: ${oracle.routeId} (cost=${oracle.cost})`);
 }
 
+function autoscalerPreflight() {
+  const audit = fleet.auditAutoscalerPreflight(fleet.M14_RECORDS, fleet.M14_RULES);
+  console.log('M14 · Can the filter block 90 harmless spikes and miss at most one needed scale-up?');
+  console.log(`  ${audit.leaked.join()} · ${audit.splitBursts.join()} crosses folds · cooldown vetoes ${audit.vetoed}/${audit.needed}`);
+  console.log('  ' + audit.codes.join(' · '));
+  for (const [label, buckets] of [['RPS + queue', fleet.M14_BUCKETS], ['+ cacheMissBand', fleet.M14_SPLIT]]) {
+    const { lower, upper, verdict } = fleet.boundAutoscalerFilter(buckets, 1, 90);
+    console.log(`  ${label} · whole ${lower}, fractional ${upper} → ${verdict}`);
+  }
+}
+
+function autoscalerRollout() {
+  console.log('M15 · Who can run the rollout with zero spot capacity?');
+  for (const releaseOnInfeasible of [false, true]) {
+    const plan = fleet.claimScalingDag(fleet.M15_NODES, fleet.M15_CLAIMERS, { releaseOnInfeasible });
+    console.log(`  ${releaseOnInfeasible ? 'Release' : 'Keep'} → ${plan.owners.router} · ${plan.completedBatches}/${plan.totalBatches} batches complete`);
+  }
+  const matrix = fleet.auditRuleOrder(fleet.M15_EPISODES, fleet.reserveBurstHeadroom, fleet.scaleDownIdle);
+  console.log(`  Reserve alone ${matrix.soloA.replicas}, idle alone ${matrix.soloB.replicas}. Reserve → idle ${matrix.ab.replicas}, reverse ${matrix.ba.replicas}.`);
+  console.log(`  ${matrix.codes.join()} · prefer ${matrix.recommendedOrder.join(' → ')}`);
+  const reserveIfReady = s => s.replicas >= 2 ? fleet.reserveBurstHeadroom(s) : s;
+  const guarded = fleet.auditRuleOrder(fleet.M15_EPISODES, fleet.scaleDownIdle, reserveIfReady);
+  console.log(`  With two replicas required to reserve, idle first gives ${guarded.ab.replicas} · ${guarded.codes.join()}`);
+  const draft = fleet.quarantineScalingPlan(fleet.M15_STEPS);
+  for (const card of draft.cards) console.log(`  ${card.id} failed ${card.failedGates.join()} · choices ${card.alternatives.map(a => a.name).join(', ')}`);
+  console.log(`  Edit burden ${draft.before} → ${draft.after} units (${draft.reductionPct}% reduction)`);
+}
+
+function autoscalerOwnership() {
+  console.log('M16 · What did the controller know at boot?');
+  for (const policy of [fleet.archivePolicy, fleet.queuePolicy]) {
+    const replay = fleet.replayColdStartDropout(policy, fleet.M16_SNAPSHOTS);
+    console.log(`  ${policy.name} · boot → warming → archive · ${replay.decisions.map(d => d ? 'scale' : 'hold').join(' → ')} · ${replay.code ?? 'no suppression'}`);
+  }
+  const plan = fleet.reconcileFleetState(fleet.M16_SERVICES);
+  console.log(`  auth-api · ${plan.states['auth-api']} · preserve 20 replicas`);
+  console.log(`  Writes: ${plan.writes.join()}. Pass 2 reads ${plan.dirtyReads} of ${fleet.M16_SERVICES.length} services + ${plan.indexReads} index · converged=${plan.converged}`);
+}
+
+function autoscalerCatalog() {
+  console.log('M17 · Which load tests can one result settle?');
+  const catalog = fleet.M17_CATALOG;
+  const screen = fleet.screenSkuCatalog(catalog, fleet.loadTestOracle);
+  const source = fleet.compileSkuDominanceModule(screen.quotient);
+  const mismatches = catalog.filter(row => fleet.loadTestOracle(row) !== screen.results[row.id]);
+  const fp = mismatches.filter(row => screen.results[row.id]).length;
+  console.log(`  ${catalog.length} entries → ${screen.quotient.length} distinct tuples → ${screen.oracleCalls} load tests (${catalog.length / screen.oracleCalls}× fewer)`);
+  console.log(`  Separate full replay · ${catalog.length - mismatches.length}/${catalog.length} agree, ${fp} false positives, ${mismatches.length - fp} false negatives`);
+  console.log(`  Compiled module · ${Buffer.byteLength(source)} bytes`);
+  const small = fleet.screenSkuCatalog(fleet.M17_SMALL_POOLS, fleet.loadTestOracle);
+  const count = fleet.M17_SMALL_POOLS.length;
+  console.log(`  Smaller servers · ${count} entries, ${small.oracleCalls} tests (${count / small.oracleCalls}× fewer), ${Object.values(small.results).filter(Boolean).length} pass`);
+  const wear = fleet.evaluateHoldoutWear(fleet.M17_READS, fleet.M17_CONFIG);
+  for (const [i, receipt] of wear.receipts.entries()) {
+    console.log(`  Read ${i + 1} · alpha ${receipt.allocatedAlpha}, reported ${receipt.reportedDelta} points, masked=${receipt.thresholdoutMasked}`);
+  }
+  console.log(`  Spent ${wear.spentAlpha} · ${wear.status} · ${wear.bundleCode}`);
+}
+
+function cmdAutoscaler(args) {
+  const stages = {
+    '--m14': autoscalerPreflight, '--m15': autoscalerRollout,
+    '--m16': autoscalerOwnership, '--m17': autoscalerCatalog,
+  };
+  if (args.length > 1 || (args.length && !Object.hasOwn(stages, args[0]))) {
+    console.error('Usage: node lab.mjs autoscaler [--m14 | --m15 | --m16 | --m17]');
+    process.exitCode = 2;
+    return;
+  }
+  console.log('Inside Specialist Workshop · Synthetic cloud auto-scaling replay');
+  if (args.length) return stages[args[0]]();
+  for (const run of Object.values(stages)) run();
+}
+
+function xrayPolicy() {
+  const report = act5.xrayAndRepairPolicy();
+  console.log('M18 · Why did 200 random tests miss an overload priority cliff?');
+  console.log(`  ${report.totalCells} cells · dead branches: ${report.deadBranches.join(', ')}`);
+  for (const c of report.cliffs) {
+    console.log(`  cliff on ${c.axis} (${c.direction}): ${c.fromAction} -> ${c.toAction} from (${c.from.priority}, ${c.from.queueLoad}, ${c.from.idempotent})`);
+  }
+  console.log(`  monotone repair · ${report.cliffs.length} cliff -> ${report.repairedCliffs.length} cliffs (${report.repairedCells} cell updated to QUEUE_BACKOFF)`);
+}
+
+function xrayCeiling() {
+  const diag = act5.diagnosePipelineCeiling();
+  console.log('M19 · Did the router drop the HTTP status signal before any ranker ran?');
+  console.log(`  quarantined: ${diag.quarantined.join(', ')} · ${diag.codes.join(' · ')}`);
+  for (const s of diag.stages) {
+    console.log(`  ${s.stage.padEnd(6)} · ${s.maxCorrect}/${s.total} (${(s.ceiling * 100).toFixed(1)}%, ${s.buckets} buckets)`);
+  }
+  console.log(`  bottleneck=${diag.bottleneckStage} · restore ${diag.rescueField} -> ${diag.rescuedCorrect}/24 (${(diag.rescuedCeiling * 100).toFixed(1)}%)`);
+}
+
+function xrayBundle() {
+  const bundle = act5.compileProofBundle();
+  const sizes = Object.entries(bundle.byteSizes).map(([k, b]) => `${k}=${b}B`).join(', ');
+  console.log('M20 · Can we seal the contract checker and emit four proof-carrying edge targets?');
+  console.log(`  ${bundle.certificate.mutantsKilled}/${bundle.certificate.mutantsTested} mutants killed across ${bundle.certificate.totalCells} cells`);
+  console.log(`  targets (${sizes}) · under15Kb=${bundle.under15Kb} · c99TrigraphSafe=${bundle.c99TrigraphSafe}`);
+  console.log(`  contractHash=${bundle.certificate.contractHash.slice(0, 16)}...`);
+}
+
+function xrayEvaporate() {
+  const steady = act5.runEvaporateLifecycle({ liveWindow: { n: 20, bad: 1 } });
+  const spike = act5.runEvaporateLifecycle();
+  console.log('M21 · Which student rung evaporates the 180 ms solver, and when does the canary revert?');
+  console.log(`  Occam promoted=${spike.promotedRung} · localShare=${Math.round(spike.localShareBeforeDrift * 100)}% · steady=${steady.activeMode} (${steady.latencyMs} ms, p=${steady.pValue.toFixed(5)})`);
+  console.log(`  live spike 7/20 vs 1/40 · Fisher p=${spike.pValue.toFixed(5)} < 0.01 -> ${spike.activeMode} (${spike.latencyMs} ms)`);
+}
+
+function cmdXray(args) {
+  const stages = {
+    '--m18': xrayPolicy,
+    '--m19': xrayCeiling,
+    '--m20': xrayBundle,
+    '--m21': xrayEvaporate,
+  };
+  if (args.length > 1 || (args.length && !Object.hasOwn(stages, args[0]))) {
+    console.error('Usage: node lab.mjs xray [--m18 | --m19 | --m20 | --m21]');
+    process.exitCode = 2;
+    return;
+  }
+  console.log('Inside Specialist Workshop · Policy X-Ray, ceilings & proof-carrying evaporation');
+  if (args.length) return stages[args[0]]();
+  for (const run of Object.values(stages)) run();
+}
+
+
 const [cmd, ...rest] = process.argv.slice(2);
 switch (cmd) {
   case 'start':
@@ -468,6 +599,12 @@ switch (cmd) {
   case 'compose':
     cmdCompose(rest);
     break;
+  case 'autoscaler':
+    cmdAutoscaler(rest);
+    break;
+  case 'xray':
+    cmdXray(rest);
+    break;
   case 'workshop5':
     await cmdWorkshop5();
     break;
@@ -479,7 +616,7 @@ switch (cmd) {
     break;
   default:
     console.log(
-      'Usage: node lab.mjs <start [--force] | guard [caseId] | counterfactual | cascade [--margin 0.35] | patch-compare | compile-edge [--verify] | committee [boardId] | knn [novelId] [twinId] | pyramid [boardId] | lookahead [--budget-ms 15] | speculative [planId] | ablate | compose [boardId] | workshop4 | workshop5 | transfer-check <json-or-preset>>',
+      'Usage: node lab.mjs <start [--force] | guard [caseId] | counterfactual | cascade [--margin 0.35] | patch-compare | compile-edge [--verify] | committee [boardId] | knn [novelId] [twinId] | pyramid [boardId] | lookahead [--budget-ms 15] | speculative [planId] | ablate | compose [boardId] | workshop4 | workshop5 | autoscaler [--m14|--m15|--m16|--m17] | xray [--m18|--m19|--m20|--m21] | transfer-check <json-or-preset>>',
     );
     process.exitCode = cmd ? 2 : 0;
 }

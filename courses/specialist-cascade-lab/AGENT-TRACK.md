@@ -4,6 +4,20 @@ Two pickup lanes serve a parcel desk. A slow planner checks both lanes before it
 
 Each shift starts with two empty lanes and contains fifty parcels. At each pickup, both lanes clear two units of work. A parcel adds two units to its usual lane or five to the other. A detour swaps the usual lane. Nine units fill a lane. Send the first parcel to its five-unit lane. How much work will remain in that lane just after the next pickup? Write your prediction before running the first check.
 
+## Fast Path — `ftl` BYO-Agent CLI (`v0.2.0`)
+
+Run guided Socratic modules, architecture design scenarios, SHA-256 tamper-locked practical labs (`--case 1..3`), and open-ended design reviews straight from your terminal with zero server cost:
+
+```sh
+brew tap itsHabib/tap && brew install ftl
+ftl skill install
+
+ftl learn specialist-cascade-lab
+ftl exam specialist-cascade-lab --part a
+ftl jam specialist-cascade-lab --case 1 && ftl verify --dir ./ftl-jam-specialist-cascade-lab-case-1
+ftl exam specialist-cascade-lab --part c
+```
+
 ## Start with a patch you can question
 
 Use Node 22 or newer. Open a terminal in the folder containing this guide. All parcel data is generated locally. Each exercise starts with a plausible patch that has a known flaw.

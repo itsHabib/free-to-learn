@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Milestone-by-milestone grader for Specialist Cascade Lab (M1 - M13).
+// Milestone-by-milestone grader for Specialist Cascade Lab (M1 - M21).
 // Usage:
-//   node check.mjs m1|...|m13|all [--file workspace/starter.mjs]
+//   node check.mjs m1|...|m21|all [--file workspace/starter.mjs]
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -29,8 +29,10 @@ import {
   verifyBoardRoute,
 } from './model.mjs';
 
+import * as fleet from './model-act4.mjs';
+import * as act5 from './model-act5.mjs';
+
 const COURSE_ROOT = dirname(fileURLToPath(import.meta.url));
-const ALL_MILESTONES = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10', 'm11', 'm12', 'm13'];
 
 function parseArgs(argv) {
   let target = 'all';
@@ -642,6 +644,376 @@ export function checkM13(mod) {
   return 'M13 PASS: owned queue limits, corroborated rollback, faithful training labels and sibling histogram sums.';
 }
 
+// Act IV — The learner supplies eight functions. The matrix and compiler
+// are worked tools, tested separately against independent replays.
+function sameIds(actual, expected) {
+  return Array.isArray(actual) && actual.length === expected.length &&
+    expected.every(id => actual.includes(id));
+}
+
+export function checkM14(mod) {
+  const audit = rows => mod.auditAutoscalerPreflight(rows, { cooldownVeto: row => row.cooldown });
+  const all = audit(structuredClone(fleet.M14_RECORDS));
+  assert(all.needed === 50 && all.vetoed === 2 && sameIds(all.codes, [
+    'POST_SCALE_METRIC_LEAKAGE', 'CORRELATED_BURST_SPLIT', 'OVER_ZEALOUS_COOLDOWN_VETO',
+  ]), 'M14: Count cooldown vetoes only among the 50 needed scale-ups and report all three faults.');
+  const clean = Array.from({ length: 50 }, (_, i) => ({
+    incidentBurstId: 'b' + i, fold: i % 2 ? 'train' : 'test', neededScaleUp: true, cooldown: i === 0, features: { queue: i },
+  }));
+  assert(sameIds(audit(clean).codes, []), 'M14: Exactly one veto in 50 is allowed. The limit is strict.');
+  const leak = { ...clean[1], features: { postDecisionLatencyMs: 42 } };
+  assert(sameIds(audit([leak]).codes, ['POST_SCALE_METRIC_LEAKAGE']),
+    'M14: A post-decision latency feature would be unavailable at prediction time.');
+  assert(sameIds(audit([clean[2], { ...clean[2], fold: 'train' }]).codes, ['CORRELATED_BURST_SPLIT']),
+    'M14: A different fold is a problem only when the same incident crosses it.');
+  const changed = mod.auditAutoscalerPreflight(clean, { cooldownVeto: row => row.features.queue < 3 });
+  assert(changed.vetoed === 3 && sameIds(changed.codes, ['OVER_ZEALOUS_COOLDOWN_VETO']),
+    'M14: Apply the supplied rule to every needed example.');
+  for (const [pairs, budget, target, lower, upper, verdict] of [
+    [fleet.M14_BUCKETS, 1, 90, 20, 40, 'impossible'],
+    [fleet.M14_SPLIT, 1, 90, 92, 94, 'attainable_in_sample'],
+    [{ a: [2, 5], b: [3, 7], c: [3, 7] }, 6, 14, 14, 14, 'attainable_in_sample'],
+    [{ a: [3, 11], b: [0, 4] }, 2, 11, 4, 11, 'unresolved'],
+    [{ a: [5, 13], b: [0, 3] }, 0, 4, 3, 3, 'impossible'],
+  ]) {
+    const result = mod.boundAutoscalerFilter(structuredClone(pairs), budget, target);
+    assert(result.lower === lower && result.upper === upper && result.verdict === verdict,
+      `M14: Budget ${budget}, target ${target} needs bounds ${lower}/${upper} and ${verdict}.`,
+      'Compare whole subsets, including free groups. Only the upper bound can take a fraction.');
+  }
+  return 'M14 PASS: preflight, exact whole buckets and fractional limits.';
+}
+
+export function checkM15(mod) {
+  const claim = (nodes, options) => mod.claimScalingDag(structuredClone(nodes), [...fleet.M15_CLAIMERS], options);
+  const stuck = claim(fleet.M15_NODES, { releaseOnInfeasible: false });
+  const released = claim(fleet.M15_NODES);
+  assert(stuck.completedBatches === 0 && stuck.stranded.length === 3 && stuck.owners.router === 'spot_pool_scaler' &&
+    released.completedBatches === 1 && !released.stranded.length && released.owners.router === 'on_demand_scaler',
+    'M15: Try the more specific spot pool first. Release a failed claim only when enabled.');
+  const [auth, router] = fleet.M15_NODES;
+  const mixed = claim([router, { ...auth, onDemandCapacity: 0 }, { ...auth, id: 'sync', batch: 'east', spotCapacity: 1 }]);
+  assert(mixed.completedBatches === 1 && mixed.totalBatches === 2 && mixed.owners.sync === 'spot_pool_scaler' &&
+    mixed.owners['auth-api'] === null && sameIds(mixed.stranded, ['auth-api', 'router']),
+    'M15: A router with capacity still needs its upstream service. Count independent batches separately.');
+  const reversed = mod.claimScalingDag([{ ...auth, spotCapacity: 1 }], fleet.M15_CLAIMERS.toReversed());
+  assert(reversed.owners[auth.id] === 'spot_pool_scaler',
+    'M15: Specificity decides first choice even when the list arrives in a different order.');
+  const custom = mod.claimScalingDag([auth], [
+    { name: 'staging', specificity: 50, matches: () => false, feasibilityFn: () => true },
+    { name: 'regional', specificity: 5, feasibilityFn: () => true },
+  ]);
+  assert(custom.owners[auth.id] === 'regional', 'M15: Skip a claimer that does not match the service.');
+  for (const dependsOn of [['unknown'], [auth.id]]) {
+    let rejected = false;
+    try { claim([{ ...auth, dependsOn }]); } catch { rejected = true; }
+    assert(rejected, 'M15: Reject missing dependencies and cycles before reporting a completed rollout.');
+  }
+  const plan = mod.quarantineScalingPlan(structuredClone(fleet.M15_STEPS));
+  assert(plan.committed.length === 1 && plan.committed[0].id === 'auth-api' && plan.cards.length === 2 &&
+    plan.before === 8 && plan.after === 2 && plan.reductionPct === 75,
+    'M15: Each failed step costs one card even if several checks fail.');
+  for (const gate of ['readbackOk', 'handoffOk', 'capacityOk', 'dryRunOk']) {
+    const { [gate]: omitted, ...step } = fleet.M15_STEPS[0];
+    const incomplete = mod.quarantineScalingPlan([step]);
+    assert(!incomplete.committed.length && sameIds(incomplete.cards[0]?.failedGates, [gate]),
+      `M15: A missing ${gate} has no proof of success. Require explicit true.`);
+  }
+  const bad = { ...fleet.M15_STEPS[0], id: 'retry', readbackOk: false, handoffOk: false,
+    alternatives: [{ name: 'wait', feasible: true, score: 1 }, { name: 'retry', feasible: true, score: 4 },
+      { name: 'skip', feasible: false, score: 8 }] };
+  const changed = mod.quarantineScalingPlan([bad], { deletionCost: 5, cardCost: 2 });
+  const card = changed.cards[0];
+  assert(card?.type === 'QuarantinedChoiceCard' && card.id === 'retry' &&
+    sameIds(card.failedGates, ['readbackOk', 'handoffOk']) && card.alternatives.map(a => a.name).join() === 'retry,wait' &&
+    changed.before === 5 && changed.after === 2 && changed.reductionPct === 60 && !changed.committed.length,
+    'M15: Retain all failed gates, rank only feasible alternatives and use the supplied costs.');
+  return 'M15 PASS: feasible claims, dependency failures and clean draft choices.';
+}
+
+export function checkM16(mod) {
+  const snapshots = structuredClone(fleet.M16_SNAPSHOTS);
+  const archive = mod.replayColdStartDropout(fleet.archivePolicy, snapshots);
+  const fixed = mod.replayColdStartDropout(fleet.queuePolicy, snapshots);
+  assert(archive.decisions.length === 3 && archive.decisions.every((act, i) => act === (i === 2)) &&
+    archive.code === 'SILENT_COLD_START_SUPPRESSION' && fixed.decisions.length === 3 &&
+    fixed.decisions.every(act => act === true) && fixed.code === null,
+    'M16: Replay the supplied policy on boot, warming and archived inputs. Never fill a missing value from a later row.');
+  const unrelated = mod.replayColdStartDropout(metrics => {
+    assert(!('neededScaleUp' in metrics), 'M16: Keep the verified label out of the policy input.');
+    return metrics.queue > 50;
+  }, [{ ...snapshots[0], queue: 0 }, { ...snapshots[2], incidentId: 'east' }]);
+  assert(unrelated.code === null && unrelated.decisions.join() === 'false,true',
+    'M16: Match the same incident across stages before diagnosing dropout.');
+  const harmless = mod.replayColdStartDropout(fleet.archivePolicy,
+    snapshots.map(row => ({ ...row, neededScaleUp: false })));
+  assert(harmless.code === null, 'M16: Check the verified need before treating an early hold as a missed scale-up.');
+  const report = mod.reconcileFleetState(structuredClone(fleet.M16_SERVICES));
+  assert(report.states['auth-api'] === 'HUMAN_TAKEN_OVER_FREEZE' && report.states.router === 'OWNED_CLEAN' &&
+    sameIds(report.writes, ['router']) && report.dirtyReads === 1 && report.indexReads === 1 && report.converged,
+    'M16: Freeze the human override. Check the changed router and a single index summary on pass two.');
+  const [human, dirty] = fleet.M16_SERVICES;
+  const services = [{ ...human, id: 'pinned' }, { ...dirty, id: 'dns', owner: null },
+    { ...dirty, id: 'new', liveHash: null }, { ...dirty, id: 'worker', desiredHash: 'r9' }];
+  const changed = mod.reconcileFleetState(structuredClone(services));
+  assert(changed.states.pinned === 'HUMAN_TAKEN_OVER_FREEZE' && changed.states.dns === 'UNMANAGED_IGNORE' &&
+    changed.states.new === 'MISSING_CREATE' && sameIds(changed.writes, ['new', 'worker']) &&
+    changed.dirtyReads === 2 && changed.indexReads === 1 && changed.converged,
+    'M16: Create a missing target, preserve unowned services and verify every write.');
+  const conflict = mod.reconcileFleetState([...structuredClone(services), { ...dirty, owner: 'east' }]);
+  assert(conflict.aborted && !conflict.writes.length && conflict.states.router === 'FOREIGN_LINEAGE_ABORT' &&
+    !conflict.converged && conflict.dirtyReads === 0 && conflict.indexReads === 0,
+    'M16: Look for foreign ownership across the entire input before issuing the first write.');
+  const stale = mod.reconcileFleetState([{ ...dirty, readbackHash: dirty.liveHash }]);
+  assert(!stale.converged && stale.dirtyReads === 1, 'M16: A write request alone cannot establish convergence. Check the returned hash.');
+  return 'M16 PASS: paired cold starts, human ownership, all-or-abort and dirty readback.';
+}
+
+function checkCatalog(mod, catalog, oracle, limit) {
+  let calls = 0;
+  const result = mod.screenSkuCatalog(structuredClone(catalog), sku => {
+    calls++;
+    return oracle(sku);
+  });
+  assert(calls > 0 && calls <= limit && calls === result.oracleCalls,
+    `M17: Count actual load tests. Observed ${calls}, reported ${result.oracleCalls}, limit ${limit}.`,
+    'Collapse aliases before probing and propagate each result only in the justified direction.');
+  assert(Object.keys(result.results).length === catalog.length && catalog.every(row => result.results[row.id] === oracle(row)),
+    'M17: Compare all three resources within one architecture. Incomparable SKUs need independent evidence.');
+}
+
+export function checkM17(mod) {
+  checkCatalog(mod, fleet.M17_CATALOG, fleet.loadTestOracle, 10);
+  const varied = ['a', 'b'].flatMap(cpuArch => [[1, 4, 8], [2, 4, 8], [1, 8, 8], [1, 4, 16], [2, 8, 16], [1, 8, 8]]
+    .map(([vcpu, ramGb, maxConcurrency], i) => ({ id: cpuArch + i, cpuArch, vcpu, ramGb, maxConcurrency })));
+  checkCatalog(mod, varied, s => s.cpuArch === 'a' ? s.ramGb >= 8 : s.maxConcurrency >= 16, 10);
+  checkCatalog(mod, varied.toReversed(), () => false, 2);
+  const config = structuredClone(fleet.M17_CONFIG);
+  const report = mod.evaluateHoldoutWear(structuredClone(fleet.M17_READS), config);
+  const [first, last] = report.receipts;
+  assert(first.thresholdoutMasked && first.reportedDelta === 5 && !('holdoutDelta' in first) &&
+    !last.thresholdoutMasked && last.reportedDelta === 1 && report.spentAlpha === 0.05 &&
+    report.status === 'WORN_OUT_ROTATE_COHORT' && report.bundleCode === 'UNVERIFIED_COMPOSITE_BUNDLE',
+    'M17: Mask small gaps, retire at the cap and refuse to infer bundle coverage from solo reads.');
+  const joint = { rules: ['idle', 'reserve'], devDelta: 2, holdoutDelta: 2.5 };
+  const limits = { ...config, totalAlpha: 0.09, maxReads: 3, tolerance: 0.5 };
+  const early = mod.evaluateHoldoutWear([joint], limits);
+  assert(early.receipts[0].thresholdoutMasked && early.receipts[0].reportedDelta === 2 &&
+    early.status === 'ACTIVE' && early.bundleCode === null && Math.abs(early.spentAlpha - 0.03) < 1e-12,
+    'M17: Include equality in the tolerance and match a joint bundle in its exact execution order.');
+  const reversed = mod.evaluateHoldoutWear([{ ...joint, rules: ['reserve', 'idle'] }], limits);
+  assert(reversed.bundleCode === 'UNVERIFIED_COMPOSITE_BUNDLE',
+    'M17: Execution order matters. Testing reserve then idle does not verify releasing idle then reserve.');
+  const other = mod.evaluateHoldoutWear([{ ...joint, rules: ['idle', 'other'], holdoutDelta: 2.75 }], limits);
+  assert(other.bundleCode === 'UNVERIFIED_COMPOSITE_BUNDLE' && !other.receipts[0].thresholdoutMasked &&
+    other.receipts[0].reportedDelta === 2.75,
+    'M17: Use the supplied tolerance and match every member of the requested bundle.');
+  const capped = mod.evaluateHoldoutWear([...fleet.M17_READS, fleet.M17_READS[0], joint], limits);
+  const spent = capped.receipts.reduce((sum, r) => sum + r.allocatedAlpha, 0);
+  assert(capped.receipts.length === 3 && capped.receipts.every(r => Math.abs(r.allocatedAlpha - 0.03) < 1e-12) &&
+    spent <= limits.totalAlpha && Math.abs(spent - capped.spentAlpha) < 1e-12 &&
+    capped.status === 'WORN_OUT_ROTATE_COHORT' && capped.bundleCode === 'UNVERIFIED_COMPOSITE_BUNDLE',
+    'M17: Reject the fourth query before it can spend alpha or verify a bundle.');
+  return 'M17 PASS: counted load tests, exact SKU decisions and bounded outage reads.';
+}
+
+export function checkM18(mod) {
+  const report = mod.xrayAndRepairPolicy(act5.legacyWebhookPolicy);
+  assert(
+    report && report.totalCells === 18 && Array.isArray(report.table) && report.table.length === 18,
+    'M18: Partition the three webhook axes into 18 equivalence cells.',
+    'Use buildEquivalenceGrid(axes) so [2, 4] x [50, 80] x [false, true] yields 3 x 3 x 2 = 18 cells.',
+  );
+  assert(
+    sameIds(report.deadBranches, ['b_dead_shadow']),
+    'M18: Report branches that never fire across any equivalence cell in deadBranches.',
+    'Collect hit branches while evaluating policyFn(cell.state), then filter branches not in hitBranches.',
+  );
+  assert(
+    Array.isArray(report.cliffs) && report.cliffs.length === 1 && report.cliffs[0].axis === 'priority' &&
+      report.cliffs[0].fromAction === 'QUEUE_BACKOFF' && report.cliffs[0].toAction === 'DROP',
+    'M18: Detect the priority cliff where raising priority from 2 to 4 at queueLoad 80 demotes QUEUE_BACKOFF to DROP.',
+  );
+  const vipOverload = report.table.find(r => r.state.idempotent && r.state.priority === 4 && r.state.queueLoad === 80);
+  const nonIdempOk = report.table.filter(r => !r.state.idempotent).every(r => r.action === 'DROP');
+  assert(
+    Array.isArray(report.repairedCliffs) && report.repairedCliffs.length === 0 &&
+      report.repairedCells === 1 && vipOverload?.originalAction === 'DROP' &&
+      vipOverload?.action === 'QUEUE_BACKOFF' && nonIdempOk,
+    'M18: Project monotone ranks to 0 remaining cliffs in 1 changed cell while keeping every non-idempotent cell at DROP.',
+  );
+
+  // Reject hardcoded legacy outputs using a custom 2-axis load-cliff rule and unknown action guard.
+  const customAxes = [
+    { name: 'priority', kind: 'numeric', splits: [3] },
+    { name: 'queueLoad', kind: 'numeric', splits: [70] },
+  ];
+  const customFn = ({ priority, queueLoad }) => {
+    if (queueLoad >= 70 && priority < 3) return { action: 'RETRY_NOW', branch: 'b_load_inversion' };
+    return { action: 'QUEUE_BACKOFF', branch: 'b_base' };
+  };
+  const custom = mod.xrayAndRepairPolicy(customFn, {
+    axes: customAxes,
+    actions: act5.ACT5_ACTIONS,
+    branches: ['b_load_inversion', 'b_base', 'b_unused'],
+    monotone: { priority: 'asc', queueLoad: 'desc' },
+  });
+  assert(
+    custom.totalCells === 4 && sameIds(custom.deadBranches, ['b_unused']) &&
+      custom.cliffs.some(c => c.axis === 'queueLoad' && c.direction === 'desc') &&
+      custom.repairedCliffs.length === 0 && custom.repairedCells > 0,
+    'M18: Enforce desc monotonicity as well as asc monotonicity on custom axes and branch lists.',
+  );
+  let rejectedBadAction = false;
+  try {
+    mod.xrayAndRepairPolicy(() => 'BOGUS_ACTION', { axes: customAxes });
+  } catch {
+    rejectedBadAction = true;
+  }
+  assert(rejectedBadAction, 'M18: Reject unknown policy actions that are absent from the ordered actions list.');
+  return 'M18 PASS: 18 equivalence cells, b_dead_shadow caught and monotone cliffs repaired to 0.';
+}
+
+export function checkM19(mod) {
+  const report = mod.diagnosePipelineCeiling(structuredClone(act5.M19_EPISODES), structuredClone(act5.M19_STAGES));
+  assert(
+    report && sameIds(report.quarantined, ['deliveryId']) &&
+      report.codes.includes('HIGH_CARDINALITY_MEMORIZATION') && report.codes.includes('STAGE_CEILING_DROP'),
+    'M19: Quarantine singleton deliveryId and emit HIGH_CARDINALITY_MEMORIZATION plus STAGE_CEILING_DROP.',
+  );
+  assert(
+    Array.isArray(report.stages) && report.stages.length === 3 &&
+      report.stages[0].maxCorrect === 23 && report.stages[1].maxCorrect === 15 &&
+      Math.abs(report.stages[1].ceiling - 0.625) < 1e-12 && report.stages[2].maxCorrect === 15 &&
+      !report.stages[0].fields.includes('deliveryId'),
+    'M19: Remove quarantined fields before computing clean stage pluralities (23/24 -> 15/24 -> 15/24).',
+  );
+  assert(
+    report.bottleneckStage === 'router' && report.rescueField === 'httpCode' &&
+      report.rescuedCorrect === 23 && Math.abs(report.rescuedCeiling - 23 / 24) < 1e-12,
+    'M19: Pinpoint router as bottleneckStage and httpCode as rescueField restoring 23/24.',
+  );
+
+  // Custom episodes where no column is high-cardinality and ranker drops a custom field.
+  const synth = Array.from({ length: 12 }, (_, i) => ({
+    regionTag: i < 6 ? 'east' : 'west',
+    band: i % 2 === 0 ? 'low' : 'high',
+    outcome: i < 6 ? 'RETRY_NOW' : 'DROP',
+  }));
+  const customStages = [
+    { stage: 'intake', fields: ['regionTag', 'band'] },
+    { stage: 'router', fields: ['regionTag', 'band'] },
+    { stage: 'ranker', fields: ['band'] },
+  ];
+  const custom = mod.diagnosePipelineCeiling(synth, customStages);
+  assert(
+    custom.quarantined.length === 0 && !custom.codes.includes('HIGH_CARDINALITY_MEMORIZATION') &&
+      custom.bottleneckStage === 'ranker' && custom.rescueField === 'regionTag' && custom.rescuedCorrect === 12,
+    'M19: Compute quarantine and rescue dynamically from the supplied episodes and stage handoffs.',
+  );
+  const lossless = mod.diagnosePipelineCeiling(synth, customStages.slice(0, 2));
+  assert(
+    lossless.codes.length === 0 && lossless.bottleneckStage === null && lossless.rescueField === null,
+    'M19: Report no bottleneck when every stage preserves the ceiling within maxDrop.',
+  );
+  return 'M19 PASS: deliveryId quarantined, 23/24 -> 15/24 router drop located and httpCode rescue verified.';
+}
+
+export function checkM20(mod) {
+  const repaired = act5.xrayAndRepairPolicy();
+  const bundle = mod.compileProofBundle(structuredClone(repaired));
+  assert(
+    bundle && bundle.targets && ['mjs', 'py', 'go', 'c'].every(k => typeof bundle.targets[k] === 'string' && bundle.targets[k].length > 40),
+    'M20: Emit all four target strings ({ mjs, py, go, c }).',
+  );
+  assert(
+    bundle.under15Kb === true && Object.values(bundle.byteSizes).every(b => Number.isInteger(b) && b > 0 && b < 15360),
+    'M20: Keep every compiled target under 15,360 UTF-8 bytes and report byteSizes.',
+  );
+  assert(
+    bundle.c99TrigraphSafe === true && !bundle.targets.c.includes('??/'),
+    'M20: Escape question marks in C strings so ISO C99 ??/ trigraphs never appear in targets.c.',
+  );
+  assert(
+    bundle.certificate?.totalCells === 18 && bundle.certificate.mutantsTested === 3 &&
+      bundle.certificate.mutantsKilled === 3 &&
+      ['mjs', 'py', 'go', 'c'].every(k => /^[0-9a-f]{64}$/.test(bundle.certificate.hashes?.[k] ?? '')) &&
+      /^[0-9a-f]{64}$/.test(bundle.certificate.contractHash ?? ''),
+    'M20: Attach a certificate with 3/3 killed mutants and 64-hex SHA-256 hashes.',
+  );
+
+  // Reject unverified base policy, surviving mutants, and unescaped custom C trigraph notes.
+  let rejectedBadBase = false;
+  try {
+    const brokenTable = act5.M20_MUTANTS[0].mutate(repaired.table);
+    mod.compileProofBundle({ ...repaired, table: brokenTable });
+  } catch {
+    rejectedBadBase = true;
+  }
+  assert(rejectedBadBase, 'M20: Refuse to compile a table that violates verifyPolicyContract.');
+
+  let rejectedSurvivor = false;
+  try {
+    mod.compileProofBundle(structuredClone(repaired), {
+      mutants: [...act5.M20_MUTANTS, { id: 'mutant_noop_survivor', mutate: t => t }],
+    });
+  } catch {
+    rejectedSurvivor = true;
+  }
+  assert(rejectedSurvivor, 'M20: Abort compilation whenever any planted mutant survives verifyPolicyContract.');
+
+  const customNote = mod.compileProofBundle(structuredClone(repaired), { note: 'custom??/edge??/note' });
+  assert(
+    customNote.c99TrigraphSafe === true && !customNote.targets.c.includes('??/') &&
+      customNote.certificate.hashes.c !== bundle.certificate.hashes.c,
+    'M20: Escape arbitrary note strings in C output and recompute target SHA-256 hashes.',
+  );
+  return 'M20 PASS: 3/3 planted mutants killed and 4 trigraph-safe proof-carrying targets signed under 15 KB.';
+}
+
+export function checkM21(mod) {
+  const drift = mod.runEvaporateLifecycle();
+  const expectedP = act5.fisherUpperTailP(40, 1, 20, 7);
+  assert(
+    drift && drift.promotedRung === 'depth2_tree' && drift.localShareBeforeDrift === 0.85 &&
+      Math.abs(drift.pValue - expectedP) < 1e-9 && drift.drifted === true &&
+      drift.activeMode === 'DRIFT_REVERT_TO_TEACHER' && drift.latencyMs === 180,
+    'M21: Promote depth2_tree by Occam complexity, compute Fisher p = 0.00126 (< 0.01) and revert to DRIFT_REVERT_TO_TEACHER (180 ms).',
+  );
+
+  const steady = mod.runEvaporateLifecycle({ liveWindow: { n: 20, bad: 1 } });
+  assert(
+    steady.promotedRung === 'depth2_tree' && steady.drifted === false &&
+      steady.activeMode === 'LOCAL_EVAPORATED' && steady.latencyMs === 0.05,
+    'M21: Keep LOCAL_EVAPORATED at 0.05 ms when live canary mismatches match baseline.',
+  );
+
+  // Occam preference: lower complexity wins once minAccuracy and 0 violations are satisfied, even if a heavier rung has higher accuracy;
+  // ties on complexity break by higher accuracy, then smaller bytes.
+  const occam = mod.runEvaporateLifecycle({
+    rungs: [
+      { name: 'heavy_acc', complexity: 4, bytes: 9000, accuracy: 0.99, violations: 0, localShare: 0.9 },
+      { name: 'simple_big', complexity: 2, bytes: 4000, accuracy: 0.96, violations: 0, localShare: 0.8 },
+      { name: 'simple_small', complexity: 2, bytes: 1800, accuracy: 0.96, violations: 0, localShare: 0.8 },
+    ],
+    minAccuracy: 0.95,
+    liveWindow: { n: 20, bad: 0 },
+  });
+  assert(
+    occam.promotedRung === 'simple_small' && occam.activeMode === 'LOCAL_EVAPORATED',
+    'M21: Sort zero-violation eligible rungs by ascending complexity, then descending accuracy, then ascending bytes.',
+  );
+
+  const none = mod.runEvaporateLifecycle({ minAccuracy: 0.99, liveWindow: { n: 20, bad: 7 } });
+  assert(
+    none.promotedRung === null && none.localShareBeforeDrift === 0 &&
+      none.drifted === false && none.activeMode === 'TEACHER_ONLY' && none.latencyMs === 180,
+    'M21: Fall back to TEACHER_ONLY (drifted=false, 180 ms) when no zero-violation rung clears minAccuracy.',
+  );
+  return 'M21 PASS: Occam rung promotion, exact Fisher canary drift revert and teacher-only fallback.';
+}
+
+
 const CHECKS = {
   m1: checkM1,
   m2: checkM2,
@@ -656,17 +1028,25 @@ const CHECKS = {
   m11: checkM11,
   m12: checkM12,
   m13: checkM13,
+  m14: checkM14,
+  m15: checkM15,
+  m16: checkM16,
+  m17: checkM17,
+  m18: checkM18,
+  m19: checkM19,
+  m20: checkM20,
+  m21: checkM21,
 };
 
 export async function runCheckCli(argv = process.argv.slice(2)) {
   const { target, file } = parseArgs(argv);
   const resolvedFile = resolveTargetFile(file);
   const mod = await import(pathToFileURL(resolvedFile).href);
-  const runList = target === 'all' ? ALL_MILESTONES : [target];
+  const runList = target === 'all' ? Object.keys(CHECKS) : [target];
 
   for (const m of runList) {
     if (!CHECKS[m]) {
-      console.error(`Unknown milestone "${m}". Use m1..m13 or all.`);
+      console.error(`Unknown milestone "${m}". Use m1..m21 or all.`);
       process.exit(2);
     }
   }

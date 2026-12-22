@@ -1,5 +1,5 @@
-// Starter workspace for Specialist Cascade Lab (M1 - M13).
-// Run `node check.mjs m1` .. `node check.mjs m13` (or `node workspace/check.mjs all`).
+// Starter workspace for Specialist Cascade Lab (M1 - M21).
+// Run `node check.mjs m1` .. `node check.mjs m21` (or `node workspace/check.mjs all`).
 import {
   ACT2_ROUTE_IDS,
   ACT2_ROUTE_META,
@@ -53,6 +53,22 @@ import {
   buildGroupCalibration,
   buildShadowLogs,
 } from '../model-m12.mjs';
+import {
+  ACT5_ACTIONS,
+  M18_AXES,
+  M18_BRANCHES,
+  M19_EPISODES,
+  M19_STAGES,
+  M20_MUTANTS,
+  M21_RUNGS,
+  buildEquivalenceGrid,
+  fisherUpperTailP,
+  harvestAxisPoints,
+  legacyWebhookPolicy,
+  sealTenantCohort,
+  sha256Hex,
+  verifyPolicyContract,
+} from '../model-act5.mjs';
 
 export {
   ACT2_ROUTE_IDS,
@@ -102,6 +118,22 @@ export {
 };
 
 export { M12_CASES, M12_RANKING_EPISODE, M12_RANKING_LOGITS, buildGroupCalibration, buildShadowLogs };
+export {
+  ACT5_ACTIONS,
+  M18_AXES,
+  M18_BRANCHES,
+  M19_EPISODES,
+  M19_STAGES,
+  M20_MUTANTS,
+  M21_RUNGS,
+  buildEquivalenceGrid,
+  fisherUpperTailP,
+  harvestAxisPoints,
+  legacyWebhookPolicy,
+  sealTenantCohort,
+  sha256Hex,
+  verifyPolicyContract,
+};
 
 function todo(milestone, hint) {
   throw new Error(`TODO ${milestone}: ${hint}`);
@@ -338,4 +370,134 @@ export function classifyEpisode(row) {
 // Each bin has {g, h, count}. Return the unseen sibling in the same shape.
 export function subtractHist(parent, small) {
   todo('M13', 'Subtract the smaller child from the parent separately for each sum and count in every bin.');
+}
+
+// Act IV — Inside Specialist Workshop. Inspect the inputs in model-act4.mjs.
+
+// Each row has {features, incidentBurstId, fold, neededScaleUp, cooldown}.
+// Look for postScale / postDecision feature names, bursts crossing folds
+// and rules.cooldownVeto(row) blocking strictly more than 2% of needed rows.
+// Return {codes: string[], needed, vetoed}. Use each code once.
+export function auditAutoscalerPreflight(records, rules) {
+  todo('M14', 'Audit when inputs became visible, where each burst went and which needed requests were vetoed.');
+}
+
+// Object values are [neededScaleUps, harmlessCronSpikes]. Use each bucket
+// at most once. For upper, allow part of one bucket and round down.
+// Return {lower, upper, verdict} using the three verdicts from Lesson 14.
+export function boundAutoscalerFilter(bucketCounts, maxMissedScaleUps, targetBlockedNoiseSpikes) {
+  todo('M14', 'Maximize whole-bucket rejections, then relax the last bucket and compare the target with both bounds.');
+}
+
+// Nodes have {id, batch, dependsOn: id[], spotCapacity, onDemandCapacity}.
+// Try matching claimers by decreasing specificity. matches(node) is optional.
+// If release is off, keep even the first infeasible claim. Stranded IDs
+// include dependents. Return {owners: {id: name or null}, stranded,
+// completedBatches, totalBatches}. Reject cycles and missing dependencies.
+export function claimScalingDag(serviceNodes, claimers, { releaseOnInfeasible = true } = {}) {
+  todo('M15', 'Check feasibilityFn(node) before committing a claim. A batch needs every service and its dependencies.');
+}
+
+// Only explicit true clears readbackOk, handoffOk, capacityOk and dryRunOk.
+// Return {committed: steps, cards, before, after, reductionPct}. Each card
+// has {type: 'QuarantinedChoiceCard', id, failedGates, alternatives}.
+// Keep feasible alternatives by descending score, breaking ties by name.
+export function quarantineScalingPlan(steps, { deletionCost = 4, cardCost = 1 } = {}) {
+  todo('M15', 'Isolate each failed step. Compare the cost of deleting those steps with reviewing their cards. Use 0% for zero initial cost.');
+}
+
+// Each row has {incidentId, stage, neededScaleUp, ...metrics}. Give only
+// metrics to policyFn. Return {decisions: boolean[], code}. Use null unless
+// the same incident missed a needed boot scale-up and scaled in the archive.
+export function replayColdStartDropout(policyFn, incidentSnapshots) {
+  todo('M16', 'Pair t0_region_boot with t2_steady_archive by incident, keeping input order for the decisions.');
+}
+
+// Each service has {id, owner, lastAppliedHash, liveHash, desiredHash}.
+// owner is 'fleet', another lineage, or null. Null liveHash means absent.
+// Abort all writes on foreign ownership. Ignore unowned live services or
+// absent targets. For changed safe targets simulate applying desiredHash.
+// Optional readbackHash models the actual response, even a stale one.
+// Return {states: {id: code}, writes: id[], dirtyReads, indexReads,
+// aborted, converged}. Aborted runs have zero reads and never converge.
+export function reconcileFleetState(services) {
+  todo('M16', 'Classify before writing. Read one index plus only changed services and compare each response with its intended hash.');
+}
+
+// Every SKU has {id, cpuArch, vcpu, ramGb, maxConcurrency}. The Boolean
+// oracle is monotone only within one architecture. Return {results: {id:
+// boolean}, oracleCalls}, including aliases. Count actual calls. Aim for
+// at most 10 on the supplied catalog, with exact answers on changed inputs.
+export function screenSkuCatalog(catalog, runLoadTestOracle) {
+  todo('M17', 'Group equal tuples, probe the extremes, then bisect remaining groups. A pass covers larger choices, a failure covers smaller ones.');
+}
+
+// Read {rules: string[], devDelta, holdoutDelta} in order until maxReads.
+// Divide totalAlpha evenly, cap at remaining alpha. Echo devDelta within
+// tolerance. A composite releaseBundle needs a joint read of that exact ordered sequence.
+// Return {receipts: [{allocatedAlpha, reportedDelta, thresholdoutMasked}],
+// spentAlpha, status, bundleCode}. Use ACTIVE and null until a limit or
+// missing joint check applies. Never expose the hidden delta on a masked read.
+export function evaluateHoldoutWear(reads, config) {
+  todo('M17', 'Spend alpha only on accepted reads. Check retirement and coverage of the requested bundle independently.');
+}
+
+// Act V — Policy X-Ray, pipeline ceilings and proof-carrying evaporation. Inspect model-act5.mjs.
+
+// Partition axes with buildEquivalenceGrid(axes). Evaluate policyFn(cell.state),
+// which returns an action string or {action, branch}. Reject unknown actions.
+// Report branches absent from every cell in deadBranches, adjacent monotone
+// violations in cliffs ({axis, direction, from, fromAction, toAction}), and run
+// fixed-point monotone repair (asc: kn rises to k; desc: k rises to kn).
+// Return {totalCells, domains, deadBranches, cliffs, repairedCliffs, repairedCells, table}.
+export function xrayAndRepairPolicy(
+  policyFn = legacyWebhookPolicy,
+  {
+    axes = M18_AXES,
+    actions = ACT5_ACTIONS,
+    branches = M18_BRANCHES,
+    monotone = { priority: 'asc', queueLoad: 'desc' },
+  } = {},
+) {
+  todo('M18', 'Enumerate the finite equivalence grid, detect dead branches and monotone cliffs, then project ranks to zero cliffs.');
+}
+
+// Quarantine fields whose distinct ratio across episodes exceeds singletonLimit
+// (HIGH_CARDINALITY_MEMORIZATION). Compute clean bucket plurality ceilings per stage
+// ({stage, fields, buckets, maxCorrect, total, ceiling}). If prev.ceiling - cur.ceiling > maxDrop,
+// flag STAGE_CEILING_DROP, track the largest drop in bottleneckStage / largestDrop,
+// and test each missing clean field from the previous stage to pick rescueField / rescuedCorrect / rescuedCeiling.
+export function diagnosePipelineCeiling(
+  episodes = M19_EPISODES,
+  stages = M19_STAGES,
+  { singletonLimit = 0.85, maxDrop = 0.05 } = {},
+) {
+  todo('M19', 'Quarantine near-singleton IDs before measuring stage plurality ceilings and testing missing upstream fields.');
+}
+
+// Verify repaired.table with verifyPolicyContract(repaired.table, axes), then run
+// every planted mutant in mutants and throw if the base fails or any mutant survives.
+// Emit zero-dependency {mjs, py, go, c} targets with OOD envelope priority [0, 10]
+// and queueLoad [0, 100], escape '?' in C strings so '??/' trigraphs cannot appear,
+// check every UTF-8 byte size < 15360, and sign hashes with sha256Hex.
+export function compileProofBundle(
+  repaired,
+  { axes = M18_AXES, actions = ACT5_ACTIONS, mutants = M20_MUTANTS, note = 'guard??/v12' } = {},
+) {
+  todo('M20', 'Verify the contract, kill every planted mutant, emit trigraph-safe 4-language targets under 15 KB and attach SHA-256 hashes.');
+}
+
+// Filter rungs to violations === 0 and accuracy >= minAccuracy, then pick lowest
+// complexity (ties: higher accuracy, then smaller bytes). Compute pValue with
+// fisherUpperTailP(baselineWindow.n, baselineWindow.bad, liveWindow.n, liveWindow.bad).
+// Set activeMode to 'TEACHER_ONLY' (no eligible rung), 'DRIFT_REVERT_TO_TEACHER'
+// (promoted and pValue < alpha) or 'LOCAL_EVAPORATED' (latencyMs: 0.05 vs 180).
+export function runEvaporateLifecycle({
+  rungs = M21_RUNGS,
+  minAccuracy = 0.95,
+  alpha = 0.01,
+  baselineWindow = { n: 40, bad: 1 },
+  liveWindow = { n: 20, bad: 7 },
+} = {}) {
+  todo('M21', 'Promote the simplest eligible zero-violation rung and revert to the 180 ms teacher when Fisher upper-tail p < alpha.');
 }

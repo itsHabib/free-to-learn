@@ -133,3 +133,243 @@ for (const [id, folds, salt] of [['cluster-alpha', 5, 'workshop-v5'], ['node-π-
 const lesson13 = readFileSync(join(ROOT, 'lessons', '13.md'), 'utf8');
 check(/1 of 5|1\/5/i.test(lesson13), 'Lesson 13 needs its verified five-cluster result.');
 console.log('PASS M13 numeric claims re-derived: 1 of 5 scalar failures, 12 slots, three corroborated hits, opposite leaf signs, three sibling bins and reproducible SHA-256 folds.');
+
+// Act IV — check each headline against independent arithmetic or a full replay.
+import * as cloud from '../model-act4.mjs';
+
+const needed = cloud.M14_RECORDS.filter(row => row.neededScaleUp);
+assert.equal(needed.length, 50);
+assert.equal(needed.filter(row => row.cooldown).length / needed.length, 0.04);
+const audit = cloud.auditAutoscalerPreflight(cloud.M14_RECORDS, cloud.M14_RULES);
+assert.deepEqual(audit.splitBursts, ['burst-50']);
+assert.deepEqual(audit.leaked, ['postScaleCpuPct']);
+assert.deepEqual(cloud.M14_BUCKETS, { 'quiet,short': [0, 20], 'busy,long': [4, 80], 'full,long': [46, 0] });
+assert.deepEqual(cloud.M14_SPLIT, {
+  'quiet,short': [0, 20], 'busy,long,low': [0, 72], 'busy,long,high': [4, 8], 'full,long': [46, 0],
+});
+
+// Exhaust subsets and try each remaining bucket as the one fractional choice.
+function exhaustiveBounds(buckets, budget) {
+  const pairs = Object.values(buckets);
+  let lower = 0;
+  let upper = 0;
+  for (let mask = 0; mask < 2 ** pairs.length; mask++) {
+    const chosen = (_, i) => mask & (1 << i);
+    const taken = pairs.filter(chosen);
+    const left = budget - taken.reduce((n, [loss]) => n + loss, 0);
+    if (left < 0) continue;
+    const whole = taken.reduce((n, [, gain]) => n + gain, 0);
+    const extra = pairs.map(([loss, gain], i) =>
+      chosen(null, i) || loss <= left ? 0 : Math.floor(gain * left / loss));
+    lower = Math.max(lower, whole);
+    upper = Math.max(upper, whole + Math.max(...extra));
+  }
+  return { lower, upper };
+}
+for (const buckets of [cloud.M14_BUCKETS, cloud.M14_SPLIT, { A: [3, 12], B: [2, 7], C: [2, 7] }]) {
+  for (const budget of [0, 1, 2, 3, 4, 7, 50]) {
+    const { lower, upper } = cloud.boundAutoscalerFilter(buckets, budget, 90);
+    assert.deepEqual({ lower, upper }, exhaustiveBounds(buckets, budget));
+  }
+}
+assert.deepEqual(exhaustiveBounds(cloud.M14_BUCKETS, 1), { lower: 20, upper: 40 });
+assert.deepEqual(exhaustiveBounds(cloud.M14_SPLIT, 1), { lower: 92, upper: 94 });
+assert.throws(() => cloud.boundAutoscalerFilter({ x: [-1, 4] }, 2, 0));
+console.log('PASS M14: 2/50 vetoes, exhaustive bounds 20/40 and 92/94 with one miss.');
+
+for (const releaseOnInfeasible of [false, true]) {
+  const claim = cloud.claimScalingDag(cloud.M15_NODES, cloud.M15_CLAIMERS, { releaseOnInfeasible });
+  assert.equal(claim.completedBatches / claim.totalBatches, Number(releaseOnInfeasible));
+}
+const { M15_EPISODES, scaleDownIdle, reserveBurstHeadroom, auditRuleOrder } = cloud;
+const pair = auditRuleOrder(M15_EPISODES, reserveBurstHeadroom, scaleDownIdle);
+assert.deepEqual([pair.soloA, pair.soloB, pair.ab, pair.ba].map(r => r.replicas[0]), [6, 1, 1, 6]);
+assert.deepEqual(pair.codes, ['ORDER_ASYMMETRY']);
+assert.deepEqual(pair.recommendedOrder, ['scaleDownIdle', 'reserveBurstHeadroom']);
+const conditional = s => s.replicas >= 2 ? reserveBurstHeadroom(s) : s;
+assert.ok(auditRuleOrder(M15_EPISODES, scaleDownIdle, conditional).codes.includes('UPSTREAM_RULE_STARVATION'));
+const draft = cloud.quarantineScalingPlan(cloud.M15_STEPS);
+assert.deepEqual(draft.cards.map(c => c.failedGates), [['capacityOk'], ['dryRunOk']]);
+assert.equal(draft.reductionPct, 100 * (2 * 4 - 2) / (2 * 4));
+assert.equal(cloud.quarantineScalingPlan(cloud.M15_STEPS, { cardCost: 4 }).reductionPct, 0);
+console.log('PASS M15: 0/1 to 1/1 batches, order and starvation replays, 75% lower edit burden.');
+
+const { M16_SNAPSHOTS, replayColdStartDropout, queuePolicy, M16_SERVICES, reconcileFleetState } = cloud;
+const alternate = M16_SNAPSHOTS.map((s, i) => i ? s : { ...s, queue: 49 });
+assert.equal(replayColdStartDropout(queuePolicy, alternate).code, 'SILENT_COLD_START_SUPPRESSION');
+const touched = [];
+const snapshot = M16_SERVICES.map(row => ({
+  ...row, get readbackHash() { touched.push(row.id); return row.desiredHash; },
+}));
+const plan = reconcileFleetState(snapshot);
+assert.equal(snapshot.length, 64);
+assert.deepEqual(touched, ['router']);
+assert.deepEqual(plan.writes, touched);
+assert.equal(plan.dirtyReads, touched.length);
+assert.equal(plan.indexReads, 1);
+assert.equal(M16_SERVICES[0].liveHash, 'r20');
+assert.ok(plan.converged);
+const second = reconcileFleetState(M16_SERVICES.map(row => plan.writes.includes(row.id)
+  ? { ...row, lastAppliedHash: row.desiredHash, liveHash: row.desiredHash } : row));
+assert.deepEqual(second.writes, []);
+assert.equal(second.dirtyReads, 0);
+console.log('PASS M16: suppression at 49, one of 64 services read back, zero further writes.');
+
+// Count oracle invocations outside the algorithm. Compare every ID with a
+// separate full run, then import and execute the emitted module without a file.
+for (const [catalog, calls, passing] of [[cloud.M17_CATALOG, 10, 112], [cloud.M17_SMALL_POOLS, 5, 0]]) {
+  const visited = [];
+  const screen = cloud.screenSkuCatalog(catalog, row => {
+    visited.push(row.id);
+    return cloud.loadTestOracle(row);
+  });
+  assert.equal(visited.length, calls);
+  assert.equal(screen.oracleCalls, calls);
+  if (catalog === cloud.M17_CATALOG) {
+    assert.equal(screen.quotient.length, 30);
+    assert.deepEqual(visited.map(id => Number(id.split('-')[1])), [14, 0, 7, 10, 8, 14, 0, 7, 10, 8]);
+  }
+  const code = cloud.compileSkuDominanceModule(screen.quotient);
+  const bytes = Buffer.byteLength(code);
+  assert.ok(bytes < 15360);
+  const { acceptsSku } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+  assert.equal(acceptsSku({ ...catalog[0], cpuArch: 'unseen' }), null);
+  for (const row of catalog) {
+    const expected = cloud.loadTestOracle(row);
+    assert.equal(screen.results[row.id], expected);
+    assert.equal(acceptsSku(row), expected);
+  }
+  assert.equal(catalog.filter(cloud.loadTestOracle).length, passing);
+  console.log(`PASS M17: ${catalog.length}/${catalog.length} match full replay and compiled module, ${calls} probes, ${passing} pass, ${bytes} bytes.`);
+}
+
+for (const maxReads of [1, 2, 3, 7, 11]) {
+  const reads = Array.from({ length: maxReads + 1 }, (_, i) => cloud.M17_READS[i % 2]);
+  const wear = cloud.evaluateHoldoutWear(reads, { ...cloud.M17_CONFIG, maxReads });
+  const sum = wear.receipts.reduce((s, item) => s + item.allocatedAlpha, 0);
+  assert.equal(wear.receipts.length, maxReads);
+  assert.ok(sum <= 0.05 && Math.abs(sum - 0.05) < 1e-12);
+  assert.equal(wear.spentAlpha, sum);
+}
+const wear = cloud.evaluateHoldoutWear(cloud.M17_READS, cloud.M17_CONFIG);
+assert.deepEqual(wear.receipts.map(r => [r.allocatedAlpha, r.reportedDelta, r.thresholdoutMasked]),
+  [[0.025, 5, true], [0.025, 1, false]]);
+assert.equal(wear.status, 'WORN_OUT_ROTATE_COHORT');
+assert.equal(wear.bundleCode, 'UNVERIFIED_COMPOSITE_BUNDLE');
+console.log('PASS M17: masked 5 and revealed 1, alpha capped at 0.05, joint release blocked.');
+
+// No fetch after retirement, including lazy sources. A decimal boundary
+// still masks, while a genuine excess reveals the outage result.
+const guarded = [...cloud.M17_READS];
+Object.defineProperty(guarded, 2, { get() { throw new Error('A retired cohort was read.'); } });
+assert.deepEqual(cloud.evaluateHoldoutWear(guarded, cloud.M17_CONFIG), wear);
+const decimals = cloud.evaluateHoldoutWear([0.4, 0.4001].map(holdoutDelta =>
+  ({ rules: ['idle'], devDelta: 0.3, holdoutDelta })), { ...cloud.M17_CONFIG, tolerance: 0.1 });
+assert.deepEqual(decimals.receipts.map(r => r.reportedDelta), [0.3, 0.4001]);
+
+// Act V — independently re-derive finite-cell X-Ray, pipeline ceilings, 4-target proof bundle, and BigInt Fisher tail.
+import * as act5 from '../model-act5.mjs';
+
+const xray = act5.xrayAndRepairPolicy();
+assert.equal(xray.totalCells, 18);
+assert.deepEqual(xray.domains, [[1, 2, 4], [49, 50, 80], [false, true]]);
+assert.deepEqual(xray.deadBranches, ['b_dead_shadow']);
+assert.equal(xray.cliffs.length, 1);
+assert.equal(xray.repairedCliffs.length, 0);
+assert.equal(xray.repairedCells, 1);
+
+// Exhaustively sweep 1,818 raw integer inputs (priority 0..8 x queueLoad 0..100 x boolean)
+// and confirm every raw input matches its canonical equivalence cell and never hits b_dead_shadow.
+const seenRawBranches = new Set();
+for (let p = 0; p <= 8; p++) {
+  const b0 = (p >= 2 ? 1 : 0) + (p >= 4 ? 1 : 0);
+  for (let q = 0; q <= 100; q++) {
+    const b1 = (q >= 50 ? 1 : 0) + (q >= 80 ? 1 : 0);
+    for (const idemp of [false, true]) {
+      const b2 = idemp ? 1 : 0;
+      const rawOut = act5.legacyWebhookPolicy({ priority: p, queueLoad: q, idempotent: idemp });
+      seenRawBranches.add(rawOut.branch);
+      const cellRow = xray.table.find(r => r.coords[0] === b0 && r.coords[1] === b1 && r.coords[2] === b2);
+      assert.equal(rawOut.action, cellRow.originalAction);
+    }
+  }
+}
+assert.equal(seenRawBranches.has('b_dead_shadow'), false);
+console.log('PASS M18: 1,818 raw inputs match 18 equivalence cells, b_dead_shadow unreachable, 1 cliff repaired to 0.');
+
+// Independent bucket-plurality re-derivation for M19.
+function manualPlurality(rows, fields) {
+  const groupedRows = Map.groupBy(rows, r => JSON.stringify(fields.map(f => r[f])));
+  let sum = 0;
+  for (const bucket of groupedRows.values()) {
+    const counts = Map.groupBy(bucket, r => r.outcome);
+    sum += Math.max(...[...counts.values()].map(arr => arr.length));
+  }
+  return { buckets: groupedRows.size, maxCorrect: sum };
+}
+assert.deepEqual(manualPlurality(act5.M19_EPISODES, ['deliveryId', 'tier', 'queueBand', 'httpCode']), { buckets: 24, maxCorrect: 24 });
+assert.deepEqual(manualPlurality(act5.M19_EPISODES, ['tier', 'queueBand', 'httpCode']), { buckets: 12, maxCorrect: 23 });
+assert.deepEqual(manualPlurality(act5.M19_EPISODES, ['tier', 'queueBand', 'statusFamily']), { buckets: 8, maxCorrect: 15 });
+assert.deepEqual(manualPlurality(act5.M19_EPISODES, ['queueBand', 'statusFamily']), { buckets: 4, maxCorrect: 15 });
+const ceiling = act5.diagnosePipelineCeiling();
+assert.deepEqual(ceiling.quarantined, ['deliveryId']);
+assert.equal(ceiling.bottleneckStage, 'router');
+assert.equal(ceiling.rescueField, 'httpCode');
+assert.equal(ceiling.rescuedCorrect, 23);
+console.log('PASS M19: deliveryId quarantined (24/24 singletons), 23/24 -> 15/24 (62.5%) router drop and 23/24 httpCode rescue verified.');
+
+// Independent SHA-256 parity, 3/3 mutant kills, C99 trigraph absence, and dynamic ESM execution of compiled .mjs target.
+for (const probe of ['', 'guard??/v12', 'tenant-π-42']) {
+  assert.equal(act5.sha256Hex(probe), createHash('sha256').update(probe, 'utf8').digest('hex'));
+}
+const bundle = act5.compileProofBundle(xray);
+assert.equal(bundle.under15Kb, true);
+assert.equal(bundle.c99TrigraphSafe, true);
+assert.equal(bundle.targets.c.includes('??/'), false);
+assert.equal(bundle.certificate.mutantsKilled, 3);
+for (const [k, src] of Object.entries(bundle.targets)) {
+  const bytes = Buffer.byteLength(src, 'utf8');
+  assert.equal(bundle.byteSizes[k], bytes);
+  assert.ok(bytes < 15360);
+  assert.equal(bundle.certificate.hashes[k], createHash('sha256').update(src, 'utf8').digest('hex'));
+}
+const { decideEdge } = await import('data:text/javascript;base64,' + Buffer.from(bundle.targets.mjs).toString('base64'));
+for (const cell of xray.table) {
+  assert.deepEqual(decideEdge(cell.state), { action: cell.action, oodAlert: false });
+}
+assert.equal(decideEdge({ priority: 4, queueLoad: 135, idempotent: true }).oodAlert, true);
+assert.equal(decideEdge({ priority: -1, queueLoad: 50, idempotent: false }).oodAlert, true);
+console.log(`PASS M20: 3/3 mutants killed, 4 targets < 15 KB, ??/ absent, compiled .mjs matches all 18 cells + OOD alerts.`);
+
+// Exact BigInt combinatorial hypergeometric check for Fisher upper-tail p(40, 1, 20, 7) and SHA-256 cohort sealing.
+function chooseBig(n, k) {
+  if (k < 0 || k > n) return 0n;
+  let res = 1n;
+  const m = Math.min(k, n - k);
+  for (let i = 1; i <= m; i++) {
+    res = (res * BigInt(n - m + i)) / BigInt(i);
+  }
+  return res;
+}
+const totalBad = 1 + 7;
+const totalGood = (40 + 20) - totalBad;
+const denomBig = chooseBig(60, 20);
+let numerBig = 0n;
+for (let k = 7; k <= 8; k++) {
+  numerBig += chooseBig(totalBad, k) * chooseBig(totalGood, 20 - k);
+}
+const exactFisherP = Number((numerBig * 10n ** 15n) / denomBig) / 1e15;
+const modelFisherP = act5.fisherUpperTailP(40, 1, 20, 7);
+assert.ok(Math.abs(modelFisherP - exactFisherP) < 1e-12);
+assert.ok(modelFisherP < 0.01 && Math.abs(modelFisherP - 0.001261136446) < 1e-9);
+
+for (const tenantId of ['tenant-acme', 'tenant-bravo', 'tenant-charlie', 'tenant-delta']) {
+  const digest = createHash('sha256').update(`evaporate-v12:${tenantId}`, 'utf8').digest();
+  const expectedCohort = digest.readUInt32BE(0) % 4 === 0 ? 'sealed_holdout' : 'open_train';
+  assert.equal(act5.sealTenantCohort(tenantId), expectedCohort);
+}
+const evap = act5.runEvaporateLifecycle();
+assert.equal(evap.promotedRung, 'depth2_tree');
+assert.equal(evap.localShareBeforeDrift, 0.85);
+assert.equal(evap.activeMode, 'DRIFT_REVERT_TO_TEACHER');
+console.log(`PASS M21: exact BigInt hypergeometric p=${exactFisherP.toFixed(6)} matches lgamma (${modelFisherP.toFixed(6)}), depth2_tree reverts on drift.`);
