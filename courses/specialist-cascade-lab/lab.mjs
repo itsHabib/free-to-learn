@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { diagnoseBottleneckRegime, mineQuarantinedHardNegatives, evaluateZeroForgettingGate, scoreWithModalityDropout, M22_SLICES } from './model-act6.mjs';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -605,6 +606,9 @@ switch (cmd) {
   case 'xray':
     cmdXray(rest);
     break;
+  case 'foundry':
+    cmdFoundry(rest);
+    break;
   case 'workshop5':
     await cmdWorkshop5();
     break;
@@ -619,4 +623,34 @@ switch (cmd) {
       'Usage: node lab.mjs <start [--force] | guard [caseId] | counterfactual | cascade [--margin 0.35] | patch-compare | compile-edge [--verify] | committee [boardId] | knn [novelId] [twinId] | pyramid [boardId] | lookahead [--budget-ms 15] | speculative [planId] | ablate | compose [boardId] | workshop4 | workshop5 | autoscaler [--m14|--m15|--m16|--m17] | xray [--m18|--m19|--m20|--m21] | transfer-check <json-or-preset>>',
     );
     process.exitCode = cmd ? 2 : 0;
+}
+
+function cmdFoundry(args) {
+  const stages = {
+    '--m22': () => {
+      for (const sl of M22_SLICES) {
+        const d = diagnoseBottleneckRegime(sl);
+        console.log(`  [M22] ${sl.id}: ${d.regime} -> ${d.recommendedAction}`);
+      }
+    },
+    '--m23': () => {
+      const r = mineQuarantinedHardNegatives();
+      console.log(`  [M23] mined=${r.pairs.length} hard-neg pairs, quarantined=${r.quarantinedIds.length}, easySkipped=${r.easySkipped}`);
+    },
+    '--m24': () => {
+      const g = evaluateZeroForgettingGate({
+        championSlices: { steady: 0.96, cliff: 0.78 },
+        challengerSlices: { steady: 0.962, cliff: 0.945 },
+        targetSlice: 'cliff',
+      });
+      console.log(`  [M24] verdict=${g.verdict} targetLift=+${(g.targetLift * 100).toFixed(1)}%`);
+    },
+    '--m25': () => {
+      const c = scoreWithModalityDropout({ snapNow: 92, hist5m: null, histSlope: null });
+      console.log(`  [M25] coldSnapshot(92, null) -> ${c.action} (hasHistory=${c.hasHistory}, ${c.latencyMs} ms, ${c.bundleBytes} B)`);
+    },
+  };
+  console.log('Inside Specialist Workshop v15 · Act VI Post-Training Foundry');
+  if (args.length && stages[args[0]]) return stages[args[0]]();
+  for (const fn of Object.values(stages)) fn();
 }

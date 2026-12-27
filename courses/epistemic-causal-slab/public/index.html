@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data:; frame-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FAF8F4">
+  <meta name="description" content="Build Epistemic Causal Slabs (ECS): append-only GPU prefix slabs, causal fact-revision graphs, 64-bit bitmask kernels, and 3.6 KB tombstone-first handovers.">
+  <title>Designing Working Memory That Never Poisons Prompt Cache — Free to Learn</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="course.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to course content</a>
+  <div class="book-column">
+    <header class="topbar">
+      <a class="back-link" href="/epistemic-causal-slab.html">← Course Overview</a>
+      <span class="progress-pill" id="course-progress" aria-live="polite">0 / 4 chapters verified</span>
+    </header>
+
+    <main id="main">
+      <section class="front-door" aria-labelledby="course-title">
+        <p class="kicker">Interactive Systems Book · 4-Beat Agent Memory Architecture</p>
+        <h1 id="course-title">Designing Working Memory That Never Poisons Prompt Cache</h1>
+
+        <h2>Why Build This?</h2>
+        <p>Every turn an autonomous coding agent works, it re-sends its prompt to a Graphics Processing Unit (GPU) for prefill (the initial prompt-reading pass). To avoid repeating earlier math, the chip stores Key-Value (KV) attention blocks keyed strictly from byte zero—so freezing static rules (`L0`) and initial file snapshots (`L1`) up front keeps cache warm, whereas inserting a live clock at byte zero shatters every saved block.</p>
+        <p>Plain append-only chat logs fail a second way: when turn twelve disproves turn three&#x27;s database guess and proves Network Address Translation (NAT) port exhaustion is the real fault, old wrong conclusions stay live in context. An Epistemic Causal Slab (ECS) fixes both by appending compact dead-end markers—called tombstones (one-line notes marking an earlier guess ruled out)—and tracking causal revisions at the tail.</p>
+
+        <h2>What You'll Build &amp; Walk Away Knowing</h2>
+        <ul class="build-list">
+          <li>An append-only Key-Value (KV) prefix slab freezing `L0` rules and `L1` file snapshots so GPU page reuse climbs from 0% to 90.4%.</li>
+          <li>A causal Directed Acyclic Graph (DAG) of `[factId, revision]` edges that quarantines disproved branches via tail masks.</li>
+          <li>A bitwise integer bitmask (bitset) propagation kernel sweeping dependent stale claims from 165 microseconds down to 80 nanoseconds.</li>
+          <li>A 3.6 Kilobyte (KB) tombstone-first handover packer keeping `L0` rules and ruled-out tombstones ahead of verbose logs.</li>
+        </ul>
+
+        <figure class="diagram-figure">
+<svg class="diagram-svg svg-desktop-only" viewBox="0 0 760 156" role="img" aria-label="Designing Working Memory That Never Poisons Prompt Cache system map">
+<defs><marker id="tm-arr-d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#57606A"/></marker></defs>
+<rect x="6" y="20" width="172" height="114" rx="8" fill="#EEF3FC" stroke="#214FA8" stroke-width="1.5"/>
+<text x="18" y="43" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#214FA8">RUNG 1</text>
+<text x="18" y="68" font-family="Georgia, serif" font-size="14.5" font-weight="700" fill="#1F2328">KV Prefix Slab</text>
+<text x="18" y="91" font-family="system-ui, sans-serif" font-size="12.5" fill="#57606A">Freeze L0/L1 prefix.</text>
+<text x="18" y="114" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">0% -&gt; 90.4% hits</text>
+<line x1="178" y1="77" x2="195" y2="77" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-d)"/>
+<rect x="198" y="20" width="172" height="114" rx="8" fill="#FDF3DF" stroke="#9E6007" stroke-width="1.5"/>
+<text x="210" y="43" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#9E6007">RUNG 2</text>
+<text x="210" y="68" font-family="Georgia, serif" font-size="14.5" font-weight="700" fill="#1F2328">Causal DAG</text>
+<text x="210" y="91" font-family="system-ui, sans-serif" font-size="12.5" fill="#57606A">Tag [fact, rev].</text>
+<text x="210" y="114" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">Quarantine branch</text>
+<line x1="370" y1="77" x2="387" y2="77" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-d)"/>
+<rect x="390" y="20" width="172" height="114" rx="8" fill="#E7F4EC" stroke="#1F6E43" stroke-width="1.5"/>
+<text x="402" y="43" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">RUNG 3</text>
+<text x="402" y="68" font-family="Georgia, serif" font-size="14.5" font-weight="700" fill="#1F2328">Bitmask Kernel</text>
+<text x="402" y="91" font-family="system-ui, sans-serif" font-size="12.5" fill="#57606A">Bitwise sweep.</text>
+<text x="402" y="114" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">165 -&gt; 0.08 us</text>
+<line x1="562" y1="77" x2="579" y2="77" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-d)"/>
+<rect x="582" y="20" width="172" height="114" rx="8" fill="#F3EFE7" stroke="#1F2328" stroke-width="1.5"/>
+<text x="594" y="43" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F2328">RUNG 4</text>
+<text x="594" y="68" font-family="Georgia, serif" font-size="14.5" font-weight="700" fill="#1F2328">3.6 KB Capsule</text>
+<text x="594" y="91" font-family="system-ui, sans-serif" font-size="12.5" fill="#57606A">Tombstones first.</text>
+<text x="594" y="114" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">0 repeated bugs</text>
+</svg>
+<svg class="diagram-svg svg-mobile-only" viewBox="0 0 340 398" role="img" aria-label="Designing Working Memory That Never Poisons Prompt Cache mobile system map">
+<defs><marker id="tm-arr-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#57606A"/></marker></defs>
+<rect x="6" y="8" width="328" height="78" rx="8" fill="#EEF3FC" stroke="#214FA8" stroke-width="1.5"/>
+<text x="18" y="31" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#214FA8">RUNG 1 · KV Prefix Slab</text>
+<text x="18" y="53" font-family="system-ui, sans-serif" font-size="13.5" fill="#1F2328">Freeze L0/L1 prefix.</text>
+<text x="18" y="74" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">0% -&gt; 90.4% hits</text>
+<line x1="170" y1="94" x2="170" y2="112" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-m)"/>
+<rect x="6" y="110" width="328" height="78" rx="8" fill="#FDF3DF" stroke="#9E6007" stroke-width="1.5"/>
+<text x="18" y="133" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#9E6007">RUNG 2 · Causal DAG</text>
+<text x="18" y="155" font-family="system-ui, sans-serif" font-size="13.5" fill="#1F2328">Tag [fact, rev].</text>
+<text x="18" y="176" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">Quarantine branch</text>
+<line x1="170" y1="196" x2="170" y2="214" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-m)"/>
+<rect x="6" y="212" width="328" height="78" rx="8" fill="#E7F4EC" stroke="#1F6E43" stroke-width="1.5"/>
+<text x="18" y="235" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">RUNG 3 · Bitmask Kernel</text>
+<text x="18" y="257" font-family="system-ui, sans-serif" font-size="13.5" fill="#1F2328">Bitwise sweep.</text>
+<text x="18" y="278" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">165 -&gt; 0.08 us</text>
+<line x1="170" y1="298" x2="170" y2="316" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-m)"/>
+<rect x="6" y="314" width="328" height="78" rx="8" fill="#F3EFE7" stroke="#1F2328" stroke-width="1.5"/>
+<text x="18" y="337" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F2328">RUNG 4 · 3.6 KB Capsule</text>
+<text x="18" y="359" font-family="system-ui, sans-serif" font-size="13.5" fill="#1F2328">Tombstones first.</text>
+<text x="18" y="380" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">0 repeated bugs</text>
+</svg>
+          <figcaption class="diagram-caption">Freeze L0/L1 prefix bytes for GPU prefill, quarantine disproved branches at the tail, sweep dependency bits in registers, and pack tombstones first.</figcaption>
+        </figure>
+
+        <nav class="toc-section" aria-labelledby="toc-heading">
+          <h2 id="toc-heading">Table of Contents</h2>
+          <ol class="ns-toc-list">
+          <li class="ns-toc-item"><a class="ns-toc-link" href="#ecs1-append-prefix-slab"><span class="ns-toc-num">1</span><span class="ns-toc-body"><span class="ns-toc-chapter">Rung 1: Append-Only Prefix Slabs — Why One Top Clock Destroys GPU Reuse</span><span class="ns-toc-promise">Pin frozen L0 rules and L1 snapshots up front and append deltas at the tail so 90%+ of KV prefill pages hit cache.</span></span></a></li>
+          <li class="ns-toc-item"><a class="ns-toc-link" href="#ecs2-causal-claim-dag"><span class="ns-toc-num">2</span><span class="ns-toc-body"><span class="ns-toc-chapter">Rung 2: Causal Fact-Revision Graphs — Quarantining Disproved Guesses</span><span class="ns-toc-promise">Attach [factId, revision] dependency edges and parent-claim links so disproved branches go stale without rewriting prefix bytes.</span></span></a></li>
+          <li class="ns-toc-item"><a class="ns-toc-link" href="#ecs3-uint64-bitset-kernel"><span class="ns-toc-num">3</span><span class="ns-toc-body"><span class="ns-toc-chapter">Rung 3: Bitset Cone Propagation — Shrinking Graph Sweeps to Nanoseconds</span><span class="ns-toc-promise">Pack claim child lists into integer bitmasks and isolate lowest set bits in two&#x27;s-complement arithmetic for zero-allocation sweeps.</span></span></a></li>
+          <li class="ns-toc-item"><a class="ns-toc-link" href="#ecs4-tombstone-handover"><span class="ns-toc-num">4</span><span class="ns-toc-body"><span class="ns-toc-chapter">Rung 4: Tombstone-First Handover Capsules — Zero Repeated Dead Ends</span><span class="ns-toc-promise">Pack L0 invariants and Tier-1 ruled-out tombstones ahead of live claims and raw logs under a strict byte budget.</span></span></a></li>
+          </ol>
+        </nav>
+      </section>
+
+      <article class="chapter-block" id="ecs1-append-prefix-slab" aria-labelledby="h-ecs1-append-prefix-slab">
+        <p class="kicker">Chapter 1 of 4</p>
+        <h2 id="h-ecs1-append-prefix-slab">Rung 1: Append-Only Prefix Slabs — Why One Top Clock Destroys GPU Reuse</h2>
+
+        <section class="beat-section" data-beat="0">
+          <p class="beat-tag">Beat 0 · Real-World Failure &amp; Upfront Questions</p>
+          <p>On turn twenty-eight of a debugging session, an agent appends 40 new tokens to a 32,000-token prompt, yet Graphics Processing Unit (GPU) prefill (the initial prompt-reading forward pass) takes just as long as turn one. Because causal attention lets every token attend to all tokens before it, Key-Value (KV) cache blocks can only be reused from page 0 up to the first changed token! Freezing static rules (`L0`) and initial file snapshots (`L1`) at the front while appending timestamps and file diffs at the tail unlocks massive KV cache reuse.</p>
+          <div class="quiet-aside">By the end of this chapter, you will be able to answer:</div>
+          <ol class="upfront-questions">
+            <li>Why does changing 1 token inside page 0 invalidate cached Key-Value vectors for unchanged text in pages 1 through 1,999?</li>
+            <li>What happens to KV cache reuse if an agent framework re-sorts repository files by `lastModified` time on every turn?</li>
+            <li>How should you encode a line-40 edit to `auth.py` (cached in `L1` page 12 of 80) so pages 0..80 stay warm in GPU memory?</li>
+          </ol>
+        </section>
+
+        <section class="beat-section" data-beat="1" data-prediction-gate="ecs1-append-prefix-slab">
+          <p class="beat-tag">Beat 1 · Productive Prediction Failure (&le; 6-Line Worker Sandbox)</p>
+          <p>Inspect two consecutive turns split into 16-token pages: Turn 1 sent `prevPages = [&#x27;L0&#x27;, &#x27;L1&#x27;, &#x27;SUM_V1&#x27;, &#x27;OBS_1&#x27;]`, and Turn 2 rewrote a summary block in the middle at index 2 while leaving `&#x27;OBS_1&#x27;` untouched and appending `&#x27;OBS_2&#x27;`: `currPages = [&#x27;L0&#x27;, &#x27;L1&#x27;, &#x27;SUM_V2&#x27;, &#x27;OBS_1&#x27;, &#x27;OBS_2&#x27;]`. Look at the three-line starter cache-hit counter below (`prevPages.includes(p)`) and compare what starter counts against how many pages a real GPU KV cache actually reuses.</p>
+          <figure class="diagram-figure">
+            <svg class="diagram-svg" id="svg-b1-ecs1-append-prefix-slab" role="img" aria-label="Chapter 1 state diagram"></svg>
+            <figcaption class="diagram-caption">Turn 1 [&#x27;L0&#x27;, &#x27;L1&#x27;, &#x27;SUM_V1&#x27;, &#x27;OBS_1&#x27;] vs. Turn 2 [&#x27;L0&#x27;, &#x27;L1&#x27;, &#x27;SUM_V2&#x27;, &#x27;OBS_1&#x27;, &#x27;OBS_2&#x27;]: predict how mid-prompt edits affect KV cache hits.</figcaption>
+          </figure>
+
+          <div class="prediction-box">
+            <p><strong>Commit Your Prediction First:</strong> On `prevPages = [&#x27;L0&#x27;, &#x27;L1&#x27;, &#x27;SUM_V1&#x27;, &#x27;OBS_1&#x27;]` and `currPages = [&#x27;L0&#x27;, &#x27;L1&#x27;, &#x27;SUM_V2&#x27;, &#x27;OBS_1&#x27;, &#x27;OBS_2&#x27;]`, what hit count does starter&#x27;s `.includes()` return vs. real GPU KV cache reuse?</p>
+            <div class="choice-list">
+              <label class="choice-row"><input type="radio" name="pred-ecs1-append-prefix-slab" value="0"><span>Both return 3 hits (`&#x27;L0&#x27;`, `&#x27;L1&#x27;`, `&#x27;OBS_1&#x27;`), because `&#x27;OBS_1&#x27;` has unchanged text and hits cache independent of page 2.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ecs1-append-prefix-slab" value="1"><span>Starter returns 3 hits (`&#x27;L0&#x27;`, `&#x27;L1&#x27;`, `&#x27;OBS_1&#x27;`), whereas a real GPU KV cache reuses only 2 pages (`&#x27;L0&#x27;`, `&#x27;L1&#x27;`) because reuse stops at the first mismatch at index 2.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ecs1-append-prefix-slab" value="2"><span>Starter returns 3 hits, whereas a real GPU KV cache reuses 0 pages whenever any page anywhere in the prompt changes.</span></label>
+            </div>
+            <div class="action-row">
+              <button type="button" class="btn" id="pred-commit-ecs1-append-prefix-slab">Commit Prediction to Unlock Sandbox</button>
+            </div>
+            <div class="prediction-reveal" id="pred-reveal-ecs1-append-prefix-slab" hidden></div>
+          </div>
+
+          <div class="sandbox-box">
+            <div class="code-header">
+              <span>Editable JavaScript Invariant (250 ms isolated Web Worker)</span>
+              <span class="line-badge" id="lines-ecs1-append-prefix-slab">3 / 6 lines</span>
+            </div>
+            <label for="editor-ecs1-append-prefix-slab" class="beat-tag">Function body (prevPages, currPages)</label>
+            <textarea class="code-editor" id="editor-ecs1-append-prefix-slab" spellcheck="false">let hits = 0;
+for (const p of currPages) if (prevPages.includes(p)) hits++;
+return hits;</textarea>
+            <div class="action-row">
+              <button type="button" class="btn" id="run-btn-ecs1-append-prefix-slab" disabled>Run in 250 ms Worker</button>
+              <button type="button" class="btn btn-secondary" id="fix-btn-ecs1-append-prefix-slab" disabled>Load 6-Line Fix</button>
+              <button type="button" class="btn btn-secondary" id="reset-btn-ecs1-append-prefix-slab">Reset Buggy Starter</button>
+            </div>
+            <div class="worker-output" id="worker-out-ecs1-append-prefix-slab" hidden></div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat2-ecs1-append-prefix-slab" data-beat="2" data-live-flip="ecs1-append-prefix-slab" hidden>
+          <p class="beat-tag">Beat 2 · Single-Variable Live Flip</p>
+          <p>Flip where live changing state (clock ticks, status lines, or edited diffs) is written across a 28-turn coding session on a server GPU. Appending mutations strictly at the tail lifts KV page reuse to 90.4% and speeds up prefill by up to 14.6x.</p>
+          <div class="flip-box">
+            <p><strong>Flip One Parameter:</strong> Where live changing tokens are written</p>
+            <div class="flip-controls" role="group" aria-label="Where live changing tokens are written">
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs1-append-prefix-slab" data-stop-index="0" aria-pressed="true">Top System Header (Byte 0)</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs1-append-prefix-slab" data-stop-index="1" aria-pressed="false">Mid-Prompt Mutable Summary</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs1-append-prefix-slab" data-stop-index="2" aria-pressed="false">Frozen L0/L1 + Append-Only Tail</button>
+            </div>
+            <figure class="diagram-figure">
+              <svg class="diagram-svg" id="svg-b2-ecs1-append-prefix-slab" role="img" aria-label="Chapter 1 live parameter flip diagram"></svg>
+            </figure>
+            <div class="invariant-readout" id="inv-ecs1-append-prefix-slab">28-Turn GPU KV-Cache Reuse &amp; Prefill Speedup: KV reuse = 0.0% · Prefill speedup = 1.0x (recomputes 100% every turn)</div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat3-ecs1-append-prefix-slab" data-beat="3" hidden>
+          <p class="beat-tag">Beat 3 · Answerable Mastery &amp; Unfamiliar Transfer Check</p>
+            <div class="mastery-question">
+              <p><strong>Q1.</strong> Why does mutating one token in page 0 invalidate cached Key and Value tensors for unchanged text 10,000 tokens later?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-0" value="0"><span>Because GPUs allocate one monolithic 32,000-token buffer that cannot be addressed in smaller blocks.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-0" value="1"><span>Because changing a timestamp alters how the tokenizer splits later English words into token IDs.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-0" value="2"><span>Because in causal self-attention every token t attends over tokens 0..t, so changing token 0 alters the mathematical K/V representations of every token after it.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs1-append-prefix-slab-0">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ecs1-append-prefix-slab-0" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <p><strong>Q2.</strong> An agent harness sorts `L1` repository files by `lastModified` timestamp before assembling the prompt each turn. What happens right after the agent edits one small helper file?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-1" value="0"><span>The edited helper jumps to the top of `L1`, shifting the prefix ahead of every untouched file and busting KV cache across the entire file snapshot.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-1" value="1"><span>KV reuse climbs because placing the newest file first lets the GPU skip older files.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-1" value="2"><span>Only the edited helper file&#x27;s pages recompute while all shifted files hit cache.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs1-append-prefix-slab-1">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ecs1-append-prefix-slab-1" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <span class="transfer-tag">Unseen Transfer Case</span>
+              <p><strong>Q3.</strong> You need the agent to see a 3-line patch to `auth.py`, whose original snapshot lives in `L1` page 12 of 80. Which encoding preserves cached GPU pages 0..80?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-2" value="0"><span>Overwrite line 40 in-place inside `L1` page 12 so the file text stays tidy.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-2" value="1"><span>Leave `L1` pages 0..80 byte-identical and append `[DELTA auth.py@rev2: lines 40-42 ...]` at page 81 in the tail.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-2" value="2"><span>Insert a short notice above page 0 warning the model that `auth.py` changed.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs1-append-prefix-slab-2">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ecs1-append-prefix-slab-2" hidden></div>
+            </div>
+        </section>
+      </article>
+
+      <article class="chapter-block" id="ecs2-causal-claim-dag" aria-labelledby="h-ecs2-causal-claim-dag">
+        <p class="kicker">Chapter 2 of 4</p>
+        <h2 id="h-ecs2-causal-claim-dag">Rung 2: Causal Fact-Revision Graphs — Quarantining Disproved Guesses</h2>
+
+        <section class="beat-section" data-beat="0">
+          <p class="beat-tag">Beat 0 · Real-World Failure &amp; Upfront Questions</p>
+          <p>Freezing the prefix keeps GPU prefill fast, but old wrong guesses remain visible inside earlier cached pages! During an outage, Agent #2 guessed database lock contention (`db@rev1`) and spawned remediation sub-plans, before Agent #5 measured the database at 18% idle (`db@rev2`) and proved Network Address Translation (NAT) port exhaustion (`nat@rev1`) caused the timeouts. Linking conclusions in a causal Directed Acyclic Graph (DAG) with `[factId, revision]` premises and parent-claim edges lets a tail quarantine mask disable the entire disproved database branch while preserving valid NAT work!</p>
+          <div class="quiet-aside">By the end of this chapter, you will be able to answer:</div>
+          <ol class="upfront-questions">
+            <li>How do you disable an invalidated early hypothesis without editing earlier cached prefix pages?</li>
+            <li>Why is checking direct `[factId, revision]` edges not enough when multi-step action plans cite intermediate diagnoses?</li>
+            <li>If conclusion `C_join` requires BOTH `F_auth@1` AND `F_quota@1` to hold, what happens to `C_join` when `F_auth` updates to `@2`?</li>
+          </ol>
+        </section>
+
+        <section class="beat-section" data-beat="1" data-prediction-gate="ecs2-causal-claim-dag">
+          <p class="beat-tag">Beat 1 · Productive Prediction Failure (&le; 6-Line Worker Sandbox)</p>
+          <p>Inspect the 4-node graph passed into our sandbox when live facts are `facts = { db: 2, nat: 1 }`: root diagnosis `c_db` cites `factDeps: [[&#x27;db&#x27;, 1]]`; action plan `p_kill_pg` cites `factDeps: []` and parent `claimDeps: [&#x27;c_db&#x27;]`; diagnosis `c_nat` cites `factDeps: [[&#x27;nat&#x27;, 1]]`; action plan `p_bump_ports` cites `claimDeps: [&#x27;c_nat&#x27;]`. Read the two-line starter filter carefully—notice which dependency array starter checks and which one it ignores!</p>
+          <figure class="diagram-figure">
+            <svg class="diagram-svg" id="svg-b1-ecs2-causal-claim-dag" role="img" aria-label="Chapter 2 state diagram"></svg>
+            <figcaption class="diagram-caption">Causal DAG at facts = { db: 2, nat: 1 }: c_db cites db@1, p_kill_pg cites parent c_db, c_nat cites nat@1, p_bump_ports cites parent c_nat.</figcaption>
+          </figure>
+
+          <div class="prediction-box">
+            <p><strong>Commit Your Prediction First:</strong> When `facts = { db: 2, nat: 1 }`, starter code marks only nodes whose direct `factDeps` mismatch `facts`. Which active IDs does starter return vs. transitive `claimDeps` propagation?</p>
+            <div class="choice-list">
+              <label class="choice-row"><input type="radio" name="pred-ecs2-causal-claim-dag" value="0"><span>Starter returns `[]` (quarantining every node), whereas transitive propagation returns `[&#x27;c_nat&#x27;, &#x27;p_bump_ports&#x27;]`.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ecs2-causal-claim-dag" value="1"><span>Both return `[&#x27;c_nat&#x27;, &#x27;p_bump_ports&#x27;]`, because `p_kill_pg` automatically copies `factDeps` from `c_db` at runtime.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ecs2-causal-claim-dag" value="2"><span>Starter returns `[&#x27;p_kill_pg&#x27;, &#x27;c_nat&#x27;, &#x27;p_bump_ports&#x27;]` (leaking the dangerous database-kill plan!), whereas transitive propagation quarantines descendants of `c_db` and returns `[&#x27;c_nat&#x27;, &#x27;p_bump_ports&#x27;]`.</span></label>
+            </div>
+            <div class="action-row">
+              <button type="button" class="btn" id="pred-commit-ecs2-causal-claim-dag">Commit Prediction to Unlock Sandbox</button>
+            </div>
+            <div class="prediction-reveal" id="pred-reveal-ecs2-causal-claim-dag" hidden></div>
+          </div>
+
+          <div class="sandbox-box">
+            <div class="code-header">
+              <span>Editable JavaScript Invariant (250 ms isolated Web Worker)</span>
+              <span class="line-badge" id="lines-ecs2-causal-claim-dag">2 / 6 lines</span>
+            </div>
+            <label for="editor-ecs2-causal-claim-dag" class="beat-tag">Function body (claims, facts)</label>
+            <textarea class="code-editor" id="editor-ecs2-causal-claim-dag" spellcheck="false">const stale = new Set(claims.filter(c =&gt; c.factDeps.some(([f, r]) =&gt; facts[f] !== r)).map(c =&gt; c.id));
+return claims.filter(c =&gt; !stale.has(c.id)).map(c =&gt; c.id);</textarea>
+            <div class="action-row">
+              <button type="button" class="btn" id="run-btn-ecs2-causal-claim-dag" disabled>Run in 250 ms Worker</button>
+              <button type="button" class="btn btn-secondary" id="fix-btn-ecs2-causal-claim-dag" disabled>Load 6-Line Fix</button>
+              <button type="button" class="btn btn-secondary" id="reset-btn-ecs2-causal-claim-dag">Reset Buggy Starter</button>
+            </div>
+            <div class="worker-output" id="worker-out-ecs2-causal-claim-dag" hidden></div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat2-ecs2-causal-claim-dag" data-beat="2" data-live-flip="ecs2-causal-claim-dag" hidden>
+          <p class="beat-tag">Beat 2 · Single-Variable Live Flip</p>
+          <p>Flip how the memory system handles Turn 12&#x27;s discovery that the database is healthy (`db@rev2`) while NAT ports are exhausted (`nat@rev1`) across a 12-claim incident board (6 database claims, 6 NAT claims).</p>
+          <div class="flip-box">
+            <p><strong>Flip One Parameter:</strong> Memory update mechanism at Turn 12</p>
+            <div class="flip-controls" role="group" aria-label="Memory update mechanism at Turn 12">
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs2-causal-claim-dag" data-stop-index="0" aria-pressed="true">Plain Chat Log (No Quarantine)</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs2-causal-claim-dag" data-stop-index="1" aria-pressed="false">Delete &amp; Rewrite Prefix History</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs2-causal-claim-dag" data-stop-index="2" aria-pressed="false">ECS Tail Quarantine Ledger</button>
+            </div>
+            <figure class="diagram-figure">
+              <svg class="diagram-svg" id="svg-b2-ecs2-causal-claim-dag" role="img" aria-label="Chapter 2 live parameter flip diagram"></svg>
+            </figure>
+            <div class="invariant-readout" id="inv-ecs2-causal-claim-dag">KV Reuse &amp; Active Claim Safety: KV reuse: 91% · Poisoned claims active: 6/12 -&gt; Agent kills healthy database!</div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat3-ecs2-causal-claim-dag" data-beat="3" hidden>
+          <p class="beat-tag">Beat 3 · Answerable Mastery &amp; Unfamiliar Transfer Check</p>
+            <div class="mastery-question">
+              <p><strong>Q1.</strong> How does ECS quarantine an invalidated early hypothesis without busting the GPU KV prefix cache?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-0" value="0"><span>It mutates earlier cached tokens in place using custom GPU driver pointers.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-0" value="1"><span>It keeps earlier slab pages byte-identical and appends an updated `[fact@rev2]` + quarantined-claim ledger at the tail.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-0" value="2"><span>It clears the entire session history back to zero tokens whenever any sensor fact updates.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs2-causal-claim-dag-0">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ecs2-causal-claim-dag-0" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <p><strong>Q2.</strong> Why must staleness propagate transitively down `claimDeps` instead of checking only direct `factDeps`?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-1" value="0"><span>Because raw facts in ECS never carry integer revision numbers.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-1" value="1"><span>Because cyclic dependencies require infinite passes to settle.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-1" value="2"><span>Because concrete remediation plans cite intermediate diagnoses (`p_kill_pg -&gt; c_db`) rather than repeating raw facts, so shallow checks leave disproved action plans active.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs2-causal-claim-dag-1">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ecs2-causal-claim-dag-1" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <span class="transfer-tag">Unseen Transfer Case</span>
+              <p><strong>Q3.</strong> Plan `P_deploy` relies jointly on TWO required premises (`F_tests_green@1` AND `F_canary_calm@1`). If `F_canary_calm` bumps to `@2` (canary error spike!) while `F_tests_green` stays `@1`, what must `P_deploy`&#x27;s status become?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-2" value="0"><span>Quarantined STALE immediately, because a joint AND-premise plan requires every cited premise revision to remain valid.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-2" value="1"><span>Still LIVE, because half of its premises (`F_tests_green@1`) still match.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-2" value="2"><span>Both `F_tests_green` and `F_canary_calm` reset to revision 0.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs2-causal-claim-dag-2">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ecs2-causal-claim-dag-2" hidden></div>
+            </div>
+        </section>
+      </article>
+
+      <article class="chapter-block" id="ecs3-uint64-bitset-kernel" aria-labelledby="h-ecs3-uint64-bitset-kernel">
+        <p class="kicker">Chapter 3 of 4</p>
+        <h2 id="h-ecs3-uint64-bitset-kernel">Rung 3: Bitset Cone Propagation — Shrinking Graph Sweeps to Nanoseconds</h2>
+
+        <section class="beat-section" data-beat="0">
+          <p class="beat-tag">Beat 0 · Real-World Failure &amp; Upfront Questions</p>
+          <p>When a 12-agent swarm runs hundreds of probes per second, walking string-set dictionaries on every fact update burns 165 microseconds of heap allocations per sweep. Numbering claims `0..31` (or `0..63` in a 64-bit C `uint64_t` word) packs claim `i`&#x27;s children into one integer bitmask `childMasks[i]` (where bit `j`, value `2^j`, means `i -&gt; j`) so the transitive cone sweeps inside processor registers. Each tick isolates the lowest set `1`-bit via two&#x27;s-complement `lsb = front &amp; -front` (`-front` flips all bits and adds `1`, cancelling higher bits), clears `front ^= lsb`, and unions `fresh = childMasks[i] &amp; ~stale`.</p>
+          <div class="quiet-aside">By the end of this chapter, you will be able to answer:</div>
+          <ol class="upfront-questions">
+            <li>How does integer `childMasks[0] = 6` (binary `00110`, `2^1 + 2^2`) encode which claims depend on claim `0`?</li>
+            <li>In two&#x27;s-complement binary arithmetic, why does `lsb = front &amp; -front` isolate only the lowest set `1`-bit of `front`?</li>
+            <li>Why can `fresh = childMasks[i] &amp; ~stale` never loop forever even if a caller accidentally passes a cyclic mask?</li>
+          </ol>
+        </section>
+
+        <section class="beat-section" data-beat="1" data-prediction-gate="ecs3-uint64-bitset-kernel">
+          <p class="beat-tag">Beat 1 · Productive Prediction Failure (&le; 6-Line Worker Sandbox)</p>
+          <p>Inspect our 5-claim graph (`bits 0..4`, bit weights `1, 2, 4, 8, 16`) with `childMasks = [6, 8, 16, 0, 0]` and initial invalidated `seed = 1` (bit `0`): bit `0` has child mask `6` (bits `1` and `2`), bit `1` has child mask `8` (bit `3`), and bit `2` has child mask `16` (bit `4`). Read the one-line starter function `return seed | childMasks[0];` below and trace which bits it sets compared to a full multi-hop frontier sweep.</p>
+          <figure class="diagram-figure">
+            <svg class="diagram-svg" id="svg-b1-ecs3-uint64-bitset-kernel" role="img" aria-label="Chapter 3 state diagram"></svg>
+            <figcaption class="diagram-caption">5-claim bitmask DAG (`childMasks = [6, 8, 16, 0, 0]`, `seed = 1`): compare starter&#x27;s 1-hop OR against full frontier propagation.</figcaption>
+          </figure>
+
+          <div class="prediction-box">
+            <p><strong>Commit Your Prediction First:</strong> With `childMasks = [6, 8, 16, 0, 0]` and `seed = 1`, what integer mask does starter (`seed | childMasks[0]`) return vs. the full transitive bitmask loop?</p>
+            <div class="choice-list">
+              <label class="choice-row"><input type="radio" name="pred-ecs3-uint64-bitset-kernel" value="0"><span>Starter returns 7 (`1 | 6`, bits 0, 1, 2 only, missing grandchildren 3 and 4); the transitive frontier loop expands bits 1 and 2 as well, returning 31 (`1 + 2 + 4 + 8 + 16`).</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ecs3-uint64-bitset-kernel" value="1"><span>Both return 31, because JavaScript&#x27;s `|` operator automatically chases transitive array indices.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ecs3-uint64-bitset-kernel" value="2"><span>Starter returns 7, while the transitive loop hangs at 250 ms whenever two branches converge on the same descendant bit.</span></label>
+            </div>
+            <div class="action-row">
+              <button type="button" class="btn" id="pred-commit-ecs3-uint64-bitset-kernel">Commit Prediction to Unlock Sandbox</button>
+            </div>
+            <div class="prediction-reveal" id="pred-reveal-ecs3-uint64-bitset-kernel" hidden></div>
+          </div>
+
+          <div class="sandbox-box">
+            <div class="code-header">
+              <span>Editable JavaScript Invariant (250 ms isolated Web Worker)</span>
+              <span class="line-badge" id="lines-ecs3-uint64-bitset-kernel">1 / 6 lines</span>
+            </div>
+            <label for="editor-ecs3-uint64-bitset-kernel" class="beat-tag">Function body (childMasks, seed)</label>
+            <textarea class="code-editor" id="editor-ecs3-uint64-bitset-kernel" spellcheck="false">return seed | childMasks[0];</textarea>
+            <div class="action-row">
+              <button type="button" class="btn" id="run-btn-ecs3-uint64-bitset-kernel" disabled>Run in 250 ms Worker</button>
+              <button type="button" class="btn btn-secondary" id="fix-btn-ecs3-uint64-bitset-kernel" disabled>Load 6-Line Fix</button>
+              <button type="button" class="btn btn-secondary" id="reset-btn-ecs3-uint64-bitset-kernel">Reset Buggy Starter</button>
+            </div>
+            <div class="worker-output" id="worker-out-ecs3-uint64-bitset-kernel" hidden></div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat2-ecs3-uint64-bitset-kernel" data-beat="2" data-live-flip="ecs3-uint64-bitset-kernel" hidden>
+          <p class="beat-tag">Beat 2 · Single-Variable Live Flip</p>
+          <p>Flip the in-memory graph representation used to sweep a 64-claim causal DAG across 10,000 fact revisions. Packing edges into 64-bit integer words (`uint64_t` in C) eliminates heap allocations and shrinks sweep latency from 165 microseconds to ~80 nanoseconds.</p>
+          <div class="flip-box">
+            <p><strong>Flip One Parameter:</strong> Causal graph representation in memory</p>
+            <div class="flip-controls" role="group" aria-label="Causal graph representation in memory">
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs3-uint64-bitset-kernel" data-stop-index="0" aria-pressed="true">String Hash Sets</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs3-uint64-bitset-kernel" data-stop-index="1" aria-pressed="false">Integer Adjacency Arrays</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs3-uint64-bitset-kernel" data-stop-index="2" aria-pressed="false">64-Bit Bitmask Words (uint64_t)</button>
+            </div>
+            <figure class="diagram-figure">
+              <svg class="diagram-svg" id="svg-b2-ecs3-uint64-bitset-kernel" role="img" aria-label="Chapter 3 live parameter flip diagram"></svg>
+            </figure>
+            <div class="invariant-readout" id="inv-ecs3-uint64-bitset-kernel">Per-Sweep Latency &amp; Heap Churn: 165.0 us / sweep · ~140 heap object allocations per revision</div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat3-ecs3-uint64-bitset-kernel" data-beat="3" hidden>
+          <p class="beat-tag">Beat 3 · Answerable Mastery &amp; Unfamiliar Transfer Check</p>
+            <div class="mastery-question">
+              <p><strong>Q1.</strong> Why can the bitset loop `while (front)` NEVER hang even if a buggy caller passes a cyclic mask (`0 -&gt; 1 -&gt; 0`)?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-0" value="0"><span>Because `31 - Math.clz32(lsb)` (which counts leading zero bits to find bit index `i`) throws an error after 32 calls.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-0" value="1"><span>Because `fresh = childMasks[i] &amp; ~stale` only admits bits that were `0` in `stale`, and immediately sets them to `1` in `stale`—limiting total bit pops to at most the word width (32 or 64).</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-0" value="2"><span>Because `front ^= lsb` clears every bit in `front` to zero on the very first iteration.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs3-uint64-bitset-kernel-0">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ecs3-uint64-bitset-kernel-0" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <p><strong>Q2.</strong> In two&#x27;s-complement binary arithmetic, why does `lsb = front &amp; -front` isolate the single lowest set `1`-bit of `front`?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-1" value="0"><span>Because `-front` shifts `front` right by one bit position.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-1" value="1"><span>Because `-front` zeroes out the lower half of the 32-bit register.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-1" value="2"><span>Because `-front` equals `~front + 1`, which leaves trailing zeros at `0`, carries a `1` into the lowest set `1`-bit, and inverts all higher bits so `&amp;` cancels them.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs3-uint64-bitset-kernel-1">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ecs3-uint64-bitset-kernel-1" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <span class="transfer-tag">Unseen Transfer Case</span>
+              <p><strong>Q3.</strong> Your multi-agent incident desk grows from 64 active claims to 256 active claims. How do you scale the bitset propagation kernel while keeping zero heap allocations?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-2" value="0"><span>Abandon bitmasks above 64 claims and revert to string hash-set dictionaries.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-2" value="1"><span>Map all 256 claims modulo 64 onto a single 64-bit integer so 4 claims share each bit.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-2" value="2"><span>Store each mask as a fixed 4-word array (`uint64_t words[4]`, 32 bytes total—fitting inside half a processor cache line) and unroll `child[i][w] &amp; ~stale[w]` across `w = 0..3`.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs3-uint64-bitset-kernel-2">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ecs3-uint64-bitset-kernel-2" hidden></div>
+            </div>
+        </section>
+      </article>
+
+      <article class="chapter-block" id="ecs4-tombstone-handover" aria-labelledby="h-ecs4-tombstone-handover">
+        <p class="kicker">Chapter 4 of 4</p>
+        <h2 id="h-ecs4-tombstone-handover">Rung 4: Tombstone-First Handover Capsules — Zero Repeated Dead Ends</h2>
+
+        <section class="beat-section" data-beat="0">
+          <p class="beat-tag">Beat 0 · Real-World Failure &amp; Upfront Questions</p>
+          <p>When a primary agent delegates to a fresh specialist subagent under a strict 3.6 Kilobyte (KB) handover cap, naive chronological tail slicing (`items.slice(-k)`) packs recent terminal output first and squeezes out early `L0` safety rules and Turn 4&#x27;s ruled-out dead-end tombstones! Minutes later, the fresh subagent predictably tries the exact same broken database restart that already failed twenty minutes ago. Sorting handover items by epistemic priority tier—`Tier 0 (L0 Hard Invariants) -&gt; Tier 1 (Ruled-Out Tombstones) -&gt; Tier 2 (Verified Live Claims) -&gt; Tier 3 (Verbose Logs)`—eliminates repeated mistakes.</p>
+          <div class="quiet-aside">By the end of this chapter, you will be able to answer:</div>
+          <ol class="upfront-questions">
+            <li>Why does packing the most recent chronological messages first cause fresh subagents to repeat ruled-out dead ends?</li>
+            <li>Why does a 40-byte ruled-out tombstone carry far higher value per byte than 2,000 bytes of recent terminal stdout?</li>
+            <li>What belongs—and what must NOT belong—inside a 20-line engineering shift-handoff note after two failed parser attempts?</li>
+          </ol>
+        </section>
+
+        <section class="beat-section" data-beat="1" data-prediction-gate="ecs4-tombstone-handover">
+          <p class="beat-tag">Beat 1 · Productive Prediction Failure (&le; 6-Line Worker Sandbox)</p>
+          <p>Inspect the four session records passed into our sandbox under `budget = 120` bytes (listed in chronological order `t = 1..4`): `L0_RULE` (`tier: 0, bytes: 35`), `TOMBSTONE_NO_PG_KILL` (`tier: 1, bytes: 40`), `LIVE_NAT_FIX` (`tier: 2, bytes: 35`), and `VERBOSE_PING_LOG` (`tier: 3, bytes: 95`). Notice starter code iterates `[...items].reverse()` (newest chronological item first!) and packs greedily while `used + it.bytes &lt;= 120`. Trace what fits under `120` bytes in starter vs. sorting by `a.tier - b.tier` first!</p>
+          <figure class="diagram-figure">
+            <svg class="diagram-svg" id="svg-b1-ecs4-tombstone-handover" role="img" aria-label="Chapter 4 state diagram"></svg>
+            <figcaption class="diagram-caption">4 session items (35B, 40B, 35B, 95B) competing for a 120-byte handover capsule: compare newest-first packing against epistemic tier sorting.</figcaption>
+          </figure>
+
+          <div class="prediction-box">
+            <p><strong>Commit Your Prediction First:</strong> Under `budget = 120` bytes, which item IDs survive in starter&#x27;s newest-first loop (`[...items].reverse()`) vs. sorting by epistemic `tier` (`0 -&gt; 1 -&gt; 2 -&gt; 3`)?</p>
+            <div class="choice-list">
+              <label class="choice-row"><input type="radio" name="pred-ecs4-tombstone-handover" value="0"><span>Both return `[&#x27;L0_RULE&#x27;, &#x27;TOMBSTONE_NO_PG_KILL&#x27;, &#x27;LIVE_NAT_FIX&#x27;]`, because those three items total less than 120 bytes in any order.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ecs4-tombstone-handover" value="1"><span>Starter returns only `[&#x27;VERBOSE_PING_LOG&#x27;]` (95B leaves 25B, dropping every rule, tombstone, and claim!), whereas tier sorting returns `[&#x27;L0_RULE&#x27;, &#x27;TOMBSTONE_NO_PG_KILL&#x27;, &#x27;LIVE_NAT_FIX&#x27;]` (110B).</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ecs4-tombstone-handover" value="2"><span>Starter returns `[&#x27;VERBOSE_PING_LOG&#x27;, &#x27;LIVE_NAT_FIX&#x27;]`, whereas tier sorting drops `LIVE_NAT_FIX` to save room for `VERBOSE_PING_LOG`.</span></label>
+            </div>
+            <div class="action-row">
+              <button type="button" class="btn" id="pred-commit-ecs4-tombstone-handover">Commit Prediction to Unlock Sandbox</button>
+            </div>
+            <div class="prediction-reveal" id="pred-reveal-ecs4-tombstone-handover" hidden></div>
+          </div>
+
+          <div class="sandbox-box">
+            <div class="code-header">
+              <span>Editable JavaScript Invariant (250 ms isolated Web Worker)</span>
+              <span class="line-badge" id="lines-ecs4-tombstone-handover">4 / 6 lines</span>
+            </div>
+            <label for="editor-ecs4-tombstone-handover" class="beat-tag">Function body (items, budget)</label>
+            <textarea class="code-editor" id="editor-ecs4-tombstone-handover" spellcheck="false">const out = []; let used = 0;
+for (const it of [...items].reverse()) {
+  if (used + it.bytes &lt;= budget) { out.push(it.id); used += it.bytes; }
+} return out;</textarea>
+            <div class="action-row">
+              <button type="button" class="btn" id="run-btn-ecs4-tombstone-handover" disabled>Run in 250 ms Worker</button>
+              <button type="button" class="btn btn-secondary" id="fix-btn-ecs4-tombstone-handover" disabled>Load 6-Line Fix</button>
+              <button type="button" class="btn btn-secondary" id="reset-btn-ecs4-tombstone-handover">Reset Buggy Starter</button>
+            </div>
+            <div class="worker-output" id="worker-out-ecs4-tombstone-handover" hidden></div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat2-ecs4-tombstone-handover" data-beat="2" data-live-flip="ecs4-tombstone-handover" hidden>
+          <p class="beat-tag">Beat 2 · Single-Variable Live Flip</p>
+          <p>Flip the handover packing strategy when passing a 25-turn incident investigation to a fresh zero-context subagent under a 3,600-byte capsule limit.</p>
+          <div class="flip-box">
+            <p><strong>Flip One Parameter:</strong> 3.6 KB Handover Capsule Packing Order</p>
+            <div class="flip-controls" role="group" aria-label="3.6 KB Handover Capsule Packing Order">
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs4-tombstone-handover" data-stop-index="0" aria-pressed="true">Chronological Tail (Last 3.6 KB)</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs4-tombstone-handover" data-stop-index="1" aria-pressed="false">Positive Claims Only (No Tombstones)</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs4-tombstone-handover" data-stop-index="2" aria-pressed="false">L0 + Tombstones + Live Claims First</button>
+            </div>
+            <figure class="diagram-figure">
+              <svg class="diagram-svg" id="svg-b2-ecs4-tombstone-handover" role="img" aria-label="Chapter 4 live parameter flip diagram"></svg>
+            </figure>
+            <div class="invariant-readout" id="inv-ecs4-tombstone-handover">Fresh-Agent Task Score &amp; Repeated Dead Ends: Fresh-agent solve rate: 42% · Repeated ruled-out dead ends: 2.8 per run</div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat3-ecs4-tombstone-handover" data-beat="3" hidden>
+          <p class="beat-tag">Beat 3 · Answerable Mastery &amp; Unfamiliar Transfer Check</p>
+            <div class="mastery-question">
+              <p><strong>Q1.</strong> Why does a 40-byte ruled-out tombstone carry far more value per byte in a subagent handover than 2,000 bytes of raw terminal stdout?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-0" value="0"><span>Because tombstones zip-compress binary payloads inside the network socket.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-0" value="1"><span>Because a fresh subagent shares the same instincts that made the first agent try obvious trap H; one crisp line (&#x27;H disproved by probe O&#x27;) prevents a multi-turn dead end that raw logs won&#x27;t block.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-0" value="2"><span>Because raw stdout lines cause syntax errors inside GPU KV caches.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs4-tombstone-handover-0">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ecs4-tombstone-handover-0" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <p><strong>Q2.</strong> Which items from Rung 2&#x27;s causal graph must NEVER be packed into Tier 2 (`Verified Live Claims`) of a handover capsule?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-1" value="0"><span>Quarantined downstream claims whose root fact revision was disproved (only a concise 1-line tombstone of the disproved root guess belongs in Tier 1).</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-1" value="1"><span>Current verified sensor measurements (`nat@rev1: 99.4% ports in use`).</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-1" value="2"><span>Hard workspace safety boundaries (`L0` rules).</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs4-tombstone-handover-1">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ecs4-tombstone-handover-1" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <span class="transfer-tag">Unseen Transfer Case</span>
+              <p><strong>Q3.</strong> You are handing off a filename-parser bug fix in a strict 20-line engineering handoff note. Earlier, two regular-expression split attempts failed on accented international characters before `Path.parts` passed 14 of 16 tests. What belongs in the top lines of that 20-line note?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-2" value="0"><span>All 20 lines of the broken regular-expression diff so the next engineer sees how much code was written.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-2" value="1"><span>A cheerful 2-line message (&#x27;Working on filenames, almost there!&#x27;) with no test command or ruled-out notes.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-2" value="2"><span>1) Exact test command &amp; hard safety rules (Tier 0), 2) Tombstone: &#x27;Regex split fails accented international characters—do NOT retry&#x27; (Tier 1), 3) Live seam: &#x27;`Path.parts` passes 14/16 tests; 2 trailing-slash cases remain&#x27; (Tier 2).</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs4-tombstone-handover-2">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ecs4-tombstone-handover-2" hidden></div>
+            </div>
+        </section>
+      </article>
+
+      <section class="run-card-section" aria-labelledby="runcard-heading">
+        <p class="kicker">Cohesive Engineering Artifact</p>
+        <h2 id="runcard-heading">Your Epistemic Causal Slab (ECS) Architecture Card</h2>
+        <ol class="run-card-list">
+          <li id="runcard-ecs1-append-prefix-slab">Chapter 1 rule unlocks after verifying Beat 3 checks.</li>
+          <li id="runcard-ecs2-causal-claim-dag">Chapter 2 rule unlocks after verifying Beat 3 checks.</li>
+          <li id="runcard-ecs3-uint64-bitset-kernel">Chapter 3 rule unlocks after verifying Beat 3 checks.</li>
+          <li id="runcard-ecs4-tombstone-handover">Chapter 4 rule unlocks after verifying Beat 3 checks.</li>
+        </ol>
+      </section>
+    </main>
+  </div>
+  <script src="course.js"></script>
+  <script src="/analytics/2026-12-06/analytics.js" defer></script>
+</body>
+</html>

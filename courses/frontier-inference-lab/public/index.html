@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data:; frame-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FAF8F4">
+  <meta name="description" content="Build fused roofline passes, 64-byte arena group-int8 kernels, online tiled softmax, causal KV-cache slabs, and lossless speculative routing in your browser.">
+  <title>Frontier Inference Engineering: From Dispatch Stalls to Lossless Speculation — Free to Learn</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="course.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to course content</a>
+  <div class="book-column">
+    <header class="topbar">
+      <a class="back-link" href="/frontier-inference-lab.html">← Course Overview</a>
+      <span class="progress-pill" id="course-progress" aria-live="polite">0 / 5 chapters verified</span>
+    </header>
+
+    <main id="main">
+      <section class="front-door" aria-labelledby="course-title">
+        <p class="kicker">Interactive Systems Book · 5-Chapter Frontier Inference Track</p>
+        <h1 id="course-title">Frontier Inference Engineering: From Dispatch Stalls to Lossless Speculation</h1>
+
+        <h2>Why Build This?</h2>
+        <p>Once your language model produces the right tokens, a second systems puzzle begins: why does a working eager decoder spend over 90% of wall-clock time waiting instead of multiplying numbers? Calling forty-eight separate Python Foreign Function Interface (FFI) operators per token marshals pointers on every step and bounces intermediate arrays back and forth to off-chip Dynamic Random-Access Memory (DRAM) while fast on-chip Static Random-Access Memory (SRAM) sits idle.</p>
+        <p>Production Large Language Model (LLM) serving engines like llama.cpp, vLLM, SGLang, and TensorRT-LLM close that gap through five concrete data-structure and numerical invariants on every Graphics Processing Unit (GPU) and Central Processing Unit (CPU). In this hands-on sequel to Build a Small Language-Model Runtime, you will expose each naive bottleneck and fix it in six lines of runnable JavaScript.</p>
+
+        <h2>What You'll Build &amp; Walk Away Knowing</h2>
+        <ul class="build-list">
+          <li>A fused roofline latency estimator collapsing multi-op FFI launches and intermediate DRAM round-trips into one on-chip SRAM pass.</li>
+          <li>A 64-byte cache-line arena and symmetric <code>group_size = 32</code> <code>int8</code> quantizer isolating outlier channels so normal weights never collapse to zero.</li>
+          <li>A single-pass FlashAttention-style online softmax streaming Key-Value (KV) tiles without materializing an N-by-N score matrix in Random-Access Memory (RAM).</li>
+          <li>A Directed Acyclic Graph (DAG) of Epistemic Causal Slab (ECS) KV blocks invalidating only causal dependents on mid-prompt updates.</li>
+          <li>A lossless speculative draft-and-verify sampler paired with a sub-0.2-millisecond, sub-25 Kilobyte (KB) guarded micro-specialist router.</li>
+        </ul>
+
+        <figure class="diagram-figure">
+<svg class="diagram-svg svg-desktop-only" viewBox="0 0 760 156" role="img" aria-label="Frontier Inference Engineering: From Dispatch Stalls to Lossless Speculation system map">
+<defs><marker id="tm-arr-d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#57606A"/></marker></defs>
+<rect x="6" y="20" width="133" height="114" rx="8" fill="#EEF3FC" stroke="#214FA8" stroke-width="1.5"/>
+<text x="18" y="43" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#214FA8">STEP 1</text>
+<text x="18" y="68" font-family="Georgia, serif" font-size="14.5" font-weight="700" fill="#1F2328">Fused Pass</text>
+<text x="18" y="91" font-family="system-ui, sans-serif" font-size="12.5" fill="#57606A">Kill op launches.</text>
+<text x="18" y="114" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">93% -&gt; 12% stall</text>
+<line x1="139" y1="77" x2="156" y2="77" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-d)"/>
+<rect x="159" y="20" width="133" height="114" rx="8" fill="#FDF3DF" stroke="#9E6007" stroke-width="1.5"/>
+<text x="171" y="43" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#9E6007">STEP 2</text>
+<text x="171" y="68" font-family="Georgia, serif" font-size="14.5" font-weight="700" fill="#1F2328">Group Int8</text>
+<text x="171" y="91" font-family="system-ui, sans-serif" font-size="12.5" fill="#57606A">64B arena blocks.</text>
+<text x="171" y="114" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">&lt;0.01 logit err</text>
+<line x1="292" y1="77" x2="309" y2="77" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-d)"/>
+<rect x="312" y="20" width="133" height="114" rx="8" fill="#E7F4EC" stroke="#1F6E43" stroke-width="1.5"/>
+<text x="324" y="43" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">STEP 3</text>
+<text x="324" y="68" font-family="Georgia, serif" font-size="14.5" font-weight="700" fill="#1F2328">Online Softmax</text>
+<text x="324" y="91" font-family="system-ui, sans-serif" font-size="12.5" fill="#57606A">1-pass tile scan.</text>
+<text x="324" y="114" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">O(N^2) -&gt; O(1)</text>
+<line x1="445" y1="77" x2="462" y2="77" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-d)"/>
+<rect x="465" y="20" width="133" height="114" rx="8" fill="#F3EFE7" stroke="#1F2328" stroke-width="1.5"/>
+<text x="477" y="43" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F2328">STEP 4</text>
+<text x="477" y="68" font-family="Georgia, serif" font-size="14.5" font-weight="700" fill="#1F2328">Causal KV</text>
+<text x="477" y="91" font-family="system-ui, sans-serif" font-size="12.5" fill="#57606A">DAG slab reuse.</text>
+<text x="477" y="114" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">87.5% KV hits</text>
+<line x1="598" y1="77" x2="615" y2="77" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-d)"/>
+<rect x="618" y="20" width="133" height="114" rx="8" fill="#EEF3FC" stroke="#214FA8" stroke-width="1.5"/>
+<text x="630" y="43" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#214FA8">STEP 5</text>
+<text x="630" y="68" font-family="Georgia, serif" font-size="14.5" font-weight="700" fill="#1F2328">Speculative</text>
+<text x="630" y="91" font-family="system-ui, sans-serif" font-size="12.5" fill="#57606A">Exact p/q + guard.</text>
+<text x="630" y="114" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">0.000 drift</text>
+</svg>
+<svg class="diagram-svg svg-mobile-only" viewBox="0 0 340 500" role="img" aria-label="Frontier Inference Engineering: From Dispatch Stalls to Lossless Speculation mobile system map">
+<defs><marker id="tm-arr-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#57606A"/></marker></defs>
+<rect x="6" y="8" width="328" height="78" rx="8" fill="#EEF3FC" stroke="#214FA8" stroke-width="1.5"/>
+<text x="18" y="31" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#214FA8">STEP 1 · Fused Pass</text>
+<text x="18" y="53" font-family="system-ui, sans-serif" font-size="13.5" fill="#1F2328">Kill op launches.</text>
+<text x="18" y="74" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">93% -&gt; 12% stall</text>
+<line x1="170" y1="94" x2="170" y2="112" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-m)"/>
+<rect x="6" y="110" width="328" height="78" rx="8" fill="#FDF3DF" stroke="#9E6007" stroke-width="1.5"/>
+<text x="18" y="133" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#9E6007">STEP 2 · Group Int8</text>
+<text x="18" y="155" font-family="system-ui, sans-serif" font-size="13.5" fill="#1F2328">64B arena blocks.</text>
+<text x="18" y="176" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">&lt;0.01 logit err</text>
+<line x1="170" y1="196" x2="170" y2="214" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-m)"/>
+<rect x="6" y="212" width="328" height="78" rx="8" fill="#E7F4EC" stroke="#1F6E43" stroke-width="1.5"/>
+<text x="18" y="235" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">STEP 3 · Online Softmax</text>
+<text x="18" y="257" font-family="system-ui, sans-serif" font-size="13.5" fill="#1F2328">1-pass tile scan.</text>
+<text x="18" y="278" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">O(N^2) -&gt; O(1)</text>
+<line x1="170" y1="298" x2="170" y2="316" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-m)"/>
+<rect x="6" y="314" width="328" height="78" rx="8" fill="#F3EFE7" stroke="#1F2328" stroke-width="1.5"/>
+<text x="18" y="337" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F2328">STEP 4 · Causal KV</text>
+<text x="18" y="359" font-family="system-ui, sans-serif" font-size="13.5" fill="#1F2328">DAG slab reuse.</text>
+<text x="18" y="380" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">87.5% KV hits</text>
+<line x1="170" y1="400" x2="170" y2="418" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-m)"/>
+<rect x="6" y="416" width="328" height="78" rx="8" fill="#EEF3FC" stroke="#214FA8" stroke-width="1.5"/>
+<text x="18" y="439" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#214FA8">STEP 5 · Speculative</text>
+<text x="18" y="461" font-family="system-ui, sans-serif" font-size="13.5" fill="#1F2328">Exact p/q + guard.</text>
+<text x="18" y="482" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">0.000 drift</text>
+</svg>
+          <figcaption class="diagram-caption">Follow the five inference bottlenecks from left to right: kernel fusion, cache-line quantization, streaming softmax, causal KV slabs, and lossless speculation.</figcaption>
+        </figure>
+
+        <nav class="toc-section" aria-labelledby="toc-heading">
+          <h2 id="toc-heading">Table of Contents</h2>
+          <ol class="ns-toc-list">
+          <li class="ns-toc-item"><a class="ns-toc-link" href="#ch1-dispatch-bandwidth-wall"><span class="ns-toc-num">1</span><span class="ns-toc-body"><span class="ns-toc-chapter">Chapter 1: The Per-Op Dispatch &amp; Memory-Bandwidth Wall</span><span class="ns-toc-promise">Collapse multi-op FFI launches and intermediate DRAM traffic into one compute-bound fused SRAM pass.</span></span></a></li>
+          <li class="ns-toc-item"><a class="ns-toc-link" href="#ch2-arena-int8-quantization"><span class="ns-toc-num">2</span><span class="ns-toc-body"><span class="ns-toc-chapter">Chapter 2: 64-Byte Cache-Line Arena Packing &amp; Group Int8 Quantization</span><span class="ns-toc-promise">Pack weights into one 64-byte aligned arena with 0 hot-path allocations and preserve logits with group-32 symmetric int8 scales.</span></span></a></li>
+          <li class="ns-toc-item"><a class="ns-toc-link" href="#ch3-tiled-online-softmax"><span class="ns-toc-num">3</span><span class="ns-toc-body"><span class="ns-toc-chapter">Chapter 3: Tiled Register-Blocked Attention &amp; Single-Pass Online Softmax</span><span class="ns-toc-promise">Stream Key-Value tiles through registers with rescaled running max and denominator so N-by-N score matrices never hit RAM.</span></span></a></li>
+          <li class="ns-toc-item"><a class="ns-toc-link" href="#ch4-causal-kv-slabs"><span class="ns-toc-num">4</span><span class="ns-toc-body"><span class="ns-toc-chapter">Chapter 4: Causal KV-Cache Slabs &amp; Surgical Dependency Invalidation</span><span class="ns-toc-promise">Index modular prompt slabs in a causal DAG so mid-prompt tool updates preserve 87.5% of warm KV blocks.</span></span></a></li>
+          <li class="ns-toc-item"><a class="ns-toc-link" href="#ch5-speculative-specialist-routing"><span class="ns-toc-num">5</span><span class="ns-toc-body"><span class="ns-toc-chapter">Chapter 5: Lossless Speculative Draft-and-Verify &amp; Sub-0.2ms Guarded Routing</span><span class="ns-toc-promise">Accelerate frontier decoding with zero output distribution drift via exact p/q rejection + residual recovery and &lt;25 KB guarded micro-specialists.</span></span></a></li>
+          </ol>
+        </nav>
+      </section>
+
+      <article class="chapter-block" id="ch1-dispatch-bandwidth-wall" aria-labelledby="h-ch1-dispatch-bandwidth-wall">
+        <p class="kicker">Chapter 1 of 5</p>
+        <h2 id="h-ch1-dispatch-bandwidth-wall">Chapter 1: The Per-Op Dispatch &amp; Memory-Bandwidth Wall</h2>
+
+        <section class="beat-section" data-beat="0">
+          <p class="beat-tag">Beat 0 · Real-World Failure &amp; Upfront Questions</p>
+          <p>Decoding a single token through sixteen transformer layers via forty-eight separate Python Foreign Function Interface (FFI) calls leaves arithmetic units idle for 93% of wall-clock time. Each tiny operator pays pointer-marshaling overhead and flushes intermediate vectors out to slow off-chip Dynamic Random-Access Memory (DRAM) instead of holding them in fast on-chip Static Random-Access Memory (SRAM). Fusing adjacent stages into one kernel eliminates extra launches and cuts DRAM round-trips down to the block boundary.</p>
+          <div class="quiet-aside">By the end of this chapter, you will be able to answer:</div>
+          <ol class="upfront-questions">
+            <li>Why does launching 48 tiny operators one by one waste over 90% of wall-clock latency during batch-1 token decoding?</li>
+            <li>In the roofline latency rule <code>launchUs + Math.max(computeUs, dramKb / bwKbPerUs)</code>, when does faster arithmetic fail to speed up an operator?</li>
+            <li>Which exact memory transfers vanish when three consecutive stages fuse into a single on-chip SRAM kernel?</li>
+          </ol>
+        </section>
+
+        <section class="beat-section" data-beat="1" data-prediction-gate="ch1-dispatch-bandwidth-wall">
+          <p class="beat-tag">Beat 1 · Productive Prediction Failure (&le; 6-Line Worker Sandbox)</p>
+          <p>Inspect <code>stages = [{ weightKb: 0, actInKb: 32, actOutKb: 32, computeUs: 4 }, { weightKb: 32, actInKb: 32, actOutKb: 32, computeUs: 12 }, { weightKb: 0, actInKb: 32, actOutKb: 32, computeUs: 4 }]</code> with <code>launchUs = 15</code> and <code>bwKbPerUs = 8</code>. Look at the 2-line starter: each stage launches separately (<code>23 + 27 + 23 = 73 us</code>) and streams every intermediate <code>actInKb</code> and <code>actOutKb</code> (<code>64 + 96 + 64 = 224 KB</code>). Predict what starter returns versus a fused single-launch SRAM pass that reads only <code>stages[0].actInKb</code>, all <code>weightKb</code>, and writes only the final <code>actOutKb</code>.</p>
+          <figure class="diagram-figure">
+            <svg class="diagram-svg" id="svg-b1-ch1-dispatch-bandwidth-wall" role="img" aria-label="Chapter 1 state diagram"></svg>
+            <figcaption class="diagram-caption">3 eager FFI launches (224 KB DRAM bounce, 73 us) vs. 1 fused SRAM kernel (96 KB DRAM traffic, 35 us).</figcaption>
+          </figure>
+
+          <div class="prediction-box">
+            <p><strong>Commit Your Prediction First:</strong> For the 3-stage block (<code>launchUs = 15</code>, <code>bwKbPerUs = 8</code>, total <code>computeUs = 20</code>), what latency in microseconds does starter return vs. the fused single-kernel pass?</p>
+            <div class="choice-list">
+              <label class="choice-row"><input type="radio" name="pred-ch1-dispatch-bandwidth-wall" value="0"><span>Starter returns 73 us and the fused pass returns 43 us, because fusion saves two 15 us launches (<code>73 - 30</code>) while DRAM traffic stays 224 KB.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ch1-dispatch-bandwidth-wall" value="1"><span>Starter returns 73 us (<code>23 + 27 + 23</code>), whereas the fused pass returns 35 us (<code>15 + max(20, 96 / 8)</code>) by cutting launches to 1 and DRAM to 96 KB.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ch1-dispatch-bandwidth-wall" value="2"><span>Starter returns 65 us and the fused pass returns 20 us, because fusing operators removes all launch and DRAM latency completely.</span></label>
+            </div>
+            <div class="action-row">
+              <button type="button" class="btn" id="pred-commit-ch1-dispatch-bandwidth-wall">Commit Prediction to Unlock Sandbox</button>
+            </div>
+            <div class="prediction-reveal" id="pred-reveal-ch1-dispatch-bandwidth-wall" hidden></div>
+          </div>
+
+          <div class="sandbox-box">
+            <div class="code-header">
+              <span>Editable JavaScript Invariant (250 ms isolated Web Worker)</span>
+              <span class="line-badge" id="lines-ch1-dispatch-bandwidth-wall">2 / 6 lines</span>
+            </div>
+            <label for="editor-ch1-dispatch-bandwidth-wall" class="beat-tag">Function body (stages, launchUs, bwKbPerUs)</label>
+            <textarea class="code-editor" id="editor-ch1-dispatch-bandwidth-wall" spellcheck="false">return stages.reduce((t, x) =&gt;
+  t + launchUs + Math.max(x.computeUs, (x.weightKb + x.actInKb + x.actOutKb) / bwKbPerUs), 0);</textarea>
+            <div class="action-row">
+              <button type="button" class="btn" id="run-btn-ch1-dispatch-bandwidth-wall" disabled>Run in 250 ms Worker</button>
+              <button type="button" class="btn btn-secondary" id="fix-btn-ch1-dispatch-bandwidth-wall" disabled>Load 6-Line Fix</button>
+              <button type="button" class="btn btn-secondary" id="reset-btn-ch1-dispatch-bandwidth-wall">Reset Buggy Starter</button>
+            </div>
+            <div class="worker-output" id="worker-out-ch1-dispatch-bandwidth-wall" hidden></div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat2-ch1-dispatch-bandwidth-wall" data-beat="2" data-live-flip="ch1-dispatch-bandwidth-wall" hidden>
+          <p class="beat-tag">Beat 2 · Single-Variable Live Flip</p>
+          <p>Flip dispatch fusion and micro-batching across a 16-layer decode step on a server GPU. Fusing per-layer sub-ops kills FFI launch stalls, and batching 8 concurrent token streams amortizes each weight read across 8 tokens so arithmetic units stay busy 88% of the step.</p>
+          <div class="flip-box">
+            <p><strong>Flip One Parameter:</strong> Kernel dispatch &amp; batch amortization regime</p>
+            <div class="flip-controls" role="group" aria-label="Kernel dispatch &amp; batch amortization regime">
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ch1-dispatch-bandwidth-wall" data-stop-index="0" aria-pressed="true">48 Eager Python/FFI Ops (Batch 1)</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ch1-dispatch-bandwidth-wall" data-stop-index="1" aria-pressed="false">16 Fused SRAM Block Kernels (Batch 1)</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ch1-dispatch-bandwidth-wall" data-stop-index="2" aria-pressed="false">16 Fused Kernels + Batch-8 Weight Reuse</button>
+            </div>
+            <figure class="diagram-figure">
+              <svg class="diagram-svg" id="svg-b2-ch1-dispatch-bandwidth-wall" role="img" aria-label="Chapter 1 live parameter flip diagram"></svg>
+            </figure>
+            <div class="invariant-readout" id="inv-ch1-dispatch-bandwidth-wall">16-Layer Decode Wall Time &amp; Arithmetic Utilization: Step latency = 1,168 us · Math utilization = 7% (93% FFI &amp; DRAM stall)</div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat3-ch1-dispatch-bandwidth-wall" data-beat="3" hidden>
+          <p class="beat-tag">Beat 3 · Answerable Mastery &amp; Unfamiliar Transfer Check</p>
+            <div class="mastery-question">
+              <p><strong>Q1.</strong> Why does upgrading a chip to 2x faster arithmetic units barely change latency on an unfused batch-1 matrix-vector decode kernel?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ch1-dispatch-bandwidth-wall-0" value="0"><span>Because matrix-vector multiplication performs zero floating-point additions during token generation.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch1-dispatch-bandwidth-wall-0" value="1"><span>Because Python automatically disables vector hardware whenever batch size equals 1.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch1-dispatch-bandwidth-wall-0" value="2"><span>Because <code>dramUs &gt; computeUs</code> and FFI launch gaps dominate <code>launchUs + max(computeUs, dramUs)</code>, so halving <code>computeUs</code> leaves the <code>max</code> term and launch overhead unchanged.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ch1-dispatch-bandwidth-wall-0">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ch1-dispatch-bandwidth-wall-0" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <p><strong>Q2.</strong> When you fuse <code>RMSNorm -&gt; Linear -&gt; SiLU</code> into one kernel, which data still crosses off-chip DRAM?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ch1-dispatch-bandwidth-wall-1" value="0"><span>Only the initial <code>RMSNorm</code> input activation, the <code>RMSNorm</code> and <code>Linear</code> weights, and the final <code>SiLU</code> output vector.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch1-dispatch-bandwidth-wall-1" value="1"><span>Zero bytes cross DRAM, because kernel fusion moves the model&#x27;s multi-gigabyte weight matrices permanently into CPU registers.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch1-dispatch-bandwidth-wall-1" value="2"><span>Every intermediate vector still writes to DRAM for debugging, so only FFI launch overhead shrinks.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ch1-dispatch-bandwidth-wall-1">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ch1-dispatch-bandwidth-wall-1" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <span class="transfer-tag">Unseen Transfer Case</span>
+              <p><strong>Q3.</strong> An audio codec runs 4 sequential filter stages per frame (<code>launchUs = 10</code> each, <code>computeUs = 5</code> each, no weights, 16 KB audio buffer in and 16 KB out per stage at <code>4 KB/us</code> DRAM). What latency drops when all 4 filters fuse into 1 SRAM kernel?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ch1-dispatch-bandwidth-wall-2" value="0"><span>Latency drops from 72 us to 40 us, because 3 launches disappear (<code>30 us</code>) while DRAM traffic stays <code>128 KB / 4 = 32 us</code>.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch1-dispatch-bandwidth-wall-2" value="1"><span>Latency drops from 72 us (<code>4 * (10 + max(5, 8))</code>) down to 30 us (<code>10 + max(20, 32 / 4)</code>), flipping the pipeline from launch/DRAM-bound to compute-bound.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch1-dispatch-bandwidth-wall-2" value="2"><span>Latency stays 72 us because sequential filters cannot share SRAM without changing numerical results.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ch1-dispatch-bandwidth-wall-2">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ch1-dispatch-bandwidth-wall-2" hidden></div>
+            </div>
+        </section>
+      </article>
+
+      <article class="chapter-block" id="ch2-arena-int8-quantization" aria-labelledby="h-ch2-arena-int8-quantization">
+        <p class="kicker">Chapter 2 of 5</p>
+        <h2 id="h-ch2-arena-int8-quantization">Chapter 2: 64-Byte Cache-Line Arena Packing &amp; Group Int8 Quantization</h2>
+
+        <section class="beat-section" data-beat="0">
+          <p class="beat-tag">Beat 0 · Real-World Failure &amp; Upfront Questions</p>
+          <p>Once launches are fused, streaming 16-bit or 32-bit weights from DRAM becomes the primary speed limit—and scattering layers across hundreds of separate heap arrays triggers cache-line splits and allocator stalls. Packing all tensors at 64-byte aligned offsets inside one contiguous arena enables single-cycle Single Instruction Multiple Data (SIMD) vector loads with zero hot-path allocations. To shrink weight bytes 4x without accuracy collapse, we must also replace naive tensor-wide 8-bit integer (<code>int8</code>) scaling—where one <code>12.7</code> outlier crushes normal <code>0.04</code> weights to <code>0</code>—with symmetric 32-weight group scales.</p>
+          <div class="quiet-aside">By the end of this chapter, you will be able to answer:</div>
+          <ol class="upfront-questions">
+            <li>Why do we pad every tensor slice inside a pre-allocated weight arena to <code>(offset + 63) &amp; ~63</code> bytes?</li>
+            <li>How does a single <code>12.7</code> outlier channel cause naive per-tensor <code>int8</code> quantization to zero out an entire neighboring block of <code>0.04</code> weights?</li>
+            <li>What is the memory overhead of storing one 16-bit float scale factor per 32 <code>int8</code> weights (<code>group_size = 32</code>) compared to 32-bit floats?</li>
+          </ol>
+        </section>
+
+        <section class="beat-section" data-beat="1" data-prediction-gate="ch2-arena-int8-quantization">
+          <p class="beat-tag">Beat 1 · Productive Prediction Failure (&le; 6-Line Worker Sandbox)</p>
+          <p>Trace <code>weights = [12.7, 0, 0, 0, 0.04, -0.04, 0.04, 0.04]</code> dotted against <code>acts = [0.1, 1, 1, 1, 10, -10, 10, 10]</code> with <code>groupSize = 4</code>. In exact floating point, the first four elements contribute <code>12.7 * 0.1 = 1.27</code> and the second four contribute <code>4 * (0.04 * 10) = 1.60</code>, totaling <code>2.87</code>. Inspect the 4-line starter below: it computes one global scale <code>12.7 / 127 = 0.1</code> for the whole array. Predict what <code>Math.round(0.04 / 0.1)</code> does to the second group!</p>
+          <figure class="diagram-figure">
+            <svg class="diagram-svg" id="svg-b1-ch2-arena-int8-quantization" role="img" aria-label="Chapter 2 state diagram"></svg>
+            <figcaption class="diagram-caption">Global tensor-wide int8 scale (0.1 step wipes ±0.04 weights to 0 -&gt; 1.27) vs. group-4 symmetric int8 (exact 2.87).</figcaption>
+          </figure>
+
+          <div class="prediction-box">
+            <p><strong>Commit Your Prediction First:</strong> On <code>weights = [12.7, 0, 0, 0, 0.04, -0.04, 0.04, 0.04]</code> and <code>acts = [0.1, 1, 1, 1, 10, -10, 10, 10]</code> (<code>groupSize = 4</code>), what dot product does starter&#x27;s global <code>int8</code> return vs. per-group <code>int8</code>?</p>
+            <div class="choice-list">
+              <label class="choice-row"><input type="radio" name="pred-ch2-arena-int8-quantization" value="0"><span>Both return 2.87, because 127 quantization levels are always fine enough to represent <code>0.04</code> accurately alongside <code>12.7</code>.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ch2-arena-int8-quantization" value="1"><span>Starter returns 3.27 because <code>0.04 / 0.1</code> rounds up to <code>1</code>, whereas per-group <code>int8</code> returns 2.87.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ch2-arena-int8-quantization" value="2"><span>Starter returns 1.27 (wiping out 100% of the second group because <code>Math.round(±0.04 / 0.1) === 0</code>), whereas per-group <code>int8</code> returns the exact 2.87.</span></label>
+            </div>
+            <div class="action-row">
+              <button type="button" class="btn" id="pred-commit-ch2-arena-int8-quantization">Commit Prediction to Unlock Sandbox</button>
+            </div>
+            <div class="prediction-reveal" id="pred-reveal-ch2-arena-int8-quantization" hidden></div>
+          </div>
+
+          <div class="sandbox-box">
+            <div class="code-header">
+              <span>Editable JavaScript Invariant (250 ms isolated Web Worker)</span>
+              <span class="line-badge" id="lines-ch2-arena-int8-quantization">4 / 6 lines</span>
+            </div>
+            <label for="editor-ch2-arena-int8-quantization" class="beat-tag">Function body (weights, acts, groupSize)</label>
+            <textarea class="code-editor" id="editor-ch2-arena-int8-quantization" spellcheck="false">const scale = Math.max(...weights.map(Math.abs)) / 127 || 1;
+let sum = 0;
+for (let i = 0; i &lt; weights.length; i++) sum += Math.round(weights[i] / scale) * scale * acts[i];
+return Number(sum.toFixed(2));</textarea>
+            <div class="action-row">
+              <button type="button" class="btn" id="run-btn-ch2-arena-int8-quantization" disabled>Run in 250 ms Worker</button>
+              <button type="button" class="btn btn-secondary" id="fix-btn-ch2-arena-int8-quantization" disabled>Load 6-Line Fix</button>
+              <button type="button" class="btn btn-secondary" id="reset-btn-ch2-arena-int8-quantization">Reset Buggy Starter</button>
+            </div>
+            <div class="worker-output" id="worker-out-ch2-arena-int8-quantization" hidden></div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat2-ch2-arena-int8-quantization" data-beat="2" data-live-flip="ch2-arena-int8-quantization" hidden>
+          <p class="beat-tag">Beat 2 · Single-Variable Live Flip</p>
+          <p>Flip memory packing and <code>int8</code> scale granularity across a 1-billion-parameter decoder layer with natural emergent outlier channels (<code>max |w| = 12.4</code>). Combining a single 64-byte aligned arena with <code>group_size = 32</code> symmetric <code>int8</code> cuts DRAM traffic 3.76x while keeping logit error under 0.005.</p>
+          <div class="flip-box">
+            <p><strong>Flip One Parameter:</strong> Arena alignment &amp; quantization granularity</p>
+            <div class="flip-controls" role="group" aria-label="Arena alignment &amp; quantization granularity">
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ch2-arena-int8-quantization" data-stop-index="0" aria-pressed="true">Scattered Float32 Heap Arrays</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ch2-arena-int8-quantization" data-stop-index="1" aria-pressed="false">64B Arena + Global Tensor Int8</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ch2-arena-int8-quantization" data-stop-index="2" aria-pressed="false">64B Arena + Group-32 Symmetric Int8</button>
+            </div>
+            <figure class="diagram-figure">
+              <svg class="diagram-svg" id="svg-b2-ch2-arena-int8-quantization" role="img" aria-label="Chapter 2 live parameter flip diagram"></svg>
+            </figure>
+            <div class="invariant-readout" id="inv-ch2-arena-int8-quantization">DRAM Weight Footprint, Hot-Path Allocations &amp; Logit Error: Footprint = 4.00 GB · Hot allocs = 320/tok · Max logit error = 0.000 (slow DRAM)</div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat3-ch2-arena-int8-quantization" data-beat="3" hidden>
+          <p class="beat-tag">Beat 3 · Answerable Mastery &amp; Unfamiliar Transfer Check</p>
+            <div class="mastery-question">
+              <p><strong>Q1.</strong> Why do inference engines align every tensor start offset in the arena with <code>(offset + 63) &amp; ~63</code>?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ch2-arena-int8-quantization-0" value="0"><span>Because JavaScript and C compilers forbid arrays whose byte length is not divisible by 64.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch2-arena-int8-quantization-0" value="1"><span>Because CPU cache lines and wide 512-bit SIMD / GPU coalesced bursts are 64 bytes wide, preventing split-line fetches across page boundaries.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch2-arena-int8-quantization-0" value="2"><span>Because padding tensors with up to 63 zero bytes shrinks total disk file size.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ch2-arena-int8-quantization-0">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ch2-arena-int8-quantization-0" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <p><strong>Q2.</strong> How many effective bits per weight does symmetric <code>int8</code> with one 16-bit (<code>fp16</code>) scale per <code>group_size = 32</code> weights use?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ch2-arena-int8-quantization-1" value="0"><span>24 bits per weight, because every single weight stores its own 8-bit integer plus its own 16-bit scale.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch2-arena-int8-quantization-1" value="1"><span>Exactly 8.0 bits per weight, because group scale factors can be discarded before dequantization.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch2-arena-int8-quantization-1" value="2"><span>8.5 bits per weight (<code>32 * 8</code> weight bits + <code>16</code> scale bits = <code>272</code> bits / <code>32</code> weights), a 3.76x reduction from 32-bit float.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ch2-arena-int8-quantization-1">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ch2-arena-int8-quantization-1" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <span class="transfer-tag">Unseen Transfer Case</span>
+              <p><strong>Q3.</strong> During activation quantization, channel 7 spikes to <code>48.0</code> on every token while channels 0..63 stay inside <code>[-0.3, 0.3]</code>. You quantize weight rows along the input-channel axis (<code>group_size = 32</code>). Which layout prevents channel 7 from degrading channels 32..63?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ch2-arena-int8-quantization-2" value="0"><span>Contiguous 32-channel groups along the inner dot-product axis: channel 7 affects only group <code>0..31</code> while group <code>32..63</code> keeps its own tight scale.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch2-arena-int8-quantization-2" value="1"><span>One shared per-output-row scale across all 4,096 input channels so every inner block multiplies by the same constant.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch2-arena-int8-quantization-2" value="2"><span>Clipping every value above <code>0.3</code> down to <code>0.3</code> before the dot product so outlier channel 7 is thrown away.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ch2-arena-int8-quantization-2">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ch2-arena-int8-quantization-2" hidden></div>
+            </div>
+        </section>
+      </article>
+
+      <article class="chapter-block" id="ch3-tiled-online-softmax" aria-labelledby="h-ch3-tiled-online-softmax">
+        <p class="kicker">Chapter 3 of 5</p>
+        <h2 id="h-ch3-tiled-online-softmax">Chapter 3: Tiled Register-Blocked Attention &amp; Single-Pass Online Softmax</h2>
+
+        <section class="beat-section" data-beat="0">
+          <p class="beat-tag">Beat 0 · Real-World Failure &amp; Upfront Questions</p>
+          <p>At 32,768 context tokens, a textbook three-pass attention layer allocates a 32,768-by-32,768 score table—4.29 Gigabyte (GB) of Random-Access Memory (RAM) per head—just to find the row maximum before exponentiating! FlashAttention never materializes that quadratic table in DRAM. Instead, it streams small Key-Value (KV) tiles through on-chip SRAM registers in a single pass, updating a running maximum <code>m</code> and rescaling both the running sum <code>l</code> and output accumulator <code>acc</code> by <code>exp(mOld - mNew)</code> whenever a hotter score arrives.</p>
+          <div class="quiet-aside">By the end of this chapter, you will be able to answer:</div>
+          <ol class="upfront-questions">
+            <li>Why does textbook numerical softmax require two passes over the score row before it can multiply probabilities by Value vectors?</li>
+            <li>When streaming score <code>s</code> raises the running maximum from <code>m</code> to <code>mNew</code>, why does multiplying earlier sums by <code>exp(m - mNew)</code> make them exact?</li>
+            <li>How does memory complexity for attention scratch space change from materialized 3-pass attention to tiled online softmax?</li>
+          </ol>
+        </section>
+
+        <section class="beat-section" data-beat="1" data-prediction-gate="ch3-tiled-online-softmax">
+          <p class="beat-tag">Beat 1 · Productive Prediction Failure (&le; 6-Line Worker Sandbox)</p>
+          <p>Walk through one query streaming across three keys <code>scores = [1, 2, 5]</code> with <code>values = [10, 20, 100]</code>. At <code>i = 0</code>, <code>m = 1, l = 1, acc = 10</code>. At <code>i = 1</code>, <code>scores[1] = 2</code> beats <code>m = 1</code>, so earlier terms stored relative to <code>1</code> must shrink by <code>exp(1 - 2) = e^-1</code>; then at <code>i = 2</code>, <code>scores[2] = 5</code> shrinks the whole running state by <code>exp(2 - 5) = e^-3</code> before adding <code>1 * 100</code>, giving <code>(10*e^-4 + 20*e^-3 + 100) / (e^-4 + e^-3 + 1) = 94.73</code>. Look at starter: it updates <code>m = Math.max(m, scores[i])</code> without rescaling old <code>l</code> and <code>acc</code>!</p>
+          <figure class="diagram-figure">
+            <svg class="diagram-svg" id="svg-b1-ch3-tiled-online-softmax" role="img" aria-label="Chapter 3 state diagram"></svg>
+            <figcaption class="diagram-caption">Streaming scores [1, 2, 5] &amp; values [10, 20, 100]: un-rescaled running sum gives 43.33 vs. exact online rescaling 94.73.</figcaption>
+          </figure>
+
+          <div class="prediction-box">
+            <p><strong>Commit Your Prediction First:</strong> On <code>scores = [1, 2, 5]</code> and <code>values = [10, 20, 100]</code>, what attention output does starter return (without rescaling <code>l</code> and <code>acc</code>) vs. exact single-pass online softmax?</p>
+            <div class="choice-list">
+              <label class="choice-row"><input type="radio" name="pred-ch3-tiled-online-softmax" value="0"><span>Starter returns 43.33 (<code>(10 + 20 + 100) / 3</code>, giving every ascending max equal weight <code>1.0</code>), whereas rescaled online softmax returns the exact 94.73.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ch3-tiled-online-softmax" value="1"><span>Starter throws <code>Infinity / Infinity</code> overflow because <code>exp(5)</code> exceeds 64-bit floating-point range.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ch3-tiled-online-softmax" value="2"><span>Starter returns 100.00 because updating <code>m = 5</code> automatically zeros out all previous values.</span></label>
+            </div>
+            <div class="action-row">
+              <button type="button" class="btn" id="pred-commit-ch3-tiled-online-softmax">Commit Prediction to Unlock Sandbox</button>
+            </div>
+            <div class="prediction-reveal" id="pred-reveal-ch3-tiled-online-softmax" hidden></div>
+          </div>
+
+          <div class="sandbox-box">
+            <div class="code-header">
+              <span>Editable JavaScript Invariant (250 ms isolated Web Worker)</span>
+              <span class="line-badge" id="lines-ch3-tiled-online-softmax">6 / 6 lines</span>
+            </div>
+            <label for="editor-ch3-tiled-online-softmax" class="beat-tag">Function body (scores, values)</label>
+            <textarea class="code-editor" id="editor-ch3-tiled-online-softmax" spellcheck="false">let m = scores[0], l = 1, acc = values[0];
+for (let i = 1; i &lt; scores.length; i++) {
+  m = Math.max(m, scores[i]);
+  const w = Math.exp(scores[i] - m); l += w; acc += w * values[i];
+}
+return Number((acc / l).toFixed(2));</textarea>
+            <div class="action-row">
+              <button type="button" class="btn" id="run-btn-ch3-tiled-online-softmax" disabled>Run in 250 ms Worker</button>
+              <button type="button" class="btn btn-secondary" id="fix-btn-ch3-tiled-online-softmax" disabled>Load 6-Line Fix</button>
+              <button type="button" class="btn btn-secondary" id="reset-btn-ch3-tiled-online-softmax">Reset Buggy Starter</button>
+            </div>
+            <div class="worker-output" id="worker-out-ch3-tiled-online-softmax" hidden></div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat2-ch3-tiled-online-softmax" data-beat="2" data-live-flip="ch3-tiled-online-softmax" hidden>
+          <p class="beat-tag">Beat 2 · Single-Variable Live Flip</p>
+          <p>Flip the attention kernel strategy for a 32,768-token prefill pass (<code>head_dim = 128</code>). Register-tiled single-pass online softmax eliminates the 4,096 Megabyte (MB) intermediate score matrix per head, keeping working state inside 32 KB of on-chip SRAM.</p>
+          <div class="flip-box">
+            <p><strong>Flip One Parameter:</strong> 32K-Context Attention Softmax Strategy</p>
+            <div class="flip-controls" role="group" aria-label="32K-Context Attention Softmax Strategy">
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ch3-tiled-online-softmax" data-stop-index="0" aria-pressed="true">3-Pass Materialized N×N Matrix</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ch3-tiled-online-softmax" data-stop-index="1" aria-pressed="false">Row-Chunked 3-Pass DRAM Buffer</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ch3-tiled-online-softmax" data-stop-index="2" aria-pressed="false">64×64 Register-Tiled Online Softmax</button>
+            </div>
+            <figure class="diagram-figure">
+              <svg class="diagram-svg" id="svg-b2-ch3-tiled-online-softmax" role="img" aria-label="Chapter 3 live parameter flip diagram"></svg>
+            </figure>
+            <div class="invariant-readout" id="inv-ch3-tiled-online-softmax">Per-Head Scratch RAM &amp; 32K Attention Latency: Scratch RAM = 4,096 MB / head · Latency = 148.0 ms (out-of-memory or heavy DRAM thrash)</div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat3-ch3-tiled-online-softmax" data-beat="3" hidden>
+          <p class="beat-tag">Beat 3 · Answerable Mastery &amp; Unfamiliar Transfer Check</p>
+            <div class="mastery-question">
+              <p><strong>Q1.</strong> Suppose tile 1 finishes with <code>(m = 8.0, l = 4.0, acc = 24.0)</code> and tile 2 has max score <code>5.0</code> (smaller than <code>8.0</code>). What is the rescaling factor <code>fix = exp(m - mNew)</code> applied to tile 1&#x27;s state?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ch3-tiled-online-softmax-0" value="0"><span><code>fix = exp(8.0 - 8.0) = 1.0</code>, so tile 1&#x27;s state stays unchanged while tile 2&#x27;s weights scale down relative to <code>mNew = 8.0</code> (<code>exp(s - 8.0)</code>).</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch3-tiled-online-softmax-0" value="1"><span><code>fix = exp(8.0 - 5.0) = exp(3.0)</code>, amplifying tile 1 every time a cooler tile arrives.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch3-tiled-online-softmax-0" value="2"><span><code>fix = 0</code>, discarding tile 1 whenever tile 2 has smaller scores.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ch3-tiled-online-softmax-0">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ch3-tiled-online-softmax-0" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <p><strong>Q2.</strong> Why does online softmax multiply <code>acc</code> by <code>fix = exp(m - mNew)</code> inside the tile loop and divide by <code>l</code> only once at the very end?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ch3-tiled-online-softmax-1" value="0"><span>Because floating-point division is illegal inside GPU loops.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch3-tiled-online-softmax-1" value="1"><span>Because dividing early produces negative attention probabilities when <code>scores</code> are negative.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch3-tiled-online-softmax-1" value="2"><span>Because storing the unnormalized numerator <code>acc = sum(exp(s_j - m) * v_j)</code> lets one scalar multiply <code>acc * exp(m - mNew)</code> update every past term simultaneously before a single final <code>acc / l</code>.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ch3-tiled-online-softmax-1">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ch3-tiled-online-softmax-1" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <span class="transfer-tag">Unseen Transfer Case</span>
+              <p><strong>Q3.</strong> Long-context decoding splits 64,000 cached KV tokens across two parallel GPU warps: Warp A computes <code>(mA = 10, lA = 2, accA = 16)</code> on tokens <code>0..31999</code>, and Warp B computes <code>(mB = 12, lB = 3, accB = 60)</code> on tokens <code>32000..63999</code>. How do you merge them into the exact 64K attention output?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ch3-tiled-online-softmax-2" value="0"><span>Average the two warp outputs directly: <code>(16 / 2 + 60 / 3) / 2 = 14.0</code>.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch3-tiled-online-softmax-2" value="1"><span>Set <code>m = max(10, 12) = 12</code>, rescale each warp by <code>exp(mWarp - 12)</code>, sum <code>l = 2*e^-2 + 3</code> and <code>acc = 16*e^-2 + 60</code>, then return <code>acc / l</code> (<code>19.01</code>).</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch3-tiled-online-softmax-2" value="2"><span>Take only Warp B&#x27;s <code>60 / 3 = 20.0</code> whenever <code>mB &gt; mA</code>, discarding Warp A completely.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ch3-tiled-online-softmax-2">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ch3-tiled-online-softmax-2" hidden></div>
+            </div>
+        </section>
+      </article>
+
+      <article class="chapter-block" id="ch4-causal-kv-slabs" aria-labelledby="h-ch4-causal-kv-slabs">
+        <p class="kicker">Chapter 4 of 5</p>
+        <h2 id="h-ch4-causal-kv-slabs">Chapter 4: Causal KV-Cache Slabs &amp; Surgical Dependency Invalidation</h2>
+
+        <section class="beat-section" data-beat="0">
+          <p class="beat-tag">Beat 0 · Real-World Failure &amp; Upfront Questions</p>
+          <p>Flat prefix caching hashes tokens strictly from index 0 to t, so when one mid-prompt tool output refreshes at slab 1 of 16, the server throws away all 15 slabs after it—even 13 independent repository files that never depended on that tool! Structuring context into modular Epistemic Causal Slab (ECS) blocks linked by a Directed Acyclic Graph (DAG) of explicit <code>deps</code> edges lets the cache manager invalidate only the changed slab and its causal descendants. Paired with block-local relative positions or tail delta appends, surgical invalidation preserves 87.5% of warm KV slabs across live tool turns.</p>
+          <div class="quiet-aside">By the end of this chapter, you will be able to answer:</div>
+          <ol class="upfront-questions">
+            <li>Why does flat positional prefix caching throw away 100% of KV slabs after index 1 when slab 1 refreshes?</li>
+            <li>Why must dependency invalidation walk transitive descendants (<code>tool_a -&gt; plan_a -&gt; act_a</code>) rather than direct children only?</li>
+            <li>How do modular causal KV slabs keep unchanged sibling blocks reusable without corrupting causal attention masks?</li>
+          </ol>
+        </section>
+
+        <section class="beat-section" data-beat="1" data-prediction-gate="ch4-causal-kv-slabs">
+          <p class="beat-tag">Beat 1 · Productive Prediction Failure (&le; 6-Line Worker Sandbox)</p>
+          <p>Inspect 8 modular slabs: <code>sys</code> (<code>[]</code>), <code>tool_a</code> (<code>[&#x27;sys&#x27;]</code>), four independent file slabs <code>f1..f4</code> (each <code>[&#x27;sys&#x27;]</code>), child <code>plan_a</code> (<code>[&#x27;tool_a&#x27;]</code>), and grandchild <code>act_a</code> (<code>[&#x27;plan_a&#x27;]</code>). Now <code>changedId = &#x27;tool_a&#x27;</code> refreshes! Starter uses flat prefix slicing <code>slabs.slice(0, cut)</code>, keeping only <code>[&#x27;sys&#x27;]</code> (<code>1</code> of <code>8</code> slabs) and throwing away <code>f1..f4</code>. Predict what starter returns versus a transitive causal DAG sweep that evicts only <code>&#x27;tool_a&#x27;</code> and its causal cone (<code>&#x27;plan_a&#x27;</code>, <code>&#x27;act_a&#x27;</code>).</p>
+          <figure class="diagram-figure">
+            <svg class="diagram-svg" id="svg-b1-ch4-causal-kv-slabs" role="img" aria-label="Chapter 4 state diagram"></svg>
+            <figcaption class="diagram-caption">When &#x27;tool_a&#x27; at index 1 refreshes: flat prefix keeps 1/8 slabs ([&#x27;sys&#x27;]), whereas causal DAG invalidation preserves 5/8 slabs ([&#x27;sys&#x27;,&#x27;f1&#x27;..&#x27;f4&#x27;]).</figcaption>
+          </figure>
+
+          <div class="prediction-box">
+            <p><strong>Commit Your Prediction First:</strong> When <code>changedId = &#x27;tool_a&#x27;</code> refreshes at index 1 of <code>[sys, tool_a, f1, f2, f3, f4, plan_a, act_a]</code>, which preserved slab IDs does starter return vs. transitive causal DAG invalidation?</p>
+            <div class="choice-list">
+              <label class="choice-row"><input type="radio" name="pred-ch4-causal-kv-slabs" value="0"><span>Starter returns <code>[&#x27;sys&#x27;]</code>, whereas causal DAG invalidation returns <code>[&#x27;sys&#x27;, &#x27;f1&#x27;, &#x27;f2&#x27;, &#x27;f3&#x27;, &#x27;f4&#x27;, &#x27;act_a&#x27;]</code> because <code>&#x27;act_a&#x27;</code> depends on <code>&#x27;plan_a&#x27;</code> rather than directly on <code>&#x27;tool_a&#x27;</code>.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ch4-causal-kv-slabs" value="1"><span>Both return <code>[&#x27;sys&#x27;]</code>, because any slab positioned after index 1 in the array must always be recomputed regardless of <code>deps</code>.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ch4-causal-kv-slabs" value="2"><span>Starter returns <code>[&#x27;sys&#x27;]</code> (1 slab), whereas transitive causal DAG invalidation evicts <code>&#x27;tool_a&#x27;</code>, <code>&#x27;plan_a&#x27;</code>, and <code>&#x27;act_a&#x27;</code> and preserves <code>[&#x27;sys&#x27;, &#x27;f1&#x27;, &#x27;f2&#x27;, &#x27;f3&#x27;, &#x27;f4&#x27;]</code> (5 slabs).</span></label>
+            </div>
+            <div class="action-row">
+              <button type="button" class="btn" id="pred-commit-ch4-causal-kv-slabs">Commit Prediction to Unlock Sandbox</button>
+            </div>
+            <div class="prediction-reveal" id="pred-reveal-ch4-causal-kv-slabs" hidden></div>
+          </div>
+
+          <div class="sandbox-box">
+            <div class="code-header">
+              <span>Editable JavaScript Invariant (250 ms isolated Web Worker)</span>
+              <span class="line-badge" id="lines-ch4-causal-kv-slabs">2 / 6 lines</span>
+            </div>
+            <label for="editor-ch4-causal-kv-slabs" class="beat-tag">Function body (slabs, changedId)</label>
+            <textarea class="code-editor" id="editor-ch4-causal-kv-slabs" spellcheck="false">const cut = slabs.findIndex(s =&gt; s.id === changedId);
+return (cut &lt; 0 ? slabs : slabs.slice(0, cut)).map(s =&gt; s.id);</textarea>
+            <div class="action-row">
+              <button type="button" class="btn" id="run-btn-ch4-causal-kv-slabs" disabled>Run in 250 ms Worker</button>
+              <button type="button" class="btn btn-secondary" id="fix-btn-ch4-causal-kv-slabs" disabled>Load 6-Line Fix</button>
+              <button type="button" class="btn btn-secondary" id="reset-btn-ch4-causal-kv-slabs">Reset Buggy Starter</button>
+            </div>
+            <div class="worker-output" id="worker-out-ch4-causal-kv-slabs" hidden></div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat2-ch4-causal-kv-slabs" data-beat="2" data-live-flip="ch4-causal-kv-slabs" hidden>
+          <p class="beat-tag">Beat 2 · Single-Variable Live Flip</p>
+          <p>Flip the KV-cache invalidation architecture across a 16-slab coding workspace (<code>1</code> system slab, <code>1</code> live test-runner slab at index 1, <code>13</code> independent repository file slabs, and <code>1</code> test-diagnosis child slab) when the test-runner slab refreshes.</p>
+          <div class="flip-box">
+            <p><strong>Flip One Parameter:</strong> KV-Cache Indexing &amp; Invalidation Policy</p>
+            <div class="flip-controls" role="group" aria-label="KV-Cache Indexing &amp; Invalidation Policy">
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ch4-causal-kv-slabs" data-stop-index="0" aria-pressed="true">Stateless Full Re-Prefill</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ch4-causal-kv-slabs" data-stop-index="1" aria-pressed="false">Flat Positional Prefix Cache</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ch4-causal-kv-slabs" data-stop-index="2" aria-pressed="false">DAG-Indexed Epistemic Causal Slabs</button>
+            </div>
+            <figure class="diagram-figure">
+              <svg class="diagram-svg" id="svg-b2-ch4-causal-kv-slabs" role="img" aria-label="Chapter 4 live parameter flip diagram"></svg>
+            </figure>
+            <div class="invariant-readout" id="inv-ch4-causal-kv-slabs">Warm KV-Slab Preservation &amp; Turn Prefill Time: Warm slabs kept = 0 / 16 (0.0%) · Turn prefill = 640 ms (recomputes 32K tokens)</div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat3-ch4-causal-kv-slabs" data-beat="3" hidden>
+          <p class="beat-tag">Beat 3 · Answerable Mastery &amp; Unfamiliar Transfer Check</p>
+            <div class="mastery-question">
+              <p><strong>Q1.</strong> Why can two independent file slabs <code>f1</code> (<code>deps: [&#x27;sys&#x27;]</code>) and <code>f2</code> (<code>deps: [&#x27;sys&#x27;]</code>) keep valid KV tensors when <code>tool_a</code> (<code>deps: [&#x27;sys&#x27;]</code>) changes between them?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ch4-causal-kv-slabs-0" value="0"><span>Because transformer attention ignores all tokens outside a 16-token sliding window.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch4-causal-kv-slabs-0" value="1"><span>Because KV tensors depend only on token IDs and never on attention keys from earlier tokens.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch4-causal-kv-slabs-0" value="2"><span>Because under a DAG block-causal mask (with block-local rotary positions), <code>f1</code> and <code>f2</code> attend only to <code>&#x27;sys&#x27;</code> and themselves—never to <code>&#x27;tool_a&#x27;</code>—so their K/V states are mathematically invariant to <code>&#x27;tool_a&#x27;</code>.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ch4-causal-kv-slabs-0">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ch4-causal-kv-slabs-0" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <p><strong>Q2.</strong> What bug occurs if your cache manager evicts direct children of <code>changedId</code> (1 hop) instead of running the transitive closure to fixed point?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ch4-causal-kv-slabs-1" value="0"><span>It evicts too many slabs and drops cache hit rate to 0%.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch4-causal-kv-slabs-1" value="1"><span>Grandchild slabs (<code>tool_a -&gt; plan_a -&gt; act_a</code>) remain live in KV cache with hidden states computed from disproved old premises.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch4-causal-kv-slabs-1" value="2"><span>The DAG immediately forms an infinite cycle.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ch4-causal-kv-slabs-1">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ch4-causal-kv-slabs-1" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <span class="transfer-tag">Unseen Transfer Case</span>
+              <p><strong>Q3.</strong> A retrieval router caches 10 document slabs <code>d0..d9</code> (each <code>deps: [&#x27;sys&#x27;]</code>) and one synthesis slab <code>synth</code> (<code>deps: [&#x27;d2&#x27;, &#x27;d7&#x27;]</code>) that cross-attends over all warm slabs at decode time. Document <code>d2</code> updates to revision 2. Which slabs must recompute?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ch4-causal-kv-slabs-2" value="0"><span>Only <code>d2</code> and <code>synth</code> (2 of 12 slabs), leaving <code>&#x27;sys&#x27;</code> and the other 9 document slabs <code>91.7%</code> warm (<code>10 / 12</code> preserved).</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch4-causal-kv-slabs-2" value="1"><span>Slabs <code>d2</code> through <code>d9</code> plus <code>synth</code> (9 slabs), because <code>d3..d9</code> were loaded after <code>d2</code>.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch4-causal-kv-slabs-2" value="2"><span>Only <code>d2</code> (1 slab), because <code>synth</code> also lists <code>d7</code> which did not change.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ch4-causal-kv-slabs-2">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ch4-causal-kv-slabs-2" hidden></div>
+            </div>
+        </section>
+      </article>
+
+      <article class="chapter-block" id="ch5-speculative-specialist-routing" aria-labelledby="h-ch5-speculative-specialist-routing">
+        <p class="kicker">Chapter 5 of 5</p>
+        <h2 id="h-ch5-speculative-specialist-routing">Chapter 5: Lossless Speculative Draft-and-Verify &amp; Sub-0.2ms Guarded Routing</h2>
+
+        <section class="beat-section" data-beat="0">
+          <p class="beat-tag">Beat 0 · Real-World Failure &amp; Upfront Questions</p>
+          <p>Even with fused group-int8 kernels, online softmax, and causal KV slabs, autoregressive decoding in a 70-billion-parameter Large Language Model (LLM) still streams tens of gigabytes per single token! Production frontier stacks break that sequential wall two ways without sacrificing correctness: first, deterministic sub-decisions route to sub-0.2-millisecond, sub-25 Kilobyte (KB) guarded micro-specialists that abstain cleanly on out-of-scope inputs; second, open generation runs a tiny draft model <code>q</code> verified in parallel by <code>p</code>, accepting draft token <code>x</code> with probability <code>min(1, p(x)/q(x))</code> and sampling rejected tokens from residual <code>norm(max(0, p - q))</code> for zero mathematical distribution drift.</p>
+          <div class="quiet-aside">By the end of this chapter, you will be able to answer:</div>
+          <ol class="upfront-questions">
+            <li>Why does accepting draft token <code>x</code> with probability <code>min(1, p(x)/q(x))</code> and resampling from raw <code>p</code> on rejection bias the output toward over-drafted tokens?</li>
+            <li>How does the residual distribution <code>norm(max(0, p - q))</code> cancel the exact probability deficit so emitted tokens match <code>p(x)</code> identically?</li>
+            <li>What hard pre-guards and post-guards allow a <code>&lt; 25 KB</code>, <code>&lt; 0.2 ms</code> micro-specialist to short-circuit a frontier LLM safely?</li>
+          </ol>
+        </section>
+
+        <section class="beat-section" data-beat="1" data-prediction-gate="ch5-speculative-specialist-routing">
+          <p class="beat-tag">Beat 1 · Productive Prediction Failure (&le; 6-Line Worker Sandbox)</p>
+          <p>Trace a 3-token vocabulary with verifier <code>p = [0.20, 0.50, 0.30]</code>, tiny drafter <code>q = [0.80, 0.10, 0.10]</code>, and drafted index <code>draftIdx = 0</code>. Token 0 is accepted with probability <code>min(1, 0.20 / 0.80) = 0.25</code> (so the draft step already emits token 0 with probability <code>0.80 * 0.25 = 0.20 = p[0]</code>!). Look at starter: on rejection, it sets <code>residual = p</code> (<code>[0.2, 0.5, 0.3]</code>), giving token 0 extra chances to be picked again! Compare starter against <code>norm(max(0, p - q))</code> (<code>[0, 0.40, 0.20] / 0.60 = [0, 0.667, 0.333]</code>).</p>
+          <figure class="diagram-figure">
+            <svg class="diagram-svg" id="svg-b1-ch5-speculative-specialist-routing" role="img" aria-label="Chapter 5 state diagram"></svg>
+            <figcaption class="diagram-caption">Verifier p=[0.2, 0.5, 0.3], Drafter q=[0.8, 0.1, 0.1] on draftIdx=0: raw p fallback biases token 0 to 0.32, whereas norm(max(0, p-q))=[0, 0.667, 0.333] hits p=[0.2, 0.5, 0.3] with 0.000 drift!</figcaption>
+          </figure>
+
+          <div class="prediction-box">
+            <p><strong>Commit Your Prediction First:</strong> For <code>p = [0.20, 0.50, 0.30]</code>, <code>q = [0.80, 0.10, 0.10]</code>, and <code>draftIdx = 0</code>, what <code>{ acceptProb, residual }</code> does starter return vs. the exact lossless speculative sampler?</p>
+            <div class="choice-list">
+              <label class="choice-row"><input type="radio" name="pred-ch5-speculative-specialist-routing" value="0"><span>Starter returns <code>acceptProb: 0.25, residual: [0.2, 0.5, 0.3]</code>, whereas lossless sampling sets <code>acceptProb: 1.0</code> whenever <code>q[0] &gt; p[0]</code>.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ch5-speculative-specialist-routing" value="1"><span>Starter returns <code>{ acceptProb: 0.25, residual: [0.2, 0.5, 0.3] }</code> (double-counting token 0), whereas lossless residual sampling returns <code>{ acceptProb: 0.25, residual: [0, 0.667, 0.333] }</code>.</span></label>
+              <label class="choice-row"><input type="radio" name="pred-ch5-speculative-specialist-routing" value="2"><span>Both return <code>residual: [0, 0.5, 0.5]</code>, because rejected tokens always fall back to a uniform distribution over non-drafted tokens.</span></label>
+            </div>
+            <div class="action-row">
+              <button type="button" class="btn" id="pred-commit-ch5-speculative-specialist-routing">Commit Prediction to Unlock Sandbox</button>
+            </div>
+            <div class="prediction-reveal" id="pred-reveal-ch5-speculative-specialist-routing" hidden></div>
+          </div>
+
+          <div class="sandbox-box">
+            <div class="code-header">
+              <span>Editable JavaScript Invariant (250 ms isolated Web Worker)</span>
+              <span class="line-badge" id="lines-ch5-speculative-specialist-routing">3 / 6 lines</span>
+            </div>
+            <label for="editor-ch5-speculative-specialist-routing" class="beat-tag">Function body (p, q, draftIdx)</label>
+            <textarea class="code-editor" id="editor-ch5-speculative-specialist-routing" spellcheck="false">const acceptProb = Number(Math.min(1, p[draftIdx] / q[draftIdx]).toFixed(3));
+const residual = p.map(v =&gt; Number(v.toFixed(3)));
+return { acceptProb, residual };</textarea>
+            <div class="action-row">
+              <button type="button" class="btn" id="run-btn-ch5-speculative-specialist-routing" disabled>Run in 250 ms Worker</button>
+              <button type="button" class="btn btn-secondary" id="fix-btn-ch5-speculative-specialist-routing" disabled>Load 6-Line Fix</button>
+              <button type="button" class="btn btn-secondary" id="reset-btn-ch5-speculative-specialist-routing">Reset Buggy Starter</button>
+            </div>
+            <div class="worker-output" id="worker-out-ch5-speculative-specialist-routing" hidden></div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat2-ch5-speculative-specialist-routing" data-beat="2" data-live-flip="ch5-speculative-specialist-routing" hidden>
+          <p class="beat-tag">Beat 2 · Single-Variable Live Flip</p>
+          <p>Flip the serving cascade across a mixed production workload (65% structured routing/classification sub-decisions + 35% open-ended synthesis). Guarded <code>&lt; 25 KB</code> micro-specialists resolve valid structured cases in <code>&lt; 0.2 ms</code> (<code>0</code> invariant violations), while lossless <code>K = 4</code> speculative decoding verifies 4 draft tokens per batch-4 verifier pass with <code>0.000</code> distribution drift.</p>
+          <div class="flip-box">
+            <p><strong>Flip One Parameter:</strong> Frontier Serving &amp; Specialist Routing Architecture</p>
+            <div class="flip-controls" role="group" aria-label="Frontier Serving &amp; Specialist Routing Architecture">
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ch5-speculative-specialist-routing" data-stop-index="0" aria-pressed="true">Sequential 70B Verifier Only</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ch5-speculative-specialist-routing" data-stop-index="1" aria-pressed="false">Lossless Speculative K=4 Draft+Verify</button>
+              <button type="button" class="flip-stop-btn" data-flip-chapter="ch5-speculative-specialist-routing" data-stop-index="2" aria-pressed="false">&lt;0.2ms Guarded Micro-Specialist + Speculative Fallback</button>
+            </div>
+            <figure class="diagram-figure">
+              <svg class="diagram-svg" id="svg-b2-ch5-speculative-specialist-routing" role="img" aria-label="Chapter 5 live parameter flip diagram"></svg>
+            </figure>
+            <div class="invariant-readout" id="inv-ch5-speculative-specialist-routing">Effective Latency, Verifier Distribution Drift &amp; Safety Violations: Latency = 28.0 ms/step · Distribution drift = 0.000 · Unsafe actions = 0</div>
+          </div>
+        </section>
+
+        <section class="beat-section" id="beat3-ch5-speculative-specialist-routing" data-beat="3" hidden>
+          <p class="beat-tag">Beat 3 · Answerable Mastery &amp; Unfamiliar Transfer Check</p>
+            <div class="mastery-question">
+              <p><strong>Q1.</strong> Why can the 70B verifier score <code>K = 4</code> drafted tokens in nearly the same wall-clock time as generating <code>1</code> sequential token?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ch5-speculative-specialist-routing-0" value="0"><span>Because the 70B verifier skips 75% of its transformer layers during speculative verification.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch5-speculative-specialist-routing-0" value="1"><span>Because batch-1 decoding is memory-bandwidth-bound on streaming 70B weights from DRAM: once a weight tile is in SRAM, multiplying it against 5 token vectors instead of 1 rides spare compute roof with almost zero extra DRAM traffic!</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch5-speculative-specialist-routing-0" value="2"><span>Because the draft model overwrites the verifier&#x27;s KV cache without running verifier attention.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ch5-speculative-specialist-routing-0">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ch5-speculative-specialist-routing-0" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <p><strong>Q2.</strong> When a <code>&lt; 25 KB</code>, <code>&lt; 0.2 ms</code> micro-specialist handles deterministic sub-decisions in front of the frontier model, what must happen if the live post-guard invariant check fails or inputs fall outside scope?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ch5-speculative-specialist-routing-1" value="0"><span>Abstain immediately (<code>null</code> local action) and route to the guarded slow verifier or human review—never emit an unchecked guess.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch5-speculative-specialist-routing-1" value="1"><span>Emit the micro-specialist&#x27;s highest-scoring choice anyway so service latency always stays below 0.2 ms.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch5-speculative-specialist-routing-1" value="2"><span>Delete the post-guard check once offline accuracy reaches 99% on last week&#x27;s validation log.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ch5-speculative-specialist-routing-1">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ch5-speculative-specialist-routing-1" hidden></div>
+            </div>
+            <div class="mastery-question">
+              <span class="transfer-tag">Unseen Transfer Case</span>
+              <p><strong>Q3.</strong> A draft step proposes <code>K = 3</code> tokens <code>[x1, x2, x3]</code>. In one parallel forward pass, the verifier accepts <code>x1</code> (<code>u1 &lt; p1/q1</code>), rejects <code>x2</code> (<code>u2 &gt;= p2/q2</code>), and had <code>p3(x3) = 0.99</code> at position 3. How many tokens does this step commit, and what happens to <code>x3</code>?</p>
+              <div class="choice-list">
+                <label class="choice-row"><input type="radio" name="q-ch5-speculative-specialist-routing-2" value="0"><span>It commits 3 tokens (<code>x1</code>, a resampled <code>x2&#x27;</code>, and <code>x3</code>), because <code>p3(x3) = 0.99</code> was high.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch5-speculative-specialist-routing-2" value="1"><span>It commits 0 tokens and restarts all 3 draft steps from scratch whenever any single draft token rejects.</span></label>
+                <label class="choice-row"><input type="radio" name="q-ch5-speculative-specialist-routing-2" value="2"><span>It commits exactly 2 tokens—accepted <code>x1</code> plus replacement <code>x2&#x27;</code> sampled from <code>norm(max(0, p2 - q2))</code>—and discards <code>x3</code> because <code>p3</code> was conditioned on rejected <code>x2</code>.</span></label>
+              </div>
+              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ch5-speculative-specialist-routing-2">Check Answer</button></div>
+              <div class="feedback-note" id="q-fb-ch5-speculative-specialist-routing-2" hidden></div>
+            </div>
+        </section>
+      </article>
+
+      <section class="run-card-section" aria-labelledby="runcard-heading">
+        <p class="kicker">Cohesive Engineering Artifact</p>
+        <h2 id="runcard-heading">Your 5-Layer Frontier Inference Engineering Run Card</h2>
+        <ol class="run-card-list">
+          <li id="runcard-ch1-dispatch-bandwidth-wall">Chapter 1 rule unlocks after verifying Beat 3 checks.</li>
+          <li id="runcard-ch2-arena-int8-quantization">Chapter 2 rule unlocks after verifying Beat 3 checks.</li>
+          <li id="runcard-ch3-tiled-online-softmax">Chapter 3 rule unlocks after verifying Beat 3 checks.</li>
+          <li id="runcard-ch4-causal-kv-slabs">Chapter 4 rule unlocks after verifying Beat 3 checks.</li>
+          <li id="runcard-ch5-speculative-specialist-routing">Chapter 5 rule unlocks after verifying Beat 3 checks.</li>
+        </ol>
+      </section>
+    </main>
+  </div>
+  <script src="course.js"></script>
+  <script src="/analytics/2026-12-06/analytics.js" defer></script>
+</body>
+</html>

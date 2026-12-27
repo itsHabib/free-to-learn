@@ -501,3 +501,17 @@ export function runEvaporateLifecycle({
 } = {}) {
   todo('M21', 'Promote the simplest eligible zero-violation rung and revert to the 180 ms teacher when Fisher upper-tail p < alpha.');
 }
+
+// Act VI — Specialist Workshop v15 Post-Training Foundry (M22–M25)
+export function diagnoseBottleneckRegime(slice) {
+  todo('M22', 'Classify replay failure slice into GUARD_STARVED, FEATURE_ALIASED, CALIBRATION_DRIFTED, TAIL_UNCOVERED or CAPACITY_POST_TRAIN.');
+}
+export function mineQuarantinedHardNegatives(groups, marginTol = 0.0) {
+  todo('M23', 'Quarantine envNoise rollouts and pair verified winners against deceptive high-score near-misses.');
+}
+export function evaluateZeroForgettingGate(opts) {
+  todo('M24', 'Block invariant breaches and golden-anchor slice regressions before promoting a challenger.');
+}
+export function scoreWithModalityDropout(obs, threshold = 60) {
+  todo('M25', 'Route cold single-snapshot observations safely with presence bits and Tier-0 minimum-evidence fallback.');
+}

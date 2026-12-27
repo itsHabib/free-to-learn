@@ -977,3 +977,14 @@ export {
   verifyPolicyContract,
   xrayAndRepairPolicy,
 } from '../model-act5.mjs';
+
+// Act VI — Specialist Workshop v15 Post-Training Foundry (M22–M25)
+export {
+  ACT6_REGIMES,
+  M22_SLICES,
+  M23_ROLLOUT_GROUPS,
+  diagnoseBottleneckRegime,
+  evaluateZeroForgettingGate,
+  mineQuarantinedHardNegatives,
+  scoreWithModalityDropout,
+} from '../model-act6.mjs';

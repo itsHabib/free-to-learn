@@ -40,17 +40,17 @@ for (const [id, snapshot] of Object.entries(stageBoards)) {
 pass('the stage replays each board’s measurements, ranking and final verdict with either pre-check setting');
 
 const ref = runNode(['workspace/check.mjs', 'all', '--file', 'reference/solution.mjs']);
-if (!ref.includes('Summary: 21/21 milestones passed')) throw new Error('Reference did not pass all 21 milestones.');
-pass('the reference solution passes every milestone', '21 of 21 milestones');
+if (!ref.includes('Summary: 25/25 milestones passed')) throw new Error('Reference did not pass all 25 milestones.');
+pass('the reference solution passes every milestone', '25 of 25 milestones');
 
 if (readFileSync(join(ROOT, 'starter/starter.mjs'), 'utf8') !== readFileSync(join(ROOT, 'workspace/starter.mjs'), 'utf8')) {
   throw new Error('starter/starter.mjs and workspace/starter.mjs must stay identical.');
 }
-for (const milestone of ['M12', 'M13', 'M14', 'M15', 'M16', 'M17', 'M18', 'M19', 'M20', 'M21']) {
+for (const milestone of ['M12', 'M13', 'M14', 'M15', 'M16', 'M17', 'M18', 'M19', 'M20', 'M21', 'M22', 'M23', 'M24', 'M25']) {
   const red = spawnSync(process.execPath, ['check.mjs', milestone, '--file', 'starter/starter.mjs'], { cwd: ROOT, encoding: 'utf8' });
   if (red.status !== 1 || !red.stderr.includes(`TODO ${milestone}`)) throw new Error(`Expected a targeted TODO for ${milestone}.`);
 }
-pass('the untouched starter and workspace match and report targeted TODOs for M12–M21');
+pass('the untouched starter and workspace match and report targeted TODOs for M12–M25');
 
 throws(() => checkM13({ ...reference, classifyEpisode: row => ({ ...reference.classifyEpisode(row), train: true }) }), /M13.*host/i);
 throws(() => checkM13({ ...reference, subtractHist: parent => parent }), /M13.*bin/i);
@@ -127,12 +127,20 @@ const read = path => readFileSync(join(ROOT, path), 'utf8');
 const course = JSON.parse(read('course.json'));
 const reader = read('public/reader.mjs');
 const index = read('public/index.html');
-if (course.lessons.length !== 21) throw new Error('Expected 21 lessons in course.json.');
+const act6Html = read('public/act6-foundry/index.html');
+const act6Js = read('public/act6-foundry/course.js');
+if (course.lessons.length !== 25) throw new Error('Expected 25 lessons in course.json.');
 for (const [offset, entry] of course.lessons.entries()) {
   const id = String(offset + 1);
-  if (entry.id !== id || !reader.includes(`id: '${id}'`) || !index.includes(`data-id="${id}"`)) throw new Error(`Reader is missing lesson ${id}.`);
+  if (entry.id !== id) throw new Error(`Manifest order mismatch at lesson ${id}.`);
+  if (offset < 21) {
+    if (!reader.includes(`id: '${id}'`) || !index.includes(`data-id="${id}"`)) throw new Error(`Reader is missing lesson ${id}.`);
+  } else {
+    const section = entry.bench.split('#')[1];
+    if (!act6Html.includes(`href="#${section}"`) || !act6Js.includes(section)) throw new Error(`Act VI foundry is missing ${section}.`);
+  }
 }
-pass('the manifest and reader index all 21 lessons');
+pass('the manifest, reader and Act VI foundry index all 25 lessons');
 
 for (const entry of course.lessons.slice(11)) {
   if (!entry.figures.length) throw new Error(`Lesson ${entry.id} needs a figure.`);
@@ -158,7 +166,7 @@ for (const entry of course.lessons.slice(13, 17)) {
   }
 }
 const simAct5 = read('bench/m18.html');
-for (const entry of course.lessons.slice(17)) {
+for (const entry of course.lessons.slice(17, 21)) {
   const section = entry.bench.split('#')[1];
   if (!read(entry.lesson).includes('../' + entry.bench) || !simAct5.includes(`id="${section}"`) ||
       !reader.includes(`section: '${section}'`) || !reader.includes(`benchFile: 'm18.html'`) ||

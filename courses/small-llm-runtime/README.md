@@ -128,3 +128,13 @@ chosen unfamiliar branching example or preserved wrong-control repair.
 - **Watch:** five short videos, one idea each, from re-reading a long chat to draft-and-check. Builder, captions and transcripts are in `films/shorts-ladder/`.
 - **Poke:** `stage.html` opens with five browser experiments that match the videos. Predict first, then run.
 - **Build with a coding agent:** [`AGENT-TRACK.md`](AGENT-TRACK.md) and [`agent-track/`](agent-track/README.md) form a five-rung Node.js project with an architect prompt, a known trap and a test suite per rung. Run `node --test agent-track/test/*.test.mjs` from this folder.
+
+## Act II — Frontier Inference Engineering (`courses/frontier-inference-lab`)
+
+Once your `PocketDecoder-v1` and `Stories260K` decoder produce verified tokens, continue to **[Frontier Inference Engineering](../frontier-inference-lab/README.md)** ([browser book](../frontier-inference-lab/public/index.html) · lessons [`01.md`](../frontier-inference-lab/lessons/01.md)–[`05.md`](../frontier-inference-lab/lessons/05.md)) to remove the five production serving bottlenecks:
+
+1. **Per-Op Dispatch & Memory-Bandwidth Wall:** Fuse adjacent Foreign Function Interface (`FFI`) launches so intermediate activations stay in on-chip `SRAM` instead of bouncing to `DRAM`.
+2. **64-Byte Cache-Line Arenas & Group `Int8` Quantization:** Pack tensors at `(offset + 63) & ~63` with `0` hot-path allocations and `group_size = 32` symmetric scales that isolate outlier channels.
+3. **Tiled Attention & Single-Pass Online Softmax:** Stream `KV` tiles with `exp(mOld - mNew)` running-sum rescaling so quadratic `N x N` score matrices never materialize in `RAM`.
+4. **Causal KV-Cache Slabs & Surgical Invalidation:** Track modular prompt slabs in a Directed Acyclic Graph (`DAG`) so mid-prompt tool updates evict only transitive dependents (`87.5%+` warm cache reuse).
+5. **Lossless Speculative Draft-and-Verify & `< 0.2 ms` Guarded Routing:** Pair `< 25 KB` pre/post-guarded micro-specialists with exact `min(1, p/q)` rejection and `norm(max(0, p - q))` residual recovery for zero distribution drift.

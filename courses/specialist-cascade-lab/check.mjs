@@ -1014,6 +1014,74 @@ export function checkM21(mod) {
 }
 
 
+
+function checkM22(mod) {
+  assert(typeof mod.diagnoseBottleneckRegime === 'function', 'M22: export diagnoseBottleneckRegime');
+  const g = mod.diagnoseBottleneckRegime({ illegalRate: 0.19, twinClashRate: 0.02, eceDrift: 0.03, trainCount: 640 });
+  const f = mod.diagnoseBottleneckRegime({ illegalRate: 0, twinClashRate: 0.48, eceDrift: 0.04, trainCount: 900 });
+  const c = mod.diagnoseBottleneckRegime({ illegalRate: 0, twinClashRate: 0.03, eceDrift: 0.18, trainCount: 510 });
+  const t = mod.diagnoseBottleneckRegime({ illegalRate: 0, twinClashRate: 0.02, eceDrift: 0.03, trainCount: 9 });
+  const p = mod.diagnoseBottleneckRegime({ illegalRate: 0, twinClashRate: 0.03, eceDrift: 0.03, trainCount: 900 });
+  assert(
+    g.regime === 'GUARD_STARVED' && !g.postTrainAllowed &&
+    f.regime === 'FEATURE_ALIASED' && !f.postTrainAllowed &&
+    c.regime === 'CALIBRATION_DRIFTED' && !c.postTrainAllowed &&
+    t.regime === 'TAIL_UNCOVERED' && !t.postTrainAllowed &&
+    p.regime === 'CAPACITY_POST_TRAIN' && p.postTrainAllowed === true,
+    'M22: Route all 5 bottleneck regimes in strict priority and allow post-training only on CAPACITY_POST_TRAIN.',
+  );
+  return 'M22 PASS: 5-regime bottleneck X-Ray separates guards, aliasing, calibration, tail support and capacity.';
+}
+
+function checkM23(mod) {
+  assert(typeof mod.mineQuarantinedHardNegatives === 'function', 'M23: export mineQuarantinedHardNegatives');
+  const res = mod.mineQuarantinedHardNegatives();
+  assert(
+    res.quarantinedIds.length === 2 &&
+    res.easySkipped === 1 &&
+    res.pairs.length === 2 &&
+    res.pairs[0].winnerId === 'clean_repair' &&
+    res.pairs[0].hardNegativeId === 'cliff_trap' &&
+    res.pairs[0].scoreInversion > 0.15,
+    'M23: Quarantine envNoise rollouts, skip easy low-score failures and mine deceptive score-inverted hard negatives.',
+  );
+  return 'M23 PASS: Quarantined GRPO hard-negative miner isolates score inversions without noise corruption.';
+}
+
+function checkM24(mod) {
+  assert(typeof mod.evaluateZeroForgettingGate === 'function', 'M24: export evaluateZeroForgettingGate');
+  const forgot = mod.evaluateZeroForgettingGate({
+    championSlices: { steady: 0.96, rural: 0.93, cliff: 0.78 },
+    challengerSlices: { steady: 0.85, rural: 0.931, cliff: 0.95 },
+    targetSlice: 'cliff',
+  });
+  const promote = mod.evaluateZeroForgettingGate({
+    championSlices: { steady: 0.96, rural: 0.93, cliff: 0.78 },
+    challengerSlices: { steady: 0.962, rural: 0.928, cliff: 0.945 },
+    targetSlice: 'cliff',
+  });
+  assert(
+    forgot.verdict === 'REJECT_FORGETTING' && forgot.regressedSlices.length === 1 &&
+    promote.verdict === 'PROMOTE_CHALLENGER' && promote.targetLift > 0.16,
+    'M24: Reject steady-state slice forgetting (-11%) and promote only when all golden anchors hold within tolerance.',
+  );
+  return 'M24 PASS: Zero-forgetting golden anchor replay gate blocks slice regressions.';
+}
+
+function checkM25(mod) {
+  assert(typeof mod.scoreWithModalityDropout === 'function', 'M25: export scoreWithModalityDropout');
+  const coldBurst = mod.scoreWithModalityDropout({ snapNow: 92, hist5m: null, histSlope: null });
+  const missingPrimary = mod.scoreWithModalityDropout({ snapNow: null, hist5m: null });
+  const fullCalm = mod.scoreWithModalityDropout({ snapNow: 40, hist5m: 35, histSlope: 0 });
+  assert(
+    coldBurst.action === 'SCALE_UP' && coldBurst.hasHistory === false && coldBurst.latencyMs < 1.0 &&
+    missingPrimary.action === 'ABSTAIN_SAFE_FALLBACK' &&
+    fullCalm.action === 'HOLD' && fullCalm.hasHistory === true,
+    'M25: Route minute-zero cold snapshots via presence bit without zero-imputation collapse, and abstain if primary vanishes.',
+  );
+  return 'M25 PASS: Single-snapshot modality dropout and < 1 ms guarded edge routing.';
+}
+
 const CHECKS = {
   m1: checkM1,
   m2: checkM2,
@@ -1036,6 +1104,10 @@ const CHECKS = {
   m19: checkM19,
   m20: checkM20,
   m21: checkM21,
+  m22: checkM22,
+  m23: checkM23,
+  m24: checkM24,
+  m25: checkM25,
 };
 
 export async function runCheckCli(argv = process.argv.slice(2)) {
@@ -1046,7 +1118,7 @@ export async function runCheckCli(argv = process.argv.slice(2)) {
 
   for (const m of runList) {
     if (!CHECKS[m]) {
-      console.error(`Unknown milestone "${m}". Use m1..m21 or all.`);
+      console.error(`Unknown milestone "${m}". Use m1..m25 or all.`);
       process.exit(2);
     }
   }

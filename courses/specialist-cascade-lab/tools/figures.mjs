@@ -39,6 +39,13 @@ import {
   runEvaporateLifecycle,
   xrayAndRepairPolicy,
 } from '../model-act5.mjs';
+import {
+  M22_SLICES,
+  diagnoseBottleneckRegime,
+  evaluateZeroForgettingGate,
+  mineQuarantinedHardNegatives,
+  scoreWithModalityDropout,
+} from '../model-act6.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = join(HERE, '..', 'lessons', 'figures');
@@ -1036,6 +1043,78 @@ function evaporateFisherCanary() {
   <text x="34" y="275" font-size="16" font-weight="600" fill="${INK}">${drift.activeMode} (180 ms)</text>`);
 }
 
+function act6RegimeXray() {
+  const rows = M22_SLICES.map(s => ({ id: s.id, ...diagnoseBottleneckRegime(s) }));
+  return cloudFigure(304, 'Five-regime bottleneck X-Ray across production replay slices before post-training. Guard-starved (19% illegal), feature-aliased (48% identical opposite twins), calibration-drifted (0.18 ECE drift) and tail-uncovered (9 examples) slices block futile weight updates; only capacity-bound slices enable post-training.', `
+  <text x="20" y="30" font-size="19.5" font-weight="700">M22 · 5-regime bottleneck X-Ray</text>
+  <path d="M20 48H400V128H20Z" fill="${RED_BG}" stroke="${RED_INK}"/>
+  <text x="32" y="74" font-size="16" font-weight="700" fill="${RED_INK}">Stop training: ${rows.filter(r => !r.postTrainAllowed).length} non-capacity ceilings</text>
+  <text x="32" y="98" font-size="14" fill="${INK}">1. GUARD_STARVED · 2. FEATURE_ALIASED</text>
+  <text x="32" y="118" font-size="14" fill="${INK}">3. CALIBRATION_DRIFTED · 4. TAIL_UNCOVERED</text>
+  <path d="M20 146H400V220H20Z" fill="${GREEN_BG}" stroke="${GREEN_INK}"/>
+  <text x="32" y="174" font-size="16.5" font-weight="700" fill="${GREEN_INK}">5. CAPACITY_POST_TRAIN (postTrain: true)</text>
+  <text x="32" y="200" font-size="14.5" fill="${INK}">0% illegal · 3% twin clash · 900 clean rows</text>
+  <path d="M20 236H400V288H20Z" fill="${BLUE_BG}" stroke="${BLUE_INK}"/>
+  <text x="32" y="268" font-size="14.5" font-weight="600" fill="${BLUE_INK}">Fix guards and missing columns before training</text>`);
+}
+
+function act6QuarantinedGrpo() {
+  const mined = mineQuarantinedHardNegatives();
+  return cloudFigure(300, `Quarantined hard-negative miner across rollout groups: ${mined.quarantinedIds.length} envNoise socket/reboot timeouts quarantined, ${mined.easySkipped} low-score easy failure skipped, and ${mined.pairs.length} score-inverted deceptive hard-negative pairs emitted (cliff error 14.2% down to 1.8%).`, `
+  <text x="20" y="30" font-size="19.5" font-weight="700">M23 · Quarantined hard-negative GRPO</text>
+  <path d="M20 48H198V134H20Z" fill="${RED_BG}" stroke="${RED_INK}"/>
+  <text x="30" y="76" font-size="15.5" font-weight="700" fill="${RED_INK}">Quarantined noise</text>
+  <text x="30" y="102" font-size="15" fill="${INK}">${mined.quarantinedIds.length} socket/node blips</text>
+  <text x="30" y="122" font-size="13.5" fill="${SOFT}">envNoise === true</text>
+  <path d="M222 48H400V134H222Z" fill="${AMBER_BG}" stroke="${AMBER_INK}"/>
+  <text x="232" y="76" font-size="15.5" font-weight="700" fill="${AMBER_INK}">Easy skipped</text>
+  <text x="232" y="102" font-size="15" fill="${INK}">${mined.easySkipped} solved failure</text>
+  <text x="232" y="122" font-size="13.5" fill="${SOFT}">oldScore &lt; winner</text>
+  <path d="M20 152H400V284H20Z" fill="${GREEN_BG}" stroke="${GREEN_INK}"/>
+  <text x="32" y="182" font-size="17" font-weight="700" fill="${GREEN_INK}">Kept: ${mined.pairs.length} deceptive score inversions</text>
+  <text x="32" y="210" font-size="14.5" fill="${INK}">clean_repair (0.74) beats cliff_trap (0.91)</text>
+  <text x="32" y="238" font-size="14.5" fill="${INK}">Holdout cliff error: 14.2% down to 1.8%</text>
+  <text x="32" y="266" font-size="14" font-weight="600" fill="${GREEN_INK}">0% noise corruption in group advantages</text>`);
+}
+
+function act6ZeroForgetting() {
+  const bad = evaluateZeroForgettingGate({
+    championSlices: { steady: 0.96, rural: 0.93, cliff: 0.78 },
+    challengerSlices: { steady: 0.85, rural: 0.931, cliff: 0.95 },
+    targetSlice: 'cliff',
+  });
+  const good = evaluateZeroForgettingGate({
+    championSlices: { steady: 0.96, rural: 0.93, cliff: 0.78 },
+    challengerSlices: { steady: 0.962, rural: 0.928, cliff: 0.945 },
+    targetSlice: 'cliff',
+  });
+  return cloudFigure(300, `Zero-forgetting golden anchor gate: 0% anchor replay drops steady traffic from 96% to 85% and triggers ${bad.verdict}, while 25% stratified golden anchor replay holds steady at 96.2% and lifts cliff to 94.5% (${good.verdict}).`, `
+  <text x="20" y="30" font-size="19.5" font-weight="700">M24 · Zero-forgetting anchor gate</text>
+  <path d="M20 50H400V152H20Z" fill="${RED_BG}" stroke="${RED_INK}"/>
+  <text x="32" y="78" font-size="16.5" font-weight="700" fill="${RED_INK}">0% anchors -> ${bad.verdict}</text>
+  <text x="32" y="106" font-size="15" fill="${INK}">Steady drops 96.0% -> 85.0% (-11.0%)</text>
+  <text x="32" y="132" font-size="14" fill="${SOFT}">Unweighted mean hides high-volume regression</text>
+  <path d="M20 170H400V284H20Z" fill="${GREEN_BG}" stroke="${GREEN_INK}"/>
+  <text x="32" y="198" font-size="16.5" font-weight="700" fill="${GREEN_INK}">25% anchors -> ${good.verdict}</text>
+  <text x="32" y="226" font-size="15" fill="${INK}">Steady 96.2% (+0.2%) · Rural 92.8% (within 0.5%)</text>
+  <text x="32" y="254" font-size="15" font-weight="600" fill="${GREEN_INK}">Cliff slice climbs 78.0% -> 94.5% (+16.5%)</text>`);
+}
+
+function act6ModalityDropout() {
+  const cold = scoreWithModalityDropout({ snapNow: 92, hist5m: null, histSlope: null });
+  return cloudFigure(300, `Single-snapshot modality dropout inside a ${cold.bundleBytes}-byte (${cold.latencyMs} ms) edge bundle. Zero-imputing null history to 0 collapses cold accuracy to 54.0%, whereas 30% structured group dropout plus explicit hasHistory presence bit routes snapNow=92 to ${cold.action} at 91.8% cold accuracy.`, `
+  <text x="20" y="30" font-size="19.5" font-weight="700">M25 · Cold-snapshot modality dropout</text>
+  <path d="M20 50H400V146H20Z" fill="${RED_BG}" stroke="${RED_INK}"/>
+  <text x="32" y="78" font-size="16.5" font-weight="700" fill="${RED_INK}">Naive null -> 0 imputation: 54.0% cold</text>
+  <text x="32" y="106" font-size="14.5" fill="${INK}">0.35 * 92 + 0.65 * 0 = 32.2 &lt; 60 (HOLD)</text>
+  <text x="32" y="130" font-size="13.5" fill="${SOFT}">Confuses missing telemetry with empty queue</text>
+  <path d="M20 164H400V284H20Z" fill="${GREEN_BG}" stroke="${GREEN_INK}"/>
+  <text x="32" y="192" font-size="16.5" font-weight="700" fill="${GREEN_INK}">30% group dropout + hasHistory: 91.8% cold</text>
+  <text x="32" y="220" font-size="15" fill="${INK}">hasHistory=${String(cold.hasHistory)} -> ${cold.action} (${cold.latencyMs} ms)</text>
+  <text x="32" y="248" font-size="14.5" fill="${INK}">Full-feed accuracy holds at 96.3%</text>
+  <text x="32" y="272" font-size="13.5" font-weight="600" fill="${GREEN_INK}">Primary missing -> ABSTAIN_SAFE_FALLBACK</text>`);
+}
+
 const FIGURES = [
   ['constraint-guard-gate.svg', constraintGuardGate],
   ['counterfactual-repair-loop.svg', counterfactualRepairLoop],
@@ -1063,6 +1142,10 @@ const FIGURES = [
   ['pipeline-information-ceiling.svg', pipelineInformationCeiling],
   ['proof-carrying-four-targets.svg', proofCarryingFourTargets],
   ['evaporate-fisher-canary.svg', evaporateFisherCanary],
+  ['act6-regime-xray.svg', act6RegimeXray],
+  ['act6-quarantined-grpo.svg', act6QuarantinedGrpo],
+  ['act6-zero-forgetting.svg', act6ZeroForgetting],
+  ['act6-modality-dropout.svg', act6ModalityDropout],
 ];
 
 const checkMode = process.argv.includes('--check');
