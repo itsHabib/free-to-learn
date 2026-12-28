@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="fr" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>Suivre les échanges sur le réseau et créer un analyseur de paquets · Free to Learn</title>
+  <link rel="stylesheet" href="course.css">
+  <script src="course.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="#contents" class="brand" dir="ltr" lang="en">Free to Learn</a>
+    <details class="languages" id="languages">
+    <summary aria-label="Langue · Français">
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <bdi>Français</bdi>
+    </summary>
+    <div class="language-list"><a lang="en" dir="ltr" hreflang="en" href="../en/index.html">English</a>
+<a lang="ar" dir="rtl" hreflang="ar" href="../ar/index.html">العربية</a>
+<a lang="es" dir="ltr" hreflang="es" href="../es/index.html">Español</a>
+<a lang="fr" dir="ltr" hreflang="fr" href="../fr/index.html" aria-current="true">Français</a>
+<a lang="hi" dir="ltr" hreflang="hi" href="../hi/index.html">हिन्दी</a>
+<a lang="id" dir="ltr" hreflang="id" href="../id/index.html">Bahasa Indonesia</a>
+<a lang="ja" dir="ltr" hreflang="ja" href="../ja/index.html">日本語</a>
+<a lang="pt-BR" dir="ltr" hreflang="pt-BR" href="../pt-BR/index.html">Português do Brasil</a>
+<a lang="zh-Hans" dir="ltr" hreflang="zh-Hans" href="../zh-Hans/index.html">简体中文</a></div>
+  </details>
+    <nav aria-label="Navigation du cours"><a id="project-link" hidden>Présentation du cours</a><a href="#contents">Sommaire</a><a href="#notes">Carnet d’exercices</a><button id="export" type="button">Exporter l’historique</button></nav>
+  </header>
+  <main>
+    <noscript>Vous pouvez lire les exemples et les questions ici. Activez JavaScript pour exécuter le code et enregistrer vos réponses.</noscript>
+    <p id="storage-status" role="alert"></p>
+    <section id="contents" tabindex="-1">
+      <div class="hero">
+        <div>
+          <p class="eyebrow"><bdi dir="ltr">4</bdi> ateliers courts · JavaScript · Traduction en attente de relecture</p>
+          <h1>Suivre les échanges sur le réseau et créer un analyseur de paquets</h1>
+          <p class="ns-pitch">Au port, un ordinateur demande un fichier à la station qui mesure les marées. D’après l’enregistreur, certains morceaux de la réponse arrivent en double. Pourtant, le programme n’a toujours rien à lire. Quel morceau doit arriver pour qu’il affiche le premier relevé de marée ?</p>
+<p class="ns-pitch">Suivez l’échange dans une capture, un fichier où sont enregistrés les messages du réseau, appelés paquets. Ces quatre premiers ateliers s’appuient sur des captures simulées. Chaque exemple en JavaScript contient une erreur. Prévoyez le résultat, modifiez une donnée et utilisez vos observations pour corriger votre lecteur de paquets, <code dir="ltr">peek</code>.</p>
+          <a class="start" href="#lesson-01">Commencer la leçon 01 →</a>
+        </div>
+        <aside>
+          <h2>Dans ce projet</h2>
+          <ul><li>Un lecteur de fichiers qui distingue les octets conservés par l’enregistreur de ceux envoyés par la station.</li>
+<li>Un lecteur de paquets qui repère le début de chaque couche et vérifie les nombres qui accompagnent les données.</li>
+<li>Dans la suite du projet, un relevé des octets manquants, reçus en double ou utilisables dans chaque sens de l’échange.</li>
+<li>Enfin, un filtre pour sélectionner les paquets voulus et un décodeur pour repérer le début et la fin de chaque relevé de marée.</li></ul>
+          <p class="hint">Si vous savez lire des fonctions et des tableaux en JavaScript, commencez ici. Ces ateliers se suffisent à eux-mêmes. Le dossier <code dir="ltr">lessons</code> du projet complet en anglais contient des explications plus détaillées.</p>
+        </aside>
+      </div>
+      <h2>Sommaire</h2>
+      <details class="map">
+        <summary>Dans quel ordre aborder les leçons ?</summary>
+        <p>Suivez les lignes du plus petit numéro au plus grand. Ce parcours est une suggestion. Vous pouvez ouvrir la leçon de votre choix.</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
+<title>Dans quel ordre aborder les leçons ?</title><desc>01 Octets conservés Début du cours. 02 Remplissage S’appuie sur 01. 03 Couches du paquet S’appuie sur 01. 04 Paires d’octets S’appuie sur 03.</desc>
+<rect width="440" height="152" fill="#FAF8F4"/>
+<path d="M55 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M55 121 c0 -50 220 -50 220 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M275 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="55" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="55" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="165" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="165" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="275" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="275" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="385" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="385" text-anchor="middle" fill="#ffffff">04</text>
+</svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 166" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
+<title>Dans quel ordre aborder les leçons ?</title><desc>01 Octets conservés Début du cours. 02 Remplissage S’appuie sur 01. 03 Couches du paquet S’appuie sur 01. 04 Paires d’octets S’appuie sur 03.</desc>
+<rect width="320" height="166" fill="#FAF8F4"/>
+<path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 23 c-50 0 -50 80 0 80" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="81" cy="23" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="28" x="112" fill="#173135" direction="ltr" text-anchor="start">Octets conservés</text>
+<circle cx="81" cy="63" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="81" text-anchor="middle" fill="#ffffff">02</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="68" x="112" fill="#173135" direction="ltr" text-anchor="start">Remplissage</text>
+<circle cx="81" cy="103" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="81" text-anchor="middle" fill="#ffffff">03</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="108" x="112" fill="#173135" direction="ltr" text-anchor="start">Couches du paquet</text>
+<circle cx="81" cy="143" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="148" x="112" fill="#173135" direction="ltr" text-anchor="start">Paires d’octets</text>
+</svg>
+      </details>
+      <ol class="ns-toc-list"><li><a href="#lesson-01">
+    <span class="number" dir="ltr">01</span>
+    <span><strong>Où commence l’enregistrement suivant ?</strong><span class="summary">Repérez où finit l’enregistrement d’un paquet et où commence le suivant.</span></span>
+    <span class="badge" id="done-01"></span>
+  </a></li>
+<li><a href="#lesson-02">
+    <span class="number" dir="ltr">02</span>
+    <span><strong>Retrouver l’option qui suit un nom</strong><span class="summary">Retrouvez le réglage de l’horloge, quelle que soit la longueur du nom de l’enregistreur.</span></span>
+    <span class="badge" id="done-02"></span>
+  </a></li>
+<li><a href="#lesson-03">
+    <span class="number" dir="ltr">03</span>
+    <span><strong>Le numéro de port a changé de place</strong><span class="summary">Suivez les longueurs indiquées dans le paquet pour trouver l’en-tête suivant.</span></span>
+    <span class="badge" id="done-03"></span>
+  </a></li>
+<li><a href="#lesson-04">
+    <span class="number" dir="ltr">04</span>
+    <span><strong>Pourquoi la somme diminue quand la valeur d’un octet augmente</strong><span class="summary">Pour vérifier la somme de contrôle, déterminez le poids du dernier octet quand il reste seul.</span></span>
+    <span class="badge" id="done-04"></span>
+  </a></li></ol>
+    </section>
+    <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Leçon <bdi dir="ltr">01</bdi> sur <bdi dir="ltr">4</bdi></p>
+    <h2 id="h-01">Où commence l’enregistrement suivant ?</h2>
+    <p class="lead">Au port, un appareil enregistre deux paquets, les messages qui transportent une demande de relevé de marée et sa réponse. Il ne conserve que le début de la demande. En cherchant l’enregistrement suivant dans le fichier, votre programme dépasse l’endroit où figure l’heure de la réponse.</p>
+    <p>Repérez le début de l’enregistrement suivant pour lire l’heure de la réponse.</p>
+    <details class="questions"><summary>Questions à garder en tête</summary>
+      <ol><li>Quelle longueur indique la quantité de données présente dans le fichier ?</li><li>Comment trouver le premier octet de l’enregistrement suivant ?</li><li>Quand un enregistrement trop court indique-t-il que le fichier a été tronqué ?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="01" aria-labelledby="predict-01">
+    <div>
+      <h3 id="predict-01">Prévoyez le résultat</h3>
+      <p class="ns-worked-walkthrough">Dans ce fichier, chaque paquet a son enregistrement. Chaque octet contient un nombre de <bdi dir="ltr">0</bdi> à <bdi dir="ltr">255</bdi>. Numérotez les octets à partir de <bdi dir="ltr">0</bdi>. Au début de chaque enregistrement se trouve un en-tête de <bdi dir="ltr">16</bdi> octets. Les huit premiers donnent l’heure. Les autres indiquent combien d’octets ont été conservés et combien ont été envoyés. Si l’en-tête commence à l’octet <bdi dir="ltr">24</bdi>, les données du paquet commencent à l’octet <bdi dir="ltr">40</bdi>. Une copie de <bdi dir="ltr">10</bdi> octets occuperait les octets <bdi dir="ltr">40</bdi> à <bdi dir="ltr">49</bdi> inclus. Ici, l’enregistreur a gardé une partie d’une demande de <bdi dir="ltr">114</bdi> octets.</p>
+      <div class="listing">
+  <p class="eyebrow">Code initial · Corps de la fonction JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial · Corps de la fonction JavaScript"><code id="starter-01">const saved = 44;
+const start = 40;
+return start + (114 - saved);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Aide utilisée pour cette leçon
+        <select id="help-01"><option>Aucune</option><option>Des notes ou un exemple résolu</option><option>Une autre personne ou une IA</option></select>
+      </label>
+      <form id="form-pred-01" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-01">Quel numéro d’octet le code initial renvoie-t-il pour le début de l’enregistrement suivant ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-01" value="0" required>
+    <span class="option"><bdi dir="ltr">154</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="1" required>
+    <span class="option"><bdi dir="ltr">110</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="2" required>
+    <span class="option"><bdi dir="ltr">84</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-01">Enregistrer ma prévision et lancer le code</button>
+  <p class="receipt" id="receipt-pred-01"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-01" hidden></p></div>
+</form>
+      <p class="hint">Votre premier choix reste dans ce navigateur. Vous pourrez le modifier après l’exécution.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-01" data-beat="2" data-live-flip="01" hidden>
+    <h3>Modifiez une donnée</h3>
+    <p id="explanation-01"></p>
+    <div class="flip-controls" role="group" aria-label="Octets conservés de la demande">
+      <strong>Octets conservés de la demande</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="0" aria-pressed="false">44</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="1" aria-pressed="false">57</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="2" aria-pressed="false">114</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Code initial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial"><code id="before-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Code corrigé</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code corrigé"><code id="after-01"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Enregistrement suivant</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-01" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>Enregistrement suivant</title>
+          <desc>Exécutez les deux versions avec la même donnée pour comparer les résultats.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-01" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Essayez votre propre correction</summary>
+      <label for="editor-01">Modifiez le corps de la fonction de départ. Renvoyez une chaîne courte, un entier ou un booléen. Limitez le code à six lignes de <bdi dir="ltr">72</bdi> caractères chacune.</label>
+      <p class="hint">N’exécutez que du code auquel vous faites confiance. Votre version reste dans ce navigateur et figure dans l’historique exporté.</p>
+      <textarea id="editor-01" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-01" type="button">Enregistrer et exécuter ma version</button>
+      <div role="status"><p class="worker-output" id="worker-out-01" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-01" data-beat="3" hidden>
+    <h3>Appliquez la règle</h3>
+    <p>Vérifiez chaque réponse pour obtenir une explication. Après la dernière vérification, retrouvez la règle dans votre carnet d’exercices.</p>
+    <div class="check">
+  <p class="eyebrow">Exercice 1</p>
+  <form id="form-q-01-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-0">Un en-tête indique <bdi dir="ltr">70</bdi> octets envoyés et <bdi dir="ltr">52</bdi> conservés. Combien d’octets du paquet le lecteur doit-il lire dans cet enregistrement ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-0" value="0" required>
+    <span class="option"><bdi dir="ltr">18</bdi> octets</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="1" required>
+    <span class="option"><bdi dir="ltr">52</bdi> octets</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="2" required>
+    <span class="option"><bdi dir="ltr">70</bdi> octets</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-0">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-01-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 2</p>
+  <form id="form-q-01-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-1">Un en-tête de <bdi dir="ltr">16</bdi> octets commence à l’octet <bdi dir="ltr">100</bdi>. Il indique <bdi dir="ltr">50</bdi> octets envoyés et <bdi dir="ltr">30</bdi> conservés. Où commence l’en-tête suivant ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-1" value="0" required>
+    <span class="option">Octet <bdi dir="ltr">130</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="1" required>
+    <span class="option">Octet <bdi dir="ltr">166</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="2" required>
+    <span class="option">Octet <bdi dir="ltr">146</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-1">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-01-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 3</p>
+  <form id="form-q-01-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-2">Le dernier en-tête indique <bdi dir="ltr">90</bdi> octets envoyés et <bdi dir="ltr">60</bdi> conservés. Il ne reste que <bdi dir="ltr">56</bdi> octets avant la fin du fichier. Que doit signaler le lecteur ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-2" value="0" required>
+    <span class="option">Il manque quatre octets dans l’enregistrement.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="1" required>
+    <span class="option">L’enregistreur a choisi de conserver <bdi dir="ltr">56</bdi> octets.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="2" required>
+    <span class="option">Il manque <bdi dir="ltr">34</bdi> octets dans le fichier.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-2">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-01-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Essayez un nouveau cas</p>
+  <form id="form-q-01-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-3">Une photothèque stocke des aperçus. Chaque entrée indique la taille de l’original et celle de l’aperçu. Dans le fichier de test, les aperçus font toujours la moitié de la taille de l’original. Quelle nouvelle entrée révélerait qu’un lecteur avance du nombre d’octets omis ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-3" value="0" required>
+    <span class="option">Une photo de <bdi dir="ltr">80</bdi> octets avec un aperçu de <bdi dir="ltr">40</bdi> octets</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="1" required>
+    <span class="option">Une photo de <bdi dir="ltr">200</bdi> octets avec un aperçu de <bdi dir="ltr">100</bdi> octets</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="2" required>
+    <span class="option">Une photo de <bdi dir="ltr">80</bdi> octets avec un aperçu de <bdi dir="ltr">30</bdi> octets</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-3">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-01-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Si vous avez le projet complet en anglais, vous pouvez aussi lire <code dir="ltr">lessons/01.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Toutes les leçons</a>
+    <a href="#lesson-02">Suite · Retrouver l’option qui suit un nom →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Leçon <bdi dir="ltr">02</bdi> sur <bdi dir="ltr">4</bdi> · S’appuie sur <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-02">Retrouver l’option qui suit un nom</h2>
+    <p class="lead">Deux enregistreurs équipés d’horloges différentes notent l’heure des messages sur le réseau du port. Votre lecteur passe à côté du réglage de l’horloge placé après le nom d’un enregistreur. Une réponse rapide semble alors avoir pris beaucoup de temps.</p>
+    <p>Passez le nom de l’enregistreur pour trouver le réglage qui donne la durée d’un battement de son horloge.</p>
+    <details class="questions"><summary>Questions à garder en tête</summary>
+      <ol><li>Quels octets font partie du nom lui-même ?</li><li>Où un autre réglage peut-il commencer ?</li><li>Comment tester à la fois les rangées incomplètes et les rangées pleines ?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="02" aria-labelledby="predict-02">
+    <div>
+      <h3 id="predict-02">Prévoyez le résultat</h3>
+      <p class="ns-worked-walkthrough">Le format de capture pcapng regroupe les réglages dans un bloc. Imaginez les octets en rangées de quatre. Chaque réglage, appelé option, commence par une étiquette de quatre octets. Deux identifient l’option et deux indiquent la longueur de sa valeur. La valeur suit. Des octets vides, dits de remplissage, peuvent compléter la rangée. Ici, chaque lettre prend un octet. Un nom de six lettres occupe une rangée et deux cases de la suivante. Dans l’exemple ci-dessous, l’octet <bdi dir="ltr">20</bdi> ouvre une rangée et contient la première lettre du nom de l’enregistreur. Le signe de pourcentage donne le reste d’une division.</p>
+      <div class="listing">
+  <p class="eyebrow">Code initial · Corps de la fonction JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial · Corps de la fonction JavaScript"><code id="starter-02">const size = 5;
+const start = 20;
+const padding = size % 4;
+return start + size + padding;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Aide utilisée pour cette leçon
+        <select id="help-02"><option>Aucune</option><option>Des notes ou un exemple résolu</option><option>Une autre personne ou une IA</option></select>
+      </label>
+      <form id="form-pred-02" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-02">À quel octet le code initial cherche-t-il l’étiquette de l’option suivante ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-02" value="0" required>
+    <span class="option"><bdi dir="ltr">28</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="1" required>
+    <span class="option"><bdi dir="ltr">25</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="2" required>
+    <span class="option"><bdi dir="ltr">26</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-02">Enregistrer ma prévision et lancer le code</button>
+  <p class="receipt" id="receipt-pred-02"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-02" hidden></p></div>
+</form>
+      <p class="hint">Votre premier choix reste dans ce navigateur. Vous pourrez le modifier après l’exécution.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-02" data-beat="2" data-live-flip="02" hidden>
+    <h3>Modifiez une donnée</h3>
+    <p id="explanation-02"></p>
+    <div class="flip-controls" role="group" aria-label="Longueur du nom en octets">
+      <strong>Longueur du nom en octets</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="0" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="1" aria-pressed="false">4</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="2" aria-pressed="false">5</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="3" aria-pressed="false">9</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Code initial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial"><code id="before-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Code corrigé</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code corrigé"><code id="after-02"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Début de l’option suivante</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-02" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>Début de l’option suivante</title>
+          <desc>Exécutez les deux versions avec la même donnée pour comparer les résultats.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-02" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Essayez votre propre correction</summary>
+      <label for="editor-02">Modifiez le corps de la fonction de départ. Renvoyez une chaîne courte, un entier ou un booléen. Limitez le code à six lignes de <bdi dir="ltr">72</bdi> caractères chacune.</label>
+      <p class="hint">N’exécutez que du code auquel vous faites confiance. Votre version reste dans ce navigateur et figure dans l’historique exporté.</p>
+      <textarea id="editor-02" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-02" type="button">Enregistrer et exécuter ma version</button>
+      <div role="status"><p class="worker-output" id="worker-out-02" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-02" data-beat="3" hidden>
+    <h3>Appliquez la règle</h3>
+    <p>Vérifiez chaque réponse pour obtenir une explication. Après la dernière vérification, retrouvez la règle dans votre carnet d’exercices.</p>
+    <div class="check">
+  <p class="eyebrow">Exercice 1</p>
+  <form id="form-q-02-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-0">La valeur d’une option commence à l’octet <bdi dir="ltr">12</bdi>. C’est un nom de sept octets. Quels octets le lecteur doit-il copier ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-0" value="0" required>
+    <span class="option">Octets <bdi dir="ltr">12</bdi> à <bdi dir="ltr">19</bdi> inclus</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="1" required>
+    <span class="option">Octets <bdi dir="ltr">16</bdi> à <bdi dir="ltr">22</bdi> inclus</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="2" required>
+    <span class="option">Octets <bdi dir="ltr">12</bdi> à <bdi dir="ltr">18</bdi> inclus</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-0">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-02-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 2</p>
+  <form id="form-q-02-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-1">Une étiquette de quatre octets commence à l’octet <bdi dir="ltr">32</bdi>. Elle annonce une valeur d’un octet. Où doit commencer l’étiquette suivante ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-1" value="0" required>
+    <span class="option">Octet <bdi dir="ltr">40</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="1" required>
+    <span class="option">Octet <bdi dir="ltr">37</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="2" required>
+    <span class="option">Octet <bdi dir="ltr">36</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-1">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-02-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 3</p>
+  <form id="form-q-02-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-2">Le test n’utilise que des noms de deux octets. Le code initial et le code corrigé le réussissent tous deux. Quelles longueurs permettent de tester une rangée pleine et une rangée où le nombre de cases occupées diffère du nombre de cases vides ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-2" value="0" required>
+    <span class="option">Deux et six octets</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="1" required>
+    <span class="option">Quatre et sept octets</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="2" required>
+    <span class="option">Quatre et huit octets</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-2">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-02-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Essayez un nouveau cas</p>
+  <form id="form-q-02-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-3">Une imprimante dispose des étiquettes sur des bandes de huit cases. Une commande occupe <bdi dir="ltr">17</bdi> cases à partir de la case <bdi dir="ltr">0</bdi>. Le rapport place la commande suivante à la case <bdi dir="ltr">17</bdi>, alors que chaque commande doit commencer en début de bande. Combien de cases vides le rapport a-t-il oubliées ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-3" value="0" required>
+    <span class="option">Sept cases</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="1" required>
+    <span class="option">Une case</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="2" required>
+    <span class="option">Huit cases</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-3">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-02-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Si vous avez le projet complet en anglais, vous pouvez aussi lire <code dir="ltr">lessons/02.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Toutes les leçons</a>
+    <a href="#lesson-03">Suite · Le numéro de port a changé de place →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Leçon <bdi dir="ltr">03</bdi> sur <bdi dir="ltr">4</bdi> · S’appuie sur <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-03">Le numéro de port a changé de place</h2>
+    <p class="lead">Une demande de relevé de marée circule dans un message réseau appelé paquet. Dans cette simulation, un numéro de port aide à identifier le programme qui envoie la demande. Des réglages supplémentaires dans l’en-tête d’adresse ont décalé le numéro de port. Votre lecteur attribue donc la demande au mauvais programme.</p>
+    <p>Retrouvez le numéro de port du programme même quand l’en-tête d’adresse s’allonge.</p>
+    <details class="questions"><summary>Questions à garder en tête</summary>
+      <ol><li>Dans quelle unité la longueur de l’en-tête est-elle exprimée ?</li><li>À quel octet commence l’en-tête suivant ?</li><li>Que doit faire le lecteur si la copie s’arrête trop tôt ?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="03" aria-labelledby="predict-03">
+    <div>
+      <h3 id="predict-03">Prévoyez le résultat</h3>
+      <p class="ns-worked-walkthrough">Un en-tête est un groupe d’octets qui indique comment lire la suite. Dans ce paquet, le premier en-tête occupe les octets <bdi dir="ltr">0</bdi> à <bdi dir="ltr">13</bdi>. L’en-tête d’adresse Internet commence à l’octet <bdi dir="ltr">14</bdi> et donne sa taille en mots. Un mot occupe quatre octets. Un en-tête de six mots prend donc <bdi dir="ltr">24</bdi> octets. Dans ce même paquet, un autre en-tête suit immédiatement celui de l’adresse. Ses deux premiers octets indiquent le port de l’expéditeur. Au début du code, le nombre de mots est déjà connu.</p>
+      <div class="listing">
+  <p class="eyebrow">Code initial · Corps de la fonction JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial · Corps de la fonction JavaScript"><code id="starter-03">const words = 8;
+const start = 14;
+return start + words;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Aide utilisée pour cette leçon
+        <select id="help-03"><option>Aucune</option><option>Des notes ou un exemple résolu</option><option>Une autre personne ou une IA</option></select>
+      </label>
+      <form id="form-pred-03" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-03">Quelle position le code initial renvoie-t-il pour le premier octet après l’en-tête d’adresse ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-03" value="0" required>
+    <span class="option"><bdi dir="ltr">22</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="1" required>
+    <span class="option"><bdi dir="ltr">46</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="2" required>
+    <span class="option"><bdi dir="ltr">34</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-03">Enregistrer ma prévision et lancer le code</button>
+  <p class="receipt" id="receipt-pred-03"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-03" hidden></p></div>
+</form>
+      <p class="hint">Votre premier choix reste dans ce navigateur. Vous pourrez le modifier après l’exécution.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-03" data-beat="2" data-live-flip="03" hidden>
+    <h3>Modifiez une donnée</h3>
+    <p id="explanation-03"></p>
+    <div class="flip-controls" role="group" aria-label="Longueur de l’en-tête d’adresse en mots">
+      <strong>Longueur de l’en-tête d’adresse en mots</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="0" aria-pressed="false">5</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="1" aria-pressed="false">6</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="2" aria-pressed="false">8</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Code initial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial"><code id="before-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Code corrigé</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code corrigé"><code id="after-03"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Premier octet après l’en-tête</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-03" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>Premier octet après l’en-tête</title>
+          <desc>Exécutez les deux versions avec la même donnée pour comparer les résultats.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-03" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Essayez votre propre correction</summary>
+      <label for="editor-03">Modifiez le corps de la fonction de départ. Renvoyez une chaîne courte, un entier ou un booléen. Limitez le code à six lignes de <bdi dir="ltr">72</bdi> caractères chacune.</label>
+      <p class="hint">N’exécutez que du code auquel vous faites confiance. Votre version reste dans ce navigateur et figure dans l’historique exporté.</p>
+      <textarea id="editor-03" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-03" type="button">Enregistrer et exécuter ma version</button>
+      <div role="status"><p class="worker-output" id="worker-out-03" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-03" data-beat="3" hidden>
+    <h3>Appliquez la règle</h3>
+    <p>Vérifiez chaque réponse pour obtenir une explication. Après la dernière vérification, retrouvez la règle dans votre carnet d’exercices.</p>
+    <div class="check">
+  <p class="eyebrow">Exercice 1</p>
+  <form id="form-q-03-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-0">Le champ de longueur indique sept mots de quatre octets chacun. Combien d’octets le lecteur doit-il réserver à l’en-tête d’adresse ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-0" value="0" required>
+    <span class="option"><bdi dir="ltr">28</bdi> octets</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="1" required>
+    <span class="option">Sept octets</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="2" required>
+    <span class="option"><bdi dir="ltr">20</bdi> octets</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-0">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-03-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 2</p>
+  <form id="form-q-03-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-1">Dans un paquet, une étiquette supplémentaire de quatre octets précède l’en-tête d’adresse. Celui-ci commence maintenant à l’octet <bdi dir="ltr">18</bdi> et compte cinq mots. Où commence l’en-tête suivant ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-1" value="0" required>
+    <span class="option">Octet <bdi dir="ltr">34</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="1" required>
+    <span class="option">Octet <bdi dir="ltr">23</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="2" required>
+    <span class="option">Octet <bdi dir="ltr">38</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-1">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-03-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 3</p>
+  <form id="form-q-03-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-2">La copie va de l’octet <bdi dir="ltr">0</bdi> à l’octet <bdi dir="ltr">39</bdi> inclus. Un en-tête de huit mots commence à l’octet <bdi dir="ltr">14</bdi>. Que peut faire le lecteur sans risquer de se tromper ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-2" value="0" required>
+    <span class="option">Lire le port à l’octet <bdi dir="ltr">34</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="1" required>
+    <span class="option">Signaler qu’il manque six octets à l’en-tête et s’arrêter.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="2" required>
+    <span class="option">Prendre les deux derniers octets pour le numéro de port.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-2">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-03-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Essayez un nouveau cas</p>
+  <form id="form-q-03-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-3">Une fiche de catalogue commence à l’octet <bdi dir="ltr">60</bdi>. Ses huit premiers octets décrivent une liste dont chaque élément occupe six octets. La longueur indiquée est de trois, le nombre d’éléments de la liste. Une note suit la liste sans remplissage. À quel octet commence la note ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-3" value="0" required>
+    <span class="option">Octet <bdi dir="ltr">78</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="1" required>
+    <span class="option">Octet <bdi dir="ltr">71</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="2" required>
+    <span class="option">Octet <bdi dir="ltr">86</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-3">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-03-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Si vous avez le projet complet en anglais, vous pouvez aussi lire <code dir="ltr">lessons/03.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Toutes les leçons</a>
+    <a href="#lesson-04">Suite · Pourquoi la somme diminue quand la valeur d’un octet augmente →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Leçon <bdi dir="ltr">04</bdi> sur <bdi dir="ltr">4</bdi> · S’appuie sur <a href="#lesson-03" dir="ltr">03</a></p>
+    <h2 id="h-04">Pourquoi la somme diminue quand la valeur d’un octet augmente</h2>
+    <p class="lead">Une station envoie chaque relevé de marée dans un message réseau appelé paquet. Pour détecter les données endommagées, votre lecteur calcule un nombre à partir des octets du paquet, la somme de contrôle. Quand le nombre d’octets est impair, il signale parfois une erreur alors que le relevé est intact.</p>
+    <p>Pour trouver l’erreur, comparez votre somme pour trois octets à celle de la station à la même étape du calcul. Les deux lecteurs travaillent sur les mêmes octets.</p>
+    <details class="questions"><summary>Questions à garder en tête</summary>
+      <ol><li>Quel est le poids du premier octet d’une paire dans la somme ?</li><li>Quand le dernier octet reste seul, quel côté de la paire reste vide ?</li><li>Quel total est trop grand pour tenir sur deux octets ?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="04" aria-labelledby="predict-04">
+    <div>
+      <h3 id="predict-04">Prévoyez le résultat</h3>
+      <p class="ns-worked-walkthrough">Chaque octet contient un nombre de <bdi dir="ltr">0</bdi> à <bdi dir="ltr">255</bdi>. La somme de contrôle Internet se calcule par paires d’octets. Le premier compte les groupes de <bdi dir="ltr">256</bdi> et le second les unités restantes. Ici, la première paire, <bdi dir="ltr">1</bdi> puis <bdi dir="ltr">2</bdi>, vaut <bdi dir="ltr">258</bdi>. La valeur maximale d’une paire est <bdi dir="ltr">65535</bdi>. Dès que la somme atteint ou dépasse <bdi dir="ltr">65536</bdi>, retranchez <bdi dir="ltr">65536</bdi> et rajoutez une unité. C’est le report de la retenue. Par exemple, <bdi dir="ltr">65536</bdi> devient <bdi dir="ltr">1</bdi>. Le troisième octet reste seul. Suivez la façon dont le code initial le compte.</p>
+      <div class="listing">
+  <p class="eyebrow">Code initial · Corps de la fonction JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial · Corps de la fonction JavaScript"><code id="starter-04">const last = 255;
+const pair = 258;
+const total = pair + last;
+if (total &lt; 65536) return total;
+return total - 65536 + 1;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Aide utilisée pour cette leçon
+        <select id="help-04"><option>Aucune</option><option>Des notes ou un exemple résolu</option><option>Une autre personne ou une IA</option></select>
+      </label>
+      <form id="form-pred-04" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-04">Que renvoie le code initial pour les trois octets <bdi dir="ltr">1</bdi>, <bdi dir="ltr">2</bdi> et <bdi dir="ltr">255</bdi> ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-04" value="0" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="1" required>
+    <span class="option"><bdi dir="ltr">258</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="2" required>
+    <span class="option"><bdi dir="ltr">513</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-04">Enregistrer ma prévision et lancer le code</button>
+  <p class="receipt" id="receipt-pred-04"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-04" hidden></p></div>
+</form>
+      <p class="hint">Votre premier choix reste dans ce navigateur. Vous pourrez le modifier après l’exécution.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-04" data-beat="2" data-live-flip="04" hidden>
+    <h3>Modifiez une donnée</h3>
+    <p id="explanation-04"></p>
+    <div class="flip-controls" role="group" aria-label="Valeur de l’octet isolé">
+      <strong>Valeur de l’octet isolé</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="2" aria-pressed="false">254</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="3" aria-pressed="false">255</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Code initial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial"><code id="before-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Code corrigé</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code corrigé"><code id="after-04"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Somme après report de la retenue</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-04" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>Somme après report de la retenue</title>
+          <desc>Exécutez les deux versions avec la même donnée pour comparer les résultats.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-04" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Essayez votre propre correction</summary>
+      <label for="editor-04">Modifiez le corps de la fonction de départ. Renvoyez une chaîne courte, un entier ou un booléen. Limitez le code à six lignes de <bdi dir="ltr">72</bdi> caractères chacune.</label>
+      <p class="hint">N’exécutez que du code auquel vous faites confiance. Votre version reste dans ce navigateur et figure dans l’historique exporté.</p>
+      <textarea id="editor-04" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-04" type="button">Enregistrer et exécuter ma version</button>
+      <div role="status"><p class="worker-output" id="worker-out-04" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-04" data-beat="3" hidden>
+    <h3>Appliquez la règle</h3>
+    <p>Vérifiez chaque réponse pour obtenir une explication. Après la dernière vérification, retrouvez la règle dans votre carnet d’exercices.</p>
+    <div class="check">
+  <p class="eyebrow">Exercice 1</p>
+  <form id="form-q-04-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-0">Une paire complète contient <bdi dir="ltr">2</bdi> suivi de <bdi dir="ltr">3</bdi>. Quelle valeur apporte-t-elle à la somme ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-0" value="0" required>
+    <span class="option"><bdi dir="ltr">770</bdi> unités</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="1" required>
+    <span class="option"><bdi dir="ltr">515</bdi> unités</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="2" required>
+    <span class="option">Cinq unités</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-0">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-04-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 2</p>
+  <form id="form-q-04-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-1">Un message enregistré se termine par un octet isolé de valeur <bdi dir="ltr">4</bdi>. Comment l’inclure dans la somme ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-1" value="0" required>
+    <span class="option">La paire <bdi dir="ltr">4</bdi> puis <bdi dir="ltr">0</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="1" required>
+    <span class="option">La paire <bdi dir="ltr">0</bdi> puis <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="2" required>
+    <span class="option">Aucune paire de plus</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-1">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-04-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 3</p>
+  <form id="form-q-04-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-2">Deux lecteurs placent les octets dans le même ordre. L’un oublie de reporter la retenue. Quel total avant report révèle cette erreur ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-2" value="0" required>
+    <span class="option">Un total de <bdi dir="ltr">258</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="1" required>
+    <span class="option">Un total de <bdi dir="ltr">65535</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="2" required>
+    <span class="option">Un total de <bdi dir="ltr">65537</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-2">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-04-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Essayez un nouveau cas</p>
+  <form id="form-q-04-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-3">Un fichier arrive en deux morceaux. Le premier contient les octets <bdi dir="ltr">1</bdi>, <bdi dir="ltr">2</bdi> et <bdi dir="ltr">3</bdi>. Le second commence par <bdi dir="ltr">4</bdi>. Vous devez calculer une seule somme sur tout le fichier. Quelle paire vient après la paire <bdi dir="ltr">1</bdi> puis <bdi dir="ltr">2</bdi> ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-3" value="0" required>
+    <span class="option">La paire <bdi dir="ltr">3</bdi> puis <bdi dir="ltr">0</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="1" required>
+    <span class="option">La paire <bdi dir="ltr">3</bdi> puis <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="2" required>
+    <span class="option">La paire <bdi dir="ltr">0</bdi> puis <bdi dir="ltr">4</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-3">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-04-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Si vous avez le projet complet en anglais, vous pouvez aussi lire <code dir="ltr">lessons/04.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Toutes les leçons</a>
+    <a href="#notes">Ouvrir mon carnet d’exercices →</a>
+  </footer>
+</article>
+    <section id="notes" tabindex="-1">
+      <h2>Carnet d’exercices</h2>
+      <p id="course-progress" role="status">Leçons travaillées · 0 sur 4</p>
+      <p>Votre carnet garde la trace de vos essais. L’export conserve vos premiers choix, vos corrections, l’aide déclarée et les exécutions. Effacer les données du navigateur supprime la copie locale. Le fichier exporté ne peut pas être réimporté.</p>
+      <ol class="notes"><li><a href="#lesson-01">01 · Où commence l’enregistrement suivant ?</a>
+    <p id="runcard-01">Répondez à tous les exercices de cette leçon pour garder la règle ici.</p></li>
+<li><a href="#lesson-02">02 · Retrouver l’option qui suit un nom</a>
+    <p id="runcard-02">Répondez à tous les exercices de cette leçon pour garder la règle ici.</p></li>
+<li><a href="#lesson-03">03 · Le numéro de port a changé de place</a>
+    <p id="runcard-03">Répondez à tous les exercices de cette leçon pour garder la règle ici.</p></li>
+<li><a href="#lesson-04">04 · Pourquoi la somme diminue quand la valeur d’un octet augmente</a>
+    <p id="runcard-04">Répondez à tous les exercices de cette leçon pour garder la règle ici.</p></li></ol>
+      <a href="#contents">Retour au sommaire</a>
+    </section>
+  </main>
+</body>
+</html>

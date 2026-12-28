@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="id" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>Buat program untuk menganalisis paket jaringan · Free to Learn</title>
+  <link rel="stylesheet" href="course.css">
+  <script src="course.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="#contents" class="brand" dir="ltr" lang="en">Free to Learn</a>
+    <details class="languages" id="languages">
+    <summary aria-label="Bahasa · Bahasa Indonesia">
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <bdi>Bahasa Indonesia</bdi>
+    </summary>
+    <div class="language-list"><a lang="en" dir="ltr" hreflang="en" href="../en/index.html">English</a>
+<a lang="ar" dir="rtl" hreflang="ar" href="../ar/index.html">العربية</a>
+<a lang="es" dir="ltr" hreflang="es" href="../es/index.html">Español</a>
+<a lang="fr" dir="ltr" hreflang="fr" href="../fr/index.html">Français</a>
+<a lang="hi" dir="ltr" hreflang="hi" href="../hi/index.html">हिन्दी</a>
+<a lang="id" dir="ltr" hreflang="id" href="../id/index.html" aria-current="true">Bahasa Indonesia</a>
+<a lang="ja" dir="ltr" hreflang="ja" href="../ja/index.html">日本語</a>
+<a lang="pt-BR" dir="ltr" hreflang="pt-BR" href="../pt-BR/index.html">Português do Brasil</a>
+<a lang="zh-Hans" dir="ltr" hreflang="zh-Hans" href="../zh-Hans/index.html">简体中文</a></div>
+  </details>
+    <nav aria-label="Buku"><a id="project-link" hidden>Gambaran umum kursus</a><a href="#contents">Daftar isi</a><a href="#notes">Catatan latihan</a><button id="export" type="button">Ekspor riwayat</button></nav>
+  </header>
+  <main>
+    <noscript>Kamu bisa membaca contoh dan pertanyaannya di sini. Aktifkan JavaScript untuk menjalankan kode dan menyimpan pilihanmu.</noscript>
+    <p id="storage-status" role="alert"></p>
+    <section id="contents" tabindex="-1">
+      <div class="hero">
+        <div>
+          <p class="eyebrow"><bdi dir="ltr">4</bdi> latihan singkat · JavaScript · Terjemahan ini belum ditinjau</p>
+          <h1>Buat program untuk menganalisis paket jaringan</h1>
+          <p class="ns-pitch">Komputer di pelabuhan meminta berkas dari stasiun pasang surut. Rekaman jaringan menunjukkan bahwa beberapa bagian balasan tiba dua kali, tetapi program belum bisa menampilkan tinggi muka air. Bagian mana yang harus tiba agar hasil pengukuran pertama bisa dibaca?</p>
+<p class="ns-pitch">Ikuti pertukaran pesan itu lewat berkas rekaman. Pesan yang lewat di jaringan disebut paket. Dalam empat latihan pertama ini, setiap contoh kode JavaScript mengandung satu kesalahan. Mulailah dengan mencari tahu mengapa waktu balasan hilang. Perkirakan hasil program, ubah satu masukan, lalu gunakan hasil percobaan untuk memperbaiki program pembaca paketmu, <code dir="ltr">peek</code>. Semua rekaman berasal dari simulasi.</p>
+          <a class="start" href="#lesson-01">Mulai pelajaran 01 →</a>
+        </div>
+        <aside>
+          <h2>Dalam proyek ini</h2>
+          <ul><li>Program pembaca berkas yang membedakan jumlah byte yang disimpan alat perekam dari jumlah byte yang dikirim stasiun.</li>
+<li>Program pembaca paket yang mencari awal tiap lapisan dan memeriksa angka yang tersimpan bersama data.</li>
+<li>Catatan tentang byte yang hilang, yang berulang, dan yang sudah bisa dibaca untuk tiap arah komunikasi.</li>
+<li>Penyaring untuk memilih paket yang sesuai dan pengurai untuk menemukan awal serta akhir setiap laporan pasang surut.</li></ul>
+          <p class="hint">Jika kamu sudah bisa membaca fungsi dan larik dalam JavaScript, mulailah di sini. Kamu bisa menyelesaikan latihan ini tanpa berkas tambahan. Proyek lengkap berbahasa Inggris memuat penjelasan lebih rinci di folder <code dir="ltr">lessons</code>.</p>
+        </aside>
+      </div>
+      <h2>Daftar isi</h2>
+      <details class="map">
+        <summary>Apa hubungan antarpelajaran?</summary>
+        <p>Ikuti garis dari nomor pelajaran yang lebih kecil ke nomor yang lebih besar. Urutan ini hanya saran. Kamu bisa membuka pelajaran mana saja.</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
+<title>Apa hubungan antarpelajaran?</title><desc>01 Byte tersimpan Pelajaran pertama. 02 Pengisi baris Melanjutkan pelajaran 01. 03 Lapisan paket Melanjutkan pelajaran 01. 04 Pasangan byte Melanjutkan pelajaran 03.</desc>
+<rect width="440" height="152" fill="#FAF8F4"/>
+<path d="M55 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M55 121 c0 -50 220 -50 220 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M275 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="55" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="55" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="165" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="165" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="275" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="275" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="385" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="385" text-anchor="middle" fill="#ffffff">04</text>
+</svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 166" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
+<title>Apa hubungan antarpelajaran?</title><desc>01 Byte tersimpan Pelajaran pertama. 02 Pengisi baris Melanjutkan pelajaran 01. 03 Lapisan paket Melanjutkan pelajaran 01. 04 Pasangan byte Melanjutkan pelajaran 03.</desc>
+<rect width="320" height="166" fill="#FAF8F4"/>
+<path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 23 c-50 0 -50 80 0 80" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="81" cy="23" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="28" x="112" fill="#173135" direction="ltr" text-anchor="start">Byte tersimpan</text>
+<circle cx="81" cy="63" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="81" text-anchor="middle" fill="#ffffff">02</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="68" x="112" fill="#173135" direction="ltr" text-anchor="start">Pengisi baris</text>
+<circle cx="81" cy="103" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="81" text-anchor="middle" fill="#ffffff">03</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="108" x="112" fill="#173135" direction="ltr" text-anchor="start">Lapisan paket</text>
+<circle cx="81" cy="143" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="148" x="112" fill="#173135" direction="ltr" text-anchor="start">Pasangan byte</text>
+</svg>
+      </details>
+      <ol class="ns-toc-list"><li><a href="#lesson-01">
+    <span class="number" dir="ltr">01</span>
+    <span><strong>Awal catatan berikutnya</strong><span class="summary">Cari tahu di mana catatan satu paket berakhir dan catatan berikutnya dimulai.</span></span>
+    <span class="badge" id="done-01"></span>
+  </a></li>
+<li><a href="#lesson-02">
+    <span class="number" dir="ltr">02</span>
+    <span><strong>Mencari opsi setelah nama</strong><span class="summary">Temukan pengaturan waktu setelah nama alat perekam, berapa pun panjang namanya.</span></span>
+    <span class="badge" id="done-02"></span>
+  </a></li>
+<li><a href="#lesson-03">
+    <span class="number" dir="ltr">03</span>
+    <span><strong>Letak nomor port bergeser</strong><span class="summary">Gunakan ukuran yang tercantum dalam paket untuk mencari awal lapisan berikutnya.</span></span>
+    <span class="badge" id="done-03"></span>
+  </a></li>
+<li><a href="#lesson-04">
+    <span class="number" dir="ltr">04</span>
+    <span><strong>Mengapa nilai byte naik, tetapi hasil penjumlahan turun?</strong><span class="summary">Periksa bobot byte terakhir saat tidak ada pasangannya.</span></span>
+    <span class="badge" id="done-04"></span>
+  </a></li></ol>
+    </section>
+    <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Pelajaran <bdi dir="ltr">01</bdi> dari <bdi dir="ltr">4</bdi></p>
+    <h2 id="h-01">Awal catatan berikutnya</h2>
+    <p class="lead">Alat perekam di pelabuhan mencatat dua paket, yaitu pesan jaringan yang berisi permintaan data pasang surut dan balasannya. Hanya bagian awal permintaan yang tersimpan. Saat mencari catatan berikutnya di dalam berkas, programmu melewati bagian yang memuat waktu balasan.</p>
+    <p>Temukan awal catatan berikutnya agar kamu bisa membaca waktu balasan.</p>
+    <details class="questions"><summary>Pertanyaan yang perlu kamu ingat</summary>
+      <ol><li>Ukuran mana yang menunjukkan banyaknya data di dalam berkas?</li><li>Bagaimana cara menemukan byte pertama catatan berikutnya?</li><li>Kapan catatan yang pendek menandakan bahwa berkas terpotong?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="01" aria-labelledby="predict-01">
+    <div>
+      <h3 id="predict-01">Perkirakan hasilnya</h3>
+      <p class="ns-worked-walkthrough">Tiap paket punya satu catatan di berkas ini. Tiap byte menyimpan angka dari <bdi dir="ltr">0</bdi> sampai <bdi dir="ltr">255</bdi>. Beri nomor pada byte mulai dari <bdi dir="ltr">0</bdi>. Setiap catatan diawali bagian bernama header sepanjang <bdi dir="ltr">16</bdi> byte. Delapan byte pertama menyimpan waktu. Sisanya menunjukkan jumlah byte yang disimpan dan yang dikirim. Jika header dimulai di byte <bdi dir="ltr">24</bdi>, data paket dimulai di byte <bdi dir="ltr">40</bdi>. Salinan sepanjang <bdi dir="ltr">10</bdi> byte akan menempati byte <bdi dir="ltr">40</bdi> sampai <bdi dir="ltr">49</bdi>. Kali ini, alat perekam hanya menyimpan sebagian dari permintaan sepanjang <bdi dir="ltr">114</bdi> byte.</p>
+      <div class="listing">
+  <p class="eyebrow">Kode awal · Isi fungsi JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal · Isi fungsi JavaScript"><code id="starter-01">const saved = 44;
+const start = 40;
+return start + (114 - saved);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Bantuan yang kamu gunakan dalam pelajaran ini
+        <select id="help-01"><option>Tanpa bantuan</option><option>Catatan atau contoh penyelesaian</option><option>Orang lain atau AI</option></select>
+      </label>
+      <form id="form-pred-01" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-01">Untuk catatan berikutnya, nomor byte berapa yang dikembalikan kode awal?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-01" value="0" required>
+    <span class="option"><bdi dir="ltr">154</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="1" required>
+    <span class="option"><bdi dir="ltr">110</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="2" required>
+    <span class="option"><bdi dir="ltr">84</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-01">Simpan perkiraan dan jalankan kode</button>
+  <p class="receipt" id="receipt-pred-01"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-01" hidden></p></div>
+</form>
+      <p class="hint">Pilihan pertamamu tersimpan di peramban ini. Kamu bisa mengubahnya setelah kode dijalankan.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-01" data-beat="2" data-live-flip="01" hidden>
+    <h3>Ubah satu masukan</h3>
+    <p id="explanation-01"></p>
+    <div class="flip-controls" role="group" aria-label="Jumlah byte permintaan yang disimpan">
+      <strong>Jumlah byte permintaan yang disimpan</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="0" aria-pressed="false">44</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="1" aria-pressed="false">57</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="2" aria-pressed="false">114</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Kode awal</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal"><code id="before-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Contoh kode perbaikan</p>
+  <pre dir="ltr" tabindex="0" aria-label="Contoh kode perbaikan"><code id="after-01"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Catatan berikutnya</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-01" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>Catatan berikutnya</title>
+          <desc>Jalankan kedua versi untuk membandingkan hasilnya dengan masukan yang sama.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-01" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Coba perbaiki sendiri</summary>
+      <label for="editor-01">Ubah isi fungsi awal. Kembalikan teks pendek, bilangan bulat, atau nilai boolean. Gunakan paling banyak enam baris dengan batas <bdi dir="ltr">72</bdi> karakter per baris.</label>
+      <p class="hint">Jalankan hanya kode yang kamu percaya. Perubahanmu tersimpan di peramban ini dan ikut diekspor bersama riwayat.</p>
+      <textarea id="editor-01" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-01" type="button">Simpan dan jalankan kode saya</button>
+      <div role="status"><p class="worker-output" id="worker-out-01" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-01" data-beat="3" hidden>
+    <h3>Terapkan aturannya</h3>
+    <p>Periksa setiap jawaban untuk melihat penjelasannya. Setelah pemeriksaan terakhir, aturan ini akan muncul di catatan latihanmu.</p>
+    <div class="check">
+  <p class="eyebrow">Soal 1</p>
+  <form id="form-q-01-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-0">Header mencatat <bdi dir="ltr">70</bdi> byte dikirim dan <bdi dir="ltr">52</bdi> byte disimpan. Berapa byte data paket yang perlu dibaca dari catatan ini?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-0" value="0" required>
+    <span class="option">Baca <bdi dir="ltr">18</bdi> byte</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="1" required>
+    <span class="option">Baca <bdi dir="ltr">52</bdi> byte</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="2" required>
+    <span class="option">Baca <bdi dir="ltr">70</bdi> byte</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-0">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-01-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 2</p>
+  <form id="form-q-01-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-1">Header sepanjang <bdi dir="ltr">16</bdi> byte dimulai di byte <bdi dir="ltr">100</bdi>. Menurut header, ada <bdi dir="ltr">50</bdi> byte yang dikirim dan <bdi dir="ltr">30</bdi> yang disimpan. Di mana header berikutnya dimulai?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-1" value="0" required>
+    <span class="option">Di byte <bdi dir="ltr">130</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="1" required>
+    <span class="option">Di byte <bdi dir="ltr">166</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="2" required>
+    <span class="option">Di byte <bdi dir="ltr">146</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-1">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-01-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 3</p>
+  <form id="form-q-01-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-2">Header terakhir mencatat <bdi dir="ltr">90</bdi> byte dikirim dan <bdi dir="ltr">60</bdi> byte disimpan. Hanya ada <bdi dir="ltr">56</bdi> byte setelah header sebelum berkas berakhir. Apa yang perlu dilaporkan program pembaca?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-2" value="0" required>
+    <span class="option">Catatan itu kekurangan empat byte.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="1" required>
+    <span class="option">Alat perekam sengaja menyimpan <bdi dir="ltr">56</bdi> byte.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="2" required>
+    <span class="option">Berkas itu kekurangan <bdi dir="ltr">34</bdi> byte.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-2">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-01-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Coba kasus baru</p>
+  <form id="form-q-01-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-3">Arsip foto menyimpan gambar pratinjau. Tiap catatan memuat ukuran foto asli dan ukuran pratinjau. Dalam berkas uji, ukuran pratinjau selalu separuh ukuran asli. Catatan baru mana yang bisa mengungkap bahwa pembaca maju sebanyak byte yang dibuang?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-3" value="0" required>
+    <span class="option">Foto <bdi dir="ltr">80</bdi> byte dengan pratinjau <bdi dir="ltr">40</bdi> byte</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="1" required>
+    <span class="option">Foto <bdi dir="ltr">200</bdi> byte dengan pratinjau <bdi dir="ltr">100</bdi> byte</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="2" required>
+    <span class="option">Foto <bdi dir="ltr">80</bdi> byte dengan pratinjau <bdi dir="ltr">30</bdi> byte</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-3">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-01-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Jika kamu punya proyek lengkap berbahasa Inggris, kamu juga bisa membaca <code dir="ltr">lessons/01.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Semua pelajaran</a>
+    <a href="#lesson-02">Berikutnya · Mencari opsi setelah nama →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Pelajaran <bdi dir="ltr">02</bdi> dari <bdi dir="ltr">4</bdi> · Melanjutkan pelajaran <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-02">Mencari opsi setelah nama</h2>
+    <p class="lead">Dua alat perekam memakai jam yang berbeda untuk mencatat waktu lalu lintas pesan di jaringan pelabuhan. Program pembacamu gagal menemukan pengaturan waktu setelah nama salah satu alat perekam. Akibatnya, balasan yang cepat tiba terlihat sangat terlambat.</p>
+    <p>Lewati nama alat perekam dan cari pengaturan yang menentukan lamanya satu detak jam.</p>
+    <details class="questions"><summary>Pertanyaan yang perlu kamu ingat</summary>
+      <ol><li>Byte mana saja yang merupakan bagian dari nama?</li><li>Di posisi mana pengaturan berikutnya bisa dimulai?</li><li>Bagaimana cara menguji pembaca dengan baris yang penuh dan yang belum penuh?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="02" aria-labelledby="predict-02">
+    <div>
+      <h3 id="predict-02">Perkirakan hasilnya</h3>
+      <p class="ns-worked-walkthrough">Format rekaman pcapng mengelompokkan beberapa pengaturan dalam satu blok. Bayangkan byte di dalamnya tersusun dalam baris, masing-masing berisi empat byte. Setiap pengaturan disebut opsi dan diawali label sepanjang empat byte. Dua byte menunjukkan jenis opsi dan dua byte menunjukkan panjang nilainya. Setelah itu ada nilai opsi. Byte kosong untuk melengkapi baris disebut byte pengisi. Di sini satu huruf menempati satu byte. Nama enam huruf memenuhi satu baris dan dua tempat di baris berikutnya. Dalam contoh ini, byte <bdi dir="ltr">20</bdi> mengawali baris baru dan memuat huruf pertama nama alat perekam. Tanda persen menghasilkan sisa pembagian.</p>
+      <div class="listing">
+  <p class="eyebrow">Kode awal · Isi fungsi JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal · Isi fungsi JavaScript"><code id="starter-02">const size = 5;
+const start = 20;
+const padding = size % 4;
+return start + size + padding;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Bantuan yang kamu gunakan dalam pelajaran ini
+        <select id="help-02"><option>Tanpa bantuan</option><option>Catatan atau contoh penyelesaian</option><option>Orang lain atau AI</option></select>
+      </label>
+      <form id="form-pred-02" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-02">Di byte mana kode awal mencari label opsi berikutnya?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-02" value="0" required>
+    <span class="option"><bdi dir="ltr">28</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="1" required>
+    <span class="option"><bdi dir="ltr">25</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="2" required>
+    <span class="option"><bdi dir="ltr">26</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-02">Simpan perkiraan dan jalankan kode</button>
+  <p class="receipt" id="receipt-pred-02"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-02" hidden></p></div>
+</form>
+      <p class="hint">Pilihan pertamamu tersimpan di peramban ini. Kamu bisa mengubahnya setelah kode dijalankan.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-02" data-beat="2" data-live-flip="02" hidden>
+    <h3>Ubah satu masukan</h3>
+    <p id="explanation-02"></p>
+    <div class="flip-controls" role="group" aria-label="Panjang nama dalam byte">
+      <strong>Panjang nama dalam byte</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="0" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="1" aria-pressed="false">4</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="2" aria-pressed="false">5</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="3" aria-pressed="false">9</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Kode awal</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal"><code id="before-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Contoh kode perbaikan</p>
+  <pre dir="ltr" tabindex="0" aria-label="Contoh kode perbaikan"><code id="after-02"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Awal opsi berikutnya</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-02" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>Awal opsi berikutnya</title>
+          <desc>Jalankan kedua versi untuk membandingkan hasilnya dengan masukan yang sama.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-02" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Coba perbaiki sendiri</summary>
+      <label for="editor-02">Ubah isi fungsi awal. Kembalikan teks pendek, bilangan bulat, atau nilai boolean. Gunakan paling banyak enam baris dengan batas <bdi dir="ltr">72</bdi> karakter per baris.</label>
+      <p class="hint">Jalankan hanya kode yang kamu percaya. Perubahanmu tersimpan di peramban ini dan ikut diekspor bersama riwayat.</p>
+      <textarea id="editor-02" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-02" type="button">Simpan dan jalankan kode saya</button>
+      <div role="status"><p class="worker-output" id="worker-out-02" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-02" data-beat="3" hidden>
+    <h3>Terapkan aturannya</h3>
+    <p>Periksa setiap jawaban untuk melihat penjelasannya. Setelah pemeriksaan terakhir, aturan ini akan muncul di catatan latihanmu.</p>
+    <div class="check">
+  <p class="eyebrow">Soal 1</p>
+  <form id="form-q-02-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-0">Nilai suatu opsi dimulai di byte <bdi dir="ltr">12</bdi>. Nilainya berupa nama sepanjang tujuh byte. Byte mana saja yang harus disalin oleh pembaca nama?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-0" value="0" required>
+    <span class="option">Byte <bdi dir="ltr">12</bdi> sampai <bdi dir="ltr">19</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="1" required>
+    <span class="option">Byte <bdi dir="ltr">16</bdi> sampai <bdi dir="ltr">22</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="2" required>
+    <span class="option">Byte <bdi dir="ltr">12</bdi> sampai <bdi dir="ltr">18</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-0">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-02-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 2</p>
+  <form id="form-q-02-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-1">Label sepanjang empat byte dimulai di byte <bdi dir="ltr">32</bdi> dan menunjukkan bahwa nilainya berukuran satu byte. Di mana label berikutnya harus dimulai?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-1" value="0" required>
+    <span class="option">Di byte <bdi dir="ltr">40</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="1" required>
+    <span class="option">Di byte <bdi dir="ltr">37</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="2" required>
+    <span class="option">Di byte <bdi dir="ltr">36</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-1">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-02-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 3</p>
+  <form id="form-q-02-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-2">Pengujian hanya memakai nama sepanjang dua byte. Kode awal dan kode perbaikan sama-sama lolos. Kamu ingin menguji satu baris penuh dan satu baris yang jumlah tempat terisi dan kosongnya berbeda. Mana dua panjang nama yang cocok?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-2" value="0" required>
+    <span class="option">Dua dan enam byte</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="1" required>
+    <span class="option">Empat dan tujuh byte</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="2" required>
+    <span class="option">Empat dan delapan byte</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-2">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-02-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Coba kasus baru</p>
+  <form id="form-q-02-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-3">Sebuah mesin mencetak label pada pita yang masing-masing memuat delapan kotak. Satu pesanan mengisi <bdi dir="ltr">17</bdi> kotak mulai dari kotak <bdi dir="ltr">0</bdi>. Laporan mesin menempatkan pesanan berikutnya di kotak <bdi dir="ltr">17</bdi>, padahal setiap pesanan harus dimulai pada pita baru. Berapa kotak kosong yang luput dari hitungan?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-3" value="0" required>
+    <span class="option">Tujuh kotak</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="1" required>
+    <span class="option">Satu kotak</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="2" required>
+    <span class="option">Delapan kotak</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-3">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-02-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Jika kamu punya proyek lengkap berbahasa Inggris, kamu juga bisa membaca <code dir="ltr">lessons/02.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Semua pelajaran</a>
+    <a href="#lesson-03">Berikutnya · Letak nomor port bergeser →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Pelajaran <bdi dir="ltr">03</bdi> dari <bdi dir="ltr">4</bdi> · Melanjutkan pelajaran <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-03">Letak nomor port bergeser</h2>
+    <p class="lead">Permintaan data pasang surut dikirim dalam sebuah paket, yaitu pesan yang lewat di jaringan. Dalam simulasi ini, nomor port membantu mengenali program yang mengirim permintaan. Pengaturan tambahan pada header alamat menggeser letak nomor port sehingga pembaca menunjuk program yang salah.</p>
+    <p>Cari nomor port program pengirim meskipun header alamat bertambah panjang.</p>
+    <details class="questions"><summary>Pertanyaan yang perlu kamu ingat</summary>
+      <ol><li>Apa satuan yang dipakai untuk menyatakan panjang header?</li><li>Byte mana yang mengawali header berikutnya?</li><li>Apa yang harus dilakukan jika salinan berakhir terlalu cepat?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="03" aria-labelledby="predict-03">
+    <div>
+      <h3 id="predict-03">Perkirakan hasilnya</h3>
+      <p class="ns-worked-walkthrough">Header adalah sekumpulan byte yang memberi tahu cara membaca bagian berikutnya. Dalam paket ini, header pertama menempati byte <bdi dir="ltr">0</bdi> sampai <bdi dir="ltr">13</bdi>. Header alamat internet dimulai di byte <bdi dir="ltr">14</bdi> dan menyatakan panjangnya dalam satuan kata. Satu kata terdiri dari empat byte. Jadi, header sepanjang enam kata menempati <bdi dir="ltr">24</bdi> byte. Tepat setelah header alamat ada header lain di paket yang sama. Dua byte pertamanya menyimpan nomor port pengirim. Saat kode contoh mulai berjalan, jumlah kata sudah diketahui.</p>
+      <div class="listing">
+  <p class="eyebrow">Kode awal · Isi fungsi JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal · Isi fungsi JavaScript"><code id="starter-03">const words = 8;
+const start = 14;
+return start + words;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Bantuan yang kamu gunakan dalam pelajaran ini
+        <select id="help-03"><option>Tanpa bantuan</option><option>Catatan atau contoh penyelesaian</option><option>Orang lain atau AI</option></select>
+      </label>
+      <form id="form-pred-03" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-03">Posisi berapa yang dikembalikan kode awal untuk byte pertama setelah header alamat?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-03" value="0" required>
+    <span class="option"><bdi dir="ltr">22</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="1" required>
+    <span class="option"><bdi dir="ltr">46</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="2" required>
+    <span class="option"><bdi dir="ltr">34</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-03">Simpan perkiraan dan jalankan kode</button>
+  <p class="receipt" id="receipt-pred-03"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-03" hidden></p></div>
+</form>
+      <p class="hint">Pilihan pertamamu tersimpan di peramban ini. Kamu bisa mengubahnya setelah kode dijalankan.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-03" data-beat="2" data-live-flip="03" hidden>
+    <h3>Ubah satu masukan</h3>
+    <p id="explanation-03"></p>
+    <div class="flip-controls" role="group" aria-label="Panjang header alamat dalam satuan kata">
+      <strong>Panjang header alamat dalam satuan kata</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="0" aria-pressed="false">5</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="1" aria-pressed="false">6</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="2" aria-pressed="false">8</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Kode awal</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal"><code id="before-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Contoh kode perbaikan</p>
+  <pre dir="ltr" tabindex="0" aria-label="Contoh kode perbaikan"><code id="after-03"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Byte pertama setelah header</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-03" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>Byte pertama setelah header</title>
+          <desc>Jalankan kedua versi untuk membandingkan hasilnya dengan masukan yang sama.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-03" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Coba perbaiki sendiri</summary>
+      <label for="editor-03">Ubah isi fungsi awal. Kembalikan teks pendek, bilangan bulat, atau nilai boolean. Gunakan paling banyak enam baris dengan batas <bdi dir="ltr">72</bdi> karakter per baris.</label>
+      <p class="hint">Jalankan hanya kode yang kamu percaya. Perubahanmu tersimpan di peramban ini dan ikut diekspor bersama riwayat.</p>
+      <textarea id="editor-03" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-03" type="button">Simpan dan jalankan kode saya</button>
+      <div role="status"><p class="worker-output" id="worker-out-03" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-03" data-beat="3" hidden>
+    <h3>Terapkan aturannya</h3>
+    <p>Periksa setiap jawaban untuk melihat penjelasannya. Setelah pemeriksaan terakhir, aturan ini akan muncul di catatan latihanmu.</p>
+    <div class="check">
+  <p class="eyebrow">Soal 1</p>
+  <form id="form-q-03-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-0">Kolom panjang menunjukkan tujuh kata, masing-masing terdiri dari empat byte. Berapa banyak ruang yang perlu disediakan oleh pembaca alamat?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-0" value="0" required>
+    <span class="option">Sebanyak <bdi dir="ltr">28</bdi> byte</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="1" required>
+    <span class="option">Sebanyak tujuh byte</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="2" required>
+    <span class="option">Sebanyak <bdi dir="ltr">20</bdi> byte</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-0">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-03-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 2</p>
+  <form id="form-q-03-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-1">Sebuah paket memiliki penanda tambahan sepanjang empat byte sebelum header alamat. Header itu sekarang dimulai di byte <bdi dir="ltr">18</bdi> dan panjangnya lima kata. Di mana header berikutnya dimulai?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-1" value="0" required>
+    <span class="option">Di byte <bdi dir="ltr">34</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="1" required>
+    <span class="option">Di byte <bdi dir="ltr">23</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="2" required>
+    <span class="option">Di byte <bdi dir="ltr">38</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-1">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-03-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 3</p>
+  <form id="form-q-03-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-2">Salinan memuat byte <bdi dir="ltr">0</bdi> sampai <bdi dir="ltr">39</bdi>. Header sepanjang delapan kata dimulai di byte <bdi dir="ltr">14</bdi>. Apa yang bisa dilakukan program tanpa risiko salah membaca data?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-2" value="0" required>
+    <span class="option">Membaca nomor port di byte <bdi dir="ltr">34</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="1" required>
+    <span class="option">Melaporkan bahwa enam byte header hilang lalu berhenti.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="2" required>
+    <span class="option">Menganggap dua byte terakhir sebagai nomor port.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-2">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-03-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Coba kasus baru</p>
+  <form id="form-q-03-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-3">Sebuah entri katalog dimulai di byte <bdi dir="ltr">60</bdi>. Delapan byte pertamanya menjelaskan daftar yang tiap unsurnya berukuran enam byte. Angka tiga pada kolom panjang hanya menyatakan jumlah unsur daftar. Catatan langsung menyusul daftar tanpa byte pengisi. Di mana catatan itu dimulai?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-3" value="0" required>
+    <span class="option">Di byte <bdi dir="ltr">78</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="1" required>
+    <span class="option">Di byte <bdi dir="ltr">71</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="2" required>
+    <span class="option">Di byte <bdi dir="ltr">86</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-3">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-03-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Jika kamu punya proyek lengkap berbahasa Inggris, kamu juga bisa membaca <code dir="ltr">lessons/03.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Semua pelajaran</a>
+    <a href="#lesson-04">Berikutnya · Mengapa nilai byte naik, tetapi hasil penjumlahan turun? →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Pelajaran <bdi dir="ltr">04</bdi> dari <bdi dir="ltr">4</bdi> · Melanjutkan pelajaran <a href="#lesson-03" dir="ltr">03</a></p>
+    <h2 id="h-04">Mengapa nilai byte naik, tetapi hasil penjumlahan turun?</h2>
+    <p class="lead">Stasiun pasang surut mengirim setiap hasil pengukuran dalam satu paket, yaitu pesan yang lewat di jaringan. Untuk mendeteksi kerusakan, programmu menghitung sebuah angka pemeriksa dari byte di dalam paket. Jika jumlah byte ganjil, program kadang menandai hasil pengukuran yang masih utuh sebagai data rusak.</p>
+    <p>Untuk mencari letak kesalahan, bandingkan hasil penjumlahan tiga byte di programmu dan di stasiun pada tahap yang sama. Kedua program membaca byte yang persis sama.</p>
+    <details class="questions"><summary>Pertanyaan yang perlu kamu ingat</summary>
+      <ol><li>Berapa nilai yang disumbangkan byte pertama dalam setiap pasangan?</li><li>Jika byte terakhir tidak punya pasangan, sisi mana yang kosong?</li><li>Jumlah mana yang terlalu besar untuk dimuat dalam dua byte?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="04" aria-labelledby="predict-04">
+    <div>
+      <h3 id="predict-04">Perkirakan hasilnya</h3>
+      <p class="ns-worked-walkthrough">Setiap byte berisi angka dari <bdi dir="ltr">0</bdi> sampai <bdi dir="ltr">255</bdi>. Untuk menghitung angka pemeriksa internet, kelompokkan byte berpasangan. Byte pertama menghitung banyaknya kelompok berisi <bdi dir="ltr">256</bdi> satuan dan byte kedua menghitung satuan lepas. Pasangan pertama di sini, <bdi dir="ltr">1</bdi> lalu <bdi dir="ltr">2</bdi>, bernilai <bdi dir="ltr">258</bdi>. Nilai terbesar yang muat dalam satu pasangan adalah <bdi dir="ltr">65535</bdi>. Jika jumlahnya mencapai <bdi dir="ltr">65536</bdi> atau lebih, kurangi dengan <bdi dir="ltr">65536</bdi> lalu tambahkan kembali satu satuan. Satu satuan itu disebut angka simpanan. Contohnya, <bdi dir="ltr">65536</bdi> menjadi <bdi dir="ltr">1</bdi>. Byte ketiga tidak punya pasangan. Telusuri cara kode awal menghitungnya.</p>
+      <div class="listing">
+  <p class="eyebrow">Kode awal · Isi fungsi JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal · Isi fungsi JavaScript"><code id="starter-04">const last = 255;
+const pair = 258;
+const total = pair + last;
+if (total &lt; 65536) return total;
+return total - 65536 + 1;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Bantuan yang kamu gunakan dalam pelajaran ini
+        <select id="help-04"><option>Tanpa bantuan</option><option>Catatan atau contoh penyelesaian</option><option>Orang lain atau AI</option></select>
+      </label>
+      <form id="form-pred-04" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-04">Berapa hasil yang dikembalikan kode awal untuk tiga byte bernilai <bdi dir="ltr">1</bdi>, <bdi dir="ltr">2</bdi>, dan <bdi dir="ltr">255</bdi>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-04" value="0" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="1" required>
+    <span class="option"><bdi dir="ltr">258</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="2" required>
+    <span class="option"><bdi dir="ltr">513</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-04">Simpan perkiraan dan jalankan kode</button>
+  <p class="receipt" id="receipt-pred-04"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-04" hidden></p></div>
+</form>
+      <p class="hint">Pilihan pertamamu tersimpan di peramban ini. Kamu bisa mengubahnya setelah kode dijalankan.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-04" data-beat="2" data-live-flip="04" hidden>
+    <h3>Ubah satu masukan</h3>
+    <p id="explanation-04"></p>
+    <div class="flip-controls" role="group" aria-label="Nilai byte tanpa pasangan">
+      <strong>Nilai byte tanpa pasangan</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="2" aria-pressed="false">254</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="3" aria-pressed="false">255</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Kode awal</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal"><code id="before-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Contoh kode perbaikan</p>
+  <pre dir="ltr" tabindex="0" aria-label="Contoh kode perbaikan"><code id="after-04"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Hasil setelah angka simpanan ditambahkan kembali</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-04" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>Hasil setelah angka simpanan ditambahkan kembali</title>
+          <desc>Jalankan kedua versi untuk membandingkan hasilnya dengan masukan yang sama.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-04" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Coba perbaiki sendiri</summary>
+      <label for="editor-04">Ubah isi fungsi awal. Kembalikan teks pendek, bilangan bulat, atau nilai boolean. Gunakan paling banyak enam baris dengan batas <bdi dir="ltr">72</bdi> karakter per baris.</label>
+      <p class="hint">Jalankan hanya kode yang kamu percaya. Perubahanmu tersimpan di peramban ini dan ikut diekspor bersama riwayat.</p>
+      <textarea id="editor-04" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-04" type="button">Simpan dan jalankan kode saya</button>
+      <div role="status"><p class="worker-output" id="worker-out-04" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-04" data-beat="3" hidden>
+    <h3>Terapkan aturannya</h3>
+    <p>Periksa setiap jawaban untuk melihat penjelasannya. Setelah pemeriksaan terakhir, aturan ini akan muncul di catatan latihanmu.</p>
+    <div class="check">
+  <p class="eyebrow">Soal 1</p>
+  <form id="form-q-04-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-0">Satu pasangan lengkap berisi <bdi dir="ltr">2</bdi> lalu <bdi dir="ltr">3</bdi>. Berapa nilai pasangan itu?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-0" value="0" required>
+    <span class="option"><bdi dir="ltr">770</bdi> satuan</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="1" required>
+    <span class="option"><bdi dir="ltr">515</bdi> satuan</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="2" required>
+    <span class="option">Lima satuan</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-0">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-04-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 2</p>
+  <form id="form-q-04-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-1">Pesan yang disimpan berakhir dengan satu byte tanpa pasangan yang bernilai <bdi dir="ltr">4</bdi>. Bagaimana byte itu harus dihitung?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-1" value="0" required>
+    <span class="option">Pasangan <bdi dir="ltr">4</bdi> lalu <bdi dir="ltr">0</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="1" required>
+    <span class="option">Pasangan <bdi dir="ltr">0</bdi> lalu <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="2" required>
+    <span class="option">Tanpa pasangan tambahan</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-1">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-04-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 3</p>
+  <form id="form-q-04-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-2">Dua program pembaca memakai posisi byte yang sama. Salah satunya membuang angka simpanan tanpa menambahkannya kembali. Jumlah awal mana yang bisa mengungkap kesalahan ini?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-2" value="0" required>
+    <span class="option">Jumlah awal <bdi dir="ltr">258</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="1" required>
+    <span class="option">Jumlah awal <bdi dir="ltr">65535</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="2" required>
+    <span class="option">Jumlah awal <bdi dir="ltr">65537</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-2">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-04-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Coba kasus baru</p>
+  <form id="form-q-04-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-3">Sebuah berkas tiba dalam dua bagian. Bagian pertama berisi byte <bdi dir="ltr">1</bdi>, <bdi dir="ltr">2</bdi>, dan <bdi dir="ltr">3</bdi>. Bagian kedua dimulai dengan <bdi dir="ltr">4</bdi>. Kamu perlu menghitung satu angka pemeriksa untuk seluruh berkas. Pasangan mana yang menyusul pasangan <bdi dir="ltr">1</bdi> lalu <bdi dir="ltr">2</bdi>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-3" value="0" required>
+    <span class="option">Pasangan <bdi dir="ltr">3</bdi> lalu <bdi dir="ltr">0</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="1" required>
+    <span class="option">Pasangan <bdi dir="ltr">3</bdi> lalu <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="2" required>
+    <span class="option">Pasangan <bdi dir="ltr">0</bdi> lalu <bdi dir="ltr">4</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-3">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-04-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Jika kamu punya proyek lengkap berbahasa Inggris, kamu juga bisa membaca <code dir="ltr">lessons/04.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Semua pelajaran</a>
+    <a href="#notes">Baca catatan latihan saya →</a>
+  </footer>
+</article>
+    <section id="notes" tabindex="-1">
+      <h2>Catatan latihan</h2>
+      <p id="course-progress" role="status">Kamu sudah berlatih di 0 dari 4 pelajaran.</p>
+      <p>Catatan ini merekam apa saja yang sudah kamu coba. Hasil ekspor memuat pilihan pertama, perubahan jawaban, bantuan yang kamu laporkan, dan riwayat menjalankan kode. Jika data peramban dihapus, salinan lokal ikut hilang. Riwayat yang sudah diekspor tidak bisa diimpor kembali.</p>
+      <ol class="notes"><li><a href="#lesson-01">01 · Awal catatan berikutnya</a>
+    <p id="runcard-01">Coba jawab semua soal dalam pelajaran ini agar aturannya tersimpan di sini.</p></li>
+<li><a href="#lesson-02">02 · Mencari opsi setelah nama</a>
+    <p id="runcard-02">Coba jawab semua soal dalam pelajaran ini agar aturannya tersimpan di sini.</p></li>
+<li><a href="#lesson-03">03 · Letak nomor port bergeser</a>
+    <p id="runcard-03">Coba jawab semua soal dalam pelajaran ini agar aturannya tersimpan di sini.</p></li>
+<li><a href="#lesson-04">04 · Mengapa nilai byte naik, tetapi hasil penjumlahan turun?</a>
+    <p id="runcard-04">Coba jawab semua soal dalam pelajaran ini agar aturannya tersimpan di sini.</p></li></ol>
+      <a href="#contents">Kembali ke daftar isi</a>
+    </section>
+  </main>
+</body>
+</html>

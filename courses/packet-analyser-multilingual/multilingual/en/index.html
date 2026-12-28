@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>Read the wire and build a packet analyser · Free to Learn</title>
+  <link rel="stylesheet" href="course.css">
+  <script src="course.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="#contents" class="brand" dir="ltr" lang="en">Free to Learn</a>
+    <details class="languages" id="languages">
+    <summary aria-label="Language · English">
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <bdi>English</bdi>
+    </summary>
+    <div class="language-list"><a lang="en" dir="ltr" hreflang="en" href="../en/index.html" aria-current="true">English</a>
+<a lang="ar" dir="rtl" hreflang="ar" href="../ar/index.html">العربية</a>
+<a lang="es" dir="ltr" hreflang="es" href="../es/index.html">Español</a>
+<a lang="fr" dir="ltr" hreflang="fr" href="../fr/index.html">Français</a>
+<a lang="hi" dir="ltr" hreflang="hi" href="../hi/index.html">हिन्दी</a>
+<a lang="id" dir="ltr" hreflang="id" href="../id/index.html">Bahasa Indonesia</a>
+<a lang="ja" dir="ltr" hreflang="ja" href="../ja/index.html">日本語</a>
+<a lang="pt-BR" dir="ltr" hreflang="pt-BR" href="../pt-BR/index.html">Português do Brasil</a>
+<a lang="zh-Hans" dir="ltr" hreflang="zh-Hans" href="../zh-Hans/index.html">简体中文</a></div>
+  </details>
+    <nav aria-label="Book"><a id="project-link" hidden>Course overview</a><a href="#contents">Contents</a><a href="#notes">Practice notes</a><button id="export" type="button">Export history</button></nav>
+  </header>
+  <main>
+    <noscript>You can read the examples and questions here. Turn on JavaScript to run the code and save your choices.</noscript>
+    <p id="storage-status" role="alert"></p>
+    <section id="contents" tabindex="-1">
+      <div class="hero">
+        <div>
+          <p class="eyebrow"><bdi dir="ltr">4</bdi> short labs · JavaScript</p>
+          <h1>Read the wire and build a packet analyser</h1>
+          <p class="ns-pitch">A harbour computer asks the tide station for a file. The recorder shows parts of the reply arriving twice, yet the program still has nothing to read. Which delivery lets it show the first tide reading?</p>
+<p class="ns-pitch">Follow the exchange in a capture, a saved file of network messages called packets. Each short JavaScript example gets one detail wrong. Predict its result, change one input and use the evidence to repair your own packet reader, <code dir="ltr">peek</code>. All the recordings here come from a simulation.</p>
+          <a class="start" href="#lesson-01">Start lesson 01 →</a>
+        </div>
+        <aside>
+          <h2>In the project</h2>
+          <ul><li>A file reader that separates the bytes the recorder kept from the bytes the station sent.</li>
+<li>A packet reader that finds the start of each layer and checks the numbers stored beside the data.</li>
+<li>A record of missing, repeated and usable bytes in each direction of a conversation.</li>
+<li>A filter that selects matching packets and a decoder that finds the boundaries of tide reports.</li></ul>
+          <p class="hint">If you can read JavaScript functions and arrays, start here. These labs work on their own. The full English project includes longer readings in <code dir="ltr">lessons</code>.</p>
+        </aside>
+      </div>
+      <h2>Contents</h2>
+      <details class="map">
+        <summary>Which lessons build on each other?</summary>
+        <p>Follow each line from the lower lesson number to the higher one. These are suggested starting points. You can open any lesson.</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
+<title>Which lessons build on each other?</title><desc>01 Saved bytes Starts the course. 02 Option padding Builds on 01. 03 Packet layers Builds on 01. 04 Checksum pairs Builds on 03.</desc>
+<rect width="440" height="152" fill="#FAF8F4"/>
+<path d="M55 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M55 121 c0 -50 220 -50 220 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M275 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="55" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="55" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="165" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="165" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="275" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="275" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="385" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="385" text-anchor="middle" fill="#ffffff">04</text>
+</svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 166" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
+<title>Which lessons build on each other?</title><desc>01 Saved bytes Starts the course. 02 Option padding Builds on 01. 03 Packet layers Builds on 01. 04 Checksum pairs Builds on 03.</desc>
+<rect width="320" height="166" fill="#FAF8F4"/>
+<path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 23 c-50 0 -50 80 0 80" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="81" cy="23" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="28" x="112" fill="#173135" direction="ltr" text-anchor="start">Saved bytes</text>
+<circle cx="81" cy="63" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="81" text-anchor="middle" fill="#ffffff">02</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="68" x="112" fill="#173135" direction="ltr" text-anchor="start">Option padding</text>
+<circle cx="81" cy="103" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="81" text-anchor="middle" fill="#ffffff">03</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="108" x="112" fill="#173135" direction="ltr" text-anchor="start">Packet layers</text>
+<circle cx="81" cy="143" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="148" x="112" fill="#173135" direction="ltr" text-anchor="start">Checksum pairs</text>
+</svg>
+      </details>
+      <ol class="ns-toc-list"><li><a href="#lesson-01">
+    <span class="number" dir="ltr">01</span>
+    <span><strong>Where the next record starts</strong><span class="summary">Find where one packet record ends and the next begins.</span></span>
+    <span class="badge" id="done-01"></span>
+  </a></li>
+<li><a href="#lesson-02">
+    <span class="number" dir="ltr">02</span>
+    <span><strong>Find the option after a name</strong><span class="summary">Locate a time setting after a recorder name of any length.</span></span>
+    <span class="badge" id="done-02"></span>
+  </a></li>
+<li><a href="#lesson-03">
+    <span class="number" dir="ltr">03</span>
+    <span><strong>The port number moved</strong><span class="summary">Trace the packet’s own lengths to the next header.</span></span>
+    <span class="badge" id="done-03"></span>
+  </a></li>
+<li><a href="#lesson-04">
+    <span class="number" dir="ltr">04</span>
+    <span><strong>How a larger byte can give a smaller sum</strong><span class="summary">Check the weight of a last byte when it has no partner.</span></span>
+    <span class="badge" id="done-04"></span>
+  </a></li></ol>
+    </section>
+    <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson <bdi dir="ltr">01</bdi> of <bdi dir="ltr">4</bdi></p>
+    <h2 id="h-01">Where the next record starts</h2>
+    <p class="lead">A harbour recorder keeps two packets, network messages carrying a tide request and its reply. It saves only the start of the request. Your program skips past the reply time when it looks for the next record in the file.</p>
+    <p>Find where the next record starts so you can read the reply time.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>Which length tells you how much data is in the file?</li><li>How do you find the first byte of the next record?</li><li>When does a short record mean the file was cut?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="01" aria-labelledby="predict-01">
+    <div>
+      <h3 id="predict-01">Predict the result</h3>
+      <p class="ns-worked-walkthrough">Each packet has a record in this file. Each byte holds a number from <bdi dir="ltr">0</bdi> to <bdi dir="ltr">255</bdi>. Number the bytes from <bdi dir="ltr">0</bdi>. A record starts with a <bdi dir="ltr">16</bdi>-byte header. Its first eight bytes hold the time. The rest give the saved and sent lengths. If the header starts at byte <bdi dir="ltr">24</bdi>, packet data starts at <bdi dir="ltr">40</bdi>. A <bdi dir="ltr">10</bdi>-byte copy would occupy bytes <bdi dir="ltr">40</bdi> through <bdi dir="ltr">49</bdi>. This time the recorder saved part of a request of <bdi dir="ltr">114</bdi> bytes.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · JavaScript function body</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter · JavaScript function body"><code id="starter-01">const saved = 44;
+const start = 40;
+return start + (114 - saved);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-01"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-01" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-01">Which byte number does the starter return for the next record?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-01" value="0" required>
+    <span class="option"><bdi dir="ltr">154</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="1" required>
+    <span class="option"><bdi dir="ltr">110</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="2" required>
+    <span class="option"><bdi dir="ltr">84</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-01">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-01"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-01" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-01" data-beat="2" data-live-flip="01" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-01"></p>
+    <div class="flip-controls" role="group" aria-label="Bytes saved from the request">
+      <strong>Bytes saved from the request</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="0" aria-pressed="false">44</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="1" aria-pressed="false">57</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="2" aria-pressed="false">114</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter"><code id="before-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre dir="ltr" tabindex="0" aria-label="Worked repair"><code id="after-01"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Next record</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-01" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>Next record</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-01" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-01">Edit the original function body. Return a short string, a whole number or a boolean. Use up to six lines of <bdi dir="ltr">72</bdi> characters each.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-01" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-01" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-01" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-01" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-01-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-0">A header reports <bdi dir="ltr">70</bdi> sent and <bdi dir="ltr">52</bdi> saved. How many packet bytes should the reader take from this record?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-0" value="0" required>
+    <span class="option"><bdi dir="ltr">18</bdi> bytes</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="1" required>
+    <span class="option"><bdi dir="ltr">52</bdi> bytes</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="2" required>
+    <span class="option"><bdi dir="ltr">70</bdi> bytes</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-01-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-1">A <bdi dir="ltr">16</bdi>-byte header begins at byte <bdi dir="ltr">100</bdi>. It reports <bdi dir="ltr">50</bdi> sent and <bdi dir="ltr">30</bdi> saved. Where does the next header start?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-1" value="0" required>
+    <span class="option">Byte <bdi dir="ltr">130</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="1" required>
+    <span class="option">Byte <bdi dir="ltr">166</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="2" required>
+    <span class="option">Byte <bdi dir="ltr">146</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-01-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-2">The last header states <bdi dir="ltr">90</bdi> sent and <bdi dir="ltr">60</bdi> saved. Only <bdi dir="ltr">56</bdi> bytes follow before the file ends. What should the reader report?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-2" value="0" required>
+    <span class="option">The record lacks four bytes.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="1" required>
+    <span class="option">The recorder chose to keep <bdi dir="ltr">56</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="2" required>
+    <span class="option">The file lacks <bdi dir="ltr">34</bdi> bytes.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-01-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-3">A photo archive stores previews. Each entry lists an original size and a preview size. A test file always uses half-size previews. Which new entry would expose a reader that skips the bytes left out?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-3" value="0" required>
+    <span class="option">An <bdi dir="ltr">80</bdi>-byte photo with a <bdi dir="ltr">40</bdi>-byte preview</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="1" required>
+    <span class="option">A <bdi dir="ltr">200</bdi>-byte photo with a <bdi dir="ltr">100</bdi>-byte preview</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="2" required>
+    <span class="option">An <bdi dir="ltr">80</bdi>-byte photo with a <bdi dir="ltr">30</bdi>-byte preview</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">If you have the full English project, you can also read <code dir="ltr">lessons/01.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#lesson-02">Next · Find the option after a name →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson <bdi dir="ltr">02</bdi> of <bdi dir="ltr">4</bdi> · Builds on <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-02">Find the option after a name</h2>
+    <p class="lead">Two recorders with different clocks time the harbour’s network messages. Your reader loses the time setting after a recorder name, so a short wait for a reply looks like a long delay.</p>
+    <p>You will step over a recorder name and find the setting that gives each clock tick its length.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>Which bytes belong to the name itself?</li><li>Where can another setting begin?</li><li>How can you test both short and full rows?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="02" aria-labelledby="predict-02">
+    <div>
+      <h3 id="predict-02">Predict the result</h3>
+      <p class="ns-worked-walkthrough">The pcapng recording format groups settings in a block. Picture its bytes in rows of four. A setting, called an option, starts with a four-byte label. Two bytes identify the setting and two give its value’s length. The value follows. Blank bytes called padding can finish a row. Each letter here uses one byte. A six-letter name fills one row and two places in the next. In the example below, byte <bdi dir="ltr">20</bdi> starts a new row and holds the first letter of a different name. The percent sign gives the remainder after division.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · JavaScript function body</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter · JavaScript function body"><code id="starter-02">const size = 5;
+const start = 20;
+const padding = size % 4;
+return start + size + padding;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-02"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-02" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-02">At which byte does this starter look for the next option label?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-02" value="0" required>
+    <span class="option"><bdi dir="ltr">28</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="1" required>
+    <span class="option"><bdi dir="ltr">25</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="2" required>
+    <span class="option"><bdi dir="ltr">26</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-02">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-02"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-02" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-02" data-beat="2" data-live-flip="02" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-02"></p>
+    <div class="flip-controls" role="group" aria-label="Name length in bytes">
+      <strong>Name length in bytes</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="0" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="1" aria-pressed="false">4</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="2" aria-pressed="false">5</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="3" aria-pressed="false">9</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter"><code id="before-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre dir="ltr" tabindex="0" aria-label="Worked repair"><code id="after-02"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Start of next option</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-02" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>Start of next option</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-02" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-02">Edit the original function body. Return a short string, a whole number or a boolean. Use up to six lines of <bdi dir="ltr">72</bdi> characters each.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-02" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-02" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-02" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-02" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-02-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-0">An option value starts at <bdi dir="ltr">12</bdi>. Its name takes seven bytes. Which bytes should the name reader copy?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-0" value="0" required>
+    <span class="option">Bytes <bdi dir="ltr">12</bdi> through <bdi dir="ltr">19</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="1" required>
+    <span class="option">Bytes <bdi dir="ltr">16</bdi> through <bdi dir="ltr">22</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="2" required>
+    <span class="option">Bytes <bdi dir="ltr">12</bdi> through <bdi dir="ltr">18</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-02-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-1">A four-byte label starts at byte <bdi dir="ltr">32</bdi> and names a one-byte value. Where should the next label start?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-1" value="0" required>
+    <span class="option">Byte <bdi dir="ltr">40</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="1" required>
+    <span class="option">Byte <bdi dir="ltr">37</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="2" required>
+    <span class="option">Byte <bdi dir="ltr">36</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-02-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-2">A test only uses two-byte names. Both the starter and the repair pass. Which pair tests a full row and a partial row with different counts of used and empty places?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-2" value="0" required>
+    <span class="option">Two and six bytes</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="1" required>
+    <span class="option">Four and seven bytes</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="2" required>
+    <span class="option">Four and eight bytes</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-02-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-3">A printer lays labels in strips of eight slots. An order fills <bdi dir="ltr">17</bdi> slots from <bdi dir="ltr">0</bdi>. Its report puts the next order at slot <bdi dir="ltr">17</bdi>, even though every order must start at a strip boundary. How many empty slots did the report leave out?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-3" value="0" required>
+    <span class="option">Seven slots</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="1" required>
+    <span class="option">One slot</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="2" required>
+    <span class="option">Eight slots</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">If you have the full English project, you can also read <code dir="ltr">lessons/02.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#lesson-03">Next · The port number moved →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson <bdi dir="ltr">03</bdi> of <bdi dir="ltr">4</bdi> · Builds on <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-03">The port number moved</h2>
+    <p class="lead">A tide request travels in a packet, a network message. In this simulation a port number helps identify the sending program. Extra settings in the address header moved the port, so your reader blames the wrong program.</p>
+    <p>You will locate the program’s port number even when the address header grows.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>What unit does the header length count?</li><li>Which byte starts the next header?</li><li>What should happen if the saved copy stops early?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="03" aria-labelledby="predict-03">
+    <div>
+      <h3 id="predict-03">Predict the result</h3>
+      <p class="ns-worked-walkthrough">A header is a group of bytes that tells you how to read what follows. In this packet the first header occupies bytes <bdi dir="ltr">0</bdi> through <bdi dir="ltr">13</bdi>. The internet address header starts at <bdi dir="ltr">14</bdi> and gives its size in words. Each word occupies four bytes. A six-word header spans <bdi dir="ltr">24</bdi> bytes. Here the two bytes for the sender’s port come immediately after the address header. The code starts with the word count already read.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · JavaScript function body</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter · JavaScript function body"><code id="starter-03">const words = 8;
+const start = 14;
+return start + words;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-03"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-03" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-03">Which position does the starter return for the first byte after the address header?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-03" value="0" required>
+    <span class="option"><bdi dir="ltr">22</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="1" required>
+    <span class="option"><bdi dir="ltr">46</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="2" required>
+    <span class="option"><bdi dir="ltr">34</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-03">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-03"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-03" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-03" data-beat="2" data-live-flip="03" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-03"></p>
+    <div class="flip-controls" role="group" aria-label="Address header length in words">
+      <strong>Address header length in words</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="0" aria-pressed="false">5</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="1" aria-pressed="false">6</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="2" aria-pressed="false">8</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter"><code id="before-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre dir="ltr" tabindex="0" aria-label="Worked repair"><code id="after-03"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>First byte after the header</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-03" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>First byte after the header</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-03" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-03">Edit the original function body. Return a short string, a whole number or a boolean. Use up to six lines of <bdi dir="ltr">72</bdi> characters each.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-03" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-03" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-03" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-03" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-03-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-0">A length field reads seven words of four bytes each. Which span should the address reader reserve?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-0" value="0" required>
+    <span class="option"><bdi dir="ltr">28</bdi> bytes</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="1" required>
+    <span class="option">Seven bytes</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="2" required>
+    <span class="option"><bdi dir="ltr">20</bdi> bytes</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-03-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-1">A packet has an extra four-byte tag before its address header, which now starts at <bdi dir="ltr">18</bdi>. The header spans five words. Where does the next one start?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-1" value="0" required>
+    <span class="option">Byte <bdi dir="ltr">34</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="1" required>
+    <span class="option">Byte <bdi dir="ltr">23</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="2" required>
+    <span class="option">Byte <bdi dir="ltr">38</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-03-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-2">The saved bytes run from <bdi dir="ltr">0</bdi> through <bdi dir="ltr">39</bdi>. An eight-word header starts at <bdi dir="ltr">14</bdi>. What can the reader safely do?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-2" value="0" required>
+    <span class="option">Read the port at <bdi dir="ltr">34</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="1" required>
+    <span class="option">Report six missing header bytes and stop.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="2" required>
+    <span class="option">Take the final two bytes as the port.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-03-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-3">A catalog entry starts at byte <bdi dir="ltr">60</bdi>. Its first eight bytes describe a list of six-byte entries. A length of three counts only list entries. The note follows the list without padding. Where does it begin?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-3" value="0" required>
+    <span class="option">Byte <bdi dir="ltr">78</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="1" required>
+    <span class="option">Byte <bdi dir="ltr">71</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="2" required>
+    <span class="option">Byte <bdi dir="ltr">86</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">If you have the full English project, you can also read <code dir="ltr">lessons/03.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#lesson-04">Next · How a larger byte can give a smaller sum →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson <bdi dir="ltr">04</bdi> of <bdi dir="ltr">4</bdi> · Builds on <a href="#lesson-03" dir="ltr">03</a></p>
+    <h2 id="h-04">How a larger byte can give a smaller sum</h2>
+    <p class="lead">A tide station sends each reading in a packet, a network message. Your reader uses a checksum, a number calculated from the bytes, to detect damage. It flags some intact readings as damaged when the packet has an odd number of bytes.</p>
+    <p>To find the fault, you’ll compare your sum for three bytes with the station’s sum at the same step. Both readers have exactly the same bytes.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>How much does the first byte in a pair contribute?</li><li>When the last byte has no partner, which side of the pair is empty?</li><li>Which total is too large to fit in two bytes?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="04" aria-labelledby="predict-04">
+    <div>
+      <h3 id="predict-04">Predict the result</h3>
+      <p class="ns-worked-walkthrough">Each byte holds a number from <bdi dir="ltr">0</bdi> to <bdi dir="ltr">255</bdi>. The Internet checksum uses pairs of bytes. The first counts groups of <bdi dir="ltr">256</bdi> and the second counts single units. The first pair here, <bdi dir="ltr">1</bdi> then <bdi dir="ltr">2</bdi>, contributes <bdi dir="ltr">258</bdi>. The largest number a pair can hold is <bdi dir="ltr">65535</bdi>. When the sum is at least <bdi dir="ltr">65536</bdi>, subtract <bdi dir="ltr">65536</bdi> and add one unit back. This checksum rule is called folding the carry. For example, <bdi dir="ltr">65536</bdi> becomes <bdi dir="ltr">1</bdi>. The third byte has no partner. Trace how the starter counts it.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · JavaScript function body</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter · JavaScript function body"><code id="starter-04">const last = 255;
+const pair = 258;
+const total = pair + last;
+if (total &lt; 65536) return total;
+return total - 65536 + 1;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-04"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-04" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-04">What does the starter return for the three bytes <bdi dir="ltr">1</bdi>, <bdi dir="ltr">2</bdi> and <bdi dir="ltr">255</bdi>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-04" value="0" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="1" required>
+    <span class="option"><bdi dir="ltr">258</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="2" required>
+    <span class="option"><bdi dir="ltr">513</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-04">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-04"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-04" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-04" data-beat="2" data-live-flip="04" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-04"></p>
+    <div class="flip-controls" role="group" aria-label="Value of the unpaired byte">
+      <strong>Value of the unpaired byte</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="2" aria-pressed="false">254</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="3" aria-pressed="false">255</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter"><code id="before-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre dir="ltr" tabindex="0" aria-label="Worked repair"><code id="after-04"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Sum after folding the carry</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-04" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>Sum after folding the carry</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-04" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-04">Edit the original function body. Return a short string, a whole number or a boolean. Use up to six lines of <bdi dir="ltr">72</bdi> characters each.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-04" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-04" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-04" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-04" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-04-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-0">A complete pair contains <bdi dir="ltr">2</bdi> followed by <bdi dir="ltr">3</bdi>. How much does that pair contribute?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-0" value="0" required>
+    <span class="option"><bdi dir="ltr">770</bdi> units</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="1" required>
+    <span class="option"><bdi dir="ltr">515</bdi> units</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="2" required>
+    <span class="option">Five units</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-04-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-1">A saved message ends in an unpaired byte with value <bdi dir="ltr">4</bdi>. What should the sum include for that byte?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-1" value="0" required>
+    <span class="option">A pair of <bdi dir="ltr">4</bdi> then <bdi dir="ltr">0</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="1" required>
+    <span class="option">A pair of <bdi dir="ltr">0</bdi> then <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="2" required>
+    <span class="option">No further pair</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-04-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-2">Two readers agree on the byte positions. One drops the carry instead of adding it back. Which total before folding will expose this mistake?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-2" value="0" required>
+    <span class="option">A total of <bdi dir="ltr">258</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="1" required>
+    <span class="option">A total of <bdi dir="ltr">65535</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="2" required>
+    <span class="option">A total of <bdi dir="ltr">65537</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-04-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-3">A file arrives in two pieces. The first contains bytes <bdi dir="ltr">1</bdi>, <bdi dir="ltr">2</bdi> and <bdi dir="ltr">3</bdi>. The second begins with <bdi dir="ltr">4</bdi>. You need one sum over the whole file. What belongs after the pair <bdi dir="ltr">1</bdi> then <bdi dir="ltr">2</bdi>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-3" value="0" required>
+    <span class="option">A pair of <bdi dir="ltr">3</bdi> then <bdi dir="ltr">0</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="1" required>
+    <span class="option">A pair of <bdi dir="ltr">3</bdi> then <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="2" required>
+    <span class="option">A pair of <bdi dir="ltr">0</bdi> then <bdi dir="ltr">4</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">If you have the full English project, you can also read <code dir="ltr">lessons/04.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#notes">Read my practice notes →</a>
+  </footer>
+</article>
+    <section id="notes" tabindex="-1">
+      <h2>Practice notes</h2>
+      <p id="course-progress" role="status">0 of 4 lessons practised</p>
+      <p>These notes track what you tried. Your export keeps first choices, revisions, declared help and runs. Clearing browser data removes the local copy. There is no import step.</p>
+      <ol class="notes"><li><a href="#lesson-01">01 · Where the next record starts</a>
+    <p id="runcard-01">Try all the checks in this lesson to keep its rule here.</p></li>
+<li><a href="#lesson-02">02 · Find the option after a name</a>
+    <p id="runcard-02">Try all the checks in this lesson to keep its rule here.</p></li>
+<li><a href="#lesson-03">03 · The port number moved</a>
+    <p id="runcard-03">Try all the checks in this lesson to keep its rule here.</p></li>
+<li><a href="#lesson-04">04 · How a larger byte can give a smaller sum</a>
+    <p id="runcard-04">Try all the checks in this lesson to keep its rule here.</p></li></ol>
+      <a href="#contents">Return to contents</a>
+    </section>
+  </main>
+</body>
+</html>

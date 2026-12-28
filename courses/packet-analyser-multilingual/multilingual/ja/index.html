@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="ja" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>通信の流れを追ってパケット解析ツールを作ろう · Free to Learn</title>
+  <link rel="stylesheet" href="course.css">
+  <script src="course.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="#contents" class="brand" dir="ltr" lang="en">Free to Learn</a>
+    <details class="languages" id="languages">
+    <summary aria-label="言語 · 日本語">
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <bdi>日本語</bdi>
+    </summary>
+    <div class="language-list"><a lang="en" dir="ltr" hreflang="en" href="../en/index.html">English</a>
+<a lang="ar" dir="rtl" hreflang="ar" href="../ar/index.html">العربية</a>
+<a lang="es" dir="ltr" hreflang="es" href="../es/index.html">Español</a>
+<a lang="fr" dir="ltr" hreflang="fr" href="../fr/index.html">Français</a>
+<a lang="hi" dir="ltr" hreflang="hi" href="../hi/index.html">हिन्दी</a>
+<a lang="id" dir="ltr" hreflang="id" href="../id/index.html">Bahasa Indonesia</a>
+<a lang="ja" dir="ltr" hreflang="ja" href="../ja/index.html" aria-current="true">日本語</a>
+<a lang="pt-BR" dir="ltr" hreflang="pt-BR" href="../pt-BR/index.html">Português do Brasil</a>
+<a lang="zh-Hans" dir="ltr" hreflang="zh-Hans" href="../zh-Hans/index.html">简体中文</a></div>
+  </details>
+    <nav aria-label="コース内の移動"><a id="project-link" hidden>コースの概要</a><a href="#contents">目次</a><a href="#notes">実習ノート</a><button id="export" type="button">履歴を書き出す</button></nav>
+  </header>
+  <main>
+    <noscript>ここで例と問題文を読めます。コードを実行して回答を保存するには、JavaScript を有効にしてください。</noscript>
+    <p id="storage-status" role="alert"></p>
+    <section id="contents" tabindex="-1">
+      <div class="hero">
+        <div>
+          <p class="eyebrow">短い実習 <bdi dir="ltr">4</bdi> 件・JavaScript · 翻訳は確認待ちです</p>
+          <h1>通信の流れを追ってパケット解析ツールを作ろう</h1>
+          <p class="ns-pitch">港のコンピューターが検潮所に潮位のデータを求めました。記録を見ると、応答の一部は二度も届いています。ところが、プログラムはまだ何も読み出せません。どの部分が届けば、最初の潮位を表示できるでしょうか？</p>
+<p class="ns-pitch">ネットワークを流れるメッセージをパケットと呼びます。パケットを記録したファイルがキャプチャです。最初の四つの実習では、シミュレーションで作ったキャプチャからやり取りをたどります。短い JavaScript の例には、それぞれ誤りが一つあります。結果を予想し、入力を一つ変えて、わかったことをもとに自作のパケット読み取りツール <code dir="ltr">peek</code> を直しましょう。</p>
+          <a class="start" href="#lesson-01">レッスン 01 を始める →</a>
+        </div>
+        <aside>
+          <h2>このプロジェクトで作るもの</h2>
+          <ul><li>記録装置が保存したバイト数と検潮所が送信したバイト数を区別してファイルを読む機能。</li>
+<li>パケットの各層が始まる位置を見つけ、データと一緒に記録された数値を確かめる機能。</li>
+<li>この先の実習では、通信の向きごとに、欠けたバイト、重複したバイト、利用できるバイトを記録する機能も作ります。</li>
+<li>最後に、条件に合うパケットを選ぶフィルターと、潮位の報告の区切りを見つけるデコーダーを作ります。</li></ul>
+          <p class="hint">JavaScript の関数と配列が読める方はここから始めましょう。この実習だけで学べます。英語版プロジェクト一式の <code dir="ltr">lessons</code> フォルダーには、さらに詳しい解説があります。</p>
+        </aside>
+      </div>
+      <h2>目次</h2>
+      <details class="map">
+        <summary>各レッスンの前に何を学ぶとよいですか？</summary>
+        <p>線を小さい番号から大きい番号へたどってください。学ぶ順番の目安です。どのレッスンからでも始められます。</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
+<title>各レッスンの前に何を学ぶとよいですか？</title><desc>01 保存したバイト 最初のレッスン. 02 オプションの余白 先に学ぶとよいレッスン 01. 03 パケットの層 先に学ぶとよいレッスン 01. 04 チェックサムの計算 先に学ぶとよいレッスン 03.</desc>
+<rect width="440" height="152" fill="#FAF8F4"/>
+<path d="M55 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M55 121 c0 -50 220 -50 220 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M275 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="55" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="55" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="165" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="165" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="275" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="275" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="385" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="385" text-anchor="middle" fill="#ffffff">04</text>
+</svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 166" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
+<title>各レッスンの前に何を学ぶとよいですか？</title><desc>01 保存したバイト 最初のレッスン. 02 オプションの余白 先に学ぶとよいレッスン 01. 03 パケットの層 先に学ぶとよいレッスン 01. 04 チェックサムの計算 先に学ぶとよいレッスン 03.</desc>
+<rect width="320" height="166" fill="#FAF8F4"/>
+<path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 23 c-50 0 -50 80 0 80" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="81" cy="23" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="28" x="112" fill="#173135" direction="ltr" text-anchor="start">保存したバイト</text>
+<circle cx="81" cy="63" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="81" text-anchor="middle" fill="#ffffff">02</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="68" x="112" fill="#173135" direction="ltr" text-anchor="start">オプションの余白</text>
+<circle cx="81" cy="103" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="81" text-anchor="middle" fill="#ffffff">03</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="108" x="112" fill="#173135" direction="ltr" text-anchor="start">パケットの層</text>
+<circle cx="81" cy="143" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="148" x="112" fill="#173135" direction="ltr" text-anchor="start">チェックサムの計算</text>
+</svg>
+      </details>
+      <ol class="ns-toc-list"><li><a href="#lesson-01">
+    <span class="number" dir="ltr">01</span>
+    <span><strong>次の記録はどこから始まるか</strong><span class="summary">パケットの記録がどこで終わり、次の記録がどこから始まるかを調べます。</span></span>
+    <span class="badge" id="done-01"></span>
+  </a></li>
+<li><a href="#lesson-02">
+    <span class="number" dir="ltr">02</span>
+    <span><strong>名前の後ろにあるオプションを探す</strong><span class="summary">記録装置の名前が何文字でも、その後ろにある時計の設定を探せるようにします。</span></span>
+    <span class="badge" id="done-02"></span>
+  </a></li>
+<li><a href="#lesson-03">
+    <span class="number" dir="ltr">03</span>
+    <span><strong>ポート番号の位置がずれた</strong><span class="summary">パケットに書かれた長さを手がかりに、次のヘッダーを探します。</span></span>
+    <span class="badge" id="done-03"></span>
+  </a></li>
+<li><a href="#lesson-04">
+    <span class="number" dir="ltr">04</span>
+    <span><strong>バイトの値が大きくなると、なぜ合計が小さくなるのか</strong><span class="summary">最後のバイトに相手がいないとき、検査用の合計にいくつ加えるかを確かめます。</span></span>
+    <span class="badge" id="done-04"></span>
+  </a></li></ol>
+    </section>
+    <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">レッスン <bdi dir="ltr">01</bdi>（全 <bdi dir="ltr">4</bdi> 回）</p>
+    <h2 id="h-01">次の記録はどこから始まるか</h2>
+    <p class="lead">港の記録装置が二つのパケットを記録しました。潮位を問い合わせるメッセージと、その応答です。問い合わせは冒頭だけが保存され、そのすぐ後に応答の記録が続きます。ファイルから次の記録を探すとき、あなたのプログラムは応答の時刻を通り過ぎてしまいます。</p>
+    <p>次の記録の先頭を探して、応答の時刻がどこに書かれているか確かめましょう。</p>
+    <details class="questions"><summary>読みながら考えること</summary>
+      <ol><li>ファイル内のデータ量は、どの長さを見ればわかりますか？</li><li>次の記録の始まりはどうやって探しますか？</li><li>記録が短いとき、どこを見ればファイルが途中で切れたと判断できますか？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="01" aria-labelledby="predict-01">
+    <div>
+      <h3 id="predict-01">結果を予想する</h3>
+      <p class="ns-worked-walkthrough">このファイルでは、パケットごとに一つの記録があります。各バイトに入るのは <bdi dir="ltr">0</bdi> から <bdi dir="ltr">255</bdi> までの数です。バイトには <bdi dir="ltr">0</bdi> から順に番号を振ります。記録の先頭には <bdi dir="ltr">16</bdi> バイトのヘッダーがあります。最初の八バイトに時刻が、その後に保存した長さと送信した長さが入ります。ヘッダーが <bdi dir="ltr">24</bdi> 番から始まると、パケットのデータは <bdi dir="ltr">40</bdi> 番からです。コピーが <bdi dir="ltr">10</bdi> バイトなら、<bdi dir="ltr">40</bdi> 番から <bdi dir="ltr">49</bdi> 番までを使います。今回は、<bdi dir="ltr">114</bdi> バイトの問い合わせの一部だけが保存されました。</p>
+      <div class="listing">
+  <p class="eyebrow">元のコード・JavaScript 関数の本体</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード・JavaScript 関数の本体"><code id="starter-01">const saved = 44;
+const start = 40;
+return start + (114 - saved);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">このレッスンで参考にしたもの
+        <select id="help-01"><option>なし</option><option>ノートや解答例を見た</option><option>ほかの人や AI に聞いた</option></select>
+      </label>
+      <form id="form-pred-01" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-01">次の記録の先頭として、元のコードは何番を返しますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-01" value="0" required>
+    <span class="option"><bdi dir="ltr">154</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="1" required>
+    <span class="option"><bdi dir="ltr">110</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="2" required>
+    <span class="option"><bdi dir="ltr">84</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-01">予想を保存して実行</button>
+  <p class="receipt" id="receipt-pred-01"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-01" hidden></p></div>
+</form>
+      <p class="hint">最初に選んだ答えはこのブラウザーに残ります。実行後に答えを選び直せます。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-01" data-beat="2" data-live-flip="01" hidden>
+    <h3>入力を一つ変える</h3>
+    <p id="explanation-01"></p>
+    <div class="flip-controls" role="group" aria-label="問い合わせのうち保存したバイト数">
+      <strong>問い合わせのうち保存したバイト数</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="0" aria-pressed="false">44</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="1" aria-pressed="false">57</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="2" aria-pressed="false">114</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">元のコード</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード"><code id="before-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正例"><code id="after-01"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>次の記録</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-01" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>次の記録</title>
+          <desc>同じ入力で両方のコードを実行し、結果を比べましょう。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-01" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>自分で修正してみる</summary>
+      <label for="editor-01">元の関数の本体を書き換えてください。戻り値は短い文字列、整数、真偽値のいずれかにします。一行 <bdi dir="ltr">72</bdi> 文字以内で、六行まで使えます。</label>
+      <p class="hint">信頼できるコードだけを実行してください。変更したコードはこのブラウザーに保存され、書き出す履歴にも含まれます。</p>
+      <textarea id="editor-01" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-01" type="button">変更を保存して実行</button>
+      <div role="status"><p class="worker-output" id="worker-out-01" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-01" data-beat="3" hidden>
+    <h3>規則を使ってみる</h3>
+    <p>各問で答えを確認すると解説が表示されます。最後の問題まで確認すると、実習ノートに規則が残ります。</p>
+    <div class="check">
+  <p class="eyebrow">確認問題 1</p>
+  <form id="form-q-01-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-0">ヘッダーには送信 <bdi dir="ltr">70</bdi> バイト、保存 <bdi dir="ltr">52</bdi> バイトとあります。この記録からパケットのデータを何バイト読み取りますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-0" value="0" required>
+    <span class="option"><bdi dir="ltr">18</bdi> バイト</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="1" required>
+    <span class="option"><bdi dir="ltr">52</bdi> バイト</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="2" required>
+    <span class="option"><bdi dir="ltr">70</bdi> バイト</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-0">答えを確認する</button>
+  <p class="receipt" id="receipt-q-01-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 2</p>
+  <form id="form-q-01-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-1"><bdi dir="ltr">16</bdi> バイトのヘッダーが <bdi dir="ltr">100</bdi> 番から始まります。送信 <bdi dir="ltr">50</bdi> バイト、保存 <bdi dir="ltr">30</bdi> バイトとあります。次のヘッダーは何番からですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-1" value="0" required>
+    <span class="option"><bdi dir="ltr">130</bdi> 番</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="1" required>
+    <span class="option"><bdi dir="ltr">166</bdi> 番</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="2" required>
+    <span class="option"><bdi dir="ltr">146</bdi> 番</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-1">答えを確認する</button>
+  <p class="receipt" id="receipt-q-01-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 3</p>
+  <form id="form-q-01-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-2">最後のヘッダーには送信 <bdi dir="ltr">90</bdi> バイト、保存 <bdi dir="ltr">60</bdi> バイトとあります。ファイルの終わりまでに <bdi dir="ltr">56</bdi> バイトしか残っていません。何を報告すべきですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-2" value="0" required>
+    <span class="option">記録が四バイト欠けている。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="1" required>
+    <span class="option">記録装置が <bdi dir="ltr">56</bdi> バイトだけ残す設定だった。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="2" required>
+    <span class="option">ファイルが <bdi dir="ltr">34</bdi> バイト欠けている。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-2">答えを確認する</button>
+  <p class="receipt" id="receipt-q-01-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">新しい例で試す</p>
+  <form id="form-q-01-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-3">写真の保管庫にはプレビューが保存されています。各項目には元の写真とプレビューのサイズが記載されています。テスト用ファイルのプレビューはいつも元の半分のサイズです。省いたバイト数だけ進んでしまう誤りを見つけるには、どの項目を追加しますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-3" value="0" required>
+    <span class="option"><bdi dir="ltr">80</bdi> バイトの写真と <bdi dir="ltr">40</bdi> バイトのプレビュー</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="1" required>
+    <span class="option"><bdi dir="ltr">200</bdi> バイトの写真と <bdi dir="ltr">100</bdi> バイトのプレビュー</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="2" required>
+    <span class="option"><bdi dir="ltr">80</bdi> バイトの写真と <bdi dir="ltr">30</bdi> バイトのプレビュー</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-3">答えを確認する</button>
+  <p class="receipt" id="receipt-q-01-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">英語版プロジェクト一式をお持ちの方は、<code dir="ltr">lessons/01.md</code> も読んでみてください。</p>
+  <footer class="turn">
+    <a href="#contents">レッスン一覧</a>
+    <a href="#lesson-02">次へ · 名前の後ろにあるオプションを探す →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">レッスン <bdi dir="ltr">02</bdi>（全 <bdi dir="ltr">4</bdi> 回） · 先に学ぶとよいレッスン <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-02">名前の後ろにあるオプションを探す</h2>
+    <p class="lead">港のネットワークを流れるメッセージの時刻を、二台の記録装置がそれぞれの時計で記録しています。あなたのプログラムは装置名の後ろにある時計の設定を見落としています。そのせいで、すぐに届いた応答がひどく遅れたように見えます。</p>
+    <p>記録装置の名前を読み飛ばして、時計のひと刻みの長さを決める設定を探しましょう。</p>
+    <details class="questions"><summary>読みながら考えること</summary>
+      <ol><li>どこからどこまでが名前そのものを表すバイトですか？</li><li>次の設定はどの位置から始められますか？</li><li>四バイトずつ並べたとき、名前が行の途中で終わる場合と、行がぴったり埋まる場合をどうテストしますか？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="02" aria-labelledby="predict-02">
+    <div>
+      <h3 id="predict-02">結果を予想する</h3>
+      <p class="ns-worked-walkthrough">通信の記録を保存するファイル形式の一つ、pcapng では、複数の設定を一つのブロックにまとめます。バイトを一行に四つずつ並べてみましょう。設定の一つひとつをオプションと呼びます。先頭には四バイトのラベルがあり、二バイトが設定の種類を、二バイトが値の長さを示します。その後に値が続きます。行末の空きはパディングと呼ぶ空のバイトで埋めます。ここでは一文字が一バイトなので、六文字の名前は一行と次の行の二マスを使います。下の例では、行の先頭の <bdi dir="ltr">20</bdi> 番に記録装置の名前の最初の文字が入ります。パーセント記号は割り算の余りを求める演算子です。</p>
+      <div class="listing">
+  <p class="eyebrow">元のコード・JavaScript 関数の本体</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード・JavaScript 関数の本体"><code id="starter-02">const size = 5;
+const start = 20;
+const padding = size % 4;
+return start + size + padding;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">このレッスンで参考にしたもの
+        <select id="help-02"><option>なし</option><option>ノートや解答例を見た</option><option>ほかの人や AI に聞いた</option></select>
+      </label>
+      <form id="form-pred-02" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-02">元のコードは何番のバイトから次のオプションのラベルを読もうとしますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-02" value="0" required>
+    <span class="option"><bdi dir="ltr">28</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="1" required>
+    <span class="option"><bdi dir="ltr">25</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="2" required>
+    <span class="option"><bdi dir="ltr">26</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-02">予想を保存して実行</button>
+  <p class="receipt" id="receipt-pred-02"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-02" hidden></p></div>
+</form>
+      <p class="hint">最初に選んだ答えはこのブラウザーに残ります。実行後に答えを選び直せます。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-02" data-beat="2" data-live-flip="02" hidden>
+    <h3>入力を一つ変える</h3>
+    <p id="explanation-02"></p>
+    <div class="flip-controls" role="group" aria-label="名前の長さ（バイト）">
+      <strong>名前の長さ（バイト）</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="0" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="1" aria-pressed="false">4</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="2" aria-pressed="false">5</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="3" aria-pressed="false">9</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">元のコード</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード"><code id="before-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正例"><code id="after-02"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>次のオプションの先頭</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-02" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>次のオプションの先頭</title>
+          <desc>同じ入力で両方のコードを実行し、結果を比べましょう。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-02" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>自分で修正してみる</summary>
+      <label for="editor-02">元の関数の本体を書き換えてください。戻り値は短い文字列、整数、真偽値のいずれかにします。一行 <bdi dir="ltr">72</bdi> 文字以内で、六行まで使えます。</label>
+      <p class="hint">信頼できるコードだけを実行してください。変更したコードはこのブラウザーに保存され、書き出す履歴にも含まれます。</p>
+      <textarea id="editor-02" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-02" type="button">変更を保存して実行</button>
+      <div role="status"><p class="worker-output" id="worker-out-02" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-02" data-beat="3" hidden>
+    <h3>規則を使ってみる</h3>
+    <p>各問で答えを確認すると解説が表示されます。最後の問題まで確認すると、実習ノートに規則が残ります。</p>
+    <div class="check">
+  <p class="eyebrow">確認問題 1</p>
+  <form id="form-q-02-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-0">オプションの値は <bdi dir="ltr">12</bdi> 番から始まり、七バイトの名前が入っています。名前を読み取るには、どの範囲をコピーしますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-0" value="0" required>
+    <span class="option"><bdi dir="ltr">12</bdi> 番から <bdi dir="ltr">19</bdi> 番まで</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="1" required>
+    <span class="option"><bdi dir="ltr">16</bdi> 番から <bdi dir="ltr">22</bdi> 番まで</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="2" required>
+    <span class="option"><bdi dir="ltr">12</bdi> 番から <bdi dir="ltr">18</bdi> 番まで</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-0">答えを確認する</button>
+  <p class="receipt" id="receipt-q-02-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 2</p>
+  <form id="form-q-02-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-1">四バイトのラベルが <bdi dir="ltr">32</bdi> 番から始まり、値の長さは一バイトと示しています。次のラベルは何番からですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-1" value="0" required>
+    <span class="option"><bdi dir="ltr">40</bdi> 番</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="1" required>
+    <span class="option"><bdi dir="ltr">37</bdi> 番</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="2" required>
+    <span class="option"><bdi dir="ltr">36</bdi> 番</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-1">答えを確認する</button>
+  <p class="receipt" id="receipt-q-02-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 3</p>
+  <form id="form-q-02-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-2">二バイトの名前しか使わないテストには、元のコードも修正例も合格します。最終行が埋まる場合と、途中まで埋まって使用中のマスと空きマスの数が異なる場合を試せるのは、どの組み合わせですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-2" value="0" required>
+    <span class="option">二バイトと六バイト</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="1" required>
+    <span class="option">四バイトと七バイト</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="2" required>
+    <span class="option">四バイトと八バイト</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-2">答えを確認する</button>
+  <p class="receipt" id="receipt-q-02-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">新しい例で試す</p>
+  <form id="form-q-02-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-3">印刷機は八マスごとに一枚の台紙を使ってラベルを並べます。ある注文で使ったのは <bdi dir="ltr">17</bdi> マスで、先頭は <bdi dir="ltr">0</bdi> 番です。注文ごとに新しい台紙の先頭から始める決まりですが、印刷記録では次の注文が <bdi dir="ltr">17</bdi> 番から始まっています。空きマスをいくつ数え忘れましたか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-3" value="0" required>
+    <span class="option">七マス</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="1" required>
+    <span class="option">一マス</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="2" required>
+    <span class="option">八マス</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-3">答えを確認する</button>
+  <p class="receipt" id="receipt-q-02-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">英語版プロジェクト一式をお持ちの方は、<code dir="ltr">lessons/02.md</code> も読んでみてください。</p>
+  <footer class="turn">
+    <a href="#contents">レッスン一覧</a>
+    <a href="#lesson-03">次へ · ポート番号の位置がずれた →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">レッスン <bdi dir="ltr">03</bdi>（全 <bdi dir="ltr">4</bdi> 回） · 先に学ぶとよいレッスン <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-03">ポート番号の位置がずれた</h2>
+    <p class="lead">潮位の問い合わせは、パケットと呼ばれるネットワーク上のメッセージで届きます。このシミュレーションでは、ポート番号を手がかりに送信元のプログラムを特定します。アドレスヘッダーに設定が追加されて番号の位置がずれたため、読み取りツールは別のプログラムを送信元と判定しています。</p>
+    <p>アドレスヘッダーが長くなっても、プログラムのポート番号を見つけられるようにしましょう。</p>
+    <details class="questions"><summary>読みながら考えること</summary>
+      <ol><li>ヘッダーの長さは何を単位に数えますか？</li><li>次のヘッダーは何番のバイトから始まりますか？</li><li>保存したコピーが途中で切れていたら、どうしますか？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="03" aria-labelledby="predict-03">
+    <div>
+      <h3 id="predict-03">結果を予想する</h3>
+      <p class="ns-worked-walkthrough">ヘッダーは、後に続くデータの読み方を示すひとまとまりのバイトです。このパケットでは、最初のヘッダーが <bdi dir="ltr">0</bdi> 番から <bdi dir="ltr">13</bdi> 番までを占めます。インターネットのアドレスを含むヘッダーは <bdi dir="ltr">14</bdi> 番から始まり、自分の長さをワード数で示します。一ワードは四バイトです。六ワードのヘッダーなら <bdi dir="ltr">24</bdi> バイトです。同じパケットの中で、アドレスヘッダーの直後に次のヘッダーが続きます。その先頭二バイトが送信元のポート番号です。コードの冒頭では、すでにワード数が読み取られています。</p>
+      <div class="listing">
+  <p class="eyebrow">元のコード・JavaScript 関数の本体</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード・JavaScript 関数の本体"><code id="starter-03">const words = 8;
+const start = 14;
+return start + words;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">このレッスンで参考にしたもの
+        <select id="help-03"><option>なし</option><option>ノートや解答例を見た</option><option>ほかの人や AI に聞いた</option></select>
+      </label>
+      <form id="form-pred-03" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-03">元のコードは、アドレスヘッダーのすぐ後ろのバイトの位置として何番を返しますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-03" value="0" required>
+    <span class="option"><bdi dir="ltr">22</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="1" required>
+    <span class="option"><bdi dir="ltr">46</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="2" required>
+    <span class="option"><bdi dir="ltr">34</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-03">予想を保存して実行</button>
+  <p class="receipt" id="receipt-pred-03"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-03" hidden></p></div>
+</form>
+      <p class="hint">最初に選んだ答えはこのブラウザーに残ります。実行後に答えを選び直せます。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-03" data-beat="2" data-live-flip="03" hidden>
+    <h3>入力を一つ変える</h3>
+    <p id="explanation-03"></p>
+    <div class="flip-controls" role="group" aria-label="アドレスヘッダーの長さ（ワード）">
+      <strong>アドレスヘッダーの長さ（ワード）</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="0" aria-pressed="false">5</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="1" aria-pressed="false">6</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="2" aria-pressed="false">8</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">元のコード</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード"><code id="before-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正例"><code id="after-03"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>ヘッダー直後のバイト</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-03" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>ヘッダー直後のバイト</title>
+          <desc>同じ入力で両方のコードを実行し、結果を比べましょう。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-03" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>自分で修正してみる</summary>
+      <label for="editor-03">元の関数の本体を書き換えてください。戻り値は短い文字列、整数、真偽値のいずれかにします。一行 <bdi dir="ltr">72</bdi> 文字以内で、六行まで使えます。</label>
+      <p class="hint">信頼できるコードだけを実行してください。変更したコードはこのブラウザーに保存され、書き出す履歴にも含まれます。</p>
+      <textarea id="editor-03" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-03" type="button">変更を保存して実行</button>
+      <div role="status"><p class="worker-output" id="worker-out-03" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-03" data-beat="3" hidden>
+    <h3>規則を使ってみる</h3>
+    <p>各問で答えを確認すると解説が表示されます。最後の問題まで確認すると、実習ノートに規則が残ります。</p>
+    <div class="check">
+  <p class="eyebrow">確認問題 1</p>
+  <form id="form-q-03-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-0">長さを示す欄には七ワードとあり、一ワードは四バイトです。アドレスヘッダーには何バイト分の領域が必要ですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-0" value="0" required>
+    <span class="option"><bdi dir="ltr">28</bdi> バイト</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="1" required>
+    <span class="option">七バイト</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="2" required>
+    <span class="option"><bdi dir="ltr">20</bdi> バイト</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-0">答えを確認する</button>
+  <p class="receipt" id="receipt-q-03-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 2</p>
+  <form id="form-q-03-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-1">パケットのアドレスヘッダーの前に、種類を示す四バイトの印（タグ）が加わり、ヘッダーの先頭が <bdi dir="ltr">18</bdi> 番になりました。ヘッダーは五ワードです。次のヘッダーは何番から始まりますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-1" value="0" required>
+    <span class="option"><bdi dir="ltr">34</bdi> 番</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="1" required>
+    <span class="option"><bdi dir="ltr">23</bdi> 番</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="2" required>
+    <span class="option"><bdi dir="ltr">38</bdi> 番</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-1">答えを確認する</button>
+  <p class="receipt" id="receipt-q-03-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 3</p>
+  <form id="form-q-03-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-2">保存されているのは <bdi dir="ltr">0</bdi> 番から <bdi dir="ltr">39</bdi> 番までです。八ワードのヘッダーが <bdi dir="ltr">14</bdi> 番から始まります。読み取れた範囲で確実にできることはどれですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-2" value="0" required>
+    <span class="option"><bdi dir="ltr">34</bdi> 番からポート番号を読む。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="1" required>
+    <span class="option">ヘッダーが六バイト不足していると報告し、読み取りを止める。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="2" required>
+    <span class="option">最後の二バイトをポート番号とみなす。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-2">答えを確認する</button>
+  <p class="receipt" id="receipt-q-03-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">新しい例で試す</p>
+  <form id="form-q-03-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-3">カタログの項目が <bdi dir="ltr">60</bdi> 番から始まります。最初の八バイトは、一件につき六バイトを使う一覧の説明です。長さの欄の「三」は一覧の件数だけを表します。一覧のすぐ後にパディングなしで注記が続きます。注記は何番からですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-3" value="0" required>
+    <span class="option"><bdi dir="ltr">78</bdi> 番</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="1" required>
+    <span class="option"><bdi dir="ltr">71</bdi> 番</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="2" required>
+    <span class="option"><bdi dir="ltr">86</bdi> 番</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-3">答えを確認する</button>
+  <p class="receipt" id="receipt-q-03-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">英語版プロジェクト一式をお持ちの方は、<code dir="ltr">lessons/03.md</code> も読んでみてください。</p>
+  <footer class="turn">
+    <a href="#contents">レッスン一覧</a>
+    <a href="#lesson-04">次へ · バイトの値が大きくなると、なぜ合計が小さくなるのか →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">レッスン <bdi dir="ltr">04</bdi>（全 <bdi dir="ltr">4</bdi> 回） · 先に学ぶとよいレッスン <a href="#lesson-03" dir="ltr">03</a></p>
+    <h2 id="h-04">バイトの値が大きくなると、なぜ合計が小さくなるのか</h2>
+    <p class="lead">検潮所は潮位を測るたびに、パケットというネットワーク上のメッセージで結果を送ります。受け取ったデータの破損を調べるために、プログラムは各バイトからチェックサムという検査用の数を計算します。ところが、バイト数が奇数のとき、無傷のデータまで破損と判定することがあります。</p>
+    <p>同じ三バイトを使っているのに、どこで計算がずれるのでしょうか。あなたのプログラムと検潮所のプログラムが同じ段階で出した合計を比べましょう。</p>
+    <details class="questions"><summary>読みながら考えること</summary>
+      <ol><li>組の先頭のバイトは、合計にどれだけ加わりますか？</li><li>最後のバイトに相手がいないとき、左右どちらが空きますか？</li><li>二バイトに収まらないのはどの合計ですか？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="04" aria-labelledby="predict-04">
+    <div>
+      <h3 id="predict-04">結果を予想する</h3>
+      <p class="ns-worked-walkthrough">一バイトには <bdi dir="ltr">0</bdi> から <bdi dir="ltr">255</bdi> までの数が入ります。インターネットのチェックサムでは二バイトずつ組にします。先頭のバイトは <bdi dir="ltr">256</bdi> のまとまりの数、次のバイトはそのまま足す数です。最初の組は <bdi dir="ltr">1</bdi> と <bdi dir="ltr">2</bdi> なので、値は <bdi dir="ltr">258</bdi> です。一組で表せる最大値は <bdi dir="ltr">65535</bdi> です。合計が <bdi dir="ltr">65536</bdi> 以上なら、<bdi dir="ltr">65536</bdi> を引いて一を足し戻します。これを繰り上がりの折り返しと呼びます。たとえば <bdi dir="ltr">65536</bdi> は <bdi dir="ltr">1</bdi> になります。三つ目のバイトには相手がいません。元のコードがこのバイトをどう数えるか追ってみましょう。</p>
+      <div class="listing">
+  <p class="eyebrow">元のコード・JavaScript 関数の本体</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード・JavaScript 関数の本体"><code id="starter-04">const last = 255;
+const pair = 258;
+const total = pair + last;
+if (total &lt; 65536) return total;
+return total - 65536 + 1;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">このレッスンで参考にしたもの
+        <select id="help-04"><option>なし</option><option>ノートや解答例を見た</option><option>ほかの人や AI に聞いた</option></select>
+      </label>
+      <form id="form-pred-04" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-04">三つのバイトが <bdi dir="ltr">1</bdi>、<bdi dir="ltr">2</bdi>、<bdi dir="ltr">255</bdi> のとき、元のコードは何を返しますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-04" value="0" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="1" required>
+    <span class="option"><bdi dir="ltr">258</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="2" required>
+    <span class="option"><bdi dir="ltr">513</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-04">予想を保存して実行</button>
+  <p class="receipt" id="receipt-pred-04"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-04" hidden></p></div>
+</form>
+      <p class="hint">最初に選んだ答えはこのブラウザーに残ります。実行後に答えを選び直せます。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-04" data-beat="2" data-live-flip="04" hidden>
+    <h3>入力を一つ変える</h3>
+    <p id="explanation-04"></p>
+    <div class="flip-controls" role="group" aria-label="余ったバイトの値">
+      <strong>余ったバイトの値</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="2" aria-pressed="false">254</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="3" aria-pressed="false">255</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">元のコード</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード"><code id="before-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正例"><code id="after-04"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>繰り上がりを折り返した後の合計</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-04" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>繰り上がりを折り返した後の合計</title>
+          <desc>同じ入力で両方のコードを実行し、結果を比べましょう。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-04" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>自分で修正してみる</summary>
+      <label for="editor-04">元の関数の本体を書き換えてください。戻り値は短い文字列、整数、真偽値のいずれかにします。一行 <bdi dir="ltr">72</bdi> 文字以内で、六行まで使えます。</label>
+      <p class="hint">信頼できるコードだけを実行してください。変更したコードはこのブラウザーに保存され、書き出す履歴にも含まれます。</p>
+      <textarea id="editor-04" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-04" type="button">変更を保存して実行</button>
+      <div role="status"><p class="worker-output" id="worker-out-04" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-04" data-beat="3" hidden>
+    <h3>規則を使ってみる</h3>
+    <p>各問で答えを確認すると解説が表示されます。最後の問題まで確認すると、実習ノートに規則が残ります。</p>
+    <div class="check">
+  <p class="eyebrow">確認問題 1</p>
+  <form id="form-q-04-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-0">一組のバイトが <bdi dir="ltr">2</bdi>、<bdi dir="ltr">3</bdi> の順で並んでいます。この組から合計にいくつ加わりますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-0" value="0" required>
+    <span class="option"><bdi dir="ltr">770</bdi> を加える</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="1" required>
+    <span class="option"><bdi dir="ltr">515</bdi> を加える</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="2" required>
+    <span class="option">五を加える</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-0">答えを確認する</button>
+  <p class="receipt" id="receipt-q-04-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 2</p>
+  <form id="form-q-04-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-1">保存したメッセージの最後に値が <bdi dir="ltr">4</bdi> のバイトが一つ余りました。合計にはどの組を含めますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-1" value="0" required>
+    <span class="option"><bdi dir="ltr">4</bdi> の次に <bdi dir="ltr">0</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="1" required>
+    <span class="option"><bdi dir="ltr">0</bdi> の次に <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="2" required>
+    <span class="option">これ以上組を作らない</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-1">答えを確認する</button>
+  <p class="receipt" id="receipt-q-04-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 3</p>
+  <form id="form-q-04-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-2">二つのプログラムは同じ順序でバイトを読みますが、一方は繰り上がりを足し戻さずに捨てます。折り返す前の合計がいくつなら、この誤りがわかりますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-2" value="0" required>
+    <span class="option">合計 <bdi dir="ltr">258</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="1" required>
+    <span class="option">合計 <bdi dir="ltr">65535</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="2" required>
+    <span class="option">合計 <bdi dir="ltr">65537</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-2">答えを確認する</button>
+  <p class="receipt" id="receipt-q-04-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">新しい例で試す</p>
+  <form id="form-q-04-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-3">ファイルが二つに分かれて届きます。前半は <bdi dir="ltr">1</bdi>、<bdi dir="ltr">2</bdi>、<bdi dir="ltr">3</bdi> の三バイトで、後半は <bdi dir="ltr">4</bdi> から始まります。ファイル全体で一つの合計を求めるとき、<bdi dir="ltr">1</bdi> と <bdi dir="ltr">2</bdi> の組の次に来るのはどれですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-3" value="0" required>
+    <span class="option"><bdi dir="ltr">3</bdi> の次に <bdi dir="ltr">0</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="1" required>
+    <span class="option"><bdi dir="ltr">3</bdi> の次に <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="2" required>
+    <span class="option"><bdi dir="ltr">0</bdi> の次に <bdi dir="ltr">4</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-3">答えを確認する</button>
+  <p class="receipt" id="receipt-q-04-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">英語版プロジェクト一式をお持ちの方は、<code dir="ltr">lessons/04.md</code> も読んでみてください。</p>
+  <footer class="turn">
+    <a href="#contents">レッスン一覧</a>
+    <a href="#notes">実習ノートを見る →</a>
+  </footer>
+</article>
+    <section id="notes" tabindex="-1">
+      <h2>実習ノート</h2>
+      <p id="course-progress" role="status">実習済みのレッスン 0 / 4</p>
+      <p>このノートには試したことが記録されます。履歴を書き出すと、最初の選択、回答の変更、参考にしたもの、実行の記録を保存できます。ブラウザーのデータを消すと、この端末の記録も消えます。書き出した履歴を読み込む機能はありません。</p>
+      <ol class="notes"><li><a href="#lesson-01">01 · 次の記録はどこから始まるか</a>
+    <p id="runcard-01">このレッスンの確認問題にすべて答えると、ここに規則が残ります。</p></li>
+<li><a href="#lesson-02">02 · 名前の後ろにあるオプションを探す</a>
+    <p id="runcard-02">このレッスンの確認問題にすべて答えると、ここに規則が残ります。</p></li>
+<li><a href="#lesson-03">03 · ポート番号の位置がずれた</a>
+    <p id="runcard-03">このレッスンの確認問題にすべて答えると、ここに規則が残ります。</p></li>
+<li><a href="#lesson-04">04 · バイトの値が大きくなると、なぜ合計が小さくなるのか</a>
+    <p id="runcard-04">このレッスンの確認問題にすべて答えると、ここに規則が残ります。</p></li></ol>
+      <a href="#contents">目次に戻る</a>
+    </section>
+  </main>
+</body>
+</html>

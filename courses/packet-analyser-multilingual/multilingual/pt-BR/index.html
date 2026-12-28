@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="pt-BR" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>Crie um analisador de pacotes de rede · Free to Learn</title>
+  <link rel="stylesheet" href="course.css">
+  <script src="course.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="#contents" class="brand" dir="ltr" lang="en">Free to Learn</a>
+    <details class="languages" id="languages">
+    <summary aria-label="Idioma · Português do Brasil">
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <bdi>Português do Brasil</bdi>
+    </summary>
+    <div class="language-list"><a lang="en" dir="ltr" hreflang="en" href="../en/index.html">English</a>
+<a lang="ar" dir="rtl" hreflang="ar" href="../ar/index.html">العربية</a>
+<a lang="es" dir="ltr" hreflang="es" href="../es/index.html">Español</a>
+<a lang="fr" dir="ltr" hreflang="fr" href="../fr/index.html">Français</a>
+<a lang="hi" dir="ltr" hreflang="hi" href="../hi/index.html">हिन्दी</a>
+<a lang="id" dir="ltr" hreflang="id" href="../id/index.html">Bahasa Indonesia</a>
+<a lang="ja" dir="ltr" hreflang="ja" href="../ja/index.html">日本語</a>
+<a lang="pt-BR" dir="ltr" hreflang="pt-BR" href="../pt-BR/index.html" aria-current="true">Português do Brasil</a>
+<a lang="zh-Hans" dir="ltr" hreflang="zh-Hans" href="../zh-Hans/index.html">简体中文</a></div>
+  </details>
+    <nav aria-label="Curso"><a id="project-link" hidden>Visão geral do curso</a><a href="#contents">Sumário</a><a href="#notes">Anotações de prática</a><button id="export" type="button">Exportar histórico</button></nav>
+  </header>
+  <main>
+    <noscript>Você pode ler os exemplos e as perguntas aqui. Ative o JavaScript para executar o código e salvar suas respostas.</noscript>
+    <p id="storage-status" role="alert"></p>
+    <section id="contents" tabindex="-1">
+      <div class="hero">
+        <div>
+          <p class="eyebrow"><bdi dir="ltr">4</bdi> atividades curtas · JavaScript · Tradução aguardando revisão</p>
+          <h1>Crie um analisador de pacotes de rede</h1>
+          <p class="ns-pitch">Um computador do porto pede um arquivo à estação de marés. O gravador mostra que alguns trechos da resposta chegaram duas vezes, mas o programa ainda não consegue exibir o nível do mar. Que trecho precisa chegar para que apareça a primeira medição?</p>
+<p class="ns-pitch">Acompanhe a conversa em uma captura, um arquivo de mensagens de rede chamadas pacotes. Nestas quatro primeiras atividades, cada exemplo de JavaScript tem um erro. Comece descobrindo por que o horário da resposta sumiu. Preveja o resultado, mude um dado de entrada e use o que observar para corrigir seu leitor de pacotes, o <code dir="ltr">peek</code>. Todas as capturas vêm de uma simulação.</p>
+          <a class="start" href="#lesson-01">Começar a lição 01 →</a>
+        </div>
+        <aside>
+          <h2>No projeto</h2>
+          <ul><li>Um leitor de arquivos que distingue a quantidade de bytes que o gravador salvou da quantidade que a estação enviou.</li>
+<li>Um leitor de pacotes que localiza o início de cada camada e confere os números que acompanham os dados.</li>
+<li>Um registro dos bytes que faltam, dos que se repetem e dos que já podem ser lidos em cada sentido da comunicação.</li>
+<li>Um filtro para selecionar pacotes e um decodificador para localizar o início e o fim de cada boletim de marés.</li></ul>
+          <p class="hint">Se você consegue ler funções e vetores em JavaScript, comece aqui. Dá para fazer estas atividades sem outros arquivos. O projeto completo em inglês traz textos mais detalhados na pasta <code dir="ltr">lessons</code>.</p>
+        </aside>
+      </div>
+      <h2>Sumário</h2>
+      <details class="map">
+        <summary>Como as lições se relacionam?</summary>
+        <p>Siga cada linha do número de lição menor para o maior. Essa ordem é uma sugestão. Você pode abrir qualquer lição.</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
+<title>Como as lições se relacionam?</title><desc>01 Bytes salvos Abre o curso. 02 Preenchimento Tem como base 01. 03 Camadas do pacote Tem como base 01. 04 Soma em pares Tem como base 03.</desc>
+<rect width="440" height="152" fill="#FAF8F4"/>
+<path d="M55 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M55 121 c0 -50 220 -50 220 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M275 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="55" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="55" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="165" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="165" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="275" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="275" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="385" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="385" text-anchor="middle" fill="#ffffff">04</text>
+</svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 166" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
+<title>Como as lições se relacionam?</title><desc>01 Bytes salvos Abre o curso. 02 Preenchimento Tem como base 01. 03 Camadas do pacote Tem como base 01. 04 Soma em pares Tem como base 03.</desc>
+<rect width="320" height="166" fill="#FAF8F4"/>
+<path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 23 c-50 0 -50 80 0 80" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="81" cy="23" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="28" x="112" fill="#173135" direction="ltr" text-anchor="start">Bytes salvos</text>
+<circle cx="81" cy="63" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="81" text-anchor="middle" fill="#ffffff">02</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="68" x="112" fill="#173135" direction="ltr" text-anchor="start">Preenchimento</text>
+<circle cx="81" cy="103" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="81" text-anchor="middle" fill="#ffffff">03</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="108" x="112" fill="#173135" direction="ltr" text-anchor="start">Camadas do pacote</text>
+<circle cx="81" cy="143" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="148" x="112" fill="#173135" direction="ltr" text-anchor="start">Soma em pares</text>
+</svg>
+      </details>
+      <ol class="ns-toc-list"><li><a href="#lesson-01">
+    <span class="number" dir="ltr">01</span>
+    <span><strong>Onde começa o próximo registro</strong><span class="summary">Descubra onde termina o registro de um pacote e começa o próximo.</span></span>
+    <span class="badge" id="done-01"></span>
+  </a></li>
+<li><a href="#lesson-02">
+    <span class="number" dir="ltr">02</span>
+    <span><strong>A opção que vem depois do nome</strong><span class="summary">Localize o ajuste do relógio, qualquer que seja o tamanho do nome do gravador.</span></span>
+    <span class="badge" id="done-02"></span>
+  </a></li>
+<li><a href="#lesson-03">
+    <span class="number" dir="ltr">03</span>
+    <span><strong>O número da porta mudou de lugar</strong><span class="summary">Use os tamanhos indicados no pacote para chegar ao próximo cabeçalho.</span></span>
+    <span class="badge" id="done-03"></span>
+  </a></li>
+<li><a href="#lesson-04">
+    <span class="number" dir="ltr">04</span>
+    <span><strong>Como um byte de valor maior pode dar uma soma menor</strong><span class="summary">Verifique quanto vale o último byte quando ele fica sem par.</span></span>
+    <span class="badge" id="done-04"></span>
+  </a></li></ol>
+    </section>
+    <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lição <bdi dir="ltr">01</bdi> de <bdi dir="ltr">4</bdi></p>
+    <h2 id="h-01">Onde começa o próximo registro</h2>
+    <p class="lead">O gravador do porto registra dois pacotes, um com o pedido de dados sobre a maré e outro com a resposta. Da primeira mensagem de rede ele só salva o começo. Ao procurar o próximo registro no arquivo, seu programa pula o horário da resposta.</p>
+    <p>Encontre o início do próximo registro para ler o horário da resposta.</p>
+    <details class="questions"><summary>Perguntas para ter em mente</summary>
+      <ol><li>Qual tamanho indica quanto espaço os dados ocupam no arquivo?</li><li>Como localizar o primeiro byte do próximo registro?</li><li>Como saber se faltam bytes porque o arquivo foi cortado?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="01" aria-labelledby="predict-01">
+    <div>
+      <h3 id="predict-01">Preveja o resultado</h3>
+      <p class="ns-worked-walkthrough">Cada pacote tem um registro no arquivo. Cada byte guarda um número de <bdi dir="ltr">0</bdi> a <bdi dir="ltr">255</bdi>. Numere os bytes a partir de <bdi dir="ltr">0</bdi>. Cada registro começa com um cabeçalho de <bdi dir="ltr">16</bdi> bytes. Os oito primeiros guardam o horário. Os demais indicam quantos bytes foram salvos e quantos foram enviados. Se o cabeçalho começa no byte <bdi dir="ltr">24</bdi>, os dados do pacote começam no <bdi dir="ltr">40</bdi>. Uma cópia de <bdi dir="ltr">10</bdi> bytes ocuparia os bytes de <bdi dir="ltr">40</bdi> a <bdi dir="ltr">49</bdi>. Desta vez, o gravador salvou apenas parte de um pedido de <bdi dir="ltr">114</bdi> bytes.</p>
+      <div class="listing">
+  <p class="eyebrow">Código inicial · Corpo da função em JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código inicial · Corpo da função em JavaScript"><code id="starter-01">const saved = 44;
+const start = 40;
+return start + (114 - saved);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Ajuda que você usou nesta lição
+        <select id="help-01"><option>Nenhuma</option><option>Anotações ou um exemplo resolvido</option><option>Outra pessoa ou uma IA</option></select>
+      </label>
+      <form id="form-pred-01" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-01">Que número de byte o código inicial retorna para o início do próximo registro?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-01" value="0" required>
+    <span class="option"><bdi dir="ltr">154</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="1" required>
+    <span class="option"><bdi dir="ltr">110</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="2" required>
+    <span class="option"><bdi dir="ltr">84</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-01">Salvar previsão e executar</button>
+  <p class="receipt" id="receipt-pred-01"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-01" hidden></p></div>
+</form>
+      <p class="hint">Sua primeira resposta fica salva neste navegador. Você pode mudar de resposta depois de executar o código.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-01" data-beat="2" data-live-flip="01" hidden>
+    <h3>Mude um dado de entrada</h3>
+    <p id="explanation-01"></p>
+    <div class="flip-controls" role="group" aria-label="Bytes salvos do pedido">
+      <strong>Bytes salvos do pedido</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="0" aria-pressed="false">44</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="1" aria-pressed="false">57</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="2" aria-pressed="false">114</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Inicial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Inicial"><code id="before-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Código corrigido</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código corrigido"><code id="after-01"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Próximo registro</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-01" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>Próximo registro</title>
+          <desc>Execute as duas versões e compare os resultados para o mesmo dado de entrada.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-01" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Teste sua própria correção</summary>
+      <label for="editor-01">Edite o corpo da função original. Retorne um texto curto, um número inteiro ou um valor booleano. Use no máximo seis linhas de até <bdi dir="ltr">72</bdi> caracteres cada.</label>
+      <p class="hint">Execute apenas código em que você confia. Suas alterações ficam neste navegador e fazem parte do histórico exportado.</p>
+      <textarea id="editor-01" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-01" type="button">Salvar e executar minhas alterações</button>
+      <div role="status"><p class="worker-output" id="worker-out-01" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-01" data-beat="3" hidden>
+    <h3>Aplique a regra</h3>
+    <p>Confira cada resposta para ver a explicação. Depois da última, a regra aparecerá nas suas anotações de prática.</p>
+    <div class="check">
+  <p class="eyebrow">Exercício 1</p>
+  <form id="form-q-01-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-0">Um cabeçalho informa que foram enviados <bdi dir="ltr">70</bdi> bytes e salvos <bdi dir="ltr">52</bdi>. Quantos bytes de dados do pacote o leitor deve ler neste registro?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-0" value="0" required>
+    <span class="option">Ler <bdi dir="ltr">18</bdi> bytes</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="1" required>
+    <span class="option">Ler <bdi dir="ltr">52</bdi> bytes</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="2" required>
+    <span class="option">Ler <bdi dir="ltr">70</bdi> bytes</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-0">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-01-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 2</p>
+  <form id="form-q-01-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-1">Um cabeçalho de <bdi dir="ltr">16</bdi> bytes começa no byte <bdi dir="ltr">100</bdi>. Ele informa que foram enviados <bdi dir="ltr">50</bdi> bytes e salvos <bdi dir="ltr">30</bdi>. Onde começa o próximo cabeçalho?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-1" value="0" required>
+    <span class="option">No byte <bdi dir="ltr">130</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="1" required>
+    <span class="option">No byte <bdi dir="ltr">166</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="2" required>
+    <span class="option">No byte <bdi dir="ltr">146</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-1">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-01-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 3</p>
+  <form id="form-q-01-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-2">O último cabeçalho informa que foram enviados <bdi dir="ltr">90</bdi> bytes e salvos <bdi dir="ltr">60</bdi>. Só restam <bdi dir="ltr">56</bdi> até o fim do arquivo. O que o leitor deve informar?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-2" value="0" required>
+    <span class="option">Faltam quatro bytes no registro.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="1" required>
+    <span class="option">O gravador optou por salvar <bdi dir="ltr">56</bdi> bytes.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="2" required>
+    <span class="option">Faltam <bdi dir="ltr">34</bdi> bytes no arquivo.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-2">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-01-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Teste um caso novo</p>
+  <form id="form-q-01-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-3">Um arquivo de fotos armazena miniaturas. Cada registro informa o tamanho do original e o da miniatura. No teste, as miniaturas sempre ocupam metade do tamanho original. Que novo registro mostraria que o leitor avança o número de bytes descartados?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-3" value="0" required>
+    <span class="option">Foto de <bdi dir="ltr">80</bdi> bytes com miniatura de <bdi dir="ltr">40</bdi> bytes</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="1" required>
+    <span class="option">Foto de <bdi dir="ltr">200</bdi> bytes com miniatura de <bdi dir="ltr">100</bdi> bytes</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="2" required>
+    <span class="option">Foto de <bdi dir="ltr">80</bdi> bytes com miniatura de <bdi dir="ltr">30</bdi> bytes</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-3">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-01-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Se tiver o projeto completo em inglês, você também pode ler <code dir="ltr">lessons/01.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Todas as lições</a>
+    <a href="#lesson-02">Próxima · A opção que vem depois do nome →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lição <bdi dir="ltr">02</bdi> de <bdi dir="ltr">4</bdi> · Tem como base <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-02">A opção que vem depois do nome</h2>
+    <p class="lead">Dois gravadores com relógios diferentes registram o horário das mensagens na rede do porto. Seu leitor não encontra o ajuste do relógio que vem depois do nome de um gravador. Por isso, uma resposta que chegou logo parece ter demorado muito.</p>
+    <p>Passe pelo nome do gravador e encontre o ajuste que indica a duração de cada pulso do relógio.</p>
+    <details class="questions"><summary>Perguntas para ter em mente</summary>
+      <ol><li>Quais bytes fazem parte do nome?</li><li>Onde pode começar o próximo ajuste?</li><li>Como testar o leitor com linhas completas e incompletas?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="02" aria-labelledby="predict-02">
+    <div>
+      <h3 id="predict-02">Preveja o resultado</h3>
+      <p class="ns-worked-walkthrough">O formato de captura pcapng agrupa os ajustes em um bloco. Imagine os bytes em linhas de quatro. Cada ajuste, chamado de opção, começa com um rótulo de quatro bytes. Dois identificam a opção e dois indicam o tamanho do valor. O valor vem a seguir. Os bytes vazios que completam uma linha são o preenchimento. Aqui cada letra ocupa um byte. Um nome de seis letras ocupa uma linha inteira e duas posições na seguinte. Neste exemplo, o byte <bdi dir="ltr">20</bdi> abre uma linha e contém a primeira letra do nome do gravador. O sinal de porcentagem dá o resto da divisão.</p>
+      <div class="listing">
+  <p class="eyebrow">Código inicial · Corpo da função em JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código inicial · Corpo da função em JavaScript"><code id="starter-02">const size = 5;
+const start = 20;
+const padding = size % 4;
+return start + size + padding;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Ajuda que você usou nesta lição
+        <select id="help-02"><option>Nenhuma</option><option>Anotações ou um exemplo resolvido</option><option>Outra pessoa ou uma IA</option></select>
+      </label>
+      <form id="form-pred-02" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-02">Em qual byte o código inicial procura o rótulo da próxima opção?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-02" value="0" required>
+    <span class="option"><bdi dir="ltr">28</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="1" required>
+    <span class="option"><bdi dir="ltr">25</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="2" required>
+    <span class="option"><bdi dir="ltr">26</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-02">Salvar previsão e executar</button>
+  <p class="receipt" id="receipt-pred-02"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-02" hidden></p></div>
+</form>
+      <p class="hint">Sua primeira resposta fica salva neste navegador. Você pode mudar de resposta depois de executar o código.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-02" data-beat="2" data-live-flip="02" hidden>
+    <h3>Mude um dado de entrada</h3>
+    <p id="explanation-02"></p>
+    <div class="flip-controls" role="group" aria-label="Tamanho do nome em bytes">
+      <strong>Tamanho do nome em bytes</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="0" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="1" aria-pressed="false">4</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="2" aria-pressed="false">5</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="3" aria-pressed="false">9</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Inicial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Inicial"><code id="before-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Código corrigido</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código corrigido"><code id="after-02"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Início da próxima opção</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-02" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>Início da próxima opção</title>
+          <desc>Execute as duas versões e compare os resultados para o mesmo dado de entrada.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-02" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Teste sua própria correção</summary>
+      <label for="editor-02">Edite o corpo da função original. Retorne um texto curto, um número inteiro ou um valor booleano. Use no máximo seis linhas de até <bdi dir="ltr">72</bdi> caracteres cada.</label>
+      <p class="hint">Execute apenas código em que você confia. Suas alterações ficam neste navegador e fazem parte do histórico exportado.</p>
+      <textarea id="editor-02" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-02" type="button">Salvar e executar minhas alterações</button>
+      <div role="status"><p class="worker-output" id="worker-out-02" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-02" data-beat="3" hidden>
+    <h3>Aplique a regra</h3>
+    <p>Confira cada resposta para ver a explicação. Depois da última, a regra aparecerá nas suas anotações de prática.</p>
+    <div class="check">
+  <p class="eyebrow">Exercício 1</p>
+  <form id="form-q-02-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-0">O valor de uma opção começa no byte <bdi dir="ltr">12</bdi>. Esse valor é um nome de sete bytes. Quais bytes o leitor de nomes deve copiar?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-0" value="0" required>
+    <span class="option">Do byte <bdi dir="ltr">12</bdi> ao <bdi dir="ltr">19</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="1" required>
+    <span class="option">Do byte <bdi dir="ltr">16</bdi> ao <bdi dir="ltr">22</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="2" required>
+    <span class="option">Do byte <bdi dir="ltr">12</bdi> ao <bdi dir="ltr">18</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-0">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-02-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 2</p>
+  <form id="form-q-02-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-1">Um rótulo de quatro bytes começa no byte <bdi dir="ltr">32</bdi> e descreve um valor de um byte. Onde deve começar o próximo rótulo?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-1" value="0" required>
+    <span class="option">No byte <bdi dir="ltr">40</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="1" required>
+    <span class="option">No byte <bdi dir="ltr">37</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="2" required>
+    <span class="option">No byte <bdi dir="ltr">36</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-1">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-02-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 3</p>
+  <form id="form-q-02-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-2">Um teste só usa nomes de dois bytes. Tanto o código inicial quanto o corrigido passam no teste. Com quais tamanhos você testaria uma linha completa e outra com quantidades diferentes de posições livres e ocupadas?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-2" value="0" required>
+    <span class="option">Dois e seis bytes</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="1" required>
+    <span class="option">Quatro e sete bytes</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="2" required>
+    <span class="option">Quatro e oito bytes</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-2">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-02-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Teste um caso novo</p>
+  <form id="form-q-02-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-3">Uma impressora distribui etiquetas em tiras de oito posições. Um pedido ocupa <bdi dir="ltr">17</bdi> posições a partir da <bdi dir="ltr">0</bdi>. O relatório coloca o próximo pedido na posição <bdi dir="ltr">17</bdi>, embora cada pedido deva começar em uma nova tira. Quantas posições vazias o relatório deixou de contar?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-3" value="0" required>
+    <span class="option">Sete posições</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="1" required>
+    <span class="option">Uma posição</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="2" required>
+    <span class="option">Oito posições</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-3">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-02-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Se tiver o projeto completo em inglês, você também pode ler <code dir="ltr">lessons/02.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Todas as lições</a>
+    <a href="#lesson-03">Próxima · O número da porta mudou de lugar →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lição <bdi dir="ltr">03</bdi> de <bdi dir="ltr">4</bdi> · Tem como base <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-03">O número da porta mudou de lugar</h2>
+    <p class="lead">O pedido de dados sobre a maré viaja em um pacote, uma mensagem de rede. Nesta simulação, o número da porta ajuda a identificar o programa que enviou o pedido. Ajustes extras no cabeçalho de endereços deslocaram o número da porta e seu leitor agora atribui o pedido ao programa errado.</p>
+    <p>Localize o número da porta do programa mesmo quando o cabeçalho de endereços aumenta de tamanho.</p>
+    <details class="questions"><summary>Perguntas para ter em mente</summary>
+      <ol><li>Em que unidade o cabeçalho informa o próprio tamanho?</li><li>Em qual byte começa o próximo cabeçalho?</li><li>O que o leitor deve fazer se a cópia salva terminar antes da hora?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="03" aria-labelledby="predict-03">
+    <div>
+      <h3 id="predict-03">Preveja o resultado</h3>
+      <p class="ns-worked-walkthrough">Um cabeçalho é um conjunto de bytes que indica como ler o que vem depois. Neste pacote, o primeiro cabeçalho ocupa os bytes de <bdi dir="ltr">0</bdi> a <bdi dir="ltr">13</bdi>. O cabeçalho de endereços da internet começa no byte <bdi dir="ltr">14</bdi> e informa seu tamanho em palavras. Cada palavra ocupa quatro bytes. Um cabeçalho de seis palavras ocupa <bdi dir="ltr">24</bdi> bytes. Logo depois do cabeçalho de endereços começa outro cabeçalho no mesmo pacote. Os dois primeiros bytes dele indicam a porta de origem. Quando o exemplo começa, o leitor já leu a quantidade de palavras.</p>
+      <div class="listing">
+  <p class="eyebrow">Código inicial · Corpo da função em JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código inicial · Corpo da função em JavaScript"><code id="starter-03">const words = 8;
+const start = 14;
+return start + words;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Ajuda que você usou nesta lição
+        <select id="help-03"><option>Nenhuma</option><option>Anotações ou um exemplo resolvido</option><option>Outra pessoa ou uma IA</option></select>
+      </label>
+      <form id="form-pred-03" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-03">Que posição o código inicial retorna para o primeiro byte depois do cabeçalho de endereços?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-03" value="0" required>
+    <span class="option"><bdi dir="ltr">22</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="1" required>
+    <span class="option"><bdi dir="ltr">46</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="2" required>
+    <span class="option"><bdi dir="ltr">34</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-03">Salvar previsão e executar</button>
+  <p class="receipt" id="receipt-pred-03"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-03" hidden></p></div>
+</form>
+      <p class="hint">Sua primeira resposta fica salva neste navegador. Você pode mudar de resposta depois de executar o código.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-03" data-beat="2" data-live-flip="03" hidden>
+    <h3>Mude um dado de entrada</h3>
+    <p id="explanation-03"></p>
+    <div class="flip-controls" role="group" aria-label="Tamanho do cabeçalho de endereços em palavras">
+      <strong>Tamanho do cabeçalho de endereços em palavras</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="0" aria-pressed="false">5</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="1" aria-pressed="false">6</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="2" aria-pressed="false">8</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Inicial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Inicial"><code id="before-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Código corrigido</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código corrigido"><code id="after-03"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Primeiro byte depois do cabeçalho</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-03" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>Primeiro byte depois do cabeçalho</title>
+          <desc>Execute as duas versões e compare os resultados para o mesmo dado de entrada.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-03" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Teste sua própria correção</summary>
+      <label for="editor-03">Edite o corpo da função original. Retorne um texto curto, um número inteiro ou um valor booleano. Use no máximo seis linhas de até <bdi dir="ltr">72</bdi> caracteres cada.</label>
+      <p class="hint">Execute apenas código em que você confia. Suas alterações ficam neste navegador e fazem parte do histórico exportado.</p>
+      <textarea id="editor-03" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-03" type="button">Salvar e executar minhas alterações</button>
+      <div role="status"><p class="worker-output" id="worker-out-03" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-03" data-beat="3" hidden>
+    <h3>Aplique a regra</h3>
+    <p>Confira cada resposta para ver a explicação. Depois da última, a regra aparecerá nas suas anotações de prática.</p>
+    <div class="check">
+  <p class="eyebrow">Exercício 1</p>
+  <form id="form-q-03-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-0">O campo de tamanho indica sete palavras de quatro bytes cada uma. Quanto espaço o leitor de endereços deve reservar?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-0" value="0" required>
+    <span class="option">Reservar <bdi dir="ltr">28</bdi> bytes</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="1" required>
+    <span class="option">Reservar sete bytes</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="2" required>
+    <span class="option">Reservar <bdi dir="ltr">20</bdi> bytes</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-0">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-03-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 2</p>
+  <form id="form-q-03-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-1">Um pacote tem uma etiqueta extra de quatro bytes antes do cabeçalho de endereços. Agora esse cabeçalho começa no byte <bdi dir="ltr">18</bdi> e ocupa cinco palavras. Onde começa o próximo?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-1" value="0" required>
+    <span class="option">No byte <bdi dir="ltr">34</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="1" required>
+    <span class="option">No byte <bdi dir="ltr">23</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="2" required>
+    <span class="option">No byte <bdi dir="ltr">38</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-1">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-03-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 3</p>
+  <form id="form-q-03-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-2">A cópia salva vai do byte <bdi dir="ltr">0</bdi> ao <bdi dir="ltr">39</bdi>. Um cabeçalho de oito palavras começa no byte <bdi dir="ltr">14</bdi>. Como o leitor pode proceder sem correr o risco de interpretar os bytes errados?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-2" value="0" required>
+    <span class="option">Ler a porta no byte <bdi dir="ltr">34</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="1" required>
+    <span class="option">Avisar que faltam seis bytes no cabeçalho e parar.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="2" required>
+    <span class="option">Ler os dois últimos bytes como o número da porta.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-2">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-03-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Teste um caso novo</p>
+  <form id="form-q-03-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-3">Uma ficha de catálogo começa no byte <bdi dir="ltr">60</bdi>. Seus oito primeiros bytes descrevem uma lista com itens de seis bytes cada. O tamanho indicado é três e conta apenas os itens da lista. Uma observação vem logo depois da lista, sem preenchimento. Onde começa a observação?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-3" value="0" required>
+    <span class="option">No byte <bdi dir="ltr">78</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="1" required>
+    <span class="option">No byte <bdi dir="ltr">71</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="2" required>
+    <span class="option">No byte <bdi dir="ltr">86</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-3">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-03-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Se tiver o projeto completo em inglês, você também pode ler <code dir="ltr">lessons/03.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Todas as lições</a>
+    <a href="#lesson-04">Próxima · Como um byte de valor maior pode dar uma soma menor →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lição <bdi dir="ltr">04</bdi> de <bdi dir="ltr">4</bdi> · Tem como base <a href="#lesson-03" dir="ltr">03</a></p>
+    <h2 id="h-04">Como um byte de valor maior pode dar uma soma menor</h2>
+    <p class="lead">A estação de marés envia cada medição em um pacote, uma mensagem de rede. Para detectar danos, seu leitor usa a soma de verificação, um número calculado a partir dos bytes do pacote. Quando a quantidade de bytes é ímpar, o leitor acusa erro em algumas medições que chegaram intactas.</p>
+    <p>Para achar o erro, compare a sua soma de três bytes com a da estação na mesma etapa. Os dois leitores usam exatamente os mesmos bytes.</p>
+    <details class="questions"><summary>Perguntas para ter em mente</summary>
+      <ol><li>Quanto o primeiro byte de cada par acrescenta à soma?</li><li>Quando o último byte fica sem par, qual lado do par fica vazio?</li><li>Qual total é grande demais para caber em dois bytes?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="04" aria-labelledby="predict-04">
+    <div>
+      <h3 id="predict-04">Preveja o resultado</h3>
+      <p class="ns-worked-walkthrough">Cada byte guarda um número de <bdi dir="ltr">0</bdi> a <bdi dir="ltr">255</bdi>. A soma de verificação da internet agrupa os bytes em pares. O primeiro conta grupos de <bdi dir="ltr">256</bdi> e o segundo conta unidades. Aqui, o primeiro par, <bdi dir="ltr">1</bdi> seguido de <bdi dir="ltr">2</bdi>, vale <bdi dir="ltr">258</bdi>. O maior número que cabe em um par é <bdi dir="ltr">65535</bdi>. Quando a soma chega a <bdi dir="ltr">65536</bdi> ou passa desse valor, subtraia <bdi dir="ltr">65536</bdi> e acrescente uma unidade ao resultado. É assim que o “vai um” volta para a soma. Por exemplo, <bdi dir="ltr">65536</bdi> vira <bdi dir="ltr">1</bdi>. O terceiro byte está sem par. Acompanhe o código inicial para ver como ele conta esse byte.</p>
+      <div class="listing">
+  <p class="eyebrow">Código inicial · Corpo da função em JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código inicial · Corpo da função em JavaScript"><code id="starter-04">const last = 255;
+const pair = 258;
+const total = pair + last;
+if (total &lt; 65536) return total;
+return total - 65536 + 1;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Ajuda que você usou nesta lição
+        <select id="help-04"><option>Nenhuma</option><option>Anotações ou um exemplo resolvido</option><option>Outra pessoa ou uma IA</option></select>
+      </label>
+      <form id="form-pred-04" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-04">O que o código inicial retorna para os três bytes <bdi dir="ltr">1</bdi>, <bdi dir="ltr">2</bdi> e <bdi dir="ltr">255</bdi>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-04" value="0" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="1" required>
+    <span class="option"><bdi dir="ltr">258</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="2" required>
+    <span class="option"><bdi dir="ltr">513</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-04">Salvar previsão e executar</button>
+  <p class="receipt" id="receipt-pred-04"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-04" hidden></p></div>
+</form>
+      <p class="hint">Sua primeira resposta fica salva neste navegador. Você pode mudar de resposta depois de executar o código.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-04" data-beat="2" data-live-flip="04" hidden>
+    <h3>Mude um dado de entrada</h3>
+    <p id="explanation-04"></p>
+    <div class="flip-controls" role="group" aria-label="Valor do byte sem par">
+      <strong>Valor do byte sem par</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="2" aria-pressed="false">254</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="3" aria-pressed="false">255</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Inicial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Inicial"><code id="before-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Código corrigido</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código corrigido"><code id="after-04"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Soma depois de incluir o “vai um”</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-04" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>Soma depois de incluir o “vai um”</title>
+          <desc>Execute as duas versões e compare os resultados para o mesmo dado de entrada.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-04" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Teste sua própria correção</summary>
+      <label for="editor-04">Edite o corpo da função original. Retorne um texto curto, um número inteiro ou um valor booleano. Use no máximo seis linhas de até <bdi dir="ltr">72</bdi> caracteres cada.</label>
+      <p class="hint">Execute apenas código em que você confia. Suas alterações ficam neste navegador e fazem parte do histórico exportado.</p>
+      <textarea id="editor-04" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-04" type="button">Salvar e executar minhas alterações</button>
+      <div role="status"><p class="worker-output" id="worker-out-04" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-04" data-beat="3" hidden>
+    <h3>Aplique a regra</h3>
+    <p>Confira cada resposta para ver a explicação. Depois da última, a regra aparecerá nas suas anotações de prática.</p>
+    <div class="check">
+  <p class="eyebrow">Exercício 1</p>
+  <form id="form-q-04-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-0">Um par completo contém <bdi dir="ltr">2</bdi> seguido de <bdi dir="ltr">3</bdi>. Quanto esse par acrescenta à soma?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-0" value="0" required>
+    <span class="option"><bdi dir="ltr">770</bdi> unidades</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="1" required>
+    <span class="option"><bdi dir="ltr">515</bdi> unidades</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="2" required>
+    <span class="option">Cinco unidades</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-0">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-04-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 2</p>
+  <form id="form-q-04-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-1">Uma mensagem salva termina com um byte sem par de valor <bdi dir="ltr">4</bdi>. O que a soma deve incluir para levar esse byte em conta?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-1" value="0" required>
+    <span class="option">Primeiro <bdi dir="ltr">4</bdi>, depois <bdi dir="ltr">0</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="1" required>
+    <span class="option">Primeiro <bdi dir="ltr">0</bdi>, depois <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="2" required>
+    <span class="option">Nenhum outro par</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-1">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-04-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 3</p>
+  <form id="form-q-04-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-2">Dois leitores usam as mesmas posições para os bytes. Um deles descarta o “vai um” em vez de incluí-lo na soma. Que total, antes desse ajuste, revela o erro?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-2" value="0" required>
+    <span class="option">Um total de <bdi dir="ltr">258</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="1" required>
+    <span class="option">Um total de <bdi dir="ltr">65535</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="2" required>
+    <span class="option">Um total de <bdi dir="ltr">65537</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-2">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-04-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Teste um caso novo</p>
+  <form id="form-q-04-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-3">Um arquivo chega em duas partes. A primeira contém os bytes <bdi dir="ltr">1</bdi>, <bdi dir="ltr">2</bdi> e <bdi dir="ltr">3</bdi>. A segunda começa com o byte <bdi dir="ltr">4</bdi>. Você precisa de uma única soma para o arquivo inteiro. Que par vem depois do par formado por <bdi dir="ltr">1</bdi> e <bdi dir="ltr">2</bdi>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-3" value="0" required>
+    <span class="option">Primeiro <bdi dir="ltr">3</bdi>, depois <bdi dir="ltr">0</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="1" required>
+    <span class="option">Primeiro <bdi dir="ltr">3</bdi>, depois <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="2" required>
+    <span class="option">Primeiro <bdi dir="ltr">0</bdi>, depois <bdi dir="ltr">4</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-3">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-04-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Se tiver o projeto completo em inglês, você também pode ler <code dir="ltr">lessons/04.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Todas as lições</a>
+    <a href="#notes">Ler minhas anotações de prática →</a>
+  </footer>
+</article>
+    <section id="notes" tabindex="-1">
+      <h2>Anotações de prática</h2>
+      <p id="course-progress" role="status">Lições praticadas · 0 de 4</p>
+      <p>Estas anotações registram o que você tentou fazer. Ao exportar o histórico, você preserva as primeiras respostas, as revisões, a ajuda que informou e as execuções. Limpar os dados do navegador apaga a cópia local. Não é possível importar o histórico de volta.</p>
+      <ol class="notes"><li><a href="#lesson-01">01 · Onde começa o próximo registro</a>
+    <p id="runcard-01">Tente resolver todos os exercícios desta lição para guardar a regra aqui.</p></li>
+<li><a href="#lesson-02">02 · A opção que vem depois do nome</a>
+    <p id="runcard-02">Tente resolver todos os exercícios desta lição para guardar a regra aqui.</p></li>
+<li><a href="#lesson-03">03 · O número da porta mudou de lugar</a>
+    <p id="runcard-03">Tente resolver todos os exercícios desta lição para guardar a regra aqui.</p></li>
+<li><a href="#lesson-04">04 · Como um byte de valor maior pode dar uma soma menor</a>
+    <p id="runcard-04">Tente resolver todos os exercícios desta lição para guardar a regra aqui.</p></li></ol>
+      <a href="#contents">Voltar ao sumário</a>
+    </section>
+  </main>
+</body>
+</html>
