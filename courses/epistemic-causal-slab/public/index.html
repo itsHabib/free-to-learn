@@ -2,541 +2,1038 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'unsafe-eval'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data:; frame-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#FAF8F4">
-  <meta name="description" content="Build Epistemic Causal Slabs (ECS): append-only GPU prefix slabs, causal fact-revision graphs, 64-bit bitmask kernels, and 3.6 KB tombstone-first handovers.">
-  <title>Designing Working Memory That Never Poisons Prompt Cache — Free to Learn</title>
+  <title>Epistemic Causal Slabs: Cache-Safe Agent Memory · Free to Learn</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="course.css">
+  <script src="course.js" defer></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to course content</a>
-  <div class="book-column">
-    <header class="topbar">
-      <a class="back-link" href="/epistemic-causal-slab.html">← Course Overview</a>
-      <span class="progress-pill" id="course-progress" aria-live="polite">0 / 4 chapters verified</span>
-    </header>
-
-    <main id="main">
-      <section class="front-door" aria-labelledby="course-title">
-        <p class="kicker">Interactive Systems Book · 4-Beat Agent Memory Architecture</p>
-        <h1 id="course-title">Designing Working Memory That Never Poisons Prompt Cache</h1>
-
-        <h2>Why Build This?</h2>
-        <p>Every turn an autonomous coding agent works, it re-sends its prompt to a Graphics Processing Unit (GPU) for prefill (the initial prompt-reading pass). To avoid repeating earlier math, the chip stores Key-Value (KV) attention blocks keyed strictly from byte zero—so freezing static rules (`L0`) and initial file snapshots (`L1`) up front keeps cache warm, whereas inserting a live clock at byte zero shatters every saved block.</p>
-        <p>Plain append-only chat logs fail a second way: when turn twelve disproves turn three&#x27;s database guess and proves Network Address Translation (NAT) port exhaustion is the real fault, old wrong conclusions stay live in context. An Epistemic Causal Slab (ECS) fixes both by appending compact dead-end markers—called tombstones (one-line notes marking an earlier guess ruled out)—and tracking causal revisions at the tail.</p>
-
-        <h2>What You'll Build &amp; Walk Away Knowing</h2>
-        <ul class="build-list">
-          <li>An append-only Key-Value (KV) prefix slab freezing `L0` rules and `L1` file snapshots so GPU page reuse climbs from 0% to 90.4%.</li>
-          <li>A causal Directed Acyclic Graph (DAG) of `[factId, revision]` edges that quarantines disproved branches via tail masks.</li>
-          <li>A bitwise integer bitmask (bitset) propagation kernel sweeping dependent stale claims from 165 microseconds down to 80 nanoseconds.</li>
-          <li>A 3.6 Kilobyte (KB) tombstone-first handover packer keeping `L0` rules and ruled-out tombstones ahead of verbose logs.</li>
-        </ul>
-
+  <header class="mast">
+    <a href="#contents" class="brand">Free to Learn</a>
+    <details class="languages" id="languages">
+      <summary aria-label="Language · English">
+        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+          <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/>
+        </svg>
+        <bdi>English</bdi>
+      </summary>
+      <div class="language-list"><a lang="en" dir="ltr" hreflang="en" href="./index.html" aria-current="true">English</a>
+<a lang="ar" dir="rtl" hreflang="ar" href="./multilingual/ar/index.html">العربية</a>
+<a lang="es" dir="ltr" hreflang="es" href="./multilingual/es/index.html">Español</a>
+<a lang="fr" dir="ltr" hreflang="fr" href="./multilingual/fr/index.html">Français</a>
+<a lang="hi" dir="ltr" hreflang="hi" href="./multilingual/hi/index.html">हिन्दी</a>
+<a lang="id" dir="ltr" hreflang="id" href="./multilingual/id/index.html">Bahasa Indonesia</a>
+<a lang="ja" dir="ltr" hreflang="ja" href="./multilingual/ja/index.html">日本語</a>
+<a lang="pt-BR" dir="ltr" hreflang="pt-BR" href="./multilingual/pt-BR/index.html">Português do Brasil</a>
+<a lang="zh-Hans" dir="ltr" hreflang="zh-Hans" href="./multilingual/zh-Hans/index.html">简体中文</a></div>
+    </details>
+    <nav aria-label="Book"><a id="project-link" hidden>Course overview</a><a href="#contents">Contents</a><a href="#notes">Practice notes</a><button id="export" type="button">Export history</button></nav>
+  </header>
+  <main>
+    <noscript>JavaScript runs these examples and saves choices. You can read the questions here or open the numbered readings in the lessons folder.</noscript>
+    <p id="storage-status" role="alert"></p>
+    <section id="contents" tabindex="-1">
+      <div class="hero">
+        <div>
+          <p class="eyebrow">4 short labs · JavaScript</p>
+          <h1>Epistemic Causal Slabs: Cache-Safe Agent Memory</h1>
+          <p class="ns-pitch">Think of Causal Slab as <code>Makefile</code> plus <code>git blame</code> for live coding-agent decisions and GPU prompt caches. Every turn an agent runs, the GPU stores attention work in fixed 64-token prefix blocks hashed strictly from byte zero. Editing a single timestamp or summary in the middle triggers KV-Cache Thrashing and forces the GPU to recompute every block after it.</p>
+<p class="ns-pitch">Plain append-only logs fail two more ways. First, Silent Stale Decisions (Domino Blindness): when a file edit disproves an earlier fact, downstream plans built on that fact quietly stay live. Second, Retry Amnesia: slicing only recent terminal logs drops one-line <code>RuledOut</code> tombstones, so the next worker repeats the exact same failed fix.</p>
+<p class="ns-pitch">Causal Slab solves all three in 78 ns (C11) or 152 ns (Go) using an append-only prefix slab, a causal dependency graph swept by integer bitsets, and a tombstone-first handover packer. In four cumulative JavaScript labs, you will predict each failure, repair the rule, and inspect the live hardware and graph state.</p>
+          <a class="start" href="#lesson-01">Start lesson 01 →</a>
+        </div>
+        <aside>
+          <h2>In the project</h2>
+          <ul><li>An append-only KV prefix reuse counter that keeps frozen 64-token rule and file blocks warm from byte zero.</li>
+<li>A causal dependency graph sweep that flags every transitive stale claim the moment an underlying fact changes revision.</li>
+<li>A zero-allocation two’s-complement bitset propagation kernel matching the 78 ns C11 and 152 ns Go stale-cone sweep.</li>
+<li>A priority-tier handover capsule packer that keeps hard rules and <code>RuledOut</code> tombstones ahead of verbose raw logs.</li></ul>
+          <p class="hint">If you can read JavaScript functions and arrays, start here. Each lab pairs with the same numbered reading in the project’s <code>lessons</code> folder.</p>
+        </aside>
+      </div>
+      <h2>Contents</h2>
+      <details class="map">
+        <summary>Which lessons build on each other?</summary>
+        <p>Follow each line from the lower lesson number to the higher one. These are suggested starting points. You can open any lesson.</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" class="svg-desktop-only">
+<title>Which chapters build on each other?</title><desc>01 KV Prefix Slab starts the course. 02 Causal Claim DAG follows 01. 03 Bitset Cone Kernel follows 02. 04 Handover Capsule follows 01 and 03.</desc>
+<rect width="440" height="152" fill="#FAF8F4"/>
+<path d="M55 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M165 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M55 121 c0 -63 330 -63 330 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M275 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="55" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="55" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="165" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="165" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="275" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="275" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="385" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="385" text-anchor="middle" fill="#ffffff">04</text>
+</svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 166" role="img" class="svg-mobile-only">
+<title>Which chapters build on each other?</title><desc>01 KV Prefix Slab starts the course. 02 Causal Claim DAG follows 01. 03 Bitset Cone Kernel follows 02. 04 Handover Capsule follows 01 and 03.</desc>
+<rect width="320" height="166" fill="#FAF8F4"/>
+<path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 63 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 23 c-63 0 -63 120 0 120" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="81" cy="23" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="112" fill="#173135">KV Prefix Slab</text>
+<circle cx="81" cy="63" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="81" text-anchor="middle" fill="#ffffff">02</text>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="112" fill="#173135">Causal Claim DAG</text>
+<circle cx="81" cy="103" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="81" text-anchor="middle" fill="#ffffff">03</text>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="112" fill="#173135">Bitset Cone Kernel</text>
+<circle cx="81" cy="143" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="112" fill="#173135">Handover Capsule</text>
+</svg>
+      </details>
+      <ol class="ns-toc-list"><li><a href="#lesson-01">
+    <span class="number">01</span>
+    <span><strong>Append-Only Prefix Slabs &amp; KV Cache Hits</strong><span class="summary">Count unbroken 64-token prefix hits from byte zero while appending deltas at the tail.</span></span>
+    <span class="badge" id="done-01"></span>
+  </a></li>
+<li><a href="#lesson-02">
+    <span class="number">02</span>
+    <span><strong>Causal Claim Graphs — Fixing Domino Blindness</strong><span class="summary">Follow fact-to-claim dependency edges transitively so disproved child plans go stale.</span></span>
+    <span class="badge" id="done-02"></span>
+  </a></li>
+<li><a href="#lesson-03">
+    <span class="number">03</span>
+    <span><strong>Bitset Cone Sweeps in 78 Nanoseconds</strong><span class="summary">Replace heap sets with integer bitmasks and lowest-set-bit pops for nanosecond sweeps.</span></span>
+    <span class="badge" id="done-03"></span>
+  </a></li>
+<li><a href="#lesson-04">
+    <span class="number">04</span>
+    <span><strong>Tombstone-First Handover Capsules</strong><span class="summary">Pack hard rules and <code>RuledOut</code> tombstones ahead of raw logs under a tight byte budget.</span></span>
+    <span class="badge" id="done-04"></span>
+  </a></li></ol>
+    </section>
+    <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson 01 of 4</p>
+    <h2 id="h-01">Append-Only Prefix Slabs &amp; KV Cache Hits</h2>
+    <p class="lead">An agent adds forty tokens at turn twenty-eight, yet GPU prompt reading runs as slowly as turn one. A GPU caches Key-Value attention in 64-token blocks hashed strictly from byte zero, so rewriting one middle block invalidates every block after it. Freezing static rules and file snapshots up front lets new tombstones append at the tail without thrashing cache.</p>
+    <p>Measure real GPU prefix reuse from byte zero so mid-prompt edits stop thrashing cached 64-token blocks.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>Why does editing block 2 invalidate cached GPU attention for unchanged block 3?</li><li>How does scanning from offset 0 differ from checking whether a block appears anywhere?</li><li>Where should live timestamps and new <code>RuledOut</code> tombstones go to keep cache reuse near 90%?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="01" aria-labelledby="predict-01">
+    <div>
+      <h3 id="predict-01">Predict the result</h3>
+      <p class="ns-worked-walkthrough">Turn 1 sends four frozen 64-token blocks <code>[0xA0, 0xB1, 0xC2, 0xD3]</code>. Turn 2 rewrites block 2 (<code>editAt = 2</code>) to <code>0xFF</code>, leaves block 3 (<code>0xD3</code>) unchanged, and appends a new tail block <code>0xE4</code>. Real GPU hardware stops matching at index 2 (only 2 hits), while the starter scans every element with <code>prev.includes(tag)</code>.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · prefixReuse</p>
+  <pre tabindex="0" aria-label="Starter · prefixReuse"><code id="starter-01">function prefixReuse(prev, curr) {
+  let hits = 0;
+  for (const tag of curr) if (prev.includes(tag)) hits++;
+  return hits;
+}</code></pre>
+</div>
+      <div class="listing">
+  <p class="eyebrow">Example · observe reports its first input</p>
+  <pre tabindex="0" aria-label="Example · observe reports its first input"><code id="example-01">const editAt = 2;
+const prev = [0xA0, 0xB1, 0xC2, 0xD3];
+const curr = [...prev, 0xE4];
+if (editAt &lt; prev.length) curr[editAt] = 0xFF;
+const hits = prefixReuse(prev, curr);
+return observe(hits, curr, editAt);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-01"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-01" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-01">With <code>editAt = 2</code>, how many cache hits will the starter function <code>prefixReuse</code> report?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-01" value="0" required>
+    <span class="option">2</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="1" required>
+    <span class="option">3</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="2" required>
+    <span class="option">4</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-01">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-01"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-01" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-01" data-beat="2" data-live-flip="01" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-01"></p>
+    <p class="hint" id="guide-01"></p>
+    <div class="compare-grid">
+      <div class="diagram-panel">
+        <div class="flip-controls" role="group" aria-label="Edited block index (editAt, 4 = tail append only)">
+          <strong>Edited block index (editAt, 4 = tail append only)</strong>
+          <button type="button" class="flip-stop-btn" data-flip-chapter="01" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" data-flip-chapter="01" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" data-flip-chapter="01" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" data-flip-chapter="01" data-stop-index="3" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" data-flip-chapter="01" data-stop-index="4" aria-pressed="false">4</button>
+        </div>
         <figure class="diagram-figure">
-<svg class="diagram-svg svg-desktop-only" viewBox="0 0 760 156" role="img" aria-label="Designing Working Memory That Never Poisons Prompt Cache system map">
-<defs><marker id="tm-arr-d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#57606A"/></marker></defs>
-<rect x="6" y="20" width="172" height="114" rx="8" fill="#EEF3FC" stroke="#214FA8" stroke-width="1.5"/>
-<text x="18" y="43" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#214FA8">RUNG 1</text>
-<text x="18" y="68" font-family="Georgia, serif" font-size="14.5" font-weight="700" fill="#1F2328">KV Prefix Slab</text>
-<text x="18" y="91" font-family="system-ui, sans-serif" font-size="12.5" fill="#57606A">Freeze L0/L1 prefix.</text>
-<text x="18" y="114" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">0% -&gt; 90.4% hits</text>
-<line x1="178" y1="77" x2="195" y2="77" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-d)"/>
-<rect x="198" y="20" width="172" height="114" rx="8" fill="#FDF3DF" stroke="#9E6007" stroke-width="1.5"/>
-<text x="210" y="43" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#9E6007">RUNG 2</text>
-<text x="210" y="68" font-family="Georgia, serif" font-size="14.5" font-weight="700" fill="#1F2328">Causal DAG</text>
-<text x="210" y="91" font-family="system-ui, sans-serif" font-size="12.5" fill="#57606A">Tag [fact, rev].</text>
-<text x="210" y="114" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">Quarantine branch</text>
-<line x1="370" y1="77" x2="387" y2="77" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-d)"/>
-<rect x="390" y="20" width="172" height="114" rx="8" fill="#E7F4EC" stroke="#1F6E43" stroke-width="1.5"/>
-<text x="402" y="43" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">RUNG 3</text>
-<text x="402" y="68" font-family="Georgia, serif" font-size="14.5" font-weight="700" fill="#1F2328">Bitmask Kernel</text>
-<text x="402" y="91" font-family="system-ui, sans-serif" font-size="12.5" fill="#57606A">Bitwise sweep.</text>
-<text x="402" y="114" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">165 -&gt; 0.08 us</text>
-<line x1="562" y1="77" x2="579" y2="77" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-d)"/>
-<rect x="582" y="20" width="172" height="114" rx="8" fill="#F3EFE7" stroke="#1F2328" stroke-width="1.5"/>
-<text x="594" y="43" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F2328">RUNG 4</text>
-<text x="594" y="68" font-family="Georgia, serif" font-size="14.5" font-weight="700" fill="#1F2328">3.6 KB Capsule</text>
-<text x="594" y="91" font-family="system-ui, sans-serif" font-size="12.5" fill="#57606A">Tombstones first.</text>
-<text x="594" y="114" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#1F6E43">0 repeated bugs</text>
-</svg>
-<svg class="diagram-svg svg-mobile-only" viewBox="0 0 340 398" role="img" aria-label="Designing Working Memory That Never Poisons Prompt Cache mobile system map">
-<defs><marker id="tm-arr-m" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#57606A"/></marker></defs>
-<rect x="6" y="8" width="328" height="78" rx="8" fill="#EEF3FC" stroke="#214FA8" stroke-width="1.5"/>
-<text x="18" y="31" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#214FA8">RUNG 1 · KV Prefix Slab</text>
-<text x="18" y="53" font-family="system-ui, sans-serif" font-size="13.5" fill="#1F2328">Freeze L0/L1 prefix.</text>
-<text x="18" y="74" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">0% -&gt; 90.4% hits</text>
-<line x1="170" y1="94" x2="170" y2="112" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-m)"/>
-<rect x="6" y="110" width="328" height="78" rx="8" fill="#FDF3DF" stroke="#9E6007" stroke-width="1.5"/>
-<text x="18" y="133" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#9E6007">RUNG 2 · Causal DAG</text>
-<text x="18" y="155" font-family="system-ui, sans-serif" font-size="13.5" fill="#1F2328">Tag [fact, rev].</text>
-<text x="18" y="176" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">Quarantine branch</text>
-<line x1="170" y1="196" x2="170" y2="214" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-m)"/>
-<rect x="6" y="212" width="328" height="78" rx="8" fill="#E7F4EC" stroke="#1F6E43" stroke-width="1.5"/>
-<text x="18" y="235" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">RUNG 3 · Bitmask Kernel</text>
-<text x="18" y="257" font-family="system-ui, sans-serif" font-size="13.5" fill="#1F2328">Bitwise sweep.</text>
-<text x="18" y="278" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">165 -&gt; 0.08 us</text>
-<line x1="170" y1="298" x2="170" y2="316" stroke="#57606A" stroke-width="1.8" marker-end="url(#tm-arr-m)"/>
-<rect x="6" y="314" width="328" height="78" rx="8" fill="#F3EFE7" stroke="#1F2328" stroke-width="1.5"/>
-<text x="18" y="337" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F2328">RUNG 4 · 3.6 KB Capsule</text>
-<text x="18" y="359" font-family="system-ui, sans-serif" font-size="13.5" fill="#1F2328">Tombstones first.</text>
-<text x="18" y="380" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#1F6E43">0 repeated bugs</text>
-</svg>
-          <figcaption class="diagram-caption">Freeze L0/L1 prefix bytes for GPU prefill, quarantine disproved branches at the tail, sweep dependency bits in registers, and pack tombstones first.</figcaption>
+        <h4>GPU 64-token KV prefix blocks</h4>
+        <button class="secondary" id="view-state-01" type="button" aria-controls="svg-b2-01" disabled>Show starter diagram</button>
+        <svg xmlns="http://www.w3.org/2000/svg" role="img" id="svg-b2-01" data-kind="byte_wire" viewBox="0 0 320 260" hidden>
+          <title>GPU 64-token KV prefix blocks</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-01" role="status"></figcaption>
         </figure>
-
-        <nav class="toc-section" aria-labelledby="toc-heading">
-          <h2 id="toc-heading">Table of Contents</h2>
-          <ol class="ns-toc-list">
-          <li class="ns-toc-item"><a class="ns-toc-link" href="#ecs1-append-prefix-slab"><span class="ns-toc-num">1</span><span class="ns-toc-body"><span class="ns-toc-chapter">Rung 1: Append-Only Prefix Slabs — Why One Top Clock Destroys GPU Reuse</span><span class="ns-toc-promise">Pin frozen L0 rules and L1 snapshots up front and append deltas at the tail so 90%+ of KV prefill pages hit cache.</span></span></a></li>
-          <li class="ns-toc-item"><a class="ns-toc-link" href="#ecs2-causal-claim-dag"><span class="ns-toc-num">2</span><span class="ns-toc-body"><span class="ns-toc-chapter">Rung 2: Causal Fact-Revision Graphs — Quarantining Disproved Guesses</span><span class="ns-toc-promise">Attach [factId, revision] dependency edges and parent-claim links so disproved branches go stale without rewriting prefix bytes.</span></span></a></li>
-          <li class="ns-toc-item"><a class="ns-toc-link" href="#ecs3-uint64-bitset-kernel"><span class="ns-toc-num">3</span><span class="ns-toc-body"><span class="ns-toc-chapter">Rung 3: Bitset Cone Propagation — Shrinking Graph Sweeps to Nanoseconds</span><span class="ns-toc-promise">Pack claim child lists into integer bitmasks and isolate lowest set bits in two&#x27;s-complement arithmetic for zero-allocation sweeps.</span></span></a></li>
-          <li class="ns-toc-item"><a class="ns-toc-link" href="#ecs4-tombstone-handover"><span class="ns-toc-num">4</span><span class="ns-toc-body"><span class="ns-toc-chapter">Rung 4: Tombstone-First Handover Capsules — Zero Repeated Dead Ends</span><span class="ns-toc-promise">Pack L0 invariants and Tier-1 ruled-out tombstones ahead of live claims and raw logs under a strict byte budget.</span></span></a></li>
-          </ol>
-        </nav>
-      </section>
-
-      <article class="chapter-block" id="ecs1-append-prefix-slab" aria-labelledby="h-ecs1-append-prefix-slab">
-        <p class="kicker">Chapter 1 of 4</p>
-        <h2 id="h-ecs1-append-prefix-slab">Rung 1: Append-Only Prefix Slabs — Why One Top Clock Destroys GPU Reuse</h2>
-
-        <section class="beat-section" data-beat="0">
-          <p class="beat-tag">Beat 0 · Real-World Failure &amp; Upfront Questions</p>
-          <p>On turn twenty-eight of a debugging session, an agent appends 40 new tokens to a 32,000-token prompt, yet Graphics Processing Unit (GPU) prefill (the initial prompt-reading forward pass) takes just as long as turn one. Because causal attention lets every token attend to all tokens before it, Key-Value (KV) cache blocks can only be reused from page 0 up to the first changed token! Freezing static rules (`L0`) and initial file snapshots (`L1`) at the front while appending timestamps and file diffs at the tail unlocks massive KV cache reuse.</p>
-          <div class="quiet-aside">By the end of this chapter, you will be able to answer:</div>
-          <ol class="upfront-questions">
-            <li>Why does changing 1 token inside page 0 invalidate cached Key-Value vectors for unchanged text in pages 1 through 1,999?</li>
-            <li>What happens to KV cache reuse if an agent framework re-sorts repository files by `lastModified` time on every turn?</li>
-            <li>How should you encode a line-40 edit to `auth.py` (cached in `L1` page 12 of 80) so pages 0..80 stay warm in GPU memory?</li>
-          </ol>
-        </section>
-
-        <section class="beat-section" data-beat="1" data-prediction-gate="ecs1-append-prefix-slab">
-          <p class="beat-tag">Beat 1 · Productive Prediction Failure (&le; 6-Line Worker Sandbox)</p>
-          <p>Inspect two consecutive turns split into 16-token pages: Turn 1 sent `prevPages = [&#x27;L0&#x27;, &#x27;L1&#x27;, &#x27;SUM_V1&#x27;, &#x27;OBS_1&#x27;]`, and Turn 2 rewrote a summary block in the middle at index 2 while leaving `&#x27;OBS_1&#x27;` untouched and appending `&#x27;OBS_2&#x27;`: `currPages = [&#x27;L0&#x27;, &#x27;L1&#x27;, &#x27;SUM_V2&#x27;, &#x27;OBS_1&#x27;, &#x27;OBS_2&#x27;]`. Look at the three-line starter cache-hit counter below (`prevPages.includes(p)`) and compare what starter counts against how many pages a real GPU KV cache actually reuses.</p>
-          <figure class="diagram-figure">
-            <svg class="diagram-svg" id="svg-b1-ecs1-append-prefix-slab" role="img" aria-label="Chapter 1 state diagram"></svg>
-            <figcaption class="diagram-caption">Turn 1 [&#x27;L0&#x27;, &#x27;L1&#x27;, &#x27;SUM_V1&#x27;, &#x27;OBS_1&#x27;] vs. Turn 2 [&#x27;L0&#x27;, &#x27;L1&#x27;, &#x27;SUM_V2&#x27;, &#x27;OBS_1&#x27;, &#x27;OBS_2&#x27;]: predict how mid-prompt edits affect KV cache hits.</figcaption>
-          </figure>
-
-          <div class="prediction-box">
-            <p><strong>Commit Your Prediction First:</strong> On `prevPages = [&#x27;L0&#x27;, &#x27;L1&#x27;, &#x27;SUM_V1&#x27;, &#x27;OBS_1&#x27;]` and `currPages = [&#x27;L0&#x27;, &#x27;L1&#x27;, &#x27;SUM_V2&#x27;, &#x27;OBS_1&#x27;, &#x27;OBS_2&#x27;]`, what hit count does starter&#x27;s `.includes()` return vs. real GPU KV cache reuse?</p>
-            <div class="choice-list">
-              <label class="choice-row"><input type="radio" name="pred-ecs1-append-prefix-slab" value="0"><span>Both return 3 hits (`&#x27;L0&#x27;`, `&#x27;L1&#x27;`, `&#x27;OBS_1&#x27;`), because `&#x27;OBS_1&#x27;` has unchanged text and hits cache independent of page 2.</span></label>
-              <label class="choice-row"><input type="radio" name="pred-ecs1-append-prefix-slab" value="1"><span>Starter returns 3 hits (`&#x27;L0&#x27;`, `&#x27;L1&#x27;`, `&#x27;OBS_1&#x27;`), whereas a real GPU KV cache reuses only 2 pages (`&#x27;L0&#x27;`, `&#x27;L1&#x27;`) because reuse stops at the first mismatch at index 2.</span></label>
-              <label class="choice-row"><input type="radio" name="pred-ecs1-append-prefix-slab" value="2"><span>Starter returns 3 hits, whereas a real GPU KV cache reuses 0 pages whenever any page anywhere in the prompt changes.</span></label>
-            </div>
-            <div class="action-row">
-              <button type="button" class="btn" id="pred-commit-ecs1-append-prefix-slab">Commit Prediction to Unlock Sandbox</button>
-            </div>
-            <div class="prediction-reveal" id="pred-reveal-ecs1-append-prefix-slab" hidden></div>
-          </div>
-
-          <div class="sandbox-box">
-            <div class="code-header">
-              <span>Editable JavaScript Invariant (250 ms isolated Web Worker)</span>
-              <span class="line-badge" id="lines-ecs1-append-prefix-slab">3 / 6 lines</span>
-            </div>
-            <label for="editor-ecs1-append-prefix-slab" class="beat-tag">Function body (prevPages, currPages)</label>
-            <textarea class="code-editor" id="editor-ecs1-append-prefix-slab" spellcheck="false">let hits = 0;
-for (const p of currPages) if (prevPages.includes(p)) hits++;
-return hits;</textarea>
-            <div class="action-row">
-              <button type="button" class="btn" id="run-btn-ecs1-append-prefix-slab" disabled>Run in 250 ms Worker</button>
-              <button type="button" class="btn btn-secondary" id="fix-btn-ecs1-append-prefix-slab" disabled>Load 6-Line Fix</button>
-              <button type="button" class="btn btn-secondary" id="reset-btn-ecs1-append-prefix-slab">Reset Buggy Starter</button>
-            </div>
-            <div class="worker-output" id="worker-out-ecs1-append-prefix-slab" hidden></div>
-          </div>
-        </section>
-
-        <section class="beat-section" id="beat2-ecs1-append-prefix-slab" data-beat="2" data-live-flip="ecs1-append-prefix-slab" hidden>
-          <p class="beat-tag">Beat 2 · Single-Variable Live Flip</p>
-          <p>Flip where live changing state (clock ticks, status lines, or edited diffs) is written across a 28-turn coding session on a server GPU. Appending mutations strictly at the tail lifts KV page reuse to 90.4% and speeds up prefill by up to 14.6x.</p>
-          <div class="flip-box">
-            <p><strong>Flip One Parameter:</strong> Where live changing tokens are written</p>
-            <div class="flip-controls" role="group" aria-label="Where live changing tokens are written">
-              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs1-append-prefix-slab" data-stop-index="0" aria-pressed="true">Top System Header (Byte 0)</button>
-              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs1-append-prefix-slab" data-stop-index="1" aria-pressed="false">Mid-Prompt Mutable Summary</button>
-              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs1-append-prefix-slab" data-stop-index="2" aria-pressed="false">Frozen L0/L1 + Append-Only Tail</button>
-            </div>
-            <figure class="diagram-figure">
-              <svg class="diagram-svg" id="svg-b2-ecs1-append-prefix-slab" role="img" aria-label="Chapter 1 live parameter flip diagram"></svg>
-            </figure>
-            <div class="invariant-readout" id="inv-ecs1-append-prefix-slab">28-Turn GPU KV-Cache Reuse &amp; Prefill Speedup: KV reuse = 0.0% · Prefill speedup = 1.0x (recomputes 100% every turn)</div>
-          </div>
-        </section>
-
-        <section class="beat-section" id="beat3-ecs1-append-prefix-slab" data-beat="3" hidden>
-          <p class="beat-tag">Beat 3 · Answerable Mastery &amp; Unfamiliar Transfer Check</p>
-            <div class="mastery-question">
-              <p><strong>Q1.</strong> Why does mutating one token in page 0 invalidate cached Key and Value tensors for unchanged text 10,000 tokens later?</p>
-              <div class="choice-list">
-                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-0" value="0"><span>Because GPUs allocate one monolithic 32,000-token buffer that cannot be addressed in smaller blocks.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-0" value="1"><span>Because changing a timestamp alters how the tokenizer splits later English words into token IDs.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-0" value="2"><span>Because in causal self-attention every token t attends over tokens 0..t, so changing token 0 alters the mathematical K/V representations of every token after it.</span></label>
-              </div>
-              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs1-append-prefix-slab-0">Check Answer</button></div>
-              <div class="feedback-note" id="q-fb-ecs1-append-prefix-slab-0" hidden></div>
-            </div>
-            <div class="mastery-question">
-              <p><strong>Q2.</strong> An agent harness sorts `L1` repository files by `lastModified` timestamp before assembling the prompt each turn. What happens right after the agent edits one small helper file?</p>
-              <div class="choice-list">
-                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-1" value="0"><span>The edited helper jumps to the top of `L1`, shifting the prefix ahead of every untouched file and busting KV cache across the entire file snapshot.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-1" value="1"><span>KV reuse climbs because placing the newest file first lets the GPU skip older files.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-1" value="2"><span>Only the edited helper file&#x27;s pages recompute while all shifted files hit cache.</span></label>
-              </div>
-              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs1-append-prefix-slab-1">Check Answer</button></div>
-              <div class="feedback-note" id="q-fb-ecs1-append-prefix-slab-1" hidden></div>
-            </div>
-            <div class="mastery-question">
-              <span class="transfer-tag">Unseen Transfer Case</span>
-              <p><strong>Q3.</strong> You need the agent to see a 3-line patch to `auth.py`, whose original snapshot lives in `L1` page 12 of 80. Which encoding preserves cached GPU pages 0..80?</p>
-              <div class="choice-list">
-                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-2" value="0"><span>Overwrite line 40 in-place inside `L1` page 12 so the file text stays tidy.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-2" value="1"><span>Leave `L1` pages 0..80 byte-identical and append `[DELTA auth.py@rev2: lines 40-42 ...]` at page 81 in the tail.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs1-append-prefix-slab-2" value="2"><span>Insert a short notice above page 0 warning the model that `auth.py` changed.</span></label>
-              </div>
-              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs1-append-prefix-slab-2">Check Answer</button></div>
-              <div class="feedback-note" id="q-fb-ecs1-append-prefix-slab-2" hidden></div>
-            </div>
-        </section>
-      </article>
-
-      <article class="chapter-block" id="ecs2-causal-claim-dag" aria-labelledby="h-ecs2-causal-claim-dag">
-        <p class="kicker">Chapter 2 of 4</p>
-        <h2 id="h-ecs2-causal-claim-dag">Rung 2: Causal Fact-Revision Graphs — Quarantining Disproved Guesses</h2>
-
-        <section class="beat-section" data-beat="0">
-          <p class="beat-tag">Beat 0 · Real-World Failure &amp; Upfront Questions</p>
-          <p>Freezing the prefix keeps GPU prefill fast, but old wrong guesses remain visible inside earlier cached pages! During an outage, Agent #2 guessed database lock contention (`db@rev1`) and spawned remediation sub-plans, before Agent #5 measured the database at 18% idle (`db@rev2`) and proved Network Address Translation (NAT) port exhaustion (`nat@rev1`) caused the timeouts. Linking conclusions in a causal Directed Acyclic Graph (DAG) with `[factId, revision]` premises and parent-claim edges lets a tail quarantine mask disable the entire disproved database branch while preserving valid NAT work!</p>
-          <div class="quiet-aside">By the end of this chapter, you will be able to answer:</div>
-          <ol class="upfront-questions">
-            <li>How do you disable an invalidated early hypothesis without editing earlier cached prefix pages?</li>
-            <li>Why is checking direct `[factId, revision]` edges not enough when multi-step action plans cite intermediate diagnoses?</li>
-            <li>If conclusion `C_join` requires BOTH `F_auth@1` AND `F_quota@1` to hold, what happens to `C_join` when `F_auth` updates to `@2`?</li>
-          </ol>
-        </section>
-
-        <section class="beat-section" data-beat="1" data-prediction-gate="ecs2-causal-claim-dag">
-          <p class="beat-tag">Beat 1 · Productive Prediction Failure (&le; 6-Line Worker Sandbox)</p>
-          <p>Inspect the 4-node graph passed into our sandbox when live facts are `facts = { db: 2, nat: 1 }`: root diagnosis `c_db` cites `factDeps: [[&#x27;db&#x27;, 1]]`; action plan `p_kill_pg` cites `factDeps: []` and parent `claimDeps: [&#x27;c_db&#x27;]`; diagnosis `c_nat` cites `factDeps: [[&#x27;nat&#x27;, 1]]`; action plan `p_bump_ports` cites `claimDeps: [&#x27;c_nat&#x27;]`. Read the two-line starter filter carefully—notice which dependency array starter checks and which one it ignores!</p>
-          <figure class="diagram-figure">
-            <svg class="diagram-svg" id="svg-b1-ecs2-causal-claim-dag" role="img" aria-label="Chapter 2 state diagram"></svg>
-            <figcaption class="diagram-caption">Causal DAG at facts = { db: 2, nat: 1 }: c_db cites db@1, p_kill_pg cites parent c_db, c_nat cites nat@1, p_bump_ports cites parent c_nat.</figcaption>
-          </figure>
-
-          <div class="prediction-box">
-            <p><strong>Commit Your Prediction First:</strong> When `facts = { db: 2, nat: 1 }`, starter code marks only nodes whose direct `factDeps` mismatch `facts`. Which active IDs does starter return vs. transitive `claimDeps` propagation?</p>
-            <div class="choice-list">
-              <label class="choice-row"><input type="radio" name="pred-ecs2-causal-claim-dag" value="0"><span>Starter returns `[]` (quarantining every node), whereas transitive propagation returns `[&#x27;c_nat&#x27;, &#x27;p_bump_ports&#x27;]`.</span></label>
-              <label class="choice-row"><input type="radio" name="pred-ecs2-causal-claim-dag" value="1"><span>Both return `[&#x27;c_nat&#x27;, &#x27;p_bump_ports&#x27;]`, because `p_kill_pg` automatically copies `factDeps` from `c_db` at runtime.</span></label>
-              <label class="choice-row"><input type="radio" name="pred-ecs2-causal-claim-dag" value="2"><span>Starter returns `[&#x27;p_kill_pg&#x27;, &#x27;c_nat&#x27;, &#x27;p_bump_ports&#x27;]` (leaking the dangerous database-kill plan!), whereas transitive propagation quarantines descendants of `c_db` and returns `[&#x27;c_nat&#x27;, &#x27;p_bump_ports&#x27;]`.</span></label>
-            </div>
-            <div class="action-row">
-              <button type="button" class="btn" id="pred-commit-ecs2-causal-claim-dag">Commit Prediction to Unlock Sandbox</button>
-            </div>
-            <div class="prediction-reveal" id="pred-reveal-ecs2-causal-claim-dag" hidden></div>
-          </div>
-
-          <div class="sandbox-box">
-            <div class="code-header">
-              <span>Editable JavaScript Invariant (250 ms isolated Web Worker)</span>
-              <span class="line-badge" id="lines-ecs2-causal-claim-dag">2 / 6 lines</span>
-            </div>
-            <label for="editor-ecs2-causal-claim-dag" class="beat-tag">Function body (claims, facts)</label>
-            <textarea class="code-editor" id="editor-ecs2-causal-claim-dag" spellcheck="false">const stale = new Set(claims.filter(c =&gt; c.factDeps.some(([f, r]) =&gt; facts[f] !== r)).map(c =&gt; c.id));
-return claims.filter(c =&gt; !stale.has(c.id)).map(c =&gt; c.id);</textarea>
-            <div class="action-row">
-              <button type="button" class="btn" id="run-btn-ecs2-causal-claim-dag" disabled>Run in 250 ms Worker</button>
-              <button type="button" class="btn btn-secondary" id="fix-btn-ecs2-causal-claim-dag" disabled>Load 6-Line Fix</button>
-              <button type="button" class="btn btn-secondary" id="reset-btn-ecs2-causal-claim-dag">Reset Buggy Starter</button>
-            </div>
-            <div class="worker-output" id="worker-out-ecs2-causal-claim-dag" hidden></div>
-          </div>
-        </section>
-
-        <section class="beat-section" id="beat2-ecs2-causal-claim-dag" data-beat="2" data-live-flip="ecs2-causal-claim-dag" hidden>
-          <p class="beat-tag">Beat 2 · Single-Variable Live Flip</p>
-          <p>Flip how the memory system handles Turn 12&#x27;s discovery that the database is healthy (`db@rev2`) while NAT ports are exhausted (`nat@rev1`) across a 12-claim incident board (6 database claims, 6 NAT claims).</p>
-          <div class="flip-box">
-            <p><strong>Flip One Parameter:</strong> Memory update mechanism at Turn 12</p>
-            <div class="flip-controls" role="group" aria-label="Memory update mechanism at Turn 12">
-              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs2-causal-claim-dag" data-stop-index="0" aria-pressed="true">Plain Chat Log (No Quarantine)</button>
-              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs2-causal-claim-dag" data-stop-index="1" aria-pressed="false">Delete &amp; Rewrite Prefix History</button>
-              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs2-causal-claim-dag" data-stop-index="2" aria-pressed="false">ECS Tail Quarantine Ledger</button>
-            </div>
-            <figure class="diagram-figure">
-              <svg class="diagram-svg" id="svg-b2-ecs2-causal-claim-dag" role="img" aria-label="Chapter 2 live parameter flip diagram"></svg>
-            </figure>
-            <div class="invariant-readout" id="inv-ecs2-causal-claim-dag">KV Reuse &amp; Active Claim Safety: KV reuse: 91% · Poisoned claims active: 6/12 -&gt; Agent kills healthy database!</div>
-          </div>
-        </section>
-
-        <section class="beat-section" id="beat3-ecs2-causal-claim-dag" data-beat="3" hidden>
-          <p class="beat-tag">Beat 3 · Answerable Mastery &amp; Unfamiliar Transfer Check</p>
-            <div class="mastery-question">
-              <p><strong>Q1.</strong> How does ECS quarantine an invalidated early hypothesis without busting the GPU KV prefix cache?</p>
-              <div class="choice-list">
-                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-0" value="0"><span>It mutates earlier cached tokens in place using custom GPU driver pointers.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-0" value="1"><span>It keeps earlier slab pages byte-identical and appends an updated `[fact@rev2]` + quarantined-claim ledger at the tail.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-0" value="2"><span>It clears the entire session history back to zero tokens whenever any sensor fact updates.</span></label>
-              </div>
-              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs2-causal-claim-dag-0">Check Answer</button></div>
-              <div class="feedback-note" id="q-fb-ecs2-causal-claim-dag-0" hidden></div>
-            </div>
-            <div class="mastery-question">
-              <p><strong>Q2.</strong> Why must staleness propagate transitively down `claimDeps` instead of checking only direct `factDeps`?</p>
-              <div class="choice-list">
-                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-1" value="0"><span>Because raw facts in ECS never carry integer revision numbers.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-1" value="1"><span>Because cyclic dependencies require infinite passes to settle.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-1" value="2"><span>Because concrete remediation plans cite intermediate diagnoses (`p_kill_pg -&gt; c_db`) rather than repeating raw facts, so shallow checks leave disproved action plans active.</span></label>
-              </div>
-              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs2-causal-claim-dag-1">Check Answer</button></div>
-              <div class="feedback-note" id="q-fb-ecs2-causal-claim-dag-1" hidden></div>
-            </div>
-            <div class="mastery-question">
-              <span class="transfer-tag">Unseen Transfer Case</span>
-              <p><strong>Q3.</strong> Plan `P_deploy` relies jointly on TWO required premises (`F_tests_green@1` AND `F_canary_calm@1`). If `F_canary_calm` bumps to `@2` (canary error spike!) while `F_tests_green` stays `@1`, what must `P_deploy`&#x27;s status become?</p>
-              <div class="choice-list">
-                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-2" value="0"><span>Quarantined STALE immediately, because a joint AND-premise plan requires every cited premise revision to remain valid.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-2" value="1"><span>Still LIVE, because half of its premises (`F_tests_green@1`) still match.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs2-causal-claim-dag-2" value="2"><span>Both `F_tests_green` and `F_canary_calm` reset to revision 0.</span></label>
-              </div>
-              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs2-causal-claim-dag-2">Check Answer</button></div>
-              <div class="feedback-note" id="q-fb-ecs2-causal-claim-dag-2" hidden></div>
-            </div>
-        </section>
-      </article>
-
-      <article class="chapter-block" id="ecs3-uint64-bitset-kernel" aria-labelledby="h-ecs3-uint64-bitset-kernel">
-        <p class="kicker">Chapter 3 of 4</p>
-        <h2 id="h-ecs3-uint64-bitset-kernel">Rung 3: Bitset Cone Propagation — Shrinking Graph Sweeps to Nanoseconds</h2>
-
-        <section class="beat-section" data-beat="0">
-          <p class="beat-tag">Beat 0 · Real-World Failure &amp; Upfront Questions</p>
-          <p>When a 12-agent swarm runs hundreds of probes per second, walking string-set dictionaries on every fact update burns 165 microseconds of heap allocations per sweep. Numbering claims `0..31` (or `0..63` in a 64-bit C `uint64_t` word) packs claim `i`&#x27;s children into one integer bitmask `childMasks[i]` (where bit `j`, value `2^j`, means `i -&gt; j`) so the transitive cone sweeps inside processor registers. Each tick isolates the lowest set `1`-bit via two&#x27;s-complement `lsb = front &amp; -front` (`-front` flips all bits and adds `1`, cancelling higher bits), clears `front ^= lsb`, and unions `fresh = childMasks[i] &amp; ~stale`.</p>
-          <div class="quiet-aside">By the end of this chapter, you will be able to answer:</div>
-          <ol class="upfront-questions">
-            <li>How does integer `childMasks[0] = 6` (binary `00110`, `2^1 + 2^2`) encode which claims depend on claim `0`?</li>
-            <li>In two&#x27;s-complement binary arithmetic, why does `lsb = front &amp; -front` isolate only the lowest set `1`-bit of `front`?</li>
-            <li>Why can `fresh = childMasks[i] &amp; ~stale` never loop forever even if a caller accidentally passes a cyclic mask?</li>
-          </ol>
-        </section>
-
-        <section class="beat-section" data-beat="1" data-prediction-gate="ecs3-uint64-bitset-kernel">
-          <p class="beat-tag">Beat 1 · Productive Prediction Failure (&le; 6-Line Worker Sandbox)</p>
-          <p>Inspect our 5-claim graph (`bits 0..4`, bit weights `1, 2, 4, 8, 16`) with `childMasks = [6, 8, 16, 0, 0]` and initial invalidated `seed = 1` (bit `0`): bit `0` has child mask `6` (bits `1` and `2`), bit `1` has child mask `8` (bit `3`), and bit `2` has child mask `16` (bit `4`). Read the one-line starter function `return seed | childMasks[0];` below and trace which bits it sets compared to a full multi-hop frontier sweep.</p>
-          <figure class="diagram-figure">
-            <svg class="diagram-svg" id="svg-b1-ecs3-uint64-bitset-kernel" role="img" aria-label="Chapter 3 state diagram"></svg>
-            <figcaption class="diagram-caption">5-claim bitmask DAG (`childMasks = [6, 8, 16, 0, 0]`, `seed = 1`): compare starter&#x27;s 1-hop OR against full frontier propagation.</figcaption>
-          </figure>
-
-          <div class="prediction-box">
-            <p><strong>Commit Your Prediction First:</strong> With `childMasks = [6, 8, 16, 0, 0]` and `seed = 1`, what integer mask does starter (`seed | childMasks[0]`) return vs. the full transitive bitmask loop?</p>
-            <div class="choice-list">
-              <label class="choice-row"><input type="radio" name="pred-ecs3-uint64-bitset-kernel" value="0"><span>Starter returns 7 (`1 | 6`, bits 0, 1, 2 only, missing grandchildren 3 and 4); the transitive frontier loop expands bits 1 and 2 as well, returning 31 (`1 + 2 + 4 + 8 + 16`).</span></label>
-              <label class="choice-row"><input type="radio" name="pred-ecs3-uint64-bitset-kernel" value="1"><span>Both return 31, because JavaScript&#x27;s `|` operator automatically chases transitive array indices.</span></label>
-              <label class="choice-row"><input type="radio" name="pred-ecs3-uint64-bitset-kernel" value="2"><span>Starter returns 7, while the transitive loop hangs at 250 ms whenever two branches converge on the same descendant bit.</span></label>
-            </div>
-            <div class="action-row">
-              <button type="button" class="btn" id="pred-commit-ecs3-uint64-bitset-kernel">Commit Prediction to Unlock Sandbox</button>
-            </div>
-            <div class="prediction-reveal" id="pred-reveal-ecs3-uint64-bitset-kernel" hidden></div>
-          </div>
-
-          <div class="sandbox-box">
-            <div class="code-header">
-              <span>Editable JavaScript Invariant (250 ms isolated Web Worker)</span>
-              <span class="line-badge" id="lines-ecs3-uint64-bitset-kernel">1 / 6 lines</span>
-            </div>
-            <label for="editor-ecs3-uint64-bitset-kernel" class="beat-tag">Function body (childMasks, seed)</label>
-            <textarea class="code-editor" id="editor-ecs3-uint64-bitset-kernel" spellcheck="false">return seed | childMasks[0];</textarea>
-            <div class="action-row">
-              <button type="button" class="btn" id="run-btn-ecs3-uint64-bitset-kernel" disabled>Run in 250 ms Worker</button>
-              <button type="button" class="btn btn-secondary" id="fix-btn-ecs3-uint64-bitset-kernel" disabled>Load 6-Line Fix</button>
-              <button type="button" class="btn btn-secondary" id="reset-btn-ecs3-uint64-bitset-kernel">Reset Buggy Starter</button>
-            </div>
-            <div class="worker-output" id="worker-out-ecs3-uint64-bitset-kernel" hidden></div>
-          </div>
-        </section>
-
-        <section class="beat-section" id="beat2-ecs3-uint64-bitset-kernel" data-beat="2" data-live-flip="ecs3-uint64-bitset-kernel" hidden>
-          <p class="beat-tag">Beat 2 · Single-Variable Live Flip</p>
-          <p>Flip the in-memory graph representation used to sweep a 64-claim causal DAG across 10,000 fact revisions. Packing edges into 64-bit integer words (`uint64_t` in C) eliminates heap allocations and shrinks sweep latency from 165 microseconds to ~80 nanoseconds.</p>
-          <div class="flip-box">
-            <p><strong>Flip One Parameter:</strong> Causal graph representation in memory</p>
-            <div class="flip-controls" role="group" aria-label="Causal graph representation in memory">
-              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs3-uint64-bitset-kernel" data-stop-index="0" aria-pressed="true">String Hash Sets</button>
-              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs3-uint64-bitset-kernel" data-stop-index="1" aria-pressed="false">Integer Adjacency Arrays</button>
-              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs3-uint64-bitset-kernel" data-stop-index="2" aria-pressed="false">64-Bit Bitmask Words (uint64_t)</button>
-            </div>
-            <figure class="diagram-figure">
-              <svg class="diagram-svg" id="svg-b2-ecs3-uint64-bitset-kernel" role="img" aria-label="Chapter 3 live parameter flip diagram"></svg>
-            </figure>
-            <div class="invariant-readout" id="inv-ecs3-uint64-bitset-kernel">Per-Sweep Latency &amp; Heap Churn: 165.0 us / sweep · ~140 heap object allocations per revision</div>
-          </div>
-        </section>
-
-        <section class="beat-section" id="beat3-ecs3-uint64-bitset-kernel" data-beat="3" hidden>
-          <p class="beat-tag">Beat 3 · Answerable Mastery &amp; Unfamiliar Transfer Check</p>
-            <div class="mastery-question">
-              <p><strong>Q1.</strong> Why can the bitset loop `while (front)` NEVER hang even if a buggy caller passes a cyclic mask (`0 -&gt; 1 -&gt; 0`)?</p>
-              <div class="choice-list">
-                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-0" value="0"><span>Because `31 - Math.clz32(lsb)` (which counts leading zero bits to find bit index `i`) throws an error after 32 calls.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-0" value="1"><span>Because `fresh = childMasks[i] &amp; ~stale` only admits bits that were `0` in `stale`, and immediately sets them to `1` in `stale`—limiting total bit pops to at most the word width (32 or 64).</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-0" value="2"><span>Because `front ^= lsb` clears every bit in `front` to zero on the very first iteration.</span></label>
-              </div>
-              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs3-uint64-bitset-kernel-0">Check Answer</button></div>
-              <div class="feedback-note" id="q-fb-ecs3-uint64-bitset-kernel-0" hidden></div>
-            </div>
-            <div class="mastery-question">
-              <p><strong>Q2.</strong> In two&#x27;s-complement binary arithmetic, why does `lsb = front &amp; -front` isolate the single lowest set `1`-bit of `front`?</p>
-              <div class="choice-list">
-                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-1" value="0"><span>Because `-front` shifts `front` right by one bit position.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-1" value="1"><span>Because `-front` zeroes out the lower half of the 32-bit register.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-1" value="2"><span>Because `-front` equals `~front + 1`, which leaves trailing zeros at `0`, carries a `1` into the lowest set `1`-bit, and inverts all higher bits so `&amp;` cancels them.</span></label>
-              </div>
-              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs3-uint64-bitset-kernel-1">Check Answer</button></div>
-              <div class="feedback-note" id="q-fb-ecs3-uint64-bitset-kernel-1" hidden></div>
-            </div>
-            <div class="mastery-question">
-              <span class="transfer-tag">Unseen Transfer Case</span>
-              <p><strong>Q3.</strong> Your multi-agent incident desk grows from 64 active claims to 256 active claims. How do you scale the bitset propagation kernel while keeping zero heap allocations?</p>
-              <div class="choice-list">
-                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-2" value="0"><span>Abandon bitmasks above 64 claims and revert to string hash-set dictionaries.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-2" value="1"><span>Map all 256 claims modulo 64 onto a single 64-bit integer so 4 claims share each bit.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs3-uint64-bitset-kernel-2" value="2"><span>Store each mask as a fixed 4-word array (`uint64_t words[4]`, 32 bytes total—fitting inside half a processor cache line) and unroll `child[i][w] &amp; ~stale[w]` across `w = 0..3`.</span></label>
-              </div>
-              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs3-uint64-bitset-kernel-2">Check Answer</button></div>
-              <div class="feedback-note" id="q-fb-ecs3-uint64-bitset-kernel-2" hidden></div>
-            </div>
-        </section>
-      </article>
-
-      <article class="chapter-block" id="ecs4-tombstone-handover" aria-labelledby="h-ecs4-tombstone-handover">
-        <p class="kicker">Chapter 4 of 4</p>
-        <h2 id="h-ecs4-tombstone-handover">Rung 4: Tombstone-First Handover Capsules — Zero Repeated Dead Ends</h2>
-
-        <section class="beat-section" data-beat="0">
-          <p class="beat-tag">Beat 0 · Real-World Failure &amp; Upfront Questions</p>
-          <p>When a primary agent delegates to a fresh specialist subagent under a strict 3.6 Kilobyte (KB) handover cap, naive chronological tail slicing (`items.slice(-k)`) packs recent terminal output first and squeezes out early `L0` safety rules and Turn 4&#x27;s ruled-out dead-end tombstones! Minutes later, the fresh subagent predictably tries the exact same broken database restart that already failed twenty minutes ago. Sorting handover items by epistemic priority tier—`Tier 0 (L0 Hard Invariants) -&gt; Tier 1 (Ruled-Out Tombstones) -&gt; Tier 2 (Verified Live Claims) -&gt; Tier 3 (Verbose Logs)`—eliminates repeated mistakes.</p>
-          <div class="quiet-aside">By the end of this chapter, you will be able to answer:</div>
-          <ol class="upfront-questions">
-            <li>Why does packing the most recent chronological messages first cause fresh subagents to repeat ruled-out dead ends?</li>
-            <li>Why does a 40-byte ruled-out tombstone carry far higher value per byte than 2,000 bytes of recent terminal stdout?</li>
-            <li>What belongs—and what must NOT belong—inside a 20-line engineering shift-handoff note after two failed parser attempts?</li>
-          </ol>
-        </section>
-
-        <section class="beat-section" data-beat="1" data-prediction-gate="ecs4-tombstone-handover">
-          <p class="beat-tag">Beat 1 · Productive Prediction Failure (&le; 6-Line Worker Sandbox)</p>
-          <p>Inspect the four session records passed into our sandbox under `budget = 120` bytes (listed in chronological order `t = 1..4`): `L0_RULE` (`tier: 0, bytes: 35`), `TOMBSTONE_NO_PG_KILL` (`tier: 1, bytes: 40`), `LIVE_NAT_FIX` (`tier: 2, bytes: 35`), and `VERBOSE_PING_LOG` (`tier: 3, bytes: 95`). Notice starter code iterates `[...items].reverse()` (newest chronological item first!) and packs greedily while `used + it.bytes &lt;= 120`. Trace what fits under `120` bytes in starter vs. sorting by `a.tier - b.tier` first!</p>
-          <figure class="diagram-figure">
-            <svg class="diagram-svg" id="svg-b1-ecs4-tombstone-handover" role="img" aria-label="Chapter 4 state diagram"></svg>
-            <figcaption class="diagram-caption">4 session items (35B, 40B, 35B, 95B) competing for a 120-byte handover capsule: compare newest-first packing against epistemic tier sorting.</figcaption>
-          </figure>
-
-          <div class="prediction-box">
-            <p><strong>Commit Your Prediction First:</strong> Under `budget = 120` bytes, which item IDs survive in starter&#x27;s newest-first loop (`[...items].reverse()`) vs. sorting by epistemic `tier` (`0 -&gt; 1 -&gt; 2 -&gt; 3`)?</p>
-            <div class="choice-list">
-              <label class="choice-row"><input type="radio" name="pred-ecs4-tombstone-handover" value="0"><span>Both return `[&#x27;L0_RULE&#x27;, &#x27;TOMBSTONE_NO_PG_KILL&#x27;, &#x27;LIVE_NAT_FIX&#x27;]`, because those three items total less than 120 bytes in any order.</span></label>
-              <label class="choice-row"><input type="radio" name="pred-ecs4-tombstone-handover" value="1"><span>Starter returns only `[&#x27;VERBOSE_PING_LOG&#x27;]` (95B leaves 25B, dropping every rule, tombstone, and claim!), whereas tier sorting returns `[&#x27;L0_RULE&#x27;, &#x27;TOMBSTONE_NO_PG_KILL&#x27;, &#x27;LIVE_NAT_FIX&#x27;]` (110B).</span></label>
-              <label class="choice-row"><input type="radio" name="pred-ecs4-tombstone-handover" value="2"><span>Starter returns `[&#x27;VERBOSE_PING_LOG&#x27;, &#x27;LIVE_NAT_FIX&#x27;]`, whereas tier sorting drops `LIVE_NAT_FIX` to save room for `VERBOSE_PING_LOG`.</span></label>
-            </div>
-            <div class="action-row">
-              <button type="button" class="btn" id="pred-commit-ecs4-tombstone-handover">Commit Prediction to Unlock Sandbox</button>
-            </div>
-            <div class="prediction-reveal" id="pred-reveal-ecs4-tombstone-handover" hidden></div>
-          </div>
-
-          <div class="sandbox-box">
-            <div class="code-header">
-              <span>Editable JavaScript Invariant (250 ms isolated Web Worker)</span>
-              <span class="line-badge" id="lines-ecs4-tombstone-handover">4 / 6 lines</span>
-            </div>
-            <label for="editor-ecs4-tombstone-handover" class="beat-tag">Function body (items, budget)</label>
-            <textarea class="code-editor" id="editor-ecs4-tombstone-handover" spellcheck="false">const out = []; let used = 0;
-for (const it of [...items].reverse()) {
-  if (used + it.bytes &lt;= budget) { out.push(it.id); used += it.bytes; }
-} return out;</textarea>
-            <div class="action-row">
-              <button type="button" class="btn" id="run-btn-ecs4-tombstone-handover" disabled>Run in 250 ms Worker</button>
-              <button type="button" class="btn btn-secondary" id="fix-btn-ecs4-tombstone-handover" disabled>Load 6-Line Fix</button>
-              <button type="button" class="btn btn-secondary" id="reset-btn-ecs4-tombstone-handover">Reset Buggy Starter</button>
-            </div>
-            <div class="worker-output" id="worker-out-ecs4-tombstone-handover" hidden></div>
-          </div>
-        </section>
-
-        <section class="beat-section" id="beat2-ecs4-tombstone-handover" data-beat="2" data-live-flip="ecs4-tombstone-handover" hidden>
-          <p class="beat-tag">Beat 2 · Single-Variable Live Flip</p>
-          <p>Flip the handover packing strategy when passing a 25-turn incident investigation to a fresh zero-context subagent under a 3,600-byte capsule limit.</p>
-          <div class="flip-box">
-            <p><strong>Flip One Parameter:</strong> 3.6 KB Handover Capsule Packing Order</p>
-            <div class="flip-controls" role="group" aria-label="3.6 KB Handover Capsule Packing Order">
-              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs4-tombstone-handover" data-stop-index="0" aria-pressed="true">Chronological Tail (Last 3.6 KB)</button>
-              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs4-tombstone-handover" data-stop-index="1" aria-pressed="false">Positive Claims Only (No Tombstones)</button>
-              <button type="button" class="flip-stop-btn" data-flip-chapter="ecs4-tombstone-handover" data-stop-index="2" aria-pressed="false">L0 + Tombstones + Live Claims First</button>
-            </div>
-            <figure class="diagram-figure">
-              <svg class="diagram-svg" id="svg-b2-ecs4-tombstone-handover" role="img" aria-label="Chapter 4 live parameter flip diagram"></svg>
-            </figure>
-            <div class="invariant-readout" id="inv-ecs4-tombstone-handover">Fresh-Agent Task Score &amp; Repeated Dead Ends: Fresh-agent solve rate: 42% · Repeated ruled-out dead ends: 2.8 per run</div>
-          </div>
-        </section>
-
-        <section class="beat-section" id="beat3-ecs4-tombstone-handover" data-beat="3" hidden>
-          <p class="beat-tag">Beat 3 · Answerable Mastery &amp; Unfamiliar Transfer Check</p>
-            <div class="mastery-question">
-              <p><strong>Q1.</strong> Why does a 40-byte ruled-out tombstone carry far more value per byte in a subagent handover than 2,000 bytes of raw terminal stdout?</p>
-              <div class="choice-list">
-                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-0" value="0"><span>Because tombstones zip-compress binary payloads inside the network socket.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-0" value="1"><span>Because a fresh subagent shares the same instincts that made the first agent try obvious trap H; one crisp line (&#x27;H disproved by probe O&#x27;) prevents a multi-turn dead end that raw logs won&#x27;t block.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-0" value="2"><span>Because raw stdout lines cause syntax errors inside GPU KV caches.</span></label>
-              </div>
-              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs4-tombstone-handover-0">Check Answer</button></div>
-              <div class="feedback-note" id="q-fb-ecs4-tombstone-handover-0" hidden></div>
-            </div>
-            <div class="mastery-question">
-              <p><strong>Q2.</strong> Which items from Rung 2&#x27;s causal graph must NEVER be packed into Tier 2 (`Verified Live Claims`) of a handover capsule?</p>
-              <div class="choice-list">
-                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-1" value="0"><span>Quarantined downstream claims whose root fact revision was disproved (only a concise 1-line tombstone of the disproved root guess belongs in Tier 1).</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-1" value="1"><span>Current verified sensor measurements (`nat@rev1: 99.4% ports in use`).</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-1" value="2"><span>Hard workspace safety boundaries (`L0` rules).</span></label>
-              </div>
-              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs4-tombstone-handover-1">Check Answer</button></div>
-              <div class="feedback-note" id="q-fb-ecs4-tombstone-handover-1" hidden></div>
-            </div>
-            <div class="mastery-question">
-              <span class="transfer-tag">Unseen Transfer Case</span>
-              <p><strong>Q3.</strong> You are handing off a filename-parser bug fix in a strict 20-line engineering handoff note. Earlier, two regular-expression split attempts failed on accented international characters before `Path.parts` passed 14 of 16 tests. What belongs in the top lines of that 20-line note?</p>
-              <div class="choice-list">
-                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-2" value="0"><span>All 20 lines of the broken regular-expression diff so the next engineer sees how much code was written.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-2" value="1"><span>A cheerful 2-line message (&#x27;Working on filenames, almost there!&#x27;) with no test command or ruled-out notes.</span></label>
-                <label class="choice-row"><input type="radio" name="q-ecs4-tombstone-handover-2" value="2"><span>1) Exact test command &amp; hard safety rules (Tier 0), 2) Tombstone: &#x27;Regex split fails accented international characters—do NOT retry&#x27; (Tier 1), 3) Live seam: &#x27;`Path.parts` passes 14/16 tests; 2 trailing-slash cases remain&#x27; (Tier 2).</span></label>
-              </div>
-              <div class="action-row"><button type="button" class="btn btn-secondary" id="q-btn-ecs4-tombstone-handover-2">Check Answer</button></div>
-              <div class="feedback-note" id="q-fb-ecs4-tombstone-handover-2" hidden></div>
-            </div>
-        </section>
-      </article>
-
-      <section class="run-card-section" aria-labelledby="runcard-heading">
-        <p class="kicker">Cohesive Engineering Artifact</p>
-        <h2 id="runcard-heading">Your Epistemic Causal Slab (ECS) Architecture Card</h2>
-        <ol class="run-card-list">
-          <li id="runcard-ecs1-append-prefix-slab">Chapter 1 rule unlocks after verifying Beat 3 checks.</li>
-          <li id="runcard-ecs2-causal-claim-dag">Chapter 2 rule unlocks after verifying Beat 3 checks.</li>
-          <li id="runcard-ecs3-uint64-bitset-kernel">Chapter 3 rule unlocks after verifying Beat 3 checks.</li>
-          <li id="runcard-ecs4-tombstone-handover">Chapter 4 rule unlocks after verifying Beat 3 checks.</li>
-        </ol>
-      </section>
-    </main>
+      </div>
+      <div class="revisions">
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre tabindex="0" aria-label="Starter"><code id="before-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre tabindex="0" aria-label="Worked repair"><code id="after-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Current input</p>
+  <pre tabindex="0" aria-label="Current input"><code id="case-01"></code></pre>
+</div>
+      </div>
+    </div>
+    <div class="program" id="program-01">
+    <h4>Your program through lesson 01</h4>
+    <p id="sources-01" role="status"></p>
+    <details>
+      <summary>Inspect the assembled program</summary>
+      <p>Each lesson supplies one function. The last example runs on the selected input. Check the source before running a download with Node.js.</p>
+      <div class="listing">
+  <p class="eyebrow">Complete JavaScript</p>
+  <pre tabindex="0" aria-label="Complete JavaScript"><code id="program-source-01"></code></pre>
+</div>
+      <button class="secondary" type="button" id="download-01" disabled>Download program (.mjs)</button>
+    </details>
   </div>
-  <script src="course.js"></script>
-  <script src="/analytics/2026-12-06/analytics.js" defer></script>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-01">Keep the name prefixReuse and its inputs. Try a repair in up to 48 lines. Every input above must agree with the worked result and its diagram.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-01" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-01" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-01" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-01" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-01-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-0">Why does changing one byte in block 2 force the GPU to recompute unchanged block 3?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-0" value="0" required>
+    <span class="option">Causal attention makes block 3 depend on every token from byte 0 through block 2.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="1" required>
+    <span class="option">GPU memory always evicts odd-numbered blocks whenever a prompt grows longer.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="2" required>
+    <span class="option">Block 3 is deleted from the prompt text whenever block 2 changes length.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-01-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-1">Why did the starter <code>prev.includes(tag)</code> give the wrong cache count at <code>editAt = 0</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-1" value="0" required>
+    <span class="option">It only inspected the first block and skipped the rest of the array.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="1" required>
+    <span class="option">It counted matching blocks anywhere in the prompt instead of stopping at the first mismatch.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="2" required>
+    <span class="option">It rejected hexadecimal byte values above 128.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-01-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-2">How does Causal Slab achieve ~90% prefix cache hits across multi-turn agent sessions?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-2" value="0" required>
+    <span class="option">By rewriting the system prompt at byte 0 on every turn with a fresh clock.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="1" required>
+    <span class="option">By deleting old tool outputs from the middle of the prompt after each step.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="2" required>
+    <span class="option">By freezing static rules and file snapshots at the start and appending deltas strictly at the tail.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-01-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-3">A 10-block prompt changes only block 7 while keeping blocks 0–6 and 8–9 identical. How many blocks reuse cached KV tensors?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-3" value="0" required>
+    <span class="option">9 blocks, because only block 7 changed.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="1" required>
+    <span class="option">7 blocks (blocks 0 through 6), because reuse stops at the first mismatch.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="2" required>
+    <span class="option">0 blocks, because any edit anywhere voids the entire prompt.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">To apply this in the project, open <code>lessons/01.md</code> in your course folder.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#lesson-02">Next · Causal Claim Graphs — Fixing Domino Blindness →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson 02 of 4 · Builds on <a href="#lesson-01">01</a></p>
+    <h2 id="h-02">Causal Claim Graphs — Fixing Domino Blindness</h2>
+    <p class="lead">Freezing earlier prompt blocks keeps the GPU cache warm, but old disproved conclusions still sit inside those frozen blocks. Like <code>Makefile</code> targets, claims depend on facts and on earlier claims: <code>rule</code> feeds <code>detect</code>, which feeds <code>safe</code>, which authorizes <code>ship</code>. When <code>rule</code> changes, flagging only direct neighbors leaves deeper plans silently active—Domino Blindness.</p>
+    <p>Propagate fact revisions across the full dependency graph so disproved child plans never silently execute.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>Why does a one-hop scan miss <code>safe</code> and <code>ship</code> when <code>rule</code> changes revision?</li><li>How does a breadth-first queue guarantee every transitive descendant enters the stale cone?</li><li>How does Causal Slab quarantine disproved plans without editing frozen prefix blocks?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="02" aria-labelledby="predict-02">
+    <div>
+      <h3 id="predict-02">Predict the result</h3>
+      <p class="ns-worked-walkthrough">A six-node causal graph has edges <code>0→1</code> (<code>rule→detect</code>), <code>0→2</code> (<code>rule→cache</code>), <code>1→3</code> (<code>detect→safe</code>), <code>1→4</code> (<code>detect→retry</code>), and <code>3→5</code> (<code>safe→ship</code>). When <code>changed = 0</code> (<code>rule</code>), all 6 nodes belong in the stale cone, yet the starter loop only checks <code>p === changed</code> once.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · staleCone</p>
+  <pre tabindex="0" aria-label="Starter · staleCone"><code id="starter-02">function staleCone(edges, changed) {
+  const stale = new Set([changed]);
+  for (const [p, c] of edges) {
+    if (p === changed) stale.add(c);
+  }
+  return stale;
+}</code></pre>
+</div>
+      <div class="listing">
+  <p class="eyebrow">Example · observe reports its first input</p>
+  <pre tabindex="0" aria-label="Example · observe reports its first input"><code id="example-02">const changed = 0;
+const edges = [[0, 1], [0, 2], [1, 3], [1, 4], [3, 5]];
+const stale = staleCone(edges, changed);
+return observe(stale.size, edges, stale);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-02"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-02" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-02">When <code>changed = 0</code> (<code>rule</code>), how many stale nodes will the starter <code>staleCone</code> return?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-02" value="0" required>
+    <span class="option">3</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="1" required>
+    <span class="option">1</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="2" required>
+    <span class="option">6</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-02">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-02"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-02" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-02" data-beat="2" data-live-flip="02" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-02"></p>
+    <p class="hint" id="guide-02"></p>
+    <div class="compare-grid">
+      <div class="diagram-panel">
+        <div class="flip-controls" role="group" aria-label="Changed node ID (changed: 0=rule, 1=detect, 2=cache, 3=safe)">
+          <strong>Changed node ID (changed: 0=rule, 1=detect, 2=cache, 3=safe)</strong>
+          <button type="button" class="flip-stop-btn" data-flip-chapter="02" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" data-flip-chapter="02" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" data-flip-chapter="02" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" data-flip-chapter="02" data-stop-index="3" aria-pressed="false">3</button>
+        </div>
+        <figure class="diagram-figure">
+        <h4>Causal dependency graph (stale cone pruned)</h4>
+        <button class="secondary" id="view-state-02" type="button" aria-controls="svg-b2-02" disabled>Show starter diagram</button>
+        <svg xmlns="http://www.w3.org/2000/svg" role="img" id="svg-b2-02" data-kind="tree_dag" viewBox="0 0 320 260" hidden>
+          <title>Causal dependency graph (stale cone pruned)</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-02" role="status"></figcaption>
+        </figure>
+      </div>
+      <div class="revisions">
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre tabindex="0" aria-label="Starter"><code id="before-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre tabindex="0" aria-label="Worked repair"><code id="after-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Current input</p>
+  <pre tabindex="0" aria-label="Current input"><code id="case-02"></code></pre>
+</div>
+      </div>
+    </div>
+    <div class="program" id="program-02">
+    <h4>Your program through lesson 02</h4>
+    <p id="sources-02" role="status"></p>
+    <details>
+      <summary>Inspect the assembled program</summary>
+      <p>Each lesson supplies one function. The last example runs on the selected input. Check the source before running a download with Node.js.</p>
+      <div class="listing">
+  <p class="eyebrow">Complete JavaScript</p>
+  <pre tabindex="0" aria-label="Complete JavaScript"><code id="program-source-02"></code></pre>
+</div>
+      <button class="secondary" type="button" id="download-02" disabled>Download program (.mjs)</button>
+    </details>
+  </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-02">Keep the name staleCone and its inputs. Try a repair in up to 48 lines. Every input above must agree with the worked result and its diagram.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-02" rows="8" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-02" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-02" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-02" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-02-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-0">Why did the starter function leave <code>ship</code> active when <code>rule</code> changed?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-0" value="0" required>
+    <span class="option">Because <code>ship</code> is three hops away (<code>rule→detect→safe→ship</code>) and starter only scanned one hop.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="1" required>
+    <span class="option">Because leaf nodes in a dependency graph never depend on upstream facts.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="2" required>
+    <span class="option">Because <code>Set</code> in JavaScript drops elements after reaching size three.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-02-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-1">What prevents the repaired queue loop <code>for (const n of q)</code> from revisiting a shared node twice?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-1" value="0" required>
+    <span class="option">Deleting edges from the <code>edges</code> array after inspecting them.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="1" required>
+    <span class="option">Checking <code>!stale.has(c)</code> before adding <code>c</code> to <code>stale</code> and pushing it onto <code>q</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="2" required>
+    <span class="option">Limiting the queue to stop after two hops.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-02-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-2">Once the stale cone is computed, how does Causal Slab apply it without breaking GPU prefix cache?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-2" value="0" required>
+    <span class="option">By erasing the disproved claims from block 1 in place.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="1" required>
+    <span class="option">By clearing the entire prompt history and restarting from an empty turn.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="2" required>
+    <span class="option">By keeping earlier prefix blocks untouched and appending the quarantined claim IDs at the tail.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-02-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-3">In a diamond graph <code>A→B</code>, <code>A→C</code>, <code>B→D</code>, <code>C→D</code>, <code>D→E</code>, fact <code>B</code> changes while <code>C</code> stays valid. Which nodes must be rechecked?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-3" value="0" required>
+    <span class="option">Only <code>B</code>, because <code>C</code> still supports <code>D</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="1" required>
+    <span class="option"><code>B</code>, <code>D</code>, and <code>E</code> — every node reachable from <code>B</code>, while <code>A</code> and <code>C</code> remain valid.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="2" required>
+    <span class="option">All five nodes <code>A</code> through <code>E</code>.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">To apply this in the project, open <code>lessons/02.md</code> in your course folder.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#lesson-03">Next · Bitset Cone Sweeps in 78 Nanoseconds →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson 03 of 4 · Builds on <a href="#lesson-02">02</a></p>
+    <h2 id="h-03">Bitset Cone Sweeps in 78 Nanoseconds</h2>
+    <p class="lead">Walking JavaScript <code>Set</code> objects and string arrays allocates heap memory on every file sync, taking over 100 microseconds. Numbering claims 0 through 63 lets Causal Slab pack each node’s outgoing edges into one integer bitmask—shrinking the exact same stale-cone sweep to 78 ns in C11 and 152 ns in Go inside CPU registers.</p>
+    <p>Pack causal child links into integer bitmasks so stale-cone sweeps run inside CPU registers with zero allocations.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>How does <code>front &amp; -front</code> isolate the lowest set bit in two’s-complement arithmetic?</li><li>Why does masking new children with <code>&amp; ~stale</code> guarantee termination even on a cycle?</li><li>What integer bitmask value represents all six nodes <code>0..5</code> marked stale?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="03" aria-labelledby="predict-03">
+    <div>
+      <h3 id="predict-03">Predict the result</h3>
+      <p class="ns-worked-walkthrough">Our 6-node graph packs into <code>masks = [6, 24, 0, 32, 0, 0]</code>: node 0 points to bits 1 and 2 (<code>2 + 4 = 6</code>), node 1 points to bits 3 and 4 (<code>8 + 16 = 24</code>), and node 3 points to bit 5 (<code>32</code>). Starting at <code>rootId = 0</code> (<code>seed = 1</code>), the starter computes <code>seed | masks[0]</code> once without looping over newly discovered bits.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · sweepBitset</p>
+  <pre tabindex="0" aria-label="Starter · sweepBitset"><code id="starter-03">function sweepBitset(masks, seed) {
+  const b = seed &amp; -seed;
+  const i = 31 - Math.clz32(b);
+  return seed | masks[i];
+}</code></pre>
+</div>
+      <div class="listing">
+  <p class="eyebrow">Example · observe reports its first input</p>
+  <pre tabindex="0" aria-label="Example · observe reports its first input"><code id="example-03">const rootId = 0;
+const masks = [6, 24, 0, 32, 0, 0];
+const mask = sweepBitset(masks, 1 &lt;&lt; rootId);
+return observe(mask, masks);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-03"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-03" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-03">With <code>rootId = 0</code> (<code>seed = 1</code>) and <code>masks = [6, 24, 0, 32, 0, 0]</code>, what integer mask will starter <code>sweepBitset</code> return?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-03" value="0" required>
+    <span class="option">63</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="1" required>
+    <span class="option">6</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="2" required>
+    <span class="option">7</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-03">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-03"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-03" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-03" data-beat="2" data-live-flip="03" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-03"></p>
+    <p class="hint" id="guide-03"></p>
+    <div class="compare-grid">
+      <div class="diagram-panel">
+        <div class="flip-controls" role="group" aria-label="Starting claim bit (rootId: 0..3)">
+          <strong>Starting claim bit (rootId: 0..3)</strong>
+          <button type="button" class="flip-stop-btn" data-flip-chapter="03" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" data-flip-chapter="03" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" data-flip-chapter="03" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" data-flip-chapter="03" data-stop-index="3" aria-pressed="false">3</button>
+        </div>
+        <figure class="diagram-figure">
+        <h4>Bitset stale cone (bit slot per node)</h4>
+        <button class="secondary" id="view-state-03" type="button" aria-controls="svg-b2-03" disabled>Show starter diagram</button>
+        <svg xmlns="http://www.w3.org/2000/svg" role="img" id="svg-b2-03" data-kind="tree_dag" viewBox="0 0 320 260" hidden>
+          <title>Bitset stale cone (bit slot per node)</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-03" role="status"></figcaption>
+        </figure>
+      </div>
+      <div class="revisions">
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre tabindex="0" aria-label="Starter"><code id="before-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre tabindex="0" aria-label="Worked repair"><code id="after-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Current input</p>
+  <pre tabindex="0" aria-label="Current input"><code id="case-03"></code></pre>
+</div>
+      </div>
+    </div>
+    <div class="program" id="program-03">
+    <h4>Your program through lesson 03</h4>
+    <p id="sources-03" role="status"></p>
+    <details>
+      <summary>Inspect the assembled program</summary>
+      <p>Each lesson supplies one function. The last example runs on the selected input. Check the source before running a download with Node.js.</p>
+      <div class="listing">
+  <p class="eyebrow">Complete JavaScript</p>
+  <pre tabindex="0" aria-label="Complete JavaScript"><code id="program-source-03"></code></pre>
+</div>
+      <button class="secondary" type="button" id="download-03" disabled>Download program (.mjs)</button>
+    </details>
+  </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-03">Keep the name sweepBitset and its inputs. Try a repair in up to 48 lines. Every input above must agree with the worked result and its diagram.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-03" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-03" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-03" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-03" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-03-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-0">What does <code>b = front &amp; -front</code> compute when <code>front</code> is <code>24</code> (<code>0b11000</code>, bits 3 and 4)?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-0" value="0" required>
+    <span class="option">It returns <code>8</code> (<code>0b01000</code>), isolating only the lowest active bit (bit 3).</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="1" required>
+    <span class="option">It returns <code>0</code> whenever more than one bit is set in <code>front</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="2" required>
+    <span class="option">It returns <code>16</code> (<code>0b10000</code>), isolating the highest active bit.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-03-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-1">Why can <code>while (front)</code> NEVER hang even if a buggy caller passes a cyclic mask (<code>0 → 1</code> and <code>1 → 0</code>)?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-1" value="0" required>
+    <span class="option">JavaScript automatically aborts bitwise loops after 64 steps.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="1" required>
+    <span class="option">Because <code>f = masks[i] &amp; ~stale</code> admits each bit at most once, bounding pops to the word width.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="2" required>
+    <span class="option">Because <code>front ^ b</code> clears every bit in <code>front</code> on the first iteration.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-03-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-2">Why is the bitset sweep roughly 2,000x faster than walking string <code>Set</code> objects?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-2" value="0" required>
+    <span class="option">Because bitsets skip transitive children and only check direct neighbors.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="1" required>
+    <span class="option">Because it caches answers on disk between calls.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="2" required>
+    <span class="option">Because 64 edges pack into one machine word with zero heap allocations or string hashing.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-03-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-3">Suppose <code>masks = [2, 4, 8, 1]</code> (a 4-node cycle <code>0→1→2→3→0</code>) and <code>seed = 1</code>. What does the repaired <code>sweepBitset</code> return?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-3" value="0" required>
+    <span class="option">It loops forever because bit 3 points back to bit 0.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="1" required>
+    <span class="option"><code>15</code> (<code>0b1111</code>), terminating cleanly after popping each of the 4 bits once.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="2" required>
+    <span class="option"><code>3</code> (<code>0b0011</code>), stopping before bit 2 to avoid the cycle.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">To apply this in the project, open <code>lessons/03.md</code> in your course folder.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#lesson-04">Next · Tombstone-First Handover Capsules →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson 04 of 4 · Builds on <a href="#lesson-01">01</a> <a href="#lesson-03">03</a></p>
+    <h2 id="h-04">Tombstone-First Handover Capsules</h2>
+    <p class="lead">When one worker hands a debugging task to a fresh worker under a strict 3.6 KB budget, taking only the newest messages fills the capsule with raw terminal output. That drops early safety rules and one-line <code>RuledOut</code> tombstones naming fixes that already failed, causing Retry Amnesia where the fresh worker tries the exact same dead end.</p>
+    <p>Pack hard rules and <code>RuledOut</code> tombstones ahead of raw terminal logs so fresh subagents never suffer Retry Amnesia.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>Why does recency-first packing drop <code>R0</code> rules and <code>T1</code> tombstones when a verbose log arrives?</li><li>How does sorting by priority tier (<code>0</code> rules, <code>1</code> tombstones, <code>2</code> live claims, <code>3</code> logs) fix Retry Amnesia?</li><li>Why do we filter with <code>sweepBitset</code> before packing the handover capsule?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="04" aria-labelledby="predict-04">
+    <div>
+      <h3 id="predict-04">Predict the result</h3>
+      <p class="ns-worked-walkthrough">First our assembled engine checks <code>prefixReuse</code> (2 frozen blocks) and sweeps stale claim <code>S3</code> using <code>sweepBitset</code>. Four live items remain for <code>budget = 6</code> units: <code>R0</code> (tier 0, 2u), <code>T1</code> tombstone (tier 1, 2u), <code>C2</code> live claim (tier 2, 2u), and <code>LG</code> raw log (tier 3, 6u). Starter reverses the list and packs newest items first.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · packHandover</p>
+  <pre tabindex="0" aria-label="Starter · packHandover"><code id="starter-04">function packHandover(items, budget) {
+  const kept = []; let used = 0;
+  for (const x of [...items].reverse()) {
+    if (used + x.bytes &lt;= budget) { kept.push(x.tag); used += x.bytes; }
+  } return kept.join(&#39;,&#39;);
+}</code></pre>
+</div>
+      <div class="listing">
+  <p class="eyebrow">Example · observe reports its first input</p>
+  <pre tabindex="0" aria-label="Example · observe reports its first input"><code id="example-04">const budget = 6;
+const hits = prefixReuse([0xA0, 0xB1], [0xA0, 0xB1, 0xE4]);
+const staleMask = sweepBitset([6, 24, 0, 32, 0, 0], 1 &lt;&lt; 3);
+const raw = [
+  { tag: &#39;R0&#39;, tier: 0, bytes: 2, bit: 0, code: 0x10 },
+  { tag: &#39;T1&#39;, tier: 1, bytes: 2, bit: 1, code: 0x21 },
+  { tag: &#39;C2&#39;, tier: 2, bytes: 2, bit: 2, code: 0x32 },
+  { tag: &#39;S3&#39;, tier: 2, bytes: 2, bit: 3, code: 0xEE },
+  { tag: &#39;LG&#39;, tier: 3, bytes: 6, bit: 4, code: 0x7F },
+];
+const live = raw.filter(x =&gt; !((staleMask &gt;&gt; x.bit) &amp; 1));
+const packed = packHandover(live, budget);
+return observe(packed, live, budget, hits);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-04"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-04" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-04">With <code>budget = 6</code>, which tags will starter <code>packHandover</code> pack by walking <code>[...items].reverse()</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-04" value="0" required>
+    <span class="option">R0,T1,C2</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="1" required>
+    <span class="option">LG</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="2" required>
+    <span class="option">T1,C2</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-04">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-04"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-04" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-04" data-beat="2" data-live-flip="04" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-04"></p>
+    <p class="hint" id="guide-04"></p>
+    <div class="compare-grid">
+      <div class="diagram-panel">
+        <div class="flip-controls" role="group" aria-label="Capsule byte-unit budget (budget)">
+          <strong>Capsule byte-unit budget (budget)</strong>
+          <button type="button" class="flip-stop-btn" data-flip-chapter="04" data-stop-index="0" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" data-flip-chapter="04" data-stop-index="1" aria-pressed="false">4</button>
+<button type="button" class="flip-stop-btn" data-flip-chapter="04" data-stop-index="2" aria-pressed="false">6</button>
+<button type="button" class="flip-stop-btn" data-flip-chapter="04" data-stop-index="3" aria-pressed="false">12</button>
+        </div>
+        <figure class="diagram-figure">
+        <h4>Handover capsule wire layout</h4>
+        <button class="secondary" id="view-state-04" type="button" aria-controls="svg-b2-04" disabled>Show starter diagram</button>
+        <svg xmlns="http://www.w3.org/2000/svg" role="img" id="svg-b2-04" data-kind="byte_wire" viewBox="0 0 320 260" hidden>
+          <title>Handover capsule wire layout</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-04" role="status"></figcaption>
+        </figure>
+        <button class="secondary" type="button" id="upstream-04" aria-pressed="false">Use my repairs</button>
+        <p class="hint" id="upstream-note-04" role="status"></p>
+        <details id="pending-04" hidden>
+          <summary>Review my saved code first</summary>
+          <div class="listing">
+  <p class="eyebrow">Saved in this browser</p>
+  <pre tabindex="0" aria-label="Saved in this browser"><code id="saved-code-04"></code></pre>
+</div>
+        </details>
+      </div>
+      <div class="revisions">
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre tabindex="0" aria-label="Starter"><code id="before-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre tabindex="0" aria-label="Worked repair"><code id="after-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Current input</p>
+  <pre tabindex="0" aria-label="Current input"><code id="case-04"></code></pre>
+</div>
+      </div>
+    </div>
+    <div class="program" id="program-04">
+    <h4>Your program through lesson 04</h4>
+    <p id="sources-04" role="status"></p>
+    <details>
+      <summary>Inspect the assembled program</summary>
+      <p>Each lesson supplies one function. The last example runs on the selected input. Check the source before running a download with Node.js.</p>
+      <div class="listing">
+  <p class="eyebrow">Complete JavaScript</p>
+  <pre tabindex="0" aria-label="Complete JavaScript"><code id="program-source-04"></code></pre>
+</div>
+      <button class="secondary" type="button" id="download-04" disabled>Download program (.mjs)</button>
+    </details>
+  </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-04">Keep the name packHandover and its inputs. Try a repair in up to 48 lines. Every input above must agree with the worked result and its diagram.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-04" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-04" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-04" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-04" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-04-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-0">Why did the starter pack only <code>LG</code> at <code>budget = 6</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-0" value="0" required>
+    <span class="option">Because <code>LG</code> was the newest item and consumed all 6 units before earlier tiers were checked.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="1" required>
+    <span class="option">Because <code>packHandover</code> ignores items whose <code>tier</code> is less than 3.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="2" required>
+    <span class="option">Because <code>R0</code>, <code>T1</code>, and <code>C2</code> together exceed 6 units.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-04-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-1">Why does a 40-byte <code>RuledOut</code> tombstone beat 2,000 bytes of raw stdout in a subagent handover?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-1" value="0" required>
+    <span class="option">Because raw stdout cannot be parsed by JSON serializers.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="1" required>
+    <span class="option">Because a fresh worker shares the same instincts and will repeat a failed fix unless explicitly told it failed.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="2" required>
+    <span class="option">Because tombstones speed up GPU matrix multiplication by 10x.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-04-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-2">Why did the assembled example call <code>sweepBitset</code> before passing items into <code>packHandover</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-2" value="0" required>
+    <span class="option">To compress raw terminal logs down to 2 bytes.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="1" required>
+    <span class="option">To count how many GPU prefix blocks hit cache.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="2" required>
+    <span class="option">To strip stale claim <code>S3</code> so disproved conclusions never enter the fresh worker’s handover.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-04-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-3">Under a 5-unit budget you have <code>R0</code> (tier 0, 2u), <code>T1</code> (tier 1, 2u), <code>T2</code> (tier 1, 3u), and <code>C2</code> (tier 2, 1u). Which items does tier-order packing keep?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-3" value="0" required>
+    <span class="option"><code>R0</code>, <code>T1</code>, and <code>C2</code> (total 5u, skipping <code>T2</code> because 2 + 2 + 3 &gt; 5).</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="1" required>
+    <span class="option"><code>R0</code> and <code>T2</code> only, dropping <code>T1</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="2" required>
+    <span class="option"><code>T2</code> and <code>T1</code> only, dropping <code>R0</code>.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">To apply this in the project, open <code>lessons/04.md</code> in your course folder.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#notes">Read my practice notes →</a>
+  </footer>
+</article>
+    <section id="notes" tabindex="-1">
+      <h2>Practice notes</h2>
+      <p id="course-progress" role="status">0 of 4 lessons practised</p>
+      <p>These notes track what you tried. Your export keeps first choices, revisions, declared help and runs. Clearing browser data removes the local copy. There is no import step.</p>
+      <ol class="notes"><li><a href="#lesson-01">01 · Append-Only Prefix Slabs &amp; KV Cache Hits</a>
+    <p id="runcard-01">Try all the checks in this lesson to keep its rule here.</p></li>
+<li><a href="#lesson-02">02 · Causal Claim Graphs — Fixing Domino Blindness</a>
+    <p id="runcard-02">Try all the checks in this lesson to keep its rule here.</p></li>
+<li><a href="#lesson-03">03 · Bitset Cone Sweeps in 78 Nanoseconds</a>
+    <p id="runcard-03">Try all the checks in this lesson to keep its rule here.</p></li>
+<li><a href="#lesson-04">04 · Tombstone-First Handover Capsules</a>
+    <p id="runcard-04">Try all the checks in this lesson to keep its rule here.</p></li></ol>
+      <a href="#contents">Return to contents</a>
+    </section>
+  </main>
 </body>
 </html>

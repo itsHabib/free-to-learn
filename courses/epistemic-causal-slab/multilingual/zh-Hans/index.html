@@ -1,0 +1,904 @@
+<!doctype html>
+<html lang="zh-Hans" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>认知因果板：缓存安全的智能体记忆 · Free to Learn</title>
+  <link rel="stylesheet" href="course.css">
+  <script src="course.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="#contents" class="brand" dir="ltr" lang="en">Free to Learn</a>
+    <details class="languages" id="languages">
+    <summary aria-label="语言 · 简体中文">
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <bdi>简体中文</bdi>
+    </summary>
+    <div class="language-list"><a lang="en" dir="ltr" hreflang="en" href="../en/index.html">English</a>
+<a lang="ar" dir="rtl" hreflang="ar" href="../ar/index.html">العربية</a>
+<a lang="es" dir="ltr" hreflang="es" href="../es/index.html">Español</a>
+<a lang="fr" dir="ltr" hreflang="fr" href="../fr/index.html">Français</a>
+<a lang="hi" dir="ltr" hreflang="hi" href="../hi/index.html">हिन्दी</a>
+<a lang="id" dir="ltr" hreflang="id" href="../id/index.html">Bahasa Indonesia</a>
+<a lang="ja" dir="ltr" hreflang="ja" href="../ja/index.html">日本語</a>
+<a lang="pt-BR" dir="ltr" hreflang="pt-BR" href="../pt-BR/index.html">Português do Brasil</a>
+<a lang="zh-Hans" dir="ltr" hreflang="zh-Hans" href="../zh-Hans/index.html" aria-current="true">简体中文</a></div>
+  </details>
+    <nav aria-label="课程导航"><a id="project-link" hidden>课程概览</a><a href="#contents">目录</a><a href="#notes">练习笔记</a><button id="export" type="button">导出历史记录</button></nav>
+  </header>
+  <main>
+    <noscript>你可以在这里阅读示例和问题。要运行代码并保存选择，请启用 JavaScript。</noscript>
+    <p id="storage-status" role="alert"></p>
+    <section id="contents" tabindex="-1">
+      <div class="hero">
+        <div>
+          <p class="eyebrow"><bdi dir="ltr">4</bdi> 个小实验 · JavaScript · 译文待审校</p>
+          <h1>认知因果板：缓存安全的智能体记忆</h1>
+          <p class="ns-pitch">把因果板想象成实时编程智能体决策与 GPU 提示词缓存的 <code dir="ltr">Makefile</code> 加 <code dir="ltr">git blame</code>。智能体每运行一轮，GPU 都会把注意力计算按固定的 <bdi dir="ltr">64</bdi> 词元前缀块存起来，并严格从零号字节开始哈希。只要修改中间的一条时间戳或摘要，就会触发 KV 缓存抖动，迫使 GPU 重算其后的所有块。</p>
+<p class="ns-pitch">普通只追加日志还会以另外两种方式失效。第一，静默陈旧决策（多米诺盲区）：当文件修改推翻了早期事实时，建立在该事实之上的下游计划仍会悄悄保持生效。第二，重试失忆：只截取最近的终端日志会丢掉单行 <code dir="ltr">RuledOut</code> 墓碑记录，导致下一个执行者重复完全相同的失败修复。</p>
+<p class="ns-pitch">因果板用只追加前缀板、整数位集扫描的因果依赖图，以及墓碑优先的交接打包器，在 <bdi dir="ltr">78</bdi> ns（C<bdi dir="ltr">11</bdi>）或 <bdi dir="ltr">152</bdi> ns（Go）内一并解决这三个问题。在四次递进的 JavaScript 实验中，你将逐一预测故障、修好规则，并实时观察硬件与图状态。</p>
+          <a class="start" href="#lesson-01">开始第 01 课 →</a>
+        </div>
+        <aside>
+          <h2>项目中要实现的功能</h2>
+          <ul><li>一个只追加 KV 前缀复用计数器，从零号字节起让冻结的 <bdi dir="ltr">64</bdi> 词元规则与文件块始终保持命中。</li>
+<li>一个因果依赖图扫描器，在底层事实改变版本的一瞬间标记出所有传递失效的断言。</li>
+<li>一个零堆分配的二进制补码位集传播内核，匹配 <bdi dir="ltr">78</bdi> ns 的 C<bdi dir="ltr">11</bdi> 与 <bdi dir="ltr">152</bdi> ns 的 Go 失效范围扫描。</li>
+<li>一个按优先级分层的交接胶囊打包器，把硬性规则与 <code dir="ltr">RuledOut</code> 墓碑排在冗长原始日志之前。</li></ul>
+          <p class="hint">如果你能读懂 JavaScript 函数和数组，就从这里开始。完成这些练习无需其他文件。英文版完整项目的 <code dir="ltr">lessons</code> 文件夹中有更详细的讲解。</p>
+        </aside>
+      </div>
+      <h2>目录</h2>
+      <details class="map">
+        <summary>各课之间有什么先后关系？</summary>
+        <p>顺着连线，从编号小的课看到编号大的课。这只是建议的学习顺序，你可以打开任意一课。</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
+<title>各课之间有什么先后关系？</title><desc>01 KV 前缀块 课程起点. 02 因果依赖 DAG 建议先学 01. 03 位集扫描内核 建议先学 02. 04 交接胶囊 建议先学 01, 03.</desc>
+<rect width="440" height="152" fill="#FAF8F4"/>
+<path d="M55 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M165 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M55 121 c0 -63 330 -63 330 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M275 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="55" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="55" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="165" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="165" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="275" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="275" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="385" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="385" text-anchor="middle" fill="#ffffff">04</text>
+</svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 166" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
+<title>各课之间有什么先后关系？</title><desc>01 KV 前缀块 课程起点. 02 因果依赖 DAG 建议先学 01. 03 位集扫描内核 建议先学 02. 04 交接胶囊 建议先学 01, 03.</desc>
+<rect width="320" height="166" fill="#FAF8F4"/>
+<path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 63 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 23 c-63 0 -63 120 0 120" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="81" cy="23" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="28" x="112" fill="#173135" direction="ltr" text-anchor="start">KV 前缀块</text>
+<circle cx="81" cy="63" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="81" text-anchor="middle" fill="#ffffff">02</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="68" x="112" fill="#173135" direction="ltr" text-anchor="start">因果依赖 DAG</text>
+<circle cx="81" cy="103" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="81" text-anchor="middle" fill="#ffffff">03</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="108" x="112" fill="#173135" direction="ltr" text-anchor="start">位集扫描内核</text>
+<circle cx="81" cy="143" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="148" x="112" fill="#173135" direction="ltr" text-anchor="start">交接胶囊</text>
+</svg>
+      </details>
+      <ol class="ns-toc-list"><li><a href="#lesson-01">
+    <span class="number" dir="ltr">01</span>
+    <span><strong>只追加前缀板与 KV 缓存命中</strong><span class="summary">在尾部追加增量的同时，从零号字节起统计连续未断的 <bdi dir="ltr">64</bdi> 词元前缀命中数。</span></span>
+    <span class="badge" id="done-01"></span>
+  </a></li>
+<li><a href="#lesson-02">
+    <span class="number" dir="ltr">02</span>
+    <span><strong>因果断言图——消除多米诺盲区</strong><span class="summary">沿事实到断言的依赖边传递追踪，让依据被推翻的子计划全部失效。</span></span>
+    <span class="badge" id="done-02"></span>
+  </a></li>
+<li><a href="#lesson-03">
+    <span class="number" dir="ltr">03</span>
+    <span><strong>78 纳秒完成的位集范围扫描</strong><span class="summary">用整数位掩码与最低有效位提取替代堆集合，实现纳秒级扫描。</span></span>
+    <span class="badge" id="done-03"></span>
+  </a></li>
+<li><a href="#lesson-04">
+    <span class="number" dir="ltr">04</span>
+    <span><strong>墓碑优先的交接胶囊</strong><span class="summary">在紧张的字节预算下，把硬性规则与 <code dir="ltr">RuledOut</code> 墓碑排在原始日志之前打包。</span></span>
+    <span class="badge" id="done-04"></span>
+  </a></li></ol>
+    </section>
+    <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">01</bdi> 课，共 <bdi dir="ltr">4</bdi> 课</p>
+    <h2 id="h-01">只追加前缀板与 KV 缓存命中</h2>
+    <p class="lead">智能体在第二十八轮只新增了四十个词元，GPU 读取提示词的速度却退回到和第一轮一样慢。GPU 按 <bdi dir="ltr">64</bdi> 词元分块缓存键值注意力，且严格从零号字节起计算哈希，因此改写中间任意一块都会让后面所有块同时失效。把静态规则和文件快照冻结在最前面，就能让新的墓碑记录追加在尾部而不冲毁缓存。</p>
+    <p>从零号字节起度量真实的 GPU 前缀复用，杜绝中间编辑把缓存中的 <bdi dir="ltr">64</bdi> 词元块全部打碎。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li>为什么修改块 <bdi dir="ltr">2</bdi> 会让未改动的块 <bdi dir="ltr">3</bdi> 的 GPU 注意力缓存也一起失效？</li><li>从偏移 <bdi dir="ltr">0</bdi> 开始按顺序扫描，与检查某个块是否出现在任意位置有什么区别？</li><li>实时时间戳和新的 <code dir="ltr">RuledOut</code> 墓碑应该放在哪里，才能把缓存复用率保持在 <bdi dir="ltr">90</bdi>% 左右？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="01" aria-labelledby="predict-01">
+    <div>
+      <h3 id="predict-01">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">第 <bdi dir="ltr">1</bdi> 轮发送四个冻结的 <bdi dir="ltr">64</bdi> 词元块 <code dir="ltr">[0xA0, 0xB1, 0xC2, 0xD3]</code>。第 <bdi dir="ltr">2</bdi> 轮把块 <bdi dir="ltr">2</bdi>（<code dir="ltr">editAt = 2</code>）改写为 <code dir="ltr">0xFF</code>，保持块 <bdi dir="ltr">3</bdi>（<code dir="ltr">0xD3</code>）不变，并在尾部追加新块 <code dir="ltr">0xE4</code>。真实 GPU 硬件在索引 <bdi dir="ltr">2</bdi> 处就停止匹配（仅 <bdi dir="ltr">2</bdi> 次命中），而初始代码却用 <code dir="ltr">prev.includes(tag)</code> 扫描了每个元素。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-01">const editAt = 2;
+const prev = [160, 177, 194, 211], curr = [...prev, 228];
+if (editAt &lt; 4) curr[editAt] = 255;
+let hits = 0;
+for (const tag of curr) if (prev.includes(tag)) hits++;
+return hits;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-01"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-01" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-01">当 <code dir="ltr">editAt = 2</code> 时，初始函数 <code dir="ltr">prefixReuse</code> 会报告多少次缓存命中？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-01" value="0" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="1" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="2" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-01">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-01"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-01" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-01" data-beat="2" data-live-flip="01" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-01"></p>
+    <div class="flip-controls" role="group" aria-label="被编辑的块索引（editAt，4 = 仅在尾部追加）">
+      <strong>被编辑的块索引（editAt，<bdi dir="ltr">4</bdi> = 仅在尾部追加）</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="3" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="4" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-01"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>GPU <bdi dir="ltr">64</bdi> 词元 KV 前缀块</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-01" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>GPU 64 词元 KV 前缀块</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-01" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-01">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-01" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-01" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-01" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-01" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-01-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-0">为什么改了块 <bdi dir="ltr">2</bdi> 里的一个字节，就会迫使 GPU 重算未改动的块 <bdi dir="ltr">3</bdi>？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-0" value="0" required>
+    <span class="option">因果注意力使块 <bdi dir="ltr">3</bdi> 依赖于从字节 <bdi dir="ltr">0</bdi> 到块 <bdi dir="ltr">2</bdi> 的所有词元。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="1" required>
+    <span class="option">只要提示词变长，GPU 显存总会驱逐奇数编号的块。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="2" required>
+    <span class="option">块 <bdi dir="ltr">3</bdi> 会在块 <bdi dir="ltr">2</bdi> 的长度每次改变时从提示词文本中被删掉。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-01-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-01-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-1">为什么初始代码 <code dir="ltr">prev.includes(tag)</code> 在 <code dir="ltr">editAt = 0</code> 时给出了错误的缓存计数？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-1" value="0" required>
+    <span class="option">它只检查了第一块，跳过了数组的其余部分。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="1" required>
+    <span class="option">它统计了提示词任意位置的匹配块，而不是在首个不匹配处停下来。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="2" required>
+    <span class="option">它拒绝了大于 <bdi dir="ltr">128</bdi> 的十六进制字节值。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-01-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-01-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-2">因果板如何在多轮智能体会话中达到约 <bdi dir="ltr">90</bdi>% 的前缀缓存命中率？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-2" value="0" required>
+    <span class="option">每轮都用最新时钟改写字节 <bdi dir="ltr">0</bdi> 处的系统提示词。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="1" required>
+    <span class="option">每一步结束后把旧的工具输出从提示词中间删掉。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="2" required>
+    <span class="option">把静态规则和文件快照冻结在开头，并把增量严格追加在尾部。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-01-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-01-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-3">一段 <bdi dir="ltr">10</bdi> 块的提示词只改了块 <bdi dir="ltr">7</bdi>，块 <bdi dir="ltr">0–6</bdi> 与 <bdi dir="ltr">8–9</bdi> 保持完全一致。有多少块能复用缓存的 KV 张量？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-3" value="0" required>
+    <span class="option"><bdi dir="ltr">9</bdi> 块，因为只有块 <bdi dir="ltr">7</bdi> 变了。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="1" required>
+    <span class="option"><bdi dir="ltr">7</bdi> 块（块 <bdi dir="ltr">0</bdi> 到块 <bdi dir="ltr">6</bdi>），因为复用在首个不匹配处停止。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="2" required>
+    <span class="option"><bdi dir="ltr">0</bdi> 块，因为任意位置的修改都会让整段提示词失效。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-01-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/01.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
+    <a href="#lesson-02">下一课 · 因果断言图——消除多米诺盲区 →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">02</bdi> 课，共 <bdi dir="ltr">4</bdi> 课 · 建议先学 <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-02">因果断言图——消除多米诺盲区</h2>
+    <p class="lead">冻结前面的提示词块能保住 GPU 缓存，但被推翻的旧结论仍留在这些冻结块里。就像 <code dir="ltr">Makefile</code> 目标一样，断言既依赖事实，也依赖更早的断言：<code dir="ltr">rule</code> 支撑 <code dir="ltr">detect</code>，它又支撑 <code dir="ltr">safe</code>，进而授权 <code dir="ltr">ship</code>。当 <code dir="ltr">rule</code> 变更时，如果只标记直接邻居，更深层的计划就会悄悄保持生效，这就是多米诺盲区。</p>
+    <p>让事实修订沿整个依赖图传递下去，防止依据已被推翻的子计划悄悄执行。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li>当 <code dir="ltr">rule</code> 改变版本时，为什么单跳扫描会漏掉 <code dir="ltr">safe</code> 和 <code dir="ltr">ship</code>？</li><li>广度优先队列如何保证所有传递后代都会进入失效范围？</li><li>因果板如何在不修改冻结前缀块的前提下隔离已被推翻的计划？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="02" aria-labelledby="predict-02">
+    <div>
+      <h3 id="predict-02">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">一个六节点因果图包含边 <code dir="ltr">0→1</code>（<code dir="ltr">rule→detect</code>）、<code dir="ltr">0→2</code>（<code dir="ltr">rule→cache</code>）、<code dir="ltr">1→3</code>（<code dir="ltr">detect→safe</code>）、<code dir="ltr">1→4</code>（<code dir="ltr">detect→retry</code>）和 <code dir="ltr">3→5</code>（<code dir="ltr">safe→ship</code>）。当 <code dir="ltr">changed = 0</code>（<code dir="ltr">rule</code>）时，全部 <bdi dir="ltr">6</bdi> 个节点都属于失效范围，但初始循环只检查了一遍 <code dir="ltr">p === changed</code>。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-02">const changed = 0;
+const edges = [[0, 1], [0, 2], [1, 3], [1, 4], [3, 5]];
+const stale = new Set([changed]);
+for (const [p, c] of edges) if (p === changed) stale.add(c);
+return stale.size;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-02"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-02" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-02">当 <code dir="ltr">changed = 0</code>（<code dir="ltr">rule</code>）时，初始函数 <code dir="ltr">staleCone</code> 会返回多少个失效节点？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-02" value="0" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="1" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="2" required>
+    <span class="option"><bdi dir="ltr">6</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-02">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-02"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-02" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-02" data-beat="2" data-live-flip="02" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-02"></p>
+    <div class="flip-controls" role="group" aria-label="变更节点编号（changed：0=规则，1=检测，2=缓存，3=安全）">
+      <strong>变更节点编号（changed：<bdi dir="ltr">0</bdi>=规则，<bdi dir="ltr">1</bdi>=检测，<bdi dir="ltr">2</bdi>=缓存，<bdi dir="ltr">3</bdi>=安全）</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="3" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-02"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>因果依赖图（已剪除失效范围）</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-02" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>因果依赖图（已剪除失效范围）</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-02" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-02">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-02" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-02" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-02" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-02" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-02-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-0">当 <code dir="ltr">rule</code> 变更时，为什么初始函数让 <code dir="ltr">ship</code> 保持了有效？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-0" value="0" required>
+    <span class="option">因为 <code dir="ltr">ship</code> 远在三跳之外（<code dir="ltr">rule→detect→safe→ship</code>），而初始代码只扫描了一跳。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="1" required>
+    <span class="option">因为依赖图里的叶子节点从不依赖上游事实。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="2" required>
+    <span class="option">因为 JavaScript 的 <code dir="ltr">Set</code> 超过三个元素后就会丢弃新元素。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-02-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-02-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-1">修复后的队列循环 <code dir="ltr">for (const n of q)</code> 靠什么防止重复访问同一个共享节点？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-1" value="0" required>
+    <span class="option">检查完一条边后就把它从 <code dir="ltr">edges</code> 数组里删掉。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="1" required>
+    <span class="option">把 <code dir="ltr">c</code> 加入 <code dir="ltr">stale</code> 并压入 <code dir="ltr">q</code> 之前，先检查 <code dir="ltr">!stale.has(c)</code>。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="2" required>
+    <span class="option">限制队列在两跳之后就停止。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-02-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-02-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-2">算出失效范围后，因果板怎样应用它而不破坏 GPU 前缀缓存？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-2" value="0" required>
+    <span class="option">直接在块 <bdi dir="ltr">1</bdi> 里原地擦除已被推翻的断言。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="1" required>
+    <span class="option">清空整个提示词历史，从空轮次重新开始。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="2" required>
+    <span class="option">保持前面的前缀块纹丝不动，把需要隔离的断言编号追加到尾部。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-02-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-02-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-3">在菱形图 <code dir="ltr">A→B</code>、<code dir="ltr">A→C</code>、<code dir="ltr">B→D</code>、<code dir="ltr">C→D</code>、<code dir="ltr">D→E</code> 中，事实 <code dir="ltr">B</code> 变了而 <code dir="ltr">C</code> 仍有效。哪些节点必须复查？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-3" value="0" required>
+    <span class="option">只有 <code dir="ltr">B</code>，因为 <code dir="ltr">C</code> 依然支撑着 <code dir="ltr">D</code>。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="1" required>
+    <span class="option"><code dir="ltr">B</code>、<code dir="ltr">D</code> 和 <code dir="ltr">E</code>——所有从 <code dir="ltr">B</code> 可达的节点，而 <code dir="ltr">A</code> 和 <code dir="ltr">C</code> 保持有效。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="2" required>
+    <span class="option">从 <code dir="ltr">A</code> 到 <code dir="ltr">E</code> 的全部五个节点。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-02-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/02.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
+    <a href="#lesson-03">下一课 · 78 纳秒完成的位集范围扫描 →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">03</bdi> 课，共 <bdi dir="ltr">4</bdi> 课 · 建议先学 <a href="#lesson-02" dir="ltr">02</a></p>
+    <h2 id="h-03">78 纳秒完成的位集范围扫描</h2>
+    <p class="lead">每次同步文件都去遍历 JavaScript 的 <code dir="ltr">Set</code> 对象和字符串数组会产生堆分配，耗时超过 <bdi dir="ltr">100</bdi> 微秒。把断言编号为 <bdi dir="ltr">0</bdi> 到 <bdi dir="ltr">63</bdi> 后，因果板可以把每个节点的出边塞进一个整数位掩码，把完全相同的失效范围扫描放进 CPU 寄存器执行，压缩到 <bdi dir="ltr">78</bdi> ns（C<bdi dir="ltr">11</bdi>）与 <bdi dir="ltr">152</bdi> ns（Go）。</p>
+    <p>把因果子链接压缩进整数位掩码，让失效范围扫描在 CPU 寄存器内零分配运行。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li><code dir="ltr">front &amp; -front</code> 如何利用二进制补码运算分离出最低的置位比特？</li><li>为什么用 <code dir="ltr">&amp; ~stale</code> 过滤新子节点后，即便图里有环也保证终止？</li><li>哪个整数位掩码值表示六个节点 <code dir="ltr">0..5</code> 全部失效？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="03" aria-labelledby="predict-03">
+    <div>
+      <h3 id="predict-03">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">我们的 <bdi dir="ltr">6</bdi> 节点图被压缩为 <code dir="ltr">masks = [6, 24, 0, 32, 0, 0]</code>：节点 <bdi dir="ltr">0</bdi> 指向位 <bdi dir="ltr">1</bdi> 和位 <bdi dir="ltr">2</bdi>（<code dir="ltr">2 + 4 = 6</code>），节点 <bdi dir="ltr">1</bdi> 指向位 <bdi dir="ltr">3</bdi> 和位 <bdi dir="ltr">4</bdi>（<code dir="ltr">8 + 16 = 24</code>），节点 <bdi dir="ltr">3</bdi> 指向位 <bdi dir="ltr">5</bdi>（<code dir="ltr">32</code>）。从 <code dir="ltr">rootId = 0</code>（<code dir="ltr">seed = 1</code>）出发时，初始代码只计算了一次 <code dir="ltr">seed | masks[0]</code>，没有循环展开新发现的位。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-03">const rootId = 0;
+const masks = [6, 24, 0, 32, 0, 0], seed = 1 &lt;&lt; rootId;
+const b = seed &amp; -seed, i = 31 - Math.clz32(b);
+return seed | masks[i];</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-03"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-03" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-03">当 <code dir="ltr">rootId = 0</code>（<code dir="ltr">seed = 1</code>）且 <code dir="ltr">masks = [6, 24, 0, 32, 0, 0]</code> 时，初始函数 <code dir="ltr">sweepBitset</code> 会返回什么整数掩码？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-03" value="0" required>
+    <span class="option"><bdi dir="ltr">63</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="1" required>
+    <span class="option"><bdi dir="ltr">6</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="2" required>
+    <span class="option"><bdi dir="ltr">7</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-03">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-03"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-03" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-03" data-beat="2" data-live-flip="03" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-03"></p>
+    <div class="flip-controls" role="group" aria-label="起始断言位（rootId: 0..3）">
+      <strong>起始断言位（rootId: <bdi dir="ltr">0</bdi>..<bdi dir="ltr">3</bdi>）</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="3" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-03"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>位集失效范围（每个节点对应 <bdi dir="ltr">1</bdi> &lt;&lt; i）</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-03" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>位集失效范围（每个节点对应 1 &lt;&lt; i）</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-03" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-03">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-03" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-03" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-03" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-03" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-03-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-0">当 <code dir="ltr">front</code> 是 <code dir="ltr">24</code>（<code dir="ltr">0b11000</code>，即位 <bdi dir="ltr">3</bdi> 和位 <bdi dir="ltr">4</bdi>）时，<code dir="ltr">b = front &amp; -front</code> 会算出什么？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-0" value="0" required>
+    <span class="option">返回 <code dir="ltr">8</code>（<code dir="ltr">0b01000</code>），只分离出最低的有效位（位 <bdi dir="ltr">3</bdi>）。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="1" required>
+    <span class="option">只要 <code dir="ltr">front</code> 中置位超过一个，就一律返回 <code dir="ltr">0</code>。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="2" required>
+    <span class="option">返回 <code dir="ltr">16</code>（<code dir="ltr">0b10000</code>），分离出最高的有效位。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-03-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-03-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-1">即便有缺陷的调用方传入环状掩码（<code dir="ltr">0 → 1</code> 且 <code dir="ltr">1 → 0</code>），为什么 <code dir="ltr">while (front)</code> 绝不会死循环？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-1" value="0" required>
+    <span class="option">JavaScript 会在 <bdi dir="ltr">64</bdi> 步后自动中止位运算循环。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="1" required>
+    <span class="option">因为 <code dir="ltr">f = masks[i] &amp; ~stale</code> 让每一位最多入队一次，把弹出次数限制在机器字宽内。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="2" required>
+    <span class="option">因为 <code dir="ltr">front ^ b</code> 在第一轮就会把 <code dir="ltr">front</code> 里的所有位清零。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-03-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-03-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-2">为什么位集扫描比遍历字符串 <code dir="ltr">Set</code> 对象快大约 <bdi dir="ltr">2</bdi>,<bdi dir="ltr">000</bdi> 倍？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-2" value="0" required>
+    <span class="option">因为位集跳过了传递子节点，只检查直接邻居。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="1" required>
+    <span class="option">因为它把结果缓存在磁盘上供下次调用复用。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="2" required>
+    <span class="option">因为 <bdi dir="ltr">64</bdi> 条边被装进了一个机器字，没有任何堆分配或字符串哈希开销。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-03-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-03-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-3">假设 <code dir="ltr">masks = [2, 4, 8, 1]</code>（一个 <bdi dir="ltr">4</bdi> 节点环 <code dir="ltr">0→1→2→3→0</code>）且 <code dir="ltr">seed = 1</code>。修复后的 <code dir="ltr">sweepBitset</code> 会返回什么？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-3" value="0" required>
+    <span class="option">因为位 <bdi dir="ltr">3</bdi> 指回了位 <bdi dir="ltr">0</bdi>，所以它会永远循环。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="1" required>
+    <span class="option">返回 <code dir="ltr">15</code>（<code dir="ltr">0b1111</code>），依次弹出全部 <bdi dir="ltr">4</bdi> 个位各一次后干净结束。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="2" required>
+    <span class="option">返回 <code dir="ltr">3</code>（<code dir="ltr">0b0011</code>），在位 <bdi dir="ltr">2</bdi> 之前停下以避开环。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-03-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/03.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
+    <a href="#lesson-04">下一课 · 墓碑优先的交接胶囊 →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">04</bdi> 课，共 <bdi dir="ltr">4</bdi> 课 · 建议先学 <a href="#lesson-01" dir="ltr">01</a>, <a href="#lesson-03" dir="ltr">03</a></p>
+    <h2 id="h-04">墓碑优先的交接胶囊</h2>
+    <p class="lead">当一个执行者在严格的 <bdi dir="ltr">3</bdi>.<bdi dir="ltr">6</bdi> KB 预算下把调试任务交给新执行者时，只取最新消息会把胶囊塞满原始终端输出。这样一来，早期的安全规则和记录已失败方案的单行 <code dir="ltr">RuledOut</code> 墓碑就会被挤掉，引发重试失忆，让新执行者一头撞进完全相同的死胡同。</p>
+    <p>把硬性规则和 <code dir="ltr">RuledOut</code> 墓碑排在原始终端日志之前打包，让新接手的子智能体不再遭遇重试失忆。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li>当冗长日志到来时，为什么按最新优先打包会挤掉 <code dir="ltr">R0</code> 规则和 <code dir="ltr">T1</code> 墓碑？</li><li>按优先级分层排序（<code dir="ltr">0</code> 规则、<code dir="ltr">1</code> 墓碑、<code dir="ltr">2</code> 有效断言、<code dir="ltr">3</code> 日志）怎样解决重试失忆？</li><li>为什么打包交接胶囊之前要先用 <code dir="ltr">sweepBitset</code> 过滤一遍？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="04" aria-labelledby="predict-04">
+    <div>
+      <h3 id="predict-04">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">组装好的引擎会先检查 <code dir="ltr">prefixReuse</code>（<bdi dir="ltr">2</bdi> 个冻结块），再用 <code dir="ltr">sweepBitset</code> 扫掉失效断言 <code dir="ltr">S3</code>。在 <code dir="ltr">budget = 6</code> 单位预算下还剩四个有效项：<code dir="ltr">R0</code>（层级 <bdi dir="ltr">0</bdi>，<bdi dir="ltr">2</bdi> 单位）、<code dir="ltr">T1</code> 墓碑（层级 <bdi dir="ltr">1</bdi>，<bdi dir="ltr">2</bdi> 单位）、<code dir="ltr">C2</code> 有效断言（层级 <bdi dir="ltr">2</bdi>，<bdi dir="ltr">2</bdi> 单位）和 <code dir="ltr">LG</code> 原始日志（层级 <bdi dir="ltr">3</bdi>，<bdi dir="ltr">6</bdi> 单位）。初始代码把列表反转，优先打包最新项。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-04">const budget = 6;
+const items = [[&#39;R0&#39;,0,2],[&#39;T1&#39;,1,2],[&#39;C2&#39;,2,2],[&#39;LG&#39;,3,6]];
+const kept = []; let used = 0;
+for (const [tag, , b] of [...items].reverse())
+  if (used + b &lt;= budget) { kept.push(tag); used += b; }
+return kept.join(&#39;,&#39;);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-04"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-04" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-04">当 <code dir="ltr">budget = 6</code> 时，遍历 <code dir="ltr">[...items].reverse()</code> 的初始函数 <code dir="ltr">packHandover</code> 会打包哪些标签？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-04" value="0" required>
+    <span class="option">R<bdi dir="ltr">0</bdi>,T<bdi dir="ltr">1</bdi>,C<bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="1" required>
+    <span class="option">LG</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="2" required>
+    <span class="option">T<bdi dir="ltr">1</bdi>,C<bdi dir="ltr">2</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-04">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-04"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-04" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-04" data-beat="2" data-live-flip="04" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-04"></p>
+    <div class="flip-controls" role="group" aria-label="胶囊字节单位预算（budget）">
+      <strong>胶囊字节单位预算（budget）</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="0" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="1" aria-pressed="false">4</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="2" aria-pressed="false">6</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="3" aria-pressed="false">12</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-04"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>交接胶囊传输布局</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-04" data-kind="stack" viewBox="0 0 320 260" hidden>
+          <title>交接胶囊传输布局</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-04" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-04">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-04" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-04" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-04" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-04" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-04-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-0">为什么初始代码在 <code dir="ltr">budget = 6</code> 时只打包了 <code dir="ltr">LG</code>？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-0" value="0" required>
+    <span class="option">因为 <code dir="ltr">LG</code> 是最新项，在检查前面更高优先级之前就用光了全部 <bdi dir="ltr">6</bdi> 个单位。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="1" required>
+    <span class="option">因为 <code dir="ltr">packHandover</code> 会忽略 <code dir="ltr">tier</code> 小于 <bdi dir="ltr">3</bdi> 的所有项。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="2" required>
+    <span class="option">因为 <code dir="ltr">R0</code>、<code dir="ltr">T1</code> 和 <code dir="ltr">C2</code> 加起来超过了 <bdi dir="ltr">6</bdi> 个单位。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-04-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-04-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-1">在子智能体交接中，为什么 <bdi dir="ltr">40</bdi> 字节的 <code dir="ltr">RuledOut</code> 墓碑胜过 <bdi dir="ltr">2</bdi>,<bdi dir="ltr">000</bdi> 字节的原始标准输出？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-1" value="0" required>
+    <span class="option">因为原始标准输出无法被 JSON 序列化器解析。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="1" required>
+    <span class="option">因为新执行者有相同的直觉，除非明确告知某方案已失败，否则它会重复同一种失败修复。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="2" required>
+    <span class="option">因为墓碑记录能让 GPU 矩阵乘法加速 <bdi dir="ltr">10</bdi> 倍。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-04-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-04-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-2">组装好的示例为什么在把项目传给 <code dir="ltr">packHandover</code> 之前先调用了 <code dir="ltr">sweepBitset</code>？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-2" value="0" required>
+    <span class="option">把原始终端日志压缩到 <bdi dir="ltr">2</bdi> 字节。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="1" required>
+    <span class="option">统计有多少个 GPU 前缀块命中了缓存。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="2" required>
+    <span class="option">剔除失效断言 <code dir="ltr">S3</code>，避免已被推翻的结论混进新执行者的交接内容。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-04-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-04-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-3">在 <bdi dir="ltr">5</bdi> 单位预算下，你有 <code dir="ltr">R0</code>（层级 <bdi dir="ltr">0</bdi>，<bdi dir="ltr">2</bdi> 单位）、<code dir="ltr">T1</code>（层级 <bdi dir="ltr">1</bdi>，<bdi dir="ltr">2</bdi> 单位）、<code dir="ltr">T2</code>（层级 <bdi dir="ltr">1</bdi>，<bdi dir="ltr">3</bdi> 单位）和 <code dir="ltr">C2</code>（层级 <bdi dir="ltr">2</bdi>，<bdi dir="ltr">1</bdi> 单位）。按层级打包会保留哪些项？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-3" value="0" required>
+    <span class="option"><code dir="ltr">R0</code>、<code dir="ltr">T1</code> 和 <code dir="ltr">C2</code>（共 <bdi dir="ltr">5</bdi> 单位，跳过 <code dir="ltr">T2</code>，因为 <bdi dir="ltr">2</bdi> + <bdi dir="ltr">2</bdi> + <bdi dir="ltr">3</bdi> &gt; <bdi dir="ltr">5</bdi>）。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="1" required>
+    <span class="option">只留 <code dir="ltr">R0</code> 和 <code dir="ltr">T2</code>，丢掉 <code dir="ltr">T1</code>。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="2" required>
+    <span class="option">只留 <code dir="ltr">T2</code> 和 <code dir="ltr">T1</code>，丢掉 <code dir="ltr">R0</code>。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-04-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/04.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
+    <a href="#notes">查看我的练习笔记 →</a>
+  </footer>
+</article>
+    <section id="notes" tabindex="-1">
+      <h2>练习笔记</h2>
+      <p id="course-progress" role="status">已练习 0 课，共 4 课</p>
+      <p>笔记会记录你的练习情况。导出的历史记录包括首次选择、后续修改、你注明的求助情况和运行记录。清除浏览器数据会删除本地副本。导出的记录无法重新导入。</p>
+      <ol class="notes"><li><a href="#lesson-01">01 · 只追加前缀板与 KV 缓存命中</a>
+    <p id="runcard-01">做完本课的所有练习，这里就会记下本课的规则。</p></li>
+<li><a href="#lesson-02">02 · 因果断言图——消除多米诺盲区</a>
+    <p id="runcard-02">做完本课的所有练习，这里就会记下本课的规则。</p></li>
+<li><a href="#lesson-03">03 · 78 纳秒完成的位集范围扫描</a>
+    <p id="runcard-03">做完本课的所有练习，这里就会记下本课的规则。</p></li>
+<li><a href="#lesson-04">04 · 墓碑优先的交接胶囊</a>
+    <p id="runcard-04">做完本课的所有练习，这里就会记下本课的规则。</p></li></ol>
+      <a href="#contents">返回目录</a>
+    </section>
+  </main>
+</body>
+</html>

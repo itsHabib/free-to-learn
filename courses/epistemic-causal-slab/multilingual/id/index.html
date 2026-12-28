@@ -1,0 +1,904 @@
+<!doctype html>
+<html lang="id" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>Epistemic Causal Slab: Memori Agen Aman-Cache · Free to Learn</title>
+  <link rel="stylesheet" href="course.css">
+  <script src="course.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="#contents" class="brand" dir="ltr" lang="en">Free to Learn</a>
+    <details class="languages" id="languages">
+    <summary aria-label="Bahasa · Bahasa Indonesia">
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <bdi>Bahasa Indonesia</bdi>
+    </summary>
+    <div class="language-list"><a lang="en" dir="ltr" hreflang="en" href="../en/index.html">English</a>
+<a lang="ar" dir="rtl" hreflang="ar" href="../ar/index.html">العربية</a>
+<a lang="es" dir="ltr" hreflang="es" href="../es/index.html">Español</a>
+<a lang="fr" dir="ltr" hreflang="fr" href="../fr/index.html">Français</a>
+<a lang="hi" dir="ltr" hreflang="hi" href="../hi/index.html">हिन्दी</a>
+<a lang="id" dir="ltr" hreflang="id" href="../id/index.html" aria-current="true">Bahasa Indonesia</a>
+<a lang="ja" dir="ltr" hreflang="ja" href="../ja/index.html">日本語</a>
+<a lang="pt-BR" dir="ltr" hreflang="pt-BR" href="../pt-BR/index.html">Português do Brasil</a>
+<a lang="zh-Hans" dir="ltr" hreflang="zh-Hans" href="../zh-Hans/index.html">简体中文</a></div>
+  </details>
+    <nav aria-label="Buku"><a id="project-link" hidden>Gambaran umum kursus</a><a href="#contents">Daftar isi</a><a href="#notes">Catatan latihan</a><button id="export" type="button">Ekspor riwayat</button></nav>
+  </header>
+  <main>
+    <noscript>Kamu bisa membaca contoh dan pertanyaannya di sini. Aktifkan JavaScript untuk menjalankan kode dan menyimpan pilihanmu.</noscript>
+    <p id="storage-status" role="alert"></p>
+    <section id="contents" tabindex="-1">
+      <div class="hero">
+        <div>
+          <p class="eyebrow"><bdi dir="ltr">4</bdi> latihan singkat · JavaScript · Terjemahan ini belum ditinjau</p>
+          <h1>Epistemic Causal Slab: Memori Agen Aman-Cache</h1>
+          <p class="ns-pitch">Bayangkan Causal Slab sebagai gabungan <code dir="ltr">Makefile</code> dan <code dir="ltr">git blame</code> untuk keputusan agen pengodean aktif dan cache prompt GPU. Setiap giliran agen berjalan, GPU menyimpan hasil atensi dalam blok prefiks tetap <bdi dir="ltr">64</bdi>-token yang di-hash ketat dari byte nol. Mengubah satu stempel waktu atau ringkasan di tengah memicu KV-Cache Thrashing dan memaksa GPU menghitung ulang semua blok setelahnya.</p>
+<p class="ns-pitch">Log tambah-di-ujung biasa gagal dengan dua cara lain. Pertama, Keputusan Usang Senyap (Domino Blindness): saat suntingan berkas membantah fakta lama, rencana lanjutan yang bergantung padanya diam-diam tetap aktif. Kedua, Amnesia Ulang (Retry Amnesia): mengambil log terminal terbaru saja membuang catatan gagal satu baris <code dir="ltr">RuledOut</code>, sehingga pekerja berikutnya mengulang perbaikan gagal yang sama persis.</p>
+<p class="ns-pitch">Causal Slab menuntaskan ketiganya dalam <bdi dir="ltr">78</bdi> ns (C<bdi dir="ltr">11</bdi>) atau <bdi dir="ltr">152</bdi> ns (Go) dengan slab prefiks tambah-di-ujung, graf ketergantungan kausal yang disapu bitset bilangan bulat, dan pengemas serah terima yang mendahulukan catatan gagal. Dalam empat latihan JavaScript bertahap, kamu akan memperkirakan tiap kegagalan, memperbaiki aturannya, lalu memeriksa status perangkat keras dan graf secara langsung.</p>
+          <a class="start" href="#lesson-01">Mulai pelajaran 01 →</a>
+        </div>
+        <aside>
+          <h2>Dalam proyek ini</h2>
+          <ul><li>Penghitung penggunaan ulang prefiks KV tambah-di-ujung yang menjaga blok aturan dan berkas <bdi dir="ltr">64</bdi>-token beku tetap hangat dari byte nol.</li>
+<li>Sapuan graf ketergantungan kausal yang menandai setiap klaim usang secara transitif begitu fakta dasarnya berganti revisi.</li>
+<li>Kernel perambatan bitset komplemen-dua tanpa alokasi yang menyamai sapuan kerucut usang <bdi dir="ltr">78</bdi> ns di C<bdi dir="ltr">11</bdi> dan <bdi dir="ltr">152</bdi> ns di Go.</li>
+<li>Pengemas kapsul serah terima berjenjang prioritas yang menempatkan aturan baku dan catatan gagal <code dir="ltr">RuledOut</code> di depan log mentah yang panjang.</li></ul>
+          <p class="hint">Jika kamu sudah bisa membaca fungsi dan larik dalam JavaScript, mulailah di sini. Kamu bisa menyelesaikan latihan ini tanpa berkas tambahan. Proyek lengkap berbahasa Inggris memuat penjelasan lebih rinci di folder <code dir="ltr">lessons</code>.</p>
+        </aside>
+      </div>
+      <h2>Daftar isi</h2>
+      <details class="map">
+        <summary>Apa hubungan antarpelajaran?</summary>
+        <p>Ikuti garis dari nomor pelajaran yang lebih kecil ke nomor yang lebih besar. Urutan ini hanya saran. Kamu bisa membuka pelajaran mana saja.</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
+<title>Apa hubungan antarpelajaran?</title><desc>01 Slab Prefiks KV Pelajaran pertama. 02 DAG Klaim Kausal Melanjutkan pelajaran 01. 03 Kernel Bitset Melanjutkan pelajaran 02. 04 Kapsul Serah Terima Melanjutkan pelajaran 01, 03.</desc>
+<rect width="440" height="152" fill="#FAF8F4"/>
+<path d="M55 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M165 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M55 121 c0 -63 330 -63 330 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M275 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="55" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="55" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="165" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="165" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="275" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="275" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="385" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="385" text-anchor="middle" fill="#ffffff">04</text>
+</svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 166" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
+<title>Apa hubungan antarpelajaran?</title><desc>01 Slab Prefiks KV Pelajaran pertama. 02 DAG Klaim Kausal Melanjutkan pelajaran 01. 03 Kernel Bitset Melanjutkan pelajaran 02. 04 Kapsul Serah Terima Melanjutkan pelajaran 01, 03.</desc>
+<rect width="320" height="166" fill="#FAF8F4"/>
+<path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 63 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 23 c-63 0 -63 120 0 120" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="81" cy="23" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="28" x="112" fill="#173135" direction="ltr" text-anchor="start">Slab Prefiks KV</text>
+<circle cx="81" cy="63" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="81" text-anchor="middle" fill="#ffffff">02</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="68" x="112" fill="#173135" direction="ltr" text-anchor="start">DAG Klaim Kausal</text>
+<circle cx="81" cy="103" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="81" text-anchor="middle" fill="#ffffff">03</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="108" x="112" fill="#173135" direction="ltr" text-anchor="start">Kernel Bitset</text>
+<circle cx="81" cy="143" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="148" x="112" fill="#173135" direction="ltr" text-anchor="start">Kapsul Serah Terima</text>
+</svg>
+      </details>
+      <ol class="ns-toc-list"><li><a href="#lesson-01">
+    <span class="number" dir="ltr">01</span>
+    <span><strong>Slab Prefiks Tambah-di-Ujung &amp; Hit Cache KV</strong><span class="summary">Hitung hit prefiks <bdi dir="ltr">64</bdi>-token utuh dari byte nol sambil menambahkan pembaruan di ujung.</span></span>
+    <span class="badge" id="done-01"></span>
+  </a></li>
+<li><a href="#lesson-02">
+    <span class="number" dir="ltr">02</span>
+    <span><strong>Graf Klaim Kausal — Mengatasi Domino Blindness</strong><span class="summary">Telusuri sisi ketergantungan fakta ke klaim secara transitif agar rencana terbantah menjadi usang.</span></span>
+    <span class="badge" id="done-02"></span>
+  </a></li>
+<li><a href="#lesson-03">
+    <span class="number" dir="ltr">03</span>
+    <span><strong>Sapuan Kerucut Bitset dalam 78 Nanodetik</strong><span class="summary">Ganti set heap dengan bitmask bilangan bulat dan pop bit terendah untuk sapuan nanodetik.</span></span>
+    <span class="badge" id="done-03"></span>
+  </a></li>
+<li><a href="#lesson-04">
+    <span class="number" dir="ltr">04</span>
+    <span><strong>Kapsul Serah Terima Utamakan Catatan Gagal</strong><span class="summary">Kemas aturan baku dan catatan <code dir="ltr">RuledOut</code> sebelum log mentah dalam anggaran byte yang ketat.</span></span>
+    <span class="badge" id="done-04"></span>
+  </a></li></ol>
+    </section>
+    <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Pelajaran <bdi dir="ltr">01</bdi> dari <bdi dir="ltr">4</bdi></p>
+    <h2 id="h-01">Slab Prefiks Tambah-di-Ujung &amp; Hit Cache KV</h2>
+    <p class="lead">Sebuah agen menambahkan empat puluh token pada giliran kedua puluh delapan, namun pembacaan prompt GPU tetap selambat giliran pertama. GPU menyimpan atensi Key-Value dalam blok <bdi dir="ltr">64</bdi>-token yang di-hash ketat dari byte nol, sehingga menulis ulang satu blok tengah membatalkan seluruh blok sesudahnya. Membekukan aturan statis dan cuplikan berkas di awal memungkinkan catatan gagal baru ditambahkan di ujung tanpa merusak cache.</p>
+    <p>Ukur penggunaan ulang prefiks GPU nyata dari byte nol agar suntingan di tengah prompt berhenti merusak blok <bdi dir="ltr">64</bdi>-token di cache.</p>
+    <details class="questions"><summary>Pertanyaan yang perlu kamu ingat</summary>
+      <ol><li>Mengapa menyunting blok <bdi dir="ltr">2</bdi> membatalkan atensi GPU tersimpan untuk blok <bdi dir="ltr">3</bdi> yang tidak berubah?</li><li>Apa bedanya memindai dari posisi <bdi dir="ltr">0</bdi> dengan sekadar memeriksa apakah sebuah blok muncul di mana saja?</li><li>Di mana stempel waktu aktif dan catatan gagal <code dir="ltr">RuledOut</code> baru harus diletakkan agar reuse cache mendekati <bdi dir="ltr">90</bdi>%?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="01" aria-labelledby="predict-01">
+    <div>
+      <h3 id="predict-01">Perkirakan hasilnya</h3>
+      <p class="ns-worked-walkthrough">Giliran <bdi dir="ltr">1</bdi> mengirim empat blok beku <bdi dir="ltr">64</bdi>-token <code dir="ltr">[0xA0, 0xB1, 0xC2, 0xD3]</code>. Giliran <bdi dir="ltr">2</bdi> menulis ulang blok <bdi dir="ltr">2</bdi> (<code dir="ltr">editAt = 2</code>) menjadi <code dir="ltr">0xFF</code>, membiarkan blok <bdi dir="ltr">3</bdi> (<code dir="ltr">0xD3</code>) tetap sama, lalu menambah blok ujung baru <code dir="ltr">0xE4</code>. Perangkat keras GPU nyata berhenti mencocokkan pada indeks <bdi dir="ltr">2</bdi> (hanya <bdi dir="ltr">2</bdi> hit), sedangkan kode awal memindai tiap elemen dengan <code dir="ltr">prev.includes(tag)</code>.</p>
+      <div class="listing">
+  <p class="eyebrow">Kode awal · Isi fungsi JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal · Isi fungsi JavaScript"><code id="starter-01">const editAt = 2;
+const prev = [160, 177, 194, 211], curr = [...prev, 228];
+if (editAt &lt; 4) curr[editAt] = 255;
+let hits = 0;
+for (const tag of curr) if (prev.includes(tag)) hits++;
+return hits;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Bantuan yang kamu gunakan dalam pelajaran ini
+        <select id="help-01"><option>Tanpa bantuan</option><option>Catatan atau contoh penyelesaian</option><option>Orang lain atau AI</option></select>
+      </label>
+      <form id="form-pred-01" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-01">Dengan <code dir="ltr">editAt = 2</code>, berapa jumlah hit cache yang akan dilaporkan fungsi awal <code dir="ltr">prefixReuse</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-01" value="0" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="1" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="2" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-01">Simpan perkiraan dan jalankan kode</button>
+  <p class="receipt" id="receipt-pred-01"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-01" hidden></p></div>
+</form>
+      <p class="hint">Pilihan pertamamu tersimpan di peramban ini. Kamu bisa mengubahnya setelah kode dijalankan.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-01" data-beat="2" data-live-flip="01" hidden>
+    <h3>Ubah satu masukan</h3>
+    <p id="explanation-01"></p>
+    <div class="flip-controls" role="group" aria-label="Indeks blok yang disunting (editAt, 4 = tambah di ujung saja)">
+      <strong>Indeks blok yang disunting (editAt, <bdi dir="ltr">4</bdi> = tambah di ujung saja)</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="3" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="4" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Kode awal</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal"><code id="before-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Contoh kode perbaikan</p>
+  <pre dir="ltr" tabindex="0" aria-label="Contoh kode perbaikan"><code id="after-01"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Blok prefiks KV <bdi dir="ltr">64</bdi>-token GPU</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-01" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>Blok prefiks KV 64-token GPU</title>
+          <desc>Jalankan kedua versi untuk membandingkan hasilnya dengan masukan yang sama.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-01" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Coba perbaiki sendiri</summary>
+      <label for="editor-01">Ubah isi fungsi awal. Kembalikan teks pendek, bilangan bulat, atau nilai boolean. Gunakan paling banyak enam baris dengan batas <bdi dir="ltr">72</bdi> karakter per baris.</label>
+      <p class="hint">Jalankan hanya kode yang kamu percaya. Perubahanmu tersimpan di peramban ini dan ikut diekspor bersama riwayat.</p>
+      <textarea id="editor-01" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-01" type="button">Simpan dan jalankan kode saya</button>
+      <div role="status"><p class="worker-output" id="worker-out-01" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-01" data-beat="3" hidden>
+    <h3>Terapkan aturannya</h3>
+    <p>Periksa setiap jawaban untuk melihat penjelasannya. Setelah pemeriksaan terakhir, aturan ini akan muncul di catatan latihanmu.</p>
+    <div class="check">
+  <p class="eyebrow">Soal 1</p>
+  <form id="form-q-01-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-0">Mengapa mengubah satu byte di blok <bdi dir="ltr">2</bdi> memaksa GPU menghitung ulang blok <bdi dir="ltr">3</bdi> yang tidak berubah?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-0" value="0" required>
+    <span class="option">Atensi kausal membuat blok <bdi dir="ltr">3</bdi> bergantung pada setiap token dari byte <bdi dir="ltr">0</bdi> hingga blok <bdi dir="ltr">2</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="1" required>
+    <span class="option">Memori GPU selalu mengeluarkan blok bernomor ganjil setiap kali prompt memanjang.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="2" required>
+    <span class="option">Blok <bdi dir="ltr">3</bdi> terhapus dari teks prompt setiap kali panjang blok <bdi dir="ltr">2</bdi> berubah.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-0">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-01-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 2</p>
+  <form id="form-q-01-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-1">Mengapa kode awal <code dir="ltr">prev.includes(tag)</code> menghasilkan hitungan cache yang salah pada <code dir="ltr">editAt = 0</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-1" value="0" required>
+    <span class="option">Kode itu hanya memeriksa blok pertama dan melewatkan sisa larik.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="1" required>
+    <span class="option">Kode itu menghitung blok yang cocok di mana saja dalam prompt alih-alih berhenti pada ketidakcocokan pertama.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="2" required>
+    <span class="option">Kode itu menolak nilai byte heksadesimal di atas <bdi dir="ltr">128</bdi>.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-1">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-01-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 3</p>
+  <form id="form-q-01-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-2">Bagaimana Causal Slab mencapai ~<bdi dir="ltr">90</bdi>% hit cache prefiks lintas giliran sesi agen?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-2" value="0" required>
+    <span class="option">Dengan menulis ulang prompt sistem di byte <bdi dir="ltr">0</bdi> pada tiap giliran memakai jam terbaru.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="1" required>
+    <span class="option">Dengan menghapus keluaran alat lama dari bagian tengah prompt setelah tiap langkah.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="2" required>
+    <span class="option">Dengan membekukan aturan statis serta cuplikan berkas di awal dan menambahkan perubahan hanya di ujung.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-2">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-01-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Coba kasus baru</p>
+  <form id="form-q-01-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-3">Sebuah prompt <bdi dir="ltr">10</bdi>-blok hanya mengubah blok <bdi dir="ltr">7</bdi> sementara blok <bdi dir="ltr">0–6</bdi> dan <bdi dir="ltr">8–9</bdi> tetap identik. Berapa blok yang memakai ulang tensor KV tersimpan?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-3" value="0" required>
+    <span class="option"><bdi dir="ltr">9</bdi> blok, karena hanya blok <bdi dir="ltr">7</bdi> yang berubah.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="1" required>
+    <span class="option"><bdi dir="ltr">7</bdi> blok (blok <bdi dir="ltr">0</bdi> sampai <bdi dir="ltr">6</bdi>), karena penggunaan ulang berhenti di ketidakcocokan pertama.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="2" required>
+    <span class="option"><bdi dir="ltr">0</bdi> blok, karena satu suntingan di mana pun membatalkan seluruh prompt.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-3">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-01-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Jika kamu punya proyek lengkap berbahasa Inggris, kamu juga bisa membaca <code dir="ltr">lessons/01.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Semua pelajaran</a>
+    <a href="#lesson-02">Berikutnya · Graf Klaim Kausal — Mengatasi Domino Blindness →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Pelajaran <bdi dir="ltr">02</bdi> dari <bdi dir="ltr">4</bdi> · Melanjutkan pelajaran <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-02">Graf Klaim Kausal — Mengatasi Domino Blindness</h2>
+    <p class="lead">Membekukan blok prompt awal menjaga cache GPU tetap hangat, namun kesimpulan lama yang terbantah tetap duduk di dalam blok beku itu. Seperti target <code dir="ltr">Makefile</code>, klaim bergantung pada fakta dan klaim sebelumnya: <code dir="ltr">rule</code> memberi makan <code dir="ltr">detect</code>, lalu <code dir="ltr">safe</code>, yang mengizinkan <code dir="ltr">ship</code>. Saat <code dir="ltr">rule</code> berubah, menandai tetangga langsung saja membiarkan rencana lebih dalam diam-diam aktif—itulah Domino Blindness.</p>
+    <p>Sebarkan revisi fakta ke seluruh graf ketergantungan agar rencana turunan yang terbantah tidak diam-diam dijalankan.</p>
+    <details class="questions"><summary>Pertanyaan yang perlu kamu ingat</summary>
+      <ol><li>Mengapa pemindaian satu langkah melewatkan <code dir="ltr">safe</code> dan <code dir="ltr">ship</code> saat <code dir="ltr">rule</code> berganti revisi?</li><li>Bagaimana antrean pencarian melebar menjamin setiap turunan transitif masuk ke kerucut usang?</li><li>Bagaimana Causal Slab mengkarantina rencana terbantah tanpa menyunting blok prefiks yang beku?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="02" aria-labelledby="predict-02">
+    <div>
+      <h3 id="predict-02">Perkirakan hasilnya</h3>
+      <p class="ns-worked-walkthrough">Sebuah graf kausal enam simpul memiliki sisi <code dir="ltr">0→1</code> (<code dir="ltr">rule→detect</code>), <code dir="ltr">0→2</code> (<code dir="ltr">rule→cache</code>), <code dir="ltr">1→3</code> (<code dir="ltr">detect→safe</code>), <code dir="ltr">1→4</code> (<code dir="ltr">detect→retry</code>), dan <code dir="ltr">3→5</code> (<code dir="ltr">safe→ship</code>). Saat <code dir="ltr">changed = 0</code> (<code dir="ltr">rule</code>), semua <bdi dir="ltr">6</bdi> simpul masuk kerucut usang, tetapi perulangan awal hanya memeriksa <code dir="ltr">p === changed</code> satu kali.</p>
+      <div class="listing">
+  <p class="eyebrow">Kode awal · Isi fungsi JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal · Isi fungsi JavaScript"><code id="starter-02">const changed = 0;
+const edges = [[0, 1], [0, 2], [1, 3], [1, 4], [3, 5]];
+const stale = new Set([changed]);
+for (const [p, c] of edges) if (p === changed) stale.add(c);
+return stale.size;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Bantuan yang kamu gunakan dalam pelajaran ini
+        <select id="help-02"><option>Tanpa bantuan</option><option>Catatan atau contoh penyelesaian</option><option>Orang lain atau AI</option></select>
+      </label>
+      <form id="form-pred-02" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-02">Saat <code dir="ltr">changed = 0</code> (<code dir="ltr">rule</code>), berapa simpul usang yang dikembalikan fungsi awal <code dir="ltr">staleCone</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-02" value="0" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="1" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="2" required>
+    <span class="option"><bdi dir="ltr">6</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-02">Simpan perkiraan dan jalankan kode</button>
+  <p class="receipt" id="receipt-pred-02"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-02" hidden></p></div>
+</form>
+      <p class="hint">Pilihan pertamamu tersimpan di peramban ini. Kamu bisa mengubahnya setelah kode dijalankan.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-02" data-beat="2" data-live-flip="02" hidden>
+    <h3>Ubah satu masukan</h3>
+    <p id="explanation-02"></p>
+    <div class="flip-controls" role="group" aria-label="ID simpul yang berubah (changed: 0=aturan, 1=deteksi, 2=tembolok, 3=aman)">
+      <strong>ID simpul yang berubah (changed: <bdi dir="ltr">0</bdi>=aturan, <bdi dir="ltr">1</bdi>=deteksi, <bdi dir="ltr">2</bdi>=tembolok, <bdi dir="ltr">3</bdi>=aman)</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="3" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Kode awal</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal"><code id="before-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Contoh kode perbaikan</p>
+  <pre dir="ltr" tabindex="0" aria-label="Contoh kode perbaikan"><code id="after-02"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Graf ketergantungan kausal (kerucut usang dipangkas)</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-02" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>Graf ketergantungan kausal (kerucut usang dipangkas)</title>
+          <desc>Jalankan kedua versi untuk membandingkan hasilnya dengan masukan yang sama.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-02" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Coba perbaiki sendiri</summary>
+      <label for="editor-02">Ubah isi fungsi awal. Kembalikan teks pendek, bilangan bulat, atau nilai boolean. Gunakan paling banyak enam baris dengan batas <bdi dir="ltr">72</bdi> karakter per baris.</label>
+      <p class="hint">Jalankan hanya kode yang kamu percaya. Perubahanmu tersimpan di peramban ini dan ikut diekspor bersama riwayat.</p>
+      <textarea id="editor-02" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-02" type="button">Simpan dan jalankan kode saya</button>
+      <div role="status"><p class="worker-output" id="worker-out-02" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-02" data-beat="3" hidden>
+    <h3>Terapkan aturannya</h3>
+    <p>Periksa setiap jawaban untuk melihat penjelasannya. Setelah pemeriksaan terakhir, aturan ini akan muncul di catatan latihanmu.</p>
+    <div class="check">
+  <p class="eyebrow">Soal 1</p>
+  <form id="form-q-02-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-0">Mengapa fungsi awal membiarkan <code dir="ltr">ship</code> tetap aktif ketika <code dir="ltr">rule</code> berubah?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-0" value="0" required>
+    <span class="option">Karena <code dir="ltr">ship</code> berjarak tiga langkah (<code dir="ltr">rule→detect→safe→ship</code>) sementara kode awal hanya memindai satu langkah.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="1" required>
+    <span class="option">Karena simpul daun pada graf ketergantungan tidak pernah bergantung pada fakta hulu.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="2" required>
+    <span class="option">Karena <code dir="ltr">Set</code> di JavaScript membuang elemen setelah ukurannya mencapai tiga.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-0">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-02-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 2</p>
+  <form id="form-q-02-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-1">Apa yang mencegah perulangan antrean perbaikan <code dir="ltr">for (const n of q)</code> mengunjungi simpul bersama dua kali?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-1" value="0" required>
+    <span class="option">Menghapus sisi dari larik <code dir="ltr">edges</code> setelah memeriksanya.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="1" required>
+    <span class="option">Memeriksa <code dir="ltr">!stale.has(c)</code> sebelum memasukkan <code dir="ltr">c</code> ke <code dir="ltr">stale</code> dan mendorongnya ke <code dir="ltr">q</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="2" required>
+    <span class="option">Membatasi antrean agar berhenti setelah dua langkah.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-1">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-02-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 3</p>
+  <form id="form-q-02-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-2">Setelah kerucut usang dihitung, bagaimana Causal Slab menerapkannya tanpa merusak cache prefiks GPU?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-2" value="0" required>
+    <span class="option">Dengan menghapus klaim yang terbantah langsung di dalam blok <bdi dir="ltr">1</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="1" required>
+    <span class="option">Dengan mengosongkan seluruh riwayat prompt dan memulai ulang dari giliran kosong.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="2" required>
+    <span class="option">Dengan membiarkan blok prefiks lama utuh dan menambahkan ID klaim yang dikarantina di ujung.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-2">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-02-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Coba kasus baru</p>
+  <form id="form-q-02-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-3">Pada graf berlian <code dir="ltr">A→B</code>, <code dir="ltr">A→C</code>, <code dir="ltr">B→D</code>, <code dir="ltr">C→D</code>, <code dir="ltr">D→E</code>, fakta <code dir="ltr">B</code> berubah sementara <code dir="ltr">C</code> tetap sah. Simpul mana yang wajib diperiksa ulang?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-3" value="0" required>
+    <span class="option">Hanya <code dir="ltr">B</code>, karena <code dir="ltr">C</code> masih mendukung <code dir="ltr">D</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="1" required>
+    <span class="option"><code dir="ltr">B</code>, <code dir="ltr">D</code>, dan <code dir="ltr">E</code> — setiap simpul yang terjangkau dari <code dir="ltr">B</code>, sementara <code dir="ltr">A</code> dan <code dir="ltr">C</code> tetap sah.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="2" required>
+    <span class="option">Kelima simpul <code dir="ltr">A</code> sampai <code dir="ltr">E</code>.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-3">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-02-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Jika kamu punya proyek lengkap berbahasa Inggris, kamu juga bisa membaca <code dir="ltr">lessons/02.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Semua pelajaran</a>
+    <a href="#lesson-03">Berikutnya · Sapuan Kerucut Bitset dalam 78 Nanodetik →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Pelajaran <bdi dir="ltr">03</bdi> dari <bdi dir="ltr">4</bdi> · Melanjutkan pelajaran <a href="#lesson-02" dir="ltr">02</a></p>
+    <h2 id="h-03">Sapuan Kerucut Bitset dalam 78 Nanodetik</h2>
+    <p class="lead">Menelusuri objek <code dir="ltr">Set</code> JavaScript dan larik string mengalokasikan memori heap di tiap sinkronisasi berkas, memakan lebih dari <bdi dir="ltr">100</bdi> mikrodetik. Menomori klaim <bdi dir="ltr">0</bdi> hingga <bdi dir="ltr">63</bdi> memungkinkan Causal Slab mengemas sisi keluar tiap simpul ke satu bitmask bilangan bulat—memangkas sapuan kerucut usang yang sama menjadi <bdi dir="ltr">78</bdi> ns di C<bdi dir="ltr">11</bdi> dan <bdi dir="ltr">152</bdi> ns di Go di dalam register CPU.</p>
+    <p>Kemas tautan anak kausal ke dalam bitmask bilangan bulat agar sapuan kerucut usang berjalan di register CPU tanpa alokasi.</p>
+    <details class="questions"><summary>Pertanyaan yang perlu kamu ingat</summary>
+      <ol><li>Bagaimana <code dir="ltr">front &amp; -front</code> mengisolasi bit aktif terendah dalam aritmetika komplemen-dua?</li><li>Mengapa memfilter anak baru dengan <code dir="ltr">&amp; ~stale</code> menjamin penghentian meski ada siklus?</li><li>Nilai bitmask bilangan bulat berapa yang mewakili keenam simpul <code dir="ltr">0..5</code> bertanda usang?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="03" aria-labelledby="predict-03">
+    <div>
+      <h3 id="predict-03">Perkirakan hasilnya</h3>
+      <p class="ns-worked-walkthrough">Graf <bdi dir="ltr">6</bdi>-simpul kita dikemas ke <code dir="ltr">masks = [6, 24, 0, 32, 0, 0]</code>: simpul <bdi dir="ltr">0</bdi> menunjuk bit <bdi dir="ltr">1</bdi> dan <bdi dir="ltr">2</bdi> (<code dir="ltr">2 + 4 = 6</code>), simpul <bdi dir="ltr">1</bdi> menunjuk bit <bdi dir="ltr">3</bdi> dan <bdi dir="ltr">4</bdi> (<code dir="ltr">8 + 16 = 24</code>), dan simpul <bdi dir="ltr">3</bdi> menunjuk bit <bdi dir="ltr">5</bdi> (<code dir="ltr">32</code>). Dimulai dari <code dir="ltr">rootId = 0</code> (<code dir="ltr">seed = 1</code>), kode awal menghitung <code dir="ltr">seed | masks[0]</code> sekali saja tanpa mengulang pada bit yang baru ditemukan.</p>
+      <div class="listing">
+  <p class="eyebrow">Kode awal · Isi fungsi JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal · Isi fungsi JavaScript"><code id="starter-03">const rootId = 0;
+const masks = [6, 24, 0, 32, 0, 0], seed = 1 &lt;&lt; rootId;
+const b = seed &amp; -seed, i = 31 - Math.clz32(b);
+return seed | masks[i];</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Bantuan yang kamu gunakan dalam pelajaran ini
+        <select id="help-03"><option>Tanpa bantuan</option><option>Catatan atau contoh penyelesaian</option><option>Orang lain atau AI</option></select>
+      </label>
+      <form id="form-pred-03" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-03">Dengan <code dir="ltr">rootId = 0</code> (<code dir="ltr">seed = 1</code>) dan <code dir="ltr">masks = [6, 24, 0, 32, 0, 0]</code>, bitmask bilangan bulat apa yang dikembalikan fungsi awal <code dir="ltr">sweepBitset</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-03" value="0" required>
+    <span class="option"><bdi dir="ltr">63</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="1" required>
+    <span class="option"><bdi dir="ltr">6</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="2" required>
+    <span class="option"><bdi dir="ltr">7</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-03">Simpan perkiraan dan jalankan kode</button>
+  <p class="receipt" id="receipt-pred-03"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-03" hidden></p></div>
+</form>
+      <p class="hint">Pilihan pertamamu tersimpan di peramban ini. Kamu bisa mengubahnya setelah kode dijalankan.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-03" data-beat="2" data-live-flip="03" hidden>
+    <h3>Ubah satu masukan</h3>
+    <p id="explanation-03"></p>
+    <div class="flip-controls" role="group" aria-label="Bit klaim awal (rootId: 0..3)">
+      <strong>Bit klaim awal (rootId: <bdi dir="ltr">0</bdi>..<bdi dir="ltr">3</bdi>)</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="3" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Kode awal</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal"><code id="before-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Contoh kode perbaikan</p>
+  <pre dir="ltr" tabindex="0" aria-label="Contoh kode perbaikan"><code id="after-03"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Kerucut usang bitset (<bdi dir="ltr">1</bdi> &lt;&lt; i per simpul)</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-03" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>Kerucut usang bitset (1 &lt;&lt; i per simpul)</title>
+          <desc>Jalankan kedua versi untuk membandingkan hasilnya dengan masukan yang sama.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-03" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Coba perbaiki sendiri</summary>
+      <label for="editor-03">Ubah isi fungsi awal. Kembalikan teks pendek, bilangan bulat, atau nilai boolean. Gunakan paling banyak enam baris dengan batas <bdi dir="ltr">72</bdi> karakter per baris.</label>
+      <p class="hint">Jalankan hanya kode yang kamu percaya. Perubahanmu tersimpan di peramban ini dan ikut diekspor bersama riwayat.</p>
+      <textarea id="editor-03" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-03" type="button">Simpan dan jalankan kode saya</button>
+      <div role="status"><p class="worker-output" id="worker-out-03" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-03" data-beat="3" hidden>
+    <h3>Terapkan aturannya</h3>
+    <p>Periksa setiap jawaban untuk melihat penjelasannya. Setelah pemeriksaan terakhir, aturan ini akan muncul di catatan latihanmu.</p>
+    <div class="check">
+  <p class="eyebrow">Soal 1</p>
+  <form id="form-q-03-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-0">Apa yang dihitung <code dir="ltr">b = front &amp; -front</code> saat <code dir="ltr">front</code> bernilai <code dir="ltr">24</code> (<code dir="ltr">0b11000</code>, bit <bdi dir="ltr">3</bdi> dan <bdi dir="ltr">4</bdi>)?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-0" value="0" required>
+    <span class="option">Ia mengembalikan <code dir="ltr">8</code> (<code dir="ltr">0b01000</code>), mengisolasi hanya bit aktif terendah (bit <bdi dir="ltr">3</bdi>).</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="1" required>
+    <span class="option">Ia mengembalikan <code dir="ltr">0</code> setiap kali lebih dari satu bit aktif di <code dir="ltr">front</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="2" required>
+    <span class="option">Ia mengembalikan <code dir="ltr">16</code> (<code dir="ltr">0b10000</code>), mengisolasi bit aktif tertinggi.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-0">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-03-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 2</p>
+  <form id="form-q-03-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-1">Mengapa <code dir="ltr">while (front)</code> TIDAK PERNAH macet meski pemanggil yang rusak mengirim mask siklik (<code dir="ltr">0 → 1</code> dan <code dir="ltr">1 → 0</code>)?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-1" value="0" required>
+    <span class="option">JavaScript otomatis membatalkan perulangan bitwise setelah <bdi dir="ltr">64</bdi> langkah.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="1" required>
+    <span class="option">Karena <code dir="ltr">f = masks[i] &amp; ~stale</code> menerima tiap bit paling banyak sekali, membatasi pop pada lebar kata mesin.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="2" required>
+    <span class="option">Karena <code dir="ltr">front ^ b</code> menghapus semua bit di <code dir="ltr">front</code> pada iterasi pertama.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-1">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-03-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 3</p>
+  <form id="form-q-03-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-2">Mengapa sapuan bitset kira-kira <bdi dir="ltr">2</bdi>.<bdi dir="ltr">000</bdi>x lebih cepat daripada menelusuri objek <code dir="ltr">Set</code> string?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-2" value="0" required>
+    <span class="option">Karena bitset melewati anak transitif dan hanya memeriksa tetangga langsung.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="1" required>
+    <span class="option">Karena ia menyimpan cache jawaban di disk di antara pemanggilan.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="2" required>
+    <span class="option">Karena <bdi dir="ltr">64</bdi> sisi muat dalam satu kata mesin tanpa alokasi heap ataupun hashing string.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-2">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-03-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Coba kasus baru</p>
+  <form id="form-q-03-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-3">Misalkan <code dir="ltr">masks = [2, 4, 8, 1]</code> (siklus <bdi dir="ltr">4</bdi>-simpul <code dir="ltr">0→1→2→3→0</code>) dan <code dir="ltr">seed = 1</code>. Apa yang dikembalikan <code dir="ltr">sweepBitset</code> perbaikan?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-3" value="0" required>
+    <span class="option">Ia berputar selamanya karena bit <bdi dir="ltr">3</bdi> menunjuk balik ke bit <bdi dir="ltr">0</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="1" required>
+    <span class="option"><code dir="ltr">15</code> (<code dir="ltr">0b1111</code>), berhenti rapi setelah mem-pop masing-masing dari <bdi dir="ltr">4</bdi> bit sekali.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="2" required>
+    <span class="option"><code dir="ltr">3</code> (<code dir="ltr">0b0011</code>), berhenti sebelum bit <bdi dir="ltr">2</bdi> untuk menghindari siklus.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-3">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-03-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Jika kamu punya proyek lengkap berbahasa Inggris, kamu juga bisa membaca <code dir="ltr">lessons/03.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Semua pelajaran</a>
+    <a href="#lesson-04">Berikutnya · Kapsul Serah Terima Utamakan Catatan Gagal →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Pelajaran <bdi dir="ltr">04</bdi> dari <bdi dir="ltr">4</bdi> · Melanjutkan pelajaran <a href="#lesson-01" dir="ltr">01</a>, <a href="#lesson-03" dir="ltr">03</a></p>
+    <h2 id="h-04">Kapsul Serah Terima Utamakan Catatan Gagal</h2>
+    <p class="lead">Saat satu pekerja menyerahkan tugas debugging ke pekerja baru dalam anggaran ketat <bdi dir="ltr">3</bdi>,<bdi dir="ltr">6</bdi> KB, mengambil pesan terbaru saja memenuhi kapsul dengan keluaran terminal mentah. Itu membuang aturan keamanan awal dan catatan satu baris <code dir="ltr">RuledOut</code> berisi perbaikan yang sudah gagal, memicu Amnesia Ulang saat pekerja baru mengulang jalan buntu yang sama persis.</p>
+    <p>Kemas aturan baku dan catatan gagal <code dir="ltr">RuledOut</code> sebelum log terminal mentah agar subagen baru bebas dari Amnesia Ulang.</p>
+    <details class="questions"><summary>Pertanyaan yang perlu kamu ingat</summary>
+      <ol><li>Mengapa pengemasan berdasarkan kebaruan membuang aturan <code dir="ltr">R0</code> dan catatan <code dir="ltr">T1</code> saat log panjang masuk?</li><li>Bagaimana pengurutan berdasarkan tingkat prioritas (<code dir="ltr">0</code> aturan, <code dir="ltr">1</code> catatan gagal, <code dir="ltr">2</code> klaim aktif, <code dir="ltr">3</code> log) mengatasi Amnesia Ulang?</li><li>Mengapa kita menyaring dengan <code dir="ltr">sweepBitset</code> sebelum mengemas kapsul serah terima?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="04" aria-labelledby="predict-04">
+    <div>
+      <h3 id="predict-04">Perkirakan hasilnya</h3>
+      <p class="ns-worked-walkthrough">Pertama mesin gabungan kita memeriksa <code dir="ltr">prefixReuse</code> (<bdi dir="ltr">2</bdi> blok beku) lalu menyapu klaim usang <code dir="ltr">S3</code> memakai <code dir="ltr">sweepBitset</code>. Empat item aktif tersisa untuk <code dir="ltr">budget = 6</code> unit: <code dir="ltr">R0</code> (tingkat <bdi dir="ltr">0</bdi>, <bdi dir="ltr">2</bdi>u), catatan gagal <code dir="ltr">T1</code> (tingkat <bdi dir="ltr">1</bdi>, <bdi dir="ltr">2</bdi>u), klaim aktif <code dir="ltr">C2</code> (tingkat <bdi dir="ltr">2</bdi>, <bdi dir="ltr">2</bdi>u), dan log mentah <code dir="ltr">LG</code> (tingkat <bdi dir="ltr">3</bdi>, <bdi dir="ltr">6</bdi>u). Kode awal membalik daftar dan mengemas item terbaru lebih dulu.</p>
+      <div class="listing">
+  <p class="eyebrow">Kode awal · Isi fungsi JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal · Isi fungsi JavaScript"><code id="starter-04">const budget = 6;
+const items = [[&#39;R0&#39;,0,2],[&#39;T1&#39;,1,2],[&#39;C2&#39;,2,2],[&#39;LG&#39;,3,6]];
+const kept = []; let used = 0;
+for (const [tag, , b] of [...items].reverse())
+  if (used + b &lt;= budget) { kept.push(tag); used += b; }
+return kept.join(&#39;,&#39;);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Bantuan yang kamu gunakan dalam pelajaran ini
+        <select id="help-04"><option>Tanpa bantuan</option><option>Catatan atau contoh penyelesaian</option><option>Orang lain atau AI</option></select>
+      </label>
+      <form id="form-pred-04" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-04">Dengan <code dir="ltr">budget = 6</code>, tag mana yang dikemas fungsi awal <code dir="ltr">packHandover</code> saat menelusuri <code dir="ltr">[...items].reverse()</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-04" value="0" required>
+    <span class="option">R<bdi dir="ltr">0</bdi>,T<bdi dir="ltr">1</bdi>,C<bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="1" required>
+    <span class="option">LG</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="2" required>
+    <span class="option">T<bdi dir="ltr">1</bdi>,C<bdi dir="ltr">2</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-04">Simpan perkiraan dan jalankan kode</button>
+  <p class="receipt" id="receipt-pred-04"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-04" hidden></p></div>
+</form>
+      <p class="hint">Pilihan pertamamu tersimpan di peramban ini. Kamu bisa mengubahnya setelah kode dijalankan.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-04" data-beat="2" data-live-flip="04" hidden>
+    <h3>Ubah satu masukan</h3>
+    <p id="explanation-04"></p>
+    <div class="flip-controls" role="group" aria-label="Anggaran unit-byte kapsul (budget)">
+      <strong>Anggaran unit-byte kapsul (budget)</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="0" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="1" aria-pressed="false">4</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="2" aria-pressed="false">6</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="3" aria-pressed="false">12</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Kode awal</p>
+  <pre dir="ltr" tabindex="0" aria-label="Kode awal"><code id="before-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Contoh kode perbaikan</p>
+  <pre dir="ltr" tabindex="0" aria-label="Contoh kode perbaikan"><code id="after-04"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Tata letak kawat kapsul serah terima</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-04" data-kind="stack" viewBox="0 0 320 260" hidden>
+          <title>Tata letak kawat kapsul serah terima</title>
+          <desc>Jalankan kedua versi untuk membandingkan hasilnya dengan masukan yang sama.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-04" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Coba perbaiki sendiri</summary>
+      <label for="editor-04">Ubah isi fungsi awal. Kembalikan teks pendek, bilangan bulat, atau nilai boolean. Gunakan paling banyak enam baris dengan batas <bdi dir="ltr">72</bdi> karakter per baris.</label>
+      <p class="hint">Jalankan hanya kode yang kamu percaya. Perubahanmu tersimpan di peramban ini dan ikut diekspor bersama riwayat.</p>
+      <textarea id="editor-04" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-04" type="button">Simpan dan jalankan kode saya</button>
+      <div role="status"><p class="worker-output" id="worker-out-04" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-04" data-beat="3" hidden>
+    <h3>Terapkan aturannya</h3>
+    <p>Periksa setiap jawaban untuk melihat penjelasannya. Setelah pemeriksaan terakhir, aturan ini akan muncul di catatan latihanmu.</p>
+    <div class="check">
+  <p class="eyebrow">Soal 1</p>
+  <form id="form-q-04-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-0">Mengapa kode awal hanya mengemas <code dir="ltr">LG</code> pada <code dir="ltr">budget = 6</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-0" value="0" required>
+    <span class="option">Karena <code dir="ltr">LG</code> adalah item terbaru dan menghabiskan seluruh <bdi dir="ltr">6</bdi> unit sebelum tingkat awal diperiksa.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="1" required>
+    <span class="option">Karena <code dir="ltr">packHandover</code> mengabaikan item yang nilai <code dir="ltr">tier</code>-nya kurang dari <bdi dir="ltr">3</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="2" required>
+    <span class="option">Karena gabungan <code dir="ltr">R0</code>, <code dir="ltr">T1</code>, dan <code dir="ltr">C2</code> melebihi <bdi dir="ltr">6</bdi> unit.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-0">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-04-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 2</p>
+  <form id="form-q-04-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-1">Mengapa catatan <code dir="ltr">RuledOut</code> <bdi dir="ltr">40</bdi>-byte mengalahkan <bdi dir="ltr">2</bdi>.<bdi dir="ltr">000</bdi> byte stdout mentah dalam serah terima subagen?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-1" value="0" required>
+    <span class="option">Karena stdout mentah tidak dapat diurai oleh serializer JSON.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="1" required>
+    <span class="option">Karena pekerja baru memiliki naluri sama dan akan mengulang perbaikan gagal kecuali diberi tahu secara eksplisit bahwa itu gagal.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="2" required>
+    <span class="option">Karena catatan gagal mempercepat perkalian matriks GPU hingga <bdi dir="ltr">10</bdi>x.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-1">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-04-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Soal 3</p>
+  <form id="form-q-04-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-2">Mengapa contoh gabungan memanggil <code dir="ltr">sweepBitset</code> sebelum mengirim item ke <code dir="ltr">packHandover</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-2" value="0" required>
+    <span class="option">Untuk memampatkan log terminal mentah hingga menjadi <bdi dir="ltr">2</bdi> byte.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="1" required>
+    <span class="option">Untuk menghitung berapa blok prefiks GPU yang mengenai cache.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="2" required>
+    <span class="option">Untuk menyingkirkan klaim usang <code dir="ltr">S3</code> agar kesimpulan terbantah tidak masuk serah terima pekerja baru.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-2">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-04-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Coba kasus baru</p>
+  <form id="form-q-04-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-3">Dalam anggaran <bdi dir="ltr">5</bdi>-unit kamu punya <code dir="ltr">R0</code> (tingkat <bdi dir="ltr">0</bdi>, <bdi dir="ltr">2</bdi>u), <code dir="ltr">T1</code> (tingkat <bdi dir="ltr">1</bdi>, <bdi dir="ltr">2</bdi>u), <code dir="ltr">T2</code> (tingkat <bdi dir="ltr">1</bdi>, <bdi dir="ltr">3</bdi>u), dan <code dir="ltr">C2</code> (tingkat <bdi dir="ltr">2</bdi>, <bdi dir="ltr">1</bdi>u). Item mana yang dipertahankan pengemasan urutan tingkat?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-3" value="0" required>
+    <span class="option"><code dir="ltr">R0</code>, <code dir="ltr">T1</code>, dan <code dir="ltr">C2</code> (total <bdi dir="ltr">5</bdi>u, melewati <code dir="ltr">T2</code> karena <bdi dir="ltr">2</bdi> + <bdi dir="ltr">2</bdi> + <bdi dir="ltr">3</bdi> &gt; <bdi dir="ltr">5</bdi>).</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="1" required>
+    <span class="option"><code dir="ltr">R0</code> dan <code dir="ltr">T2</code> saja, membuang <code dir="ltr">T1</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="2" required>
+    <span class="option"><code dir="ltr">T2</code> dan <code dir="ltr">T1</code> saja, membuang <code dir="ltr">R0</code>.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-3">Periksa jawaban saya</button>
+  <p class="receipt" id="receipt-q-04-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Jika kamu punya proyek lengkap berbahasa Inggris, kamu juga bisa membaca <code dir="ltr">lessons/04.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Semua pelajaran</a>
+    <a href="#notes">Baca catatan latihan saya →</a>
+  </footer>
+</article>
+    <section id="notes" tabindex="-1">
+      <h2>Catatan latihan</h2>
+      <p id="course-progress" role="status">Kamu sudah berlatih di 0 dari 4 pelajaran.</p>
+      <p>Catatan ini merekam apa saja yang sudah kamu coba. Hasil ekspor memuat pilihan pertama, perubahan jawaban, bantuan yang kamu laporkan, dan riwayat menjalankan kode. Jika data peramban dihapus, salinan lokal ikut hilang. Riwayat yang sudah diekspor tidak bisa diimpor kembali.</p>
+      <ol class="notes"><li><a href="#lesson-01">01 · Slab Prefiks Tambah-di-Ujung &amp; Hit Cache KV</a>
+    <p id="runcard-01">Coba jawab semua soal dalam pelajaran ini agar aturannya tersimpan di sini.</p></li>
+<li><a href="#lesson-02">02 · Graf Klaim Kausal — Mengatasi Domino Blindness</a>
+    <p id="runcard-02">Coba jawab semua soal dalam pelajaran ini agar aturannya tersimpan di sini.</p></li>
+<li><a href="#lesson-03">03 · Sapuan Kerucut Bitset dalam 78 Nanodetik</a>
+    <p id="runcard-03">Coba jawab semua soal dalam pelajaran ini agar aturannya tersimpan di sini.</p></li>
+<li><a href="#lesson-04">04 · Kapsul Serah Terima Utamakan Catatan Gagal</a>
+    <p id="runcard-04">Coba jawab semua soal dalam pelajaran ini agar aturannya tersimpan di sini.</p></li></ol>
+      <a href="#contents">Kembali ke daftar isi</a>
+    </section>
+  </main>
+</body>
+</html>

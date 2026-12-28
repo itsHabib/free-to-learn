@@ -1,0 +1,904 @@
+<!doctype html>
+<html lang="pt-BR" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>Causal Slab Epistêmico: Memória de Agente Segura para Cache · Free to Learn</title>
+  <link rel="stylesheet" href="course.css">
+  <script src="course.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="#contents" class="brand" dir="ltr" lang="en">Free to Learn</a>
+    <details class="languages" id="languages">
+    <summary aria-label="Idioma · Português do Brasil">
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <bdi>Português do Brasil</bdi>
+    </summary>
+    <div class="language-list"><a lang="en" dir="ltr" hreflang="en" href="../en/index.html">English</a>
+<a lang="ar" dir="rtl" hreflang="ar" href="../ar/index.html">العربية</a>
+<a lang="es" dir="ltr" hreflang="es" href="../es/index.html">Español</a>
+<a lang="fr" dir="ltr" hreflang="fr" href="../fr/index.html">Français</a>
+<a lang="hi" dir="ltr" hreflang="hi" href="../hi/index.html">हिन्दी</a>
+<a lang="id" dir="ltr" hreflang="id" href="../id/index.html">Bahasa Indonesia</a>
+<a lang="ja" dir="ltr" hreflang="ja" href="../ja/index.html">日本語</a>
+<a lang="pt-BR" dir="ltr" hreflang="pt-BR" href="../pt-BR/index.html" aria-current="true">Português do Brasil</a>
+<a lang="zh-Hans" dir="ltr" hreflang="zh-Hans" href="../zh-Hans/index.html">简体中文</a></div>
+  </details>
+    <nav aria-label="Curso"><a id="project-link" hidden>Visão geral do curso</a><a href="#contents">Sumário</a><a href="#notes">Anotações de prática</a><button id="export" type="button">Exportar histórico</button></nav>
+  </header>
+  <main>
+    <noscript>Você pode ler os exemplos e as perguntas aqui. Ative o JavaScript para executar o código e salvar suas respostas.</noscript>
+    <p id="storage-status" role="alert"></p>
+    <section id="contents" tabindex="-1">
+      <div class="hero">
+        <div>
+          <p class="eyebrow"><bdi dir="ltr">4</bdi> atividades curtas · JavaScript · Tradução aguardando revisão</p>
+          <h1>Causal Slab Epistêmico: Memória de Agente Segura para Cache</h1>
+          <p class="ns-pitch">Pense no Causal Slab como <code dir="ltr">Makefile</code> mais <code dir="ltr">git blame</code> para decisões de agentes de código e caches de prompt em GPU. A cada turno, a GPU guarda o cálculo de atenção em blocos fixos de prefixo de <bdi dir="ltr">64</bdi> tokens com hash estrito a partir do byte zero. Editar um único carimbo de hora ou resumo no meio causa colapso do cache KV e obriga a GPU a recalcular cada bloco seguinte.</p>
+<p class="ns-pitch">Logs simples somente de acréscimo falham de mais duas maneiras. Primeiro, decisões obsoletas silenciosas (cegueira em dominó): quando a edição de um arquivo refuta um fato anterior, planos derivados dele continuam ativos sem aviso. Segundo, amnésia de repetição: cortar só os logs recentes do terminal apaga lápides <code dir="ltr">RuledOut</code> de uma linha, e o próximo agente repete exatamente a mesma correção falha.</p>
+<p class="ns-pitch">O Causal Slab resolve os três problemas em <bdi dir="ltr">78</bdi> ns (C<bdi dir="ltr">11</bdi>) ou <bdi dir="ltr">152</bdi> ns (Go) usando um bloco de prefixo somente de acréscimo, um grafo de dependências causais varrido por bitsets inteiros e um empacotador de repasse que prioriza lápides. Em quatro laboratórios cumulativos em JavaScript, você vai prever cada falha, corrigir a regra e inspecionar o estado real do hardware e do grafo.</p>
+          <a class="start" href="#lesson-01">Começar a lição 01 →</a>
+        </div>
+        <aside>
+          <h2>No projeto</h2>
+          <ul><li>Um contador de reuso de prefixo KV somente de acréscimo que mantém quentes os blocos congelados de <bdi dir="ltr">64</bdi> tokens desde o byte zero.</li>
+<li>Uma varredura de grafo de dependências causais que marca toda afirmação transitivamente obsoleta no instante em que um fato muda de revisão.</li>
+<li>Um núcleo de propagação por bitset em complemento de dois sem alocações, equivalente à varredura de <bdi dir="ltr">78</bdi> ns em C<bdi dir="ltr">11</bdi> e <bdi dir="ltr">152</bdi> ns em Go.</li>
+<li>Um empacotador de cápsula de repasse por níveis de prioridade que mantém regras rígidas e lápides <code dir="ltr">RuledOut</code> antes de logs brutos.</li></ul>
+          <p class="hint">Se você consegue ler funções e vetores em JavaScript, comece aqui. Dá para fazer estas atividades sem outros arquivos. O projeto completo em inglês traz textos mais detalhados na pasta <code dir="ltr">lessons</code>.</p>
+        </aside>
+      </div>
+      <h2>Sumário</h2>
+      <details class="map">
+        <summary>Como as lições se relacionam?</summary>
+        <p>Siga cada linha do número de lição menor para o maior. Essa ordem é uma sugestão. Você pode abrir qualquer lição.</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
+<title>Como as lições se relacionam?</title><desc>01 Bloco Prefixo KV Abre o curso. 02 Grafo Causal Tem como base 01. 03 Núcleo Bitset Tem como base 02. 04 Cápsula de Repasse Tem como base 01, 03.</desc>
+<rect width="440" height="152" fill="#FAF8F4"/>
+<path d="M55 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M165 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M55 121 c0 -63 330 -63 330 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M275 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="55" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="55" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="165" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="165" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="275" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="275" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="385" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="385" text-anchor="middle" fill="#ffffff">04</text>
+</svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 166" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
+<title>Como as lições se relacionam?</title><desc>01 Bloco Prefixo KV Abre o curso. 02 Grafo Causal Tem como base 01. 03 Núcleo Bitset Tem como base 02. 04 Cápsula de Repasse Tem como base 01, 03.</desc>
+<rect width="320" height="166" fill="#FAF8F4"/>
+<path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 63 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 23 c-63 0 -63 120 0 120" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="81" cy="23" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="28" x="112" fill="#173135" direction="ltr" text-anchor="start">Bloco Prefixo KV</text>
+<circle cx="81" cy="63" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="81" text-anchor="middle" fill="#ffffff">02</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="68" x="112" fill="#173135" direction="ltr" text-anchor="start">Grafo Causal</text>
+<circle cx="81" cy="103" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="81" text-anchor="middle" fill="#ffffff">03</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="108" x="112" fill="#173135" direction="ltr" text-anchor="start">Núcleo Bitset</text>
+<circle cx="81" cy="143" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="148" x="112" fill="#173135" direction="ltr" text-anchor="start">Cápsula de Repasse</text>
+</svg>
+      </details>
+      <ol class="ns-toc-list"><li><a href="#lesson-01">
+    <span class="number" dir="ltr">01</span>
+    <span><strong>Blocos de Prefixo Somente de Acréscimo e Acertos de Cache KV</strong><span class="summary">Contar acertos contínuos de prefixo de <bdi dir="ltr">64</bdi> tokens desde o byte zero anexando deltas ao final.</span></span>
+    <span class="badge" id="done-01"></span>
+  </a></li>
+<li><a href="#lesson-02">
+    <span class="number" dir="ltr">02</span>
+    <span><strong>Grafos de Afirmações Causais — Corrigindo a Cegueira em Dominó</strong><span class="summary">Seguir transitivamente arestas fato-para-afirmação para invalidar planos filhos refutados.</span></span>
+    <span class="badge" id="done-02"></span>
+  </a></li>
+<li><a href="#lesson-03">
+    <span class="number" dir="ltr">03</span>
+    <span><strong>Varreduras de Cone por Bitset em 78 Nanossegundos</strong><span class="summary">Trocar conjuntos no heap por máscaras inteiras e extração do bit baixo em nanossegundos.</span></span>
+    <span class="badge" id="done-03"></span>
+  </a></li>
+<li><a href="#lesson-04">
+    <span class="number" dir="ltr">04</span>
+    <span><strong>Cápsulas de Repasse com Lápides Primeiro</strong><span class="summary">Empacotar regras rígidas e lápides <code dir="ltr">RuledOut</code> antes de logs brutos sob orçamento apertado.</span></span>
+    <span class="badge" id="done-04"></span>
+  </a></li></ol>
+    </section>
+    <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lição <bdi dir="ltr">01</bdi> de <bdi dir="ltr">4</bdi></p>
+    <h2 id="h-01">Blocos de Prefixo Somente de Acréscimo e Acertos de Cache KV</h2>
+    <p class="lead">Um agente adiciona quarenta tokens no turno vinte e oito, mas a leitura do prompt na GPU continua tão lenta quanto no turno um. A GPU armazena atenção Chave-Valor em blocos de <bdi dir="ltr">64</bdi> tokens com hash estrito desde o byte zero, então reescrever um bloco no meio invalida todos os seguintes. Congelar regras estáticas e arquivos no início permite anexar novidades no fim sem derrubar o cache.</p>
+    <p>Medir o reuso real de prefixo na GPU desde o byte zero para que edições no meio parem de destruir blocos de <bdi dir="ltr">64</bdi> tokens em cache.</p>
+    <details class="questions"><summary>Perguntas para ter em mente</summary>
+      <ol><li>Por que editar o bloco <bdi dir="ltr">2</bdi> invalida a atenção em cache da GPU para o bloco <bdi dir="ltr">3</bdi> inalterado?</li><li>Como varrer a partir do deslocamento <bdi dir="ltr">0</bdi> difere de verificar se um bloco aparece em qualquer posição?</li><li>Onde devem ficar horários vivos e novas lápides <code dir="ltr">RuledOut</code> para manter o reuso de cache perto de <bdi dir="ltr">90</bdi>%?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="01" aria-labelledby="predict-01">
+    <div>
+      <h3 id="predict-01">Preveja o resultado</h3>
+      <p class="ns-worked-walkthrough">O turno <bdi dir="ltr">1</bdi> envia quatro blocos congelados de <bdi dir="ltr">64</bdi> tokens <code dir="ltr">[0xA0, 0xB1, 0xC2, 0xD3]</code>. O turno <bdi dir="ltr">2</bdi> reescreve o bloco <bdi dir="ltr">2</bdi> (<code dir="ltr">editAt = 2</code>) para <code dir="ltr">0xFF</code>, mantém o bloco <bdi dir="ltr">3</bdi> (<code dir="ltr">0xD3</code>) intacto e anexa o novo bloco final <code dir="ltr">0xE4</code>. O hardware da GPU para de coincidir no índice <bdi dir="ltr">2</bdi> (apenas <bdi dir="ltr">2</bdi> acertos), enquanto o código inicial testa cada item com <code dir="ltr">prev.includes(tag)</code>.</p>
+      <div class="listing">
+  <p class="eyebrow">Código inicial · Corpo da função em JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código inicial · Corpo da função em JavaScript"><code id="starter-01">const editAt = 2;
+const prev = [160, 177, 194, 211], curr = [...prev, 228];
+if (editAt &lt; 4) curr[editAt] = 255;
+let hits = 0;
+for (const tag of curr) if (prev.includes(tag)) hits++;
+return hits;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Ajuda que você usou nesta lição
+        <select id="help-01"><option>Nenhuma</option><option>Anotações ou um exemplo resolvido</option><option>Outra pessoa ou uma IA</option></select>
+      </label>
+      <form id="form-pred-01" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-01">Com <code dir="ltr">editAt = 2</code>, quantos acertos de cache a função inicial <code dir="ltr">prefixReuse</code> vai retornar?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-01" value="0" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="1" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="2" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-01">Salvar previsão e executar</button>
+  <p class="receipt" id="receipt-pred-01"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-01" hidden></p></div>
+</form>
+      <p class="hint">Sua primeira resposta fica salva neste navegador. Você pode mudar de resposta depois de executar o código.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-01" data-beat="2" data-live-flip="01" hidden>
+    <h3>Mude um dado de entrada</h3>
+    <p id="explanation-01"></p>
+    <div class="flip-controls" role="group" aria-label="Índice do bloco editado (editAt, 4 = apenas acréscimo no fim)">
+      <strong>Índice do bloco editado (editAt, <bdi dir="ltr">4</bdi> = apenas acréscimo no fim)</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="3" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="4" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Inicial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Inicial"><code id="before-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Código corrigido</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código corrigido"><code id="after-01"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Blocos de prefixo KV de <bdi dir="ltr">64</bdi> tokens na GPU</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-01" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>Blocos de prefixo KV de 64 tokens na GPU</title>
+          <desc>Execute as duas versões e compare os resultados para o mesmo dado de entrada.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-01" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Teste sua própria correção</summary>
+      <label for="editor-01">Edite o corpo da função original. Retorne um texto curto, um número inteiro ou um valor booleano. Use no máximo seis linhas de até <bdi dir="ltr">72</bdi> caracteres cada.</label>
+      <p class="hint">Execute apenas código em que você confia. Suas alterações ficam neste navegador e fazem parte do histórico exportado.</p>
+      <textarea id="editor-01" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-01" type="button">Salvar e executar minhas alterações</button>
+      <div role="status"><p class="worker-output" id="worker-out-01" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-01" data-beat="3" hidden>
+    <h3>Aplique a regra</h3>
+    <p>Confira cada resposta para ver a explicação. Depois da última, a regra aparecerá nas suas anotações de prática.</p>
+    <div class="check">
+  <p class="eyebrow">Exercício 1</p>
+  <form id="form-q-01-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-0">Por que mudar um único byte no bloco <bdi dir="ltr">2</bdi> força a GPU a recalcular o bloco <bdi dir="ltr">3</bdi> inalterado?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-0" value="0" required>
+    <span class="option">A atenção causal faz o bloco <bdi dir="ltr">3</bdi> depender de todos os tokens desde o byte <bdi dir="ltr">0</bdi> até o bloco <bdi dir="ltr">2</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="1" required>
+    <span class="option">A memória da GPU sempre remove blocos ímpares quando o prompt cresce.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="2" required>
+    <span class="option">O bloco <bdi dir="ltr">3</bdi> é apagado do texto do prompt sempre que o bloco <bdi dir="ltr">2</bdi> muda de tamanho.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-0">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-01-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 2</p>
+  <form id="form-q-01-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-1">Por que o código inicial <code dir="ltr">prev.includes(tag)</code> devolveu a contagem errada de cache em <code dir="ltr">editAt = 0</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-1" value="0" required>
+    <span class="option">Ele inspecionou apenas o primeiro bloco e pulou o restante do vetor.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="1" required>
+    <span class="option">Ele contou blocos iguais em qualquer parte do prompt em vez de parar na primeira divergência.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="2" required>
+    <span class="option">Ele rejeitou valores de byte hexadecimais acima de <bdi dir="ltr">128</bdi>.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-1">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-01-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 3</p>
+  <form id="form-q-01-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-2">Como o Causal Slab alcança ~<bdi dir="ltr">90</bdi>% de acertos de cache de prefixo em sessões de vários turnos?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-2" value="0" required>
+    <span class="option">Reescrevendo o prompt do sistema no byte <bdi dir="ltr">0</bdi> em cada turno com um relógio atualizado.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="1" required>
+    <span class="option">Apagando saídas antigas de ferramentas no meio do prompt após cada passo.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="2" required>
+    <span class="option">Congelando regras estáticas e cópias de arquivos no início e anexando deltas apenas no final.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-2">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-01-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Teste um caso novo</p>
+  <form id="form-q-01-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-3">Um prompt de <bdi dir="ltr">10</bdi> blocos altera apenas o bloco <bdi dir="ltr">7</bdi> e mantém idênticos os blocos <bdi dir="ltr">0–6</bdi> e <bdi dir="ltr">8–9</bdi>. Quantos blocos reutilizam tensores KV em cache?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-3" value="0" required>
+    <span class="option"><bdi dir="ltr">9</bdi> blocos, porque apenas o bloco <bdi dir="ltr">7</bdi> mudou.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="1" required>
+    <span class="option"><bdi dir="ltr">7</bdi> blocos (blocos <bdi dir="ltr">0</bdi> a <bdi dir="ltr">6</bdi>), porque o reuso para na primeira divergência.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="2" required>
+    <span class="option"><bdi dir="ltr">0</bdi> blocos, porque qualquer edição em qualquer lugar anula o prompt inteiro.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-3">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-01-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Se tiver o projeto completo em inglês, você também pode ler <code dir="ltr">lessons/01.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Todas as lições</a>
+    <a href="#lesson-02">Próxima · Grafos de Afirmações Causais — Corrigindo a Cegueira em Dominó →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lição <bdi dir="ltr">02</bdi> de <bdi dir="ltr">4</bdi> · Tem como base <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-02">Grafos de Afirmações Causais — Corrigindo a Cegueira em Dominó</h2>
+    <p class="lead">Congelar blocos iniciais do prompt mantém o cache da GPU aquecido, mas conclusões antigas já refutadas seguem lá dentro. Como alvos do <code dir="ltr">Makefile</code>, afirmações dependem de fatos e de afirmações anteriores: <code dir="ltr">rule</code> alimenta <code dir="ltr">detect</code>, que alimenta <code dir="ltr">safe</code>, que autoriza <code dir="ltr">ship</code>. Quando <code dir="ltr">rule</code> muda, marcar só vizinhos diretos deixa planos profundos ativos em silêncio: cegueira em dominó.</p>
+    <p>Propagar revisões de fatos por todo o grafo de dependências para que planos filhos refutados nunca executem em silêncio.</p>
+    <details class="questions"><summary>Perguntas para ter em mente</summary>
+      <ol><li>Por que uma varredura de um salto perde <code dir="ltr">safe</code> e <code dir="ltr">ship</code> quando <code dir="ltr">rule</code> muda de revisão?</li><li>Como uma fila em largura garante que todo descendente transitivo entre no cone obsoleto?</li><li>Como o Causal Slab coloca planos refutados em quarentena sem editar blocos de prefixo congelados?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="02" aria-labelledby="predict-02">
+    <div>
+      <h3 id="predict-02">Preveja o resultado</h3>
+      <p class="ns-worked-walkthrough">Um grafo causal de seis nós tem arestas <code dir="ltr">0→1</code> (<code dir="ltr">rule→detect</code>), <code dir="ltr">0→2</code> (<code dir="ltr">rule→cache</code>), <code dir="ltr">1→3</code> (<code dir="ltr">detect→safe</code>), <code dir="ltr">1→4</code> (<code dir="ltr">detect→retry</code>) e <code dir="ltr">3→5</code> (<code dir="ltr">safe→ship</code>). Quando <code dir="ltr">changed = 0</code> (<code dir="ltr">rule</code>), todos os <bdi dir="ltr">6</bdi> nós pertencem ao cone obsoleto, mas o laço inicial testa <code dir="ltr">p === changed</code> só uma vez.</p>
+      <div class="listing">
+  <p class="eyebrow">Código inicial · Corpo da função em JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código inicial · Corpo da função em JavaScript"><code id="starter-02">const changed = 0;
+const edges = [[0, 1], [0, 2], [1, 3], [1, 4], [3, 5]];
+const stale = new Set([changed]);
+for (const [p, c] of edges) if (p === changed) stale.add(c);
+return stale.size;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Ajuda que você usou nesta lição
+        <select id="help-02"><option>Nenhuma</option><option>Anotações ou um exemplo resolvido</option><option>Outra pessoa ou uma IA</option></select>
+      </label>
+      <form id="form-pred-02" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-02">Quando <code dir="ltr">changed = 0</code> (<code dir="ltr">rule</code>), quantos nós obsoletos a função inicial <code dir="ltr">staleCone</code> vai retornar?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-02" value="0" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="1" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="2" required>
+    <span class="option"><bdi dir="ltr">6</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-02">Salvar previsão e executar</button>
+  <p class="receipt" id="receipt-pred-02"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-02" hidden></p></div>
+</form>
+      <p class="hint">Sua primeira resposta fica salva neste navegador. Você pode mudar de resposta depois de executar o código.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-02" data-beat="2" data-live-flip="02" hidden>
+    <h3>Mude um dado de entrada</h3>
+    <p id="explanation-02"></p>
+    <div class="flip-controls" role="group" aria-label="ID do nó alterado (changed: 0=regra, 1=detecção, 2=cache, 3=seguro)">
+      <strong>ID do nó alterado (changed: <bdi dir="ltr">0</bdi>=regra, <bdi dir="ltr">1</bdi>=detecção, <bdi dir="ltr">2</bdi>=cache, <bdi dir="ltr">3</bdi>=seguro)</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="3" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Inicial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Inicial"><code id="before-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Código corrigido</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código corrigido"><code id="after-02"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Grafo de dependências causais (cone obsoleto podado)</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-02" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>Grafo de dependências causais (cone obsoleto podado)</title>
+          <desc>Execute as duas versões e compare os resultados para o mesmo dado de entrada.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-02" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Teste sua própria correção</summary>
+      <label for="editor-02">Edite o corpo da função original. Retorne um texto curto, um número inteiro ou um valor booleano. Use no máximo seis linhas de até <bdi dir="ltr">72</bdi> caracteres cada.</label>
+      <p class="hint">Execute apenas código em que você confia. Suas alterações ficam neste navegador e fazem parte do histórico exportado.</p>
+      <textarea id="editor-02" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-02" type="button">Salvar e executar minhas alterações</button>
+      <div role="status"><p class="worker-output" id="worker-out-02" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-02" data-beat="3" hidden>
+    <h3>Aplique a regra</h3>
+    <p>Confira cada resposta para ver a explicação. Depois da última, a regra aparecerá nas suas anotações de prática.</p>
+    <div class="check">
+  <p class="eyebrow">Exercício 1</p>
+  <form id="form-q-02-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-0">Por que a função inicial deixou <code dir="ltr">ship</code> ativo quando <code dir="ltr">rule</code> mudou?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-0" value="0" required>
+    <span class="option">Porque <code dir="ltr">ship</code> está a três saltos (<code dir="ltr">rule→detect→safe→ship</code>) e o código inicial percorreu apenas um salto.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="1" required>
+    <span class="option">Porque nós folha em um grafo de dependências nunca dependem de fatos anteriores.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="2" required>
+    <span class="option">Porque <code dir="ltr">Set</code> em JavaScript descarta elementos ao passar do tamanho três.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-0">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-02-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 2</p>
+  <form id="form-q-02-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-1">O que impede o laço corrigido <code dir="ltr">for (const n of q)</code> de revisitar duas vezes um nó compartilhado?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-1" value="0" required>
+    <span class="option">Apagar arestas do vetor <code dir="ltr">edges</code> depois de inspecioná-las.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="1" required>
+    <span class="option">Checar <code dir="ltr">!stale.has(c)</code> antes de adicionar <code dir="ltr">c</code> em <code dir="ltr">stale</code> e colocá-lo em <code dir="ltr">q</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="2" required>
+    <span class="option">Limitar a fila para parar após dois saltos.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-1">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-02-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 3</p>
+  <form id="form-q-02-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-2">Depois de calcular o cone obsoleto, como o Causal Slab aplica o resultado sem quebrar o cache de prefixo da GPU?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-2" value="0" required>
+    <span class="option">Apagando no lugar as afirmações refutadas dentro do bloco <bdi dir="ltr">1</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="1" required>
+    <span class="option">Limpando todo o histórico do prompt e reiniciando em um turno vazio.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="2" required>
+    <span class="option">Mantendo os blocos de prefixo anteriores intocados e anexando os IDs isolados no final.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-2">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-02-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Teste um caso novo</p>
+  <form id="form-q-02-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-3">Num grafo em diamante <code dir="ltr">A→B</code>, <code dir="ltr">A→C</code>, <code dir="ltr">B→D</code>, <code dir="ltr">C→D</code>, <code dir="ltr">D→E</code>, o fato <code dir="ltr">B</code> muda enquanto <code dir="ltr">C</code> segue válido. Quais nós precisam ser reavaliados?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-3" value="0" required>
+    <span class="option">Apenas <code dir="ltr">B</code>, porque <code dir="ltr">C</code> ainda sustenta <code dir="ltr">D</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="1" required>
+    <span class="option"><code dir="ltr">B</code>, <code dir="ltr">D</code> e <code dir="ltr">E</code> — todo nó alcançável a partir de <code dir="ltr">B</code>, enquanto <code dir="ltr">A</code> e <code dir="ltr">C</code> seguem válidos.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="2" required>
+    <span class="option">Todos os cinco nós de <code dir="ltr">A</code> até <code dir="ltr">E</code>.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-3">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-02-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Se tiver o projeto completo em inglês, você também pode ler <code dir="ltr">lessons/02.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Todas as lições</a>
+    <a href="#lesson-03">Próxima · Varreduras de Cone por Bitset em 78 Nanossegundos →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lição <bdi dir="ltr">03</bdi> de <bdi dir="ltr">4</bdi> · Tem como base <a href="#lesson-02" dir="ltr">02</a></p>
+    <h2 id="h-03">Varreduras de Cone por Bitset em 78 Nanossegundos</h2>
+    <p class="lead">Percorrer objetos <code dir="ltr">Set</code> e vetores de texto em JavaScript aloca memória no heap a cada sincronização, levando mais de <bdi dir="ltr">100</bdi> microssegundos. Numerar afirmações de <bdi dir="ltr">0</bdi> a <bdi dir="ltr">63</bdi> permite ao Causal Slab compactar as arestas de saída de cada nó numa máscara inteira, reduzindo a mesma varredura a <bdi dir="ltr">78</bdi> ns em C<bdi dir="ltr">11</bdi> e <bdi dir="ltr">152</bdi> ns em Go nos registradores da CPU.</p>
+    <p>Compactar ligações de filhos causais em máscaras inteiras para que varreduras de cone obsoleto rodem em registradores sem alocações.</p>
+    <details class="questions"><summary>Perguntas para ter em mente</summary>
+      <ol><li>Como <code dir="ltr">front &amp; -front</code> isola o bit ativo mais baixo na aritmética em complemento de dois?</li><li>Por que mascarar novos filhos com <code dir="ltr">&amp; ~stale</code> garante o término mesmo em um ciclo?</li><li>Qual valor inteiro de máscara representa todos os seis nós <code dir="ltr">0..5</code> marcados como obsoletos?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="03" aria-labelledby="predict-03">
+    <div>
+      <h3 id="predict-03">Preveja o resultado</h3>
+      <p class="ns-worked-walkthrough">Nosso grafo de <bdi dir="ltr">6</bdi> nós vira <code dir="ltr">masks = [6, 24, 0, 32, 0, 0]</code>: o nó <bdi dir="ltr">0</bdi> aponta para os bits <bdi dir="ltr">1</bdi> e <bdi dir="ltr">2</bdi> (<code dir="ltr">2 + 4 = 6</code>), o nó <bdi dir="ltr">1</bdi> para os bits <bdi dir="ltr">3</bdi> e <bdi dir="ltr">4</bdi> (<code dir="ltr">8 + 16 = 24</code>) e o nó <bdi dir="ltr">3</bdi> para o bit <bdi dir="ltr">5</bdi> (<code dir="ltr">32</code>). Começando em <code dir="ltr">rootId = 0</code> (<code dir="ltr">seed = 1</code>), o código inicial calcula <code dir="ltr">seed | masks[0]</code> só uma vez sem iterar sobre novos bits.</p>
+      <div class="listing">
+  <p class="eyebrow">Código inicial · Corpo da função em JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código inicial · Corpo da função em JavaScript"><code id="starter-03">const rootId = 0;
+const masks = [6, 24, 0, 32, 0, 0], seed = 1 &lt;&lt; rootId;
+const b = seed &amp; -seed, i = 31 - Math.clz32(b);
+return seed | masks[i];</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Ajuda que você usou nesta lição
+        <select id="help-03"><option>Nenhuma</option><option>Anotações ou um exemplo resolvido</option><option>Outra pessoa ou uma IA</option></select>
+      </label>
+      <form id="form-pred-03" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-03">Com <code dir="ltr">rootId = 0</code> (<code dir="ltr">seed = 1</code>) e <code dir="ltr">masks = [6, 24, 0, 32, 0, 0]</code>, qual máscara inteira a função inicial <code dir="ltr">sweepBitset</code> vai retornar?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-03" value="0" required>
+    <span class="option"><bdi dir="ltr">63</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="1" required>
+    <span class="option"><bdi dir="ltr">6</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="2" required>
+    <span class="option"><bdi dir="ltr">7</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-03">Salvar previsão e executar</button>
+  <p class="receipt" id="receipt-pred-03"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-03" hidden></p></div>
+</form>
+      <p class="hint">Sua primeira resposta fica salva neste navegador. Você pode mudar de resposta depois de executar o código.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-03" data-beat="2" data-live-flip="03" hidden>
+    <h3>Mude um dado de entrada</h3>
+    <p id="explanation-03"></p>
+    <div class="flip-controls" role="group" aria-label="Bit inicial da afirmação (rootId: 0..3)">
+      <strong>Bit inicial da afirmação (rootId: <bdi dir="ltr">0</bdi>..<bdi dir="ltr">3</bdi>)</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="3" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Inicial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Inicial"><code id="before-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Código corrigido</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código corrigido"><code id="after-03"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Cone obsoleto em bitset (<bdi dir="ltr">1</bdi> &lt;&lt; i por nó)</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-03" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>Cone obsoleto em bitset (1 &lt;&lt; i por nó)</title>
+          <desc>Execute as duas versões e compare os resultados para o mesmo dado de entrada.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-03" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Teste sua própria correção</summary>
+      <label for="editor-03">Edite o corpo da função original. Retorne um texto curto, um número inteiro ou um valor booleano. Use no máximo seis linhas de até <bdi dir="ltr">72</bdi> caracteres cada.</label>
+      <p class="hint">Execute apenas código em que você confia. Suas alterações ficam neste navegador e fazem parte do histórico exportado.</p>
+      <textarea id="editor-03" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-03" type="button">Salvar e executar minhas alterações</button>
+      <div role="status"><p class="worker-output" id="worker-out-03" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-03" data-beat="3" hidden>
+    <h3>Aplique a regra</h3>
+    <p>Confira cada resposta para ver a explicação. Depois da última, a regra aparecerá nas suas anotações de prática.</p>
+    <div class="check">
+  <p class="eyebrow">Exercício 1</p>
+  <form id="form-q-03-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-0">O que <code dir="ltr">b = front &amp; -front</code> calcula quando <code dir="ltr">front</code> vale <code dir="ltr">24</code> (<code dir="ltr">0b11000</code>, bits <bdi dir="ltr">3</bdi> e <bdi dir="ltr">4</bdi>)?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-0" value="0" required>
+    <span class="option">Retorna <code dir="ltr">8</code> (<code dir="ltr">0b01000</code>), isolando somente o bit ativo mais baixo (bit <bdi dir="ltr">3</bdi>).</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="1" required>
+    <span class="option">Retorna <code dir="ltr">0</code> sempre que mais de um bit estiver ativo em <code dir="ltr">front</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="2" required>
+    <span class="option">Retorna <code dir="ltr">16</code> (<code dir="ltr">0b10000</code>), isolando o bit ativo mais alto.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-0">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-03-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 2</p>
+  <form id="form-q-03-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-1">Por que <code dir="ltr">while (front)</code> NUNCA pode travar mesmo se um chamador com erro passar uma máscara cíclica (<code dir="ltr">0 → 1</code> e <code dir="ltr">1 → 0</code>)?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-1" value="0" required>
+    <span class="option">O JavaScript interrompe automaticamente laços bit a bit após <bdi dir="ltr">64</bdi> passos.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="1" required>
+    <span class="option">Porque <code dir="ltr">f = masks[i] &amp; ~stale</code> aceita cada bit no máximo uma vez, limitando as extrações à largura da palavra.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="2" required>
+    <span class="option">Porque <code dir="ltr">front ^ b</code> limpa todos os bits de <code dir="ltr">front</code> já na primeira iteração.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-1">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-03-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 3</p>
+  <form id="form-q-03-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-2">Por que a varredura por bitset é cerca de <bdi dir="ltr">2</bdi>.<bdi dir="ltr">000</bdi>x mais rápida do que percorrer objetos <code dir="ltr">Set</code> de texto?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-2" value="0" required>
+    <span class="option">Porque bitsets pulam filhos transitivos e checam apenas vizinhos diretos.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="1" required>
+    <span class="option">Porque armazena respostas em cache no disco entre chamadas.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="2" required>
+    <span class="option">Porque <bdi dir="ltr">64</bdi> arestas cabem numa única palavra de máquina sem alocações no heap nem hash de texto.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-2">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-03-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Teste um caso novo</p>
+  <form id="form-q-03-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-3">Suponha <code dir="ltr">masks = [2, 4, 8, 1]</code> (um ciclo de <bdi dir="ltr">4</bdi> nós <code dir="ltr">0→1→2→3→0</code>) e <code dir="ltr">seed = 1</code>. O que a função <code dir="ltr">sweepBitset</code> corrigida retorna?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-3" value="0" required>
+    <span class="option">Fica em laço infinito porque o bit <bdi dir="ltr">3</bdi> aponta de volta para o bit <bdi dir="ltr">0</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="1" required>
+    <span class="option"><code dir="ltr">15</code> (<code dir="ltr">0b1111</code>), terminando com segurança após extrair cada um dos <bdi dir="ltr">4</bdi> bits uma vez.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="2" required>
+    <span class="option"><code dir="ltr">3</code> (<code dir="ltr">0b0011</code>), parando antes do bit <bdi dir="ltr">2</bdi> para evitar o ciclo.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-3">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-03-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Se tiver o projeto completo em inglês, você também pode ler <code dir="ltr">lessons/03.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Todas as lições</a>
+    <a href="#lesson-04">Próxima · Cápsulas de Repasse com Lápides Primeiro →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lição <bdi dir="ltr">04</bdi> de <bdi dir="ltr">4</bdi> · Tem como base <a href="#lesson-01" dir="ltr">01</a>, <a href="#lesson-03" dir="ltr">03</a></p>
+    <h2 id="h-04">Cápsulas de Repasse com Lápides Primeiro</h2>
+    <p class="lead">Quando um agente repassa uma depuração para um novo agente sob um orçamento rígido de <bdi dir="ltr">3</bdi>,<bdi dir="ltr">6</bdi> KB, pegar só as mensagens recentes enche a cápsula de saída bruta do terminal. Isso derruba regras iniciais de segurança e lápides <code dir="ltr">RuledOut</code> de uma linha que listam correções já descartadas, gerando amnésia de repetição no mesmo beco sem saída.</p>
+    <p>Empacotar regras rígidas e lápides <code dir="ltr">RuledOut</code> antes de logs brutos do terminal para que novos subagentes nunca sofram amnésia de repetição.</p>
+    <details class="questions"><summary>Perguntas para ter em mente</summary>
+      <ol><li>Por que empacotar por ordem recente descarta regras <code dir="ltr">R0</code> e lápides <code dir="ltr">T1</code> quando chega um log extenso?</li><li>Como ordenar por nível de prioridade (<code dir="ltr">0</code> regras, <code dir="ltr">1</code> lápides, <code dir="ltr">2</code> afirmações vivas, <code dir="ltr">3</code> logs) resolve a amnésia de repetição?</li><li>Por que filtramos com <code dir="ltr">sweepBitset</code> antes de empacotar a cápsula de repasse?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="04" aria-labelledby="predict-04">
+    <div>
+      <h3 id="predict-04">Preveja o resultado</h3>
+      <p class="ns-worked-walkthrough">Primeiro nosso motor montado checa <code dir="ltr">prefixReuse</code> (<bdi dir="ltr">2</bdi> blocos congelados) e limpa a afirmação obsoleta <code dir="ltr">S3</code> com <code dir="ltr">sweepBitset</code>. Restam quatro itens vivos para <code dir="ltr">budget = 6</code> unidades: <code dir="ltr">R0</code> (nível <bdi dir="ltr">0</bdi>, <bdi dir="ltr">2</bdi>u), lápide <code dir="ltr">T1</code> (nível <bdi dir="ltr">1</bdi>, <bdi dir="ltr">2</bdi>u), afirmação viva <code dir="ltr">C2</code> (nível <bdi dir="ltr">2</bdi>, <bdi dir="ltr">2</bdi>u) e log bruto <code dir="ltr">LG</code> (nível <bdi dir="ltr">3</bdi>, <bdi dir="ltr">6</bdi>u). O código inicial inverte a lista e empacota o mais recente primeiro.</p>
+      <div class="listing">
+  <p class="eyebrow">Código inicial · Corpo da função em JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código inicial · Corpo da função em JavaScript"><code id="starter-04">const budget = 6;
+const items = [[&#39;R0&#39;,0,2],[&#39;T1&#39;,1,2],[&#39;C2&#39;,2,2],[&#39;LG&#39;,3,6]];
+const kept = []; let used = 0;
+for (const [tag, , b] of [...items].reverse())
+  if (used + b &lt;= budget) { kept.push(tag); used += b; }
+return kept.join(&#39;,&#39;);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Ajuda que você usou nesta lição
+        <select id="help-04"><option>Nenhuma</option><option>Anotações ou um exemplo resolvido</option><option>Outra pessoa ou uma IA</option></select>
+      </label>
+      <form id="form-pred-04" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-04">Com <code dir="ltr">budget = 6</code>, quais rótulos a função inicial <code dir="ltr">packHandover</code> vai empacotar ao percorrer <code dir="ltr">[...items].reverse()</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-04" value="0" required>
+    <span class="option">R<bdi dir="ltr">0</bdi>,T<bdi dir="ltr">1</bdi>,C<bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="1" required>
+    <span class="option">LG</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="2" required>
+    <span class="option">T<bdi dir="ltr">1</bdi>,C<bdi dir="ltr">2</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-04">Salvar previsão e executar</button>
+  <p class="receipt" id="receipt-pred-04"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-04" hidden></p></div>
+</form>
+      <p class="hint">Sua primeira resposta fica salva neste navegador. Você pode mudar de resposta depois de executar o código.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-04" data-beat="2" data-live-flip="04" hidden>
+    <h3>Mude um dado de entrada</h3>
+    <p id="explanation-04"></p>
+    <div class="flip-controls" role="group" aria-label="Orçamento da cápsula em unidades de bytes (budget)">
+      <strong>Orçamento da cápsula em unidades de bytes (budget)</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="0" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="1" aria-pressed="false">4</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="2" aria-pressed="false">6</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="3" aria-pressed="false">12</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Inicial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Inicial"><code id="before-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Código corrigido</p>
+  <pre dir="ltr" tabindex="0" aria-label="Código corrigido"><code id="after-04"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Disposição em bytes da cápsula de repasse</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-04" data-kind="stack" viewBox="0 0 320 260" hidden>
+          <title>Disposição em bytes da cápsula de repasse</title>
+          <desc>Execute as duas versões e compare os resultados para o mesmo dado de entrada.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-04" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Teste sua própria correção</summary>
+      <label for="editor-04">Edite o corpo da função original. Retorne um texto curto, um número inteiro ou um valor booleano. Use no máximo seis linhas de até <bdi dir="ltr">72</bdi> caracteres cada.</label>
+      <p class="hint">Execute apenas código em que você confia. Suas alterações ficam neste navegador e fazem parte do histórico exportado.</p>
+      <textarea id="editor-04" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-04" type="button">Salvar e executar minhas alterações</button>
+      <div role="status"><p class="worker-output" id="worker-out-04" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-04" data-beat="3" hidden>
+    <h3>Aplique a regra</h3>
+    <p>Confira cada resposta para ver a explicação. Depois da última, a regra aparecerá nas suas anotações de prática.</p>
+    <div class="check">
+  <p class="eyebrow">Exercício 1</p>
+  <form id="form-q-04-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-0">Por que o código inicial empacotou apenas <code dir="ltr">LG</code> com <code dir="ltr">budget = 6</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-0" value="0" required>
+    <span class="option">Porque <code dir="ltr">LG</code> era o item mais recente e consumiu todas as <bdi dir="ltr">6</bdi> unidades antes que níveis anteriores fossem avaliados.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="1" required>
+    <span class="option">Porque <code dir="ltr">packHandover</code> ignora itens cujo <code dir="ltr">tier</code> seja menor que <bdi dir="ltr">3</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="2" required>
+    <span class="option">Porque <code dir="ltr">R0</code>, <code dir="ltr">T1</code> e <code dir="ltr">C2</code> juntos passam de <bdi dir="ltr">6</bdi> unidades.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-0">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-04-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 2</p>
+  <form id="form-q-04-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-1">Por que uma lápide <code dir="ltr">RuledOut</code> de <bdi dir="ltr">40</bdi> bytes vence <bdi dir="ltr">2</bdi>.<bdi dir="ltr">000</bdi> bytes de stdout bruto num repasse entre subagentes?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-1" value="0" required>
+    <span class="option">Porque stdout bruto não pode ser processado por serializadores JSON.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="1" required>
+    <span class="option">Porque um novo agente tem os mesmos instintos e vai repetir a correção falha se não for avisado explicitamente de que falhou.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="2" required>
+    <span class="option">Porque lápides aceleram multiplicações de matriz na GPU em <bdi dir="ltr">10</bdi>x.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-1">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-04-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercício 3</p>
+  <form id="form-q-04-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-2">Por que o exemplo montado chamou <code dir="ltr">sweepBitset</code> antes de passar os itens para <code dir="ltr">packHandover</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-2" value="0" required>
+    <span class="option">Para comprimir logs brutos de terminal até <bdi dir="ltr">2</bdi> bytes.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="1" required>
+    <span class="option">Para contar quantos blocos de prefixo da GPU acertam o cache.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="2" required>
+    <span class="option">Para remover a afirmação obsoleta <code dir="ltr">S3</code> e impedir que conclusões refutadas entrem no repasse do novo agente.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-2">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-04-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Teste um caso novo</p>
+  <form id="form-q-04-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-3">Sob um orçamento de <bdi dir="ltr">5</bdi> unidades você tem <code dir="ltr">R0</code> (nível <bdi dir="ltr">0</bdi>, <bdi dir="ltr">2</bdi>u), <code dir="ltr">T1</code> (nível <bdi dir="ltr">1</bdi>, <bdi dir="ltr">2</bdi>u), <code dir="ltr">T2</code> (nível <bdi dir="ltr">1</bdi>, <bdi dir="ltr">3</bdi>u) e <code dir="ltr">C2</code> (nível <bdi dir="ltr">2</bdi>, <bdi dir="ltr">1</bdi>u). Quais itens o empacotamento por nível mantém?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-3" value="0" required>
+    <span class="option"><code dir="ltr">R0</code>, <code dir="ltr">T1</code> e <code dir="ltr">C2</code> (total <bdi dir="ltr">5</bdi>u, pulando <code dir="ltr">T2</code> porque <bdi dir="ltr">2</bdi> + <bdi dir="ltr">2</bdi> + <bdi dir="ltr">3</bdi> &gt; <bdi dir="ltr">5</bdi>).</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="1" required>
+    <span class="option">Apenas <code dir="ltr">R0</code> e <code dir="ltr">T2</code>, descartando <code dir="ltr">T1</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="2" required>
+    <span class="option">Apenas <code dir="ltr">T2</code> e <code dir="ltr">T1</code>, descartando <code dir="ltr">R0</code>.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-3">Conferir minha resposta</button>
+  <p class="receipt" id="receipt-q-04-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Se tiver o projeto completo em inglês, você também pode ler <code dir="ltr">lessons/04.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Todas as lições</a>
+    <a href="#notes">Ler minhas anotações de prática →</a>
+  </footer>
+</article>
+    <section id="notes" tabindex="-1">
+      <h2>Anotações de prática</h2>
+      <p id="course-progress" role="status">Lições praticadas · 0 de 4</p>
+      <p>Estas anotações registram o que você tentou fazer. Ao exportar o histórico, você preserva as primeiras respostas, as revisões, a ajuda que informou e as execuções. Limpar os dados do navegador apaga a cópia local. Não é possível importar o histórico de volta.</p>
+      <ol class="notes"><li><a href="#lesson-01">01 · Blocos de Prefixo Somente de Acréscimo e Acertos de Cache KV</a>
+    <p id="runcard-01">Tente resolver todos os exercícios desta lição para guardar a regra aqui.</p></li>
+<li><a href="#lesson-02">02 · Grafos de Afirmações Causais — Corrigindo a Cegueira em Dominó</a>
+    <p id="runcard-02">Tente resolver todos os exercícios desta lição para guardar a regra aqui.</p></li>
+<li><a href="#lesson-03">03 · Varreduras de Cone por Bitset em 78 Nanossegundos</a>
+    <p id="runcard-03">Tente resolver todos os exercícios desta lição para guardar a regra aqui.</p></li>
+<li><a href="#lesson-04">04 · Cápsulas de Repasse com Lápides Primeiro</a>
+    <p id="runcard-04">Tente resolver todos os exercícios desta lição para guardar a regra aqui.</p></li></ol>
+      <a href="#contents">Voltar ao sumário</a>
+    </section>
+  </main>
+</body>
+</html>

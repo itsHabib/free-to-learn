@@ -1,0 +1,904 @@
+<!doctype html>
+<html lang="ja" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>認識的因果スラブ：キャッシュ安全なエージェント記憶 · Free to Learn</title>
+  <link rel="stylesheet" href="course.css">
+  <script src="course.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="#contents" class="brand" dir="ltr" lang="en">Free to Learn</a>
+    <details class="languages" id="languages">
+    <summary aria-label="言語 · 日本語">
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <bdi>日本語</bdi>
+    </summary>
+    <div class="language-list"><a lang="en" dir="ltr" hreflang="en" href="../en/index.html">English</a>
+<a lang="ar" dir="rtl" hreflang="ar" href="../ar/index.html">العربية</a>
+<a lang="es" dir="ltr" hreflang="es" href="../es/index.html">Español</a>
+<a lang="fr" dir="ltr" hreflang="fr" href="../fr/index.html">Français</a>
+<a lang="hi" dir="ltr" hreflang="hi" href="../hi/index.html">हिन्दी</a>
+<a lang="id" dir="ltr" hreflang="id" href="../id/index.html">Bahasa Indonesia</a>
+<a lang="ja" dir="ltr" hreflang="ja" href="../ja/index.html" aria-current="true">日本語</a>
+<a lang="pt-BR" dir="ltr" hreflang="pt-BR" href="../pt-BR/index.html">Português do Brasil</a>
+<a lang="zh-Hans" dir="ltr" hreflang="zh-Hans" href="../zh-Hans/index.html">简体中文</a></div>
+  </details>
+    <nav aria-label="コース内の移動"><a id="project-link" hidden>コースの概要</a><a href="#contents">目次</a><a href="#notes">実習ノート</a><button id="export" type="button">履歴を書き出す</button></nav>
+  </header>
+  <main>
+    <noscript>ここで例と問題文を読めます。コードを実行して回答を保存するには、JavaScript を有効にしてください。</noscript>
+    <p id="storage-status" role="alert"></p>
+    <section id="contents" tabindex="-1">
+      <div class="hero">
+        <div>
+          <p class="eyebrow">短い実習 <bdi dir="ltr">4</bdi> 件・JavaScript · 翻訳は確認待ちです</p>
+          <h1>認識的因果スラブ：キャッシュ安全なエージェント記憶</h1>
+          <p class="ns-pitch">因果スラブは、稼働中のコーディングエージェントの判断と GPU プロンプトキャッシュにとっての <code dir="ltr">Makefile</code> 兼 <code dir="ltr">git blame</code> です。エージェントが動くたび、GPU は先頭バイトから厳密にハッシュ化された固定 <bdi dir="ltr">64</bdi> トークンの先頭ブロック単位でアテンション計算を保存します。途中の時刻印や要約を書き換えると、KV キャッシュのスラッシングが起き、以降の全ブロックが再計算されます。</p>
+<p class="ns-pitch">単純な追記ログにはさらに二つの欠陥があります。第一に、無言の古い判断（ドミノ盲目）です。ファイル編集で以前の事実が覆されても、それに基づく下流の計画が静かに有効なまま残ります。第二に、再試行の健忘です。直近の端末ログだけを切り出すと一行の <code dir="ltr">RuledOut</code> 墓標が落ち、次のワーカーが同じ失敗修正を繰り返します。</p>
+<p class="ns-pitch">因果スラブは、追記専用の先頭スラブ、整数ビットセットで走査する因果依存グラフ、墓標優先の引き継ぎパッカーにより、この三つすべてを <bdi dir="ltr">78</bdi> ns（C<bdi dir="ltr">11</bdi>）または <bdi dir="ltr">152</bdi> ns（Go）で解決します。四つの段階的な JavaScript 実習で、各失敗を予測し、規則を直し、実際のハードウェアとグラフの状態を確かめます。</p>
+          <a class="start" href="#lesson-01">レッスン 01 を始める →</a>
+        </div>
+        <aside>
+          <h2>このプロジェクトで作るもの</h2>
+          <ul><li>固定した <bdi dir="ltr">64</bdi> トークンの規則とファイルブロックを先頭バイトから温存し続ける、追記専用 KV 先頭再利用カウンター。</li>
+<li>土台の事実の版が変わった瞬間に、推移的に失効した全クレームへ印を付ける因果依存グラフ走査。</li>
+<li><bdi dir="ltr">78</bdi> ns の C<bdi dir="ltr">11</bdi> と <bdi dir="ltr">152</bdi> ns の Go における失効コーン走査に一致する、ヒープ確保なしの二の補数ビットセット伝播カーネル。</li>
+<li>冗長な生ログより先に、必須規則と <code dir="ltr">RuledOut</code> 墓標を優先配置する優先度層別の引き継ぎカプセルパッカー。</li></ul>
+          <p class="hint">JavaScript の関数と配列が読める方はここから始めましょう。この実習だけで学べます。英語版プロジェクト一式の <code dir="ltr">lessons</code> フォルダーには、さらに詳しい解説があります。</p>
+        </aside>
+      </div>
+      <h2>目次</h2>
+      <details class="map">
+        <summary>各レッスンの前に何を学ぶとよいですか？</summary>
+        <p>線を小さい番号から大きい番号へたどってください。学ぶ順番の目安です。どのレッスンからでも始められます。</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
+<title>各レッスンの前に何を学ぶとよいですか？</title><desc>01 KV プレフィックス 最初のレッスン. 02 因果依存 DAG 先に学ぶとよいレッスン 01. 03 ビットセット走査 先に学ぶとよいレッスン 02. 04 引き継ぎカプセル 先に学ぶとよいレッスン 01, 03.</desc>
+<rect width="440" height="152" fill="#FAF8F4"/>
+<path d="M55 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M165 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M55 121 c0 -63 330 -63 330 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M275 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="55" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="55" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="165" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="165" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="275" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="275" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="385" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="385" text-anchor="middle" fill="#ffffff">04</text>
+</svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 166" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
+<title>各レッスンの前に何を学ぶとよいですか？</title><desc>01 KV プレフィックス 最初のレッスン. 02 因果依存 DAG 先に学ぶとよいレッスン 01. 03 ビットセット走査 先に学ぶとよいレッスン 02. 04 引き継ぎカプセル 先に学ぶとよいレッスン 01, 03.</desc>
+<rect width="320" height="166" fill="#FAF8F4"/>
+<path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 63 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 23 c-63 0 -63 120 0 120" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="81" cy="23" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="28" x="112" fill="#173135" direction="ltr" text-anchor="start">KV プレフィックス</text>
+<circle cx="81" cy="63" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="81" text-anchor="middle" fill="#ffffff">02</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="68" x="112" fill="#173135" direction="ltr" text-anchor="start">因果依存 DAG</text>
+<circle cx="81" cy="103" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="81" text-anchor="middle" fill="#ffffff">03</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="108" x="112" fill="#173135" direction="ltr" text-anchor="start">ビットセット走査</text>
+<circle cx="81" cy="143" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="148" x="112" fill="#173135" direction="ltr" text-anchor="start">引き継ぎカプセル</text>
+</svg>
+      </details>
+      <ol class="ns-toc-list"><li><a href="#lesson-01">
+    <span class="number" dir="ltr">01</span>
+    <span><strong>追記専用先頭スラブと KV キャッシュヒット</strong><span class="summary">末尾に差分を追記しながら、先頭バイトから途切れない <bdi dir="ltr">64</bdi> トークンの先頭ヒット数を数えます。</span></span>
+    <span class="badge" id="done-01"></span>
+  </a></li>
+<li><a href="#lesson-02">
+    <span class="number" dir="ltr">02</span>
+    <span><strong>因果クレームグラフ — ドミノ盲目を直す</strong><span class="summary">事実からクレームへの依存辺を推移的にたどり、否定された子計画を失効させます。</span></span>
+    <span class="badge" id="done-02"></span>
+  </a></li>
+<li><a href="#lesson-03">
+    <span class="number" dir="ltr">03</span>
+    <span><strong>78 ナノ秒で走るビットセット失効走査</strong><span class="summary">ヒープ上の集合を整数ビットマスクと最下位ビット取り出しに置き換え、ナノ秒単位で走査します。</span></span>
+    <span class="badge" id="done-03"></span>
+  </a></li>
+<li><a href="#lesson-04">
+    <span class="number" dir="ltr">04</span>
+    <span><strong>墓標優先の引き継ぎカプセル</strong><span class="summary">厳しいバイト予算の下で、生ログより先に必須規則と <code dir="ltr">RuledOut</code> 墓標を詰めます。</span></span>
+    <span class="badge" id="done-04"></span>
+  </a></li></ol>
+    </section>
+    <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">レッスン <bdi dir="ltr">01</bdi>（全 <bdi dir="ltr">4</bdi> 回）</p>
+    <h2 id="h-01">追記専用先頭スラブと KV キャッシュヒット</h2>
+    <p class="lead">エージェントが二十八ターン目に四十トークンしか足していないのに、GPU のプロンプト読み込みは初回ターンと同じくらい遅いままです。GPU は Key-Value アテンションを先頭バイトから厳密にハッシュ化した <bdi dir="ltr">64</bdi> トークンブロック単位でキャッシュするため、中間ブロックを一つ書き換えるだけで以降の全ブロックが無効になります。静的な規則とファイルのスナップショットを先頭に固定すれば、新しい墓標を末尾に追記してもキャッシュを壊さずに済みます。</p>
+    <p>先頭バイトからの実際の GPU 先頭再利用を測り、途中編集による <bdi dir="ltr">64</bdi> トークンブロックのスラッシングを止めましょう。</p>
+    <details class="questions"><summary>読みながら考えること</summary>
+      <ol><li>ブロック <bdi dir="ltr">2</bdi> を編集すると、なぜ変更していないブロック <bdi dir="ltr">3</bdi> のキャッシュ済み GPU アテンションまで無効になるのでしょうか？</li><li>オフセット <bdi dir="ltr">0</bdi> から順に走査する方法は、ブロックがどこかに含まれるか調べる方法とどう違うのでしょうか？</li><li>キャッシュ再利用率を <bdi dir="ltr">90</bdi>% 近くに保つには、最新の時刻印や新しい <code dir="ltr">RuledOut</code> 墓標をどこに置くべきでしょうか？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="01" aria-labelledby="predict-01">
+    <div>
+      <h3 id="predict-01">結果を予想する</h3>
+      <p class="ns-worked-walkthrough">ターン <bdi dir="ltr">1</bdi> は固定された四つの <bdi dir="ltr">64</bdi> トークンブロック <code dir="ltr">[0xA0, 0xB1, 0xC2, 0xD3]</code> を送ります。ターン <bdi dir="ltr">2</bdi> はブロック <bdi dir="ltr">2</bdi>（<code dir="ltr">editAt = 2</code>）を <code dir="ltr">0xFF</code> に書き換え、ブロック <bdi dir="ltr">3</bdi>（<code dir="ltr">0xD3</code>）は変えず、末尾に新しいブロック <code dir="ltr">0xE4</code> を追記します。実際の GPU ハードウェアは添字 <bdi dir="ltr">2</bdi> で一致を止めます（ヒットは <bdi dir="ltr">2</bdi> 件だけ）が、初期コードは <code dir="ltr">prev.includes(tag)</code> で全要素を走査します。</p>
+      <div class="listing">
+  <p class="eyebrow">元のコード・JavaScript 関数の本体</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード・JavaScript 関数の本体"><code id="starter-01">const editAt = 2;
+const prev = [160, 177, 194, 211], curr = [...prev, 228];
+if (editAt &lt; 4) curr[editAt] = 255;
+let hits = 0;
+for (const tag of curr) if (prev.includes(tag)) hits++;
+return hits;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">このレッスンで参考にしたもの
+        <select id="help-01"><option>なし</option><option>ノートや解答例を見た</option><option>ほかの人や AI に聞いた</option></select>
+      </label>
+      <form id="form-pred-01" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-01"><code dir="ltr">editAt = 2</code> のとき、初期関数 <code dir="ltr">prefixReuse</code> はキャッシュヒット数をいくつと報告するでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-01" value="0" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="1" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="2" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-01">予想を保存して実行</button>
+  <p class="receipt" id="receipt-pred-01"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-01" hidden></p></div>
+</form>
+      <p class="hint">最初に選んだ答えはこのブラウザーに残ります。実行後に答えを選び直せます。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-01" data-beat="2" data-live-flip="01" hidden>
+    <h3>入力を一つ変える</h3>
+    <p id="explanation-01"></p>
+    <div class="flip-controls" role="group" aria-label="編集されたブロック添字（editAt、4 = 末尾追記のみ）">
+      <strong>編集されたブロック添字（editAt、<bdi dir="ltr">4</bdi> = 末尾追記のみ）</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="3" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="4" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">元のコード</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード"><code id="before-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正例"><code id="after-01"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>GPU <bdi dir="ltr">64</bdi> トークン KV 先頭ブロック</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-01" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>GPU 64 トークン KV 先頭ブロック</title>
+          <desc>同じ入力で両方のコードを実行し、結果を比べましょう。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-01" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>自分で修正してみる</summary>
+      <label for="editor-01">元の関数の本体を書き換えてください。戻り値は短い文字列、整数、真偽値のいずれかにします。一行 <bdi dir="ltr">72</bdi> 文字以内で、六行まで使えます。</label>
+      <p class="hint">信頼できるコードだけを実行してください。変更したコードはこのブラウザーに保存され、書き出す履歴にも含まれます。</p>
+      <textarea id="editor-01" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-01" type="button">変更を保存して実行</button>
+      <div role="status"><p class="worker-output" id="worker-out-01" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-01" data-beat="3" hidden>
+    <h3>規則を使ってみる</h3>
+    <p>各問で答えを確認すると解説が表示されます。最後の問題まで確認すると、実習ノートに規則が残ります。</p>
+    <div class="check">
+  <p class="eyebrow">確認問題 1</p>
+  <form id="form-q-01-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-0">ブロック <bdi dir="ltr">2</bdi> の一バイトを変えただけで、なぜ GPU は未変更のブロック <bdi dir="ltr">3</bdi> まで再計算しなければならないのでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-0" value="0" required>
+    <span class="option">因果アテンションにより、ブロック <bdi dir="ltr">3</bdi> はバイト <bdi dir="ltr">0</bdi> からブロック <bdi dir="ltr">2</bdi> までの全トークンに依存するため。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="1" required>
+    <span class="option">プロンプトが長くなるたびに、GPU メモリが常に奇数番号のブロックを追い出すため。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="2" required>
+    <span class="option">ブロック <bdi dir="ltr">3</bdi> は、ブロック <bdi dir="ltr">2</bdi> の長さが変わるたびにプロンプト本文から削除されるため。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-0">答えを確認する</button>
+  <p class="receipt" id="receipt-q-01-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 2</p>
+  <form id="form-q-01-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-1">なぜ初期コードの <code dir="ltr">prev.includes(tag)</code> は <code dir="ltr">editAt = 0</code> で誤ったキャッシュ件数を返したのでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-1" value="0" required>
+    <span class="option">先頭ブロックだけを調べ、配列の残りを飛ばしたため。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="1" required>
+    <span class="option">最初の不一致で止めず、プロンプト内のどこかに一致するブロックがあれば数えたため。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="2" required>
+    <span class="option"><bdi dir="ltr">128</bdi> を超える十六進バイト値を弾いたため。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-1">答えを確認する</button>
+  <p class="receipt" id="receipt-q-01-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 3</p>
+  <form id="form-q-01-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-2">因果スラブは複数ターンのエージェント実行で、どうやって約 <bdi dir="ltr">90</bdi>% の先頭キャッシュヒットを達成するのでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-2" value="0" required>
+    <span class="option">毎ターン先頭のバイト <bdi dir="ltr">0</bdi> のシステムプロンプトを新しい時刻で書き換えることで。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="1" required>
+    <span class="option">各ステップの後にプロンプト途中から古いツール出力を削除することで。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="2" required>
+    <span class="option">静的な規則とファイルスナップショットを先頭に固定し、差分を必ず末尾へ追記することで。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-2">答えを確認する</button>
+  <p class="receipt" id="receipt-q-01-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">新しい例で試す</p>
+  <form id="form-q-01-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-3"><bdi dir="ltr">10</bdi> ブロックのプロンプトでブロック <bdi dir="ltr">7</bdi> だけが変わり、ブロック <bdi dir="ltr">0–6</bdi> と <bdi dir="ltr">8–9</bdi> は同一です。キャッシュ済み KV テンソルを再利用できるのは何ブロックでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-3" value="0" required>
+    <span class="option"><bdi dir="ltr">9</bdi> ブロック。変わったのはブロック <bdi dir="ltr">7</bdi> だけだから。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="1" required>
+    <span class="option">最初の不一致で再利用が止まるため、<bdi dir="ltr">7</bdi> ブロック（ブロック <bdi dir="ltr">0</bdi> から <bdi dir="ltr">6</bdi>）。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="2" required>
+    <span class="option">どこか一箇所でも編集するとプロンプト全体が無効になるため、<bdi dir="ltr">0</bdi> ブロック。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-3">答えを確認する</button>
+  <p class="receipt" id="receipt-q-01-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">英語版プロジェクト一式をお持ちの方は、<code dir="ltr">lessons/01.md</code> も読んでみてください。</p>
+  <footer class="turn">
+    <a href="#contents">レッスン一覧</a>
+    <a href="#lesson-02">次へ · 因果クレームグラフ — ドミノ盲目を直す →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">レッスン <bdi dir="ltr">02</bdi>（全 <bdi dir="ltr">4</bdi> 回） · 先に学ぶとよいレッスン <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-02">因果クレームグラフ — ドミノ盲目を直す</h2>
+    <p class="lead">先頭のプロンプトブロックを固定すれば GPU キャッシュは温かく保てますが、否定された古い結論は固定ブロックの中に残ったままです。<code dir="ltr">Makefile</code> のターゲットと同じく、クレームは事実や先行クレームに依存します。<code dir="ltr">rule</code> が <code dir="ltr">detect</code> を支え、それが <code dir="ltr">safe</code> を支え、さらに <code dir="ltr">ship</code> を許可します。<code dir="ltr">rule</code> が変わったのに直接の隣接ノードだけに印を付けると、深い計画が静かに有効なまま残る「ドミノ盲目」が起きます。</p>
+    <p>事実の更新を依存グラフ全体へ伝播させ、根拠を失った子計画が静かに実行されるのを防ぎましょう。</p>
+    <details class="questions"><summary>読みながら考えること</summary>
+      <ol><li><code dir="ltr">rule</code> の版が変わったとき、なぜ一ホップ走査では <code dir="ltr">safe</code> と <code dir="ltr">ship</code> を見落とすのでしょうか？</li><li>幅優先キューはどうやって、推移的な子孫すべてが確実に失効コーンへ入ることを保証するのでしょうか？</li><li>因果スラブは、固定された先頭ブロックを編集せずに、どうやって否定された計画を隔離するのでしょうか？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="02" aria-labelledby="predict-02">
+    <div>
+      <h3 id="predict-02">結果を予想する</h3>
+      <p class="ns-worked-walkthrough">六ノードの因果グラフには <code dir="ltr">0→1</code>（<code dir="ltr">rule→detect</code>）、<code dir="ltr">0→2</code>（<code dir="ltr">rule→cache</code>）、<code dir="ltr">1→3</code>（<code dir="ltr">detect→safe</code>）、<code dir="ltr">1→4</code>（<code dir="ltr">detect→retry</code>）、<code dir="ltr">3→5</code>（<code dir="ltr">safe→ship</code>）の辺があります。<code dir="ltr">changed = 0</code>（<code dir="ltr">rule</code>）のとき、<bdi dir="ltr">6</bdi> ノードすべてが失効コーンに含まれますが、初期コードのループは <code dir="ltr">p === changed</code> を一度しか調べません。</p>
+      <div class="listing">
+  <p class="eyebrow">元のコード・JavaScript 関数の本体</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード・JavaScript 関数の本体"><code id="starter-02">const changed = 0;
+const edges = [[0, 1], [0, 2], [1, 3], [1, 4], [3, 5]];
+const stale = new Set([changed]);
+for (const [p, c] of edges) if (p === changed) stale.add(c);
+return stale.size;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">このレッスンで参考にしたもの
+        <select id="help-02"><option>なし</option><option>ノートや解答例を見た</option><option>ほかの人や AI に聞いた</option></select>
+      </label>
+      <form id="form-pred-02" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-02"><code dir="ltr">changed = 0</code>（<code dir="ltr">rule</code>）のとき、初期関数 <code dir="ltr">staleCone</code> は失効ノード数をいくつ返すでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-02" value="0" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="1" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="2" required>
+    <span class="option"><bdi dir="ltr">6</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-02">予想を保存して実行</button>
+  <p class="receipt" id="receipt-pred-02"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-02" hidden></p></div>
+</form>
+      <p class="hint">最初に選んだ答えはこのブラウザーに残ります。実行後に答えを選び直せます。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-02" data-beat="2" data-live-flip="02" hidden>
+    <h3>入力を一つ変える</h3>
+    <p id="explanation-02"></p>
+    <div class="flip-controls" role="group" aria-label="変更されたノード（changed: 0=規則、1=検出、2=キャッシュ、3=安全）">
+      <strong>変更されたノード（changed: <bdi dir="ltr">0</bdi>=規則、<bdi dir="ltr">1</bdi>=検出、<bdi dir="ltr">2</bdi>=キャッシュ、<bdi dir="ltr">3</bdi>=安全）</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="3" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">元のコード</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード"><code id="before-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正例"><code id="after-02"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>因果依存グラフ（失効コーンを刈り込み済み）</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-02" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>因果依存グラフ（失効コーンを刈り込み済み）</title>
+          <desc>同じ入力で両方のコードを実行し、結果を比べましょう。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-02" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>自分で修正してみる</summary>
+      <label for="editor-02">元の関数の本体を書き換えてください。戻り値は短い文字列、整数、真偽値のいずれかにします。一行 <bdi dir="ltr">72</bdi> 文字以内で、六行まで使えます。</label>
+      <p class="hint">信頼できるコードだけを実行してください。変更したコードはこのブラウザーに保存され、書き出す履歴にも含まれます。</p>
+      <textarea id="editor-02" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-02" type="button">変更を保存して実行</button>
+      <div role="status"><p class="worker-output" id="worker-out-02" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-02" data-beat="3" hidden>
+    <h3>規則を使ってみる</h3>
+    <p>各問で答えを確認すると解説が表示されます。最後の問題まで確認すると、実習ノートに規則が残ります。</p>
+    <div class="check">
+  <p class="eyebrow">確認問題 1</p>
+  <form id="form-q-02-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-0"><code dir="ltr">rule</code> が変わったのに、なぜ初期関数は <code dir="ltr">ship</code> を有効なまま残したのでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-0" value="0" required>
+    <span class="option"><code dir="ltr">ship</code> は三ホップ先（<code dir="ltr">rule→detect→safe→ship</code>）にあり、初期コードは一ホップしか調べなかったため。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="1" required>
+    <span class="option">依存グラフの葉ノードは上流の事実に一切依存しないため。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="2" required>
+    <span class="option">JavaScript の <code dir="ltr">Set</code> が要素数三を超えると要素を捨てるため。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-0">答えを確認する</button>
+  <p class="receipt" id="receipt-q-02-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 2</p>
+  <form id="form-q-02-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-1">修正後のキューループ <code dir="ltr">for (const n of q)</code> で、共有ノードを二度訪問しないように防いでいる仕組みは何でしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-1" value="0" required>
+    <span class="option">調べ終わった辺を <code dir="ltr">edges</code> 配列から削除すること。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="1" required>
+    <span class="option"><code dir="ltr">c</code> を <code dir="ltr">stale</code> に加えて <code dir="ltr">q</code> に積む前に <code dir="ltr">!stale.has(c)</code> を確認すること。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="2" required>
+    <span class="option">キューを二ホップで止めるように制限すること。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-1">答えを確認する</button>
+  <p class="receipt" id="receipt-q-02-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 3</p>
+  <form id="form-q-02-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-2">失効コーンを求めた後、因果スラブは GPU 先頭キャッシュを壊さずにどうやってそれを適用するのでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-2" value="0" required>
+    <span class="option">ブロック <bdi dir="ltr">1</bdi> の中から否定されたクレームをその場で消去することで。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="1" required>
+    <span class="option">プロンプト履歴全体を消去し、空のターンからやり直すことで。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="2" required>
+    <span class="option">前方の先頭ブロックは一切触らず、隔離対象クレーム ID を末尾に追記することで。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-2">答えを確認する</button>
+  <p class="receipt" id="receipt-q-02-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">新しい例で試す</p>
+  <form id="form-q-02-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-3">ひし形グラフ <code dir="ltr">A→B</code>・<code dir="ltr">A→C</code>・<code dir="ltr">B→D</code>・<code dir="ltr">C→D</code>・<code dir="ltr">D→E</code> で、事実 <code dir="ltr">B</code> が変わり <code dir="ltr">C</code> は有効なままです。再確認が必要なノードはどれでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-3" value="0" required>
+    <span class="option"><code dir="ltr">C</code> がまだ <code dir="ltr">D</code> を支えているので <code dir="ltr">B</code> だけ。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="1" required>
+    <span class="option"><code dir="ltr">B</code> から到達可能な全ノードである <code dir="ltr">B</code>・<code dir="ltr">D</code>・<code dir="ltr">E</code>。一方 <code dir="ltr">A</code> と <code dir="ltr">C</code> は有効なまま。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="2" required>
+    <span class="option"><code dir="ltr">A</code> から <code dir="ltr">E</code> までの五ノードすべて。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-3">答えを確認する</button>
+  <p class="receipt" id="receipt-q-02-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">英語版プロジェクト一式をお持ちの方は、<code dir="ltr">lessons/02.md</code> も読んでみてください。</p>
+  <footer class="turn">
+    <a href="#contents">レッスン一覧</a>
+    <a href="#lesson-03">次へ · 78 ナノ秒で走るビットセット失効走査 →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">レッスン <bdi dir="ltr">03</bdi>（全 <bdi dir="ltr">4</bdi> 回） · 先に学ぶとよいレッスン <a href="#lesson-02" dir="ltr">02</a></p>
+    <h2 id="h-03">78 ナノ秒で走るビットセット失効走査</h2>
+    <p class="lead">ファイル同期のたびに JavaScript の <code dir="ltr">Set</code> オブジェクトと文字列配列をたどるとヒープメモリを確保してしまい、<bdi dir="ltr">100</bdi> マイクロ秒以上かかります。クレームに <bdi dir="ltr">0</bdi> から <bdi dir="ltr">63</bdi> の番号を振れば、因果スラブは各ノードの出辺を一つの整数ビットマスクに収められ、まったく同じ失効コーン走査を CPU レジスタ内で <bdi dir="ltr">78</bdi> ns（C<bdi dir="ltr">11</bdi>）と <bdi dir="ltr">152</bdi> ns（Go）まで縮められます。</p>
+    <p>因果の子リンクを整数ビットマスクへ詰め、ヒープ確保なしで CPU レジスタ内だけで失効コーン走査を走らせましょう。</p>
+    <details class="questions"><summary>読みながら考えること</summary>
+      <ol><li><code dir="ltr">front &amp; -front</code> は二の補数演算でどうやって最下位のセットビットを取り出すのでしょうか？</li><li>新しい子に <code dir="ltr">&amp; ~stale</code> でマスクを掛けると、なぜ循環があっても確実に停止するのでしょうか？</li><li>六ノード <code dir="ltr">0..5</code> すべてが失効した状態を表す整数ビットマスクの値はいくつでしょうか？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="03" aria-labelledby="predict-03">
+    <div>
+      <h3 id="predict-03">結果を予想する</h3>
+      <p class="ns-worked-walkthrough">私たちの <bdi dir="ltr">6</bdi> ノードグラフは <code dir="ltr">masks = [6, 24, 0, 32, 0, 0]</code> に詰まります。ノード <bdi dir="ltr">0</bdi> はビット <bdi dir="ltr">1</bdi> と <bdi dir="ltr">2</bdi>（<code dir="ltr">2 + 4 = 6</code>）を指し、ノード <bdi dir="ltr">1</bdi> はビット <bdi dir="ltr">3</bdi> と <bdi dir="ltr">4</bdi>（<code dir="ltr">8 + 16 = 24</code>）を指し、ノード <bdi dir="ltr">3</bdi> はビット <bdi dir="ltr">5</bdi>（<code dir="ltr">32</code>）を指します。<code dir="ltr">rootId = 0</code>（<code dir="ltr">seed = 1</code>）から始めると、初期コードは新しく見つかったビットをループ展開せず <code dir="ltr">seed | masks[0]</code> を一度計算するだけです。</p>
+      <div class="listing">
+  <p class="eyebrow">元のコード・JavaScript 関数の本体</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード・JavaScript 関数の本体"><code id="starter-03">const rootId = 0;
+const masks = [6, 24, 0, 32, 0, 0], seed = 1 &lt;&lt; rootId;
+const b = seed &amp; -seed, i = 31 - Math.clz32(b);
+return seed | masks[i];</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">このレッスンで参考にしたもの
+        <select id="help-03"><option>なし</option><option>ノートや解答例を見た</option><option>ほかの人や AI に聞いた</option></select>
+      </label>
+      <form id="form-pred-03" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-03"><code dir="ltr">rootId = 0</code>（<code dir="ltr">seed = 1</code>）かつ <code dir="ltr">masks = [6, 24, 0, 32, 0, 0]</code> のとき、初期関数 <code dir="ltr">sweepBitset</code> はどの整数マスクを返すでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-03" value="0" required>
+    <span class="option"><bdi dir="ltr">63</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="1" required>
+    <span class="option"><bdi dir="ltr">6</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="2" required>
+    <span class="option"><bdi dir="ltr">7</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-03">予想を保存して実行</button>
+  <p class="receipt" id="receipt-pred-03"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-03" hidden></p></div>
+</form>
+      <p class="hint">最初に選んだ答えはこのブラウザーに残ります。実行後に答えを選び直せます。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-03" data-beat="2" data-live-flip="03" hidden>
+    <h3>入力を一つ変える</h3>
+    <p id="explanation-03"></p>
+    <div class="flip-controls" role="group" aria-label="起点クレームのビット（rootId: 0..3）">
+      <strong>起点クレームのビット（rootId: <bdi dir="ltr">0</bdi>..<bdi dir="ltr">3</bdi>）</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="3" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">元のコード</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード"><code id="before-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正例"><code id="after-03"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>ビットセット失効コーン（ノードごとに <bdi dir="ltr">1</bdi> &lt;&lt; i）</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-03" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>ビットセット失効コーン（ノードごとに 1 &lt;&lt; i）</title>
+          <desc>同じ入力で両方のコードを実行し、結果を比べましょう。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-03" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>自分で修正してみる</summary>
+      <label for="editor-03">元の関数の本体を書き換えてください。戻り値は短い文字列、整数、真偽値のいずれかにします。一行 <bdi dir="ltr">72</bdi> 文字以内で、六行まで使えます。</label>
+      <p class="hint">信頼できるコードだけを実行してください。変更したコードはこのブラウザーに保存され、書き出す履歴にも含まれます。</p>
+      <textarea id="editor-03" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-03" type="button">変更を保存して実行</button>
+      <div role="status"><p class="worker-output" id="worker-out-03" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-03" data-beat="3" hidden>
+    <h3>規則を使ってみる</h3>
+    <p>各問で答えを確認すると解説が表示されます。最後の問題まで確認すると、実習ノートに規則が残ります。</p>
+    <div class="check">
+  <p class="eyebrow">確認問題 1</p>
+  <form id="form-q-03-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-0"><code dir="ltr">front</code> が <code dir="ltr">24</code>（<code dir="ltr">0b11000</code>、ビット <bdi dir="ltr">3</bdi> と <bdi dir="ltr">4</bdi>）のとき、<code dir="ltr">b = front &amp; -front</code> は何を計算するでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-0" value="0" required>
+    <span class="option"><code dir="ltr">8</code>（<code dir="ltr">0b01000</code>）を返し、最下位の有効ビット（ビット <bdi dir="ltr">3</bdi>）だけを取り出す。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="1" required>
+    <span class="option"><code dir="ltr">front</code> に複数のビットが立っているときは常に <code dir="ltr">0</code> を返す。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="2" required>
+    <span class="option">最上位の有効ビットを取り出し、<code dir="ltr">16</code>（<code dir="ltr">0b10000</code>）を返す。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-0">答えを確認する</button>
+  <p class="receipt" id="receipt-q-03-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 2</p>
+  <form id="form-q-03-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-1">バグのある呼び出し元が循環マスク（<code dir="ltr">0 → 1</code> かつ <code dir="ltr">1 → 0</code>）を渡しても、<code dir="ltr">while (front)</code> が絶対に無限ループしないのはなぜでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-1" value="0" required>
+    <span class="option">JavaScript が <bdi dir="ltr">64</bdi> ステップ後にビット演算ループを自動中断するため。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="1" required>
+    <span class="option"><code dir="ltr">f = masks[i] &amp; ~stale</code> が各ビットを最大一度しか通さないため、取り出し回数がワード幅に抑えられるから。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="2" required>
+    <span class="option"><code dir="ltr">front ^ b</code> が最初の反復で <code dir="ltr">front</code> の全ビットを消去するため。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-1">答えを確認する</button>
+  <p class="receipt" id="receipt-q-03-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 3</p>
+  <form id="form-q-03-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-2">なぜビットセット走査は文字列 <code dir="ltr">Set</code> オブジェクトをたどるより約 <bdi dir="ltr">2</bdi>,<bdi dir="ltr">000</bdi> 倍も速いのでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-2" value="0" required>
+    <span class="option">ビットセットは推移的な子を飛ばし、直接の隣接ノードだけを調べるため。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="1" required>
+    <span class="option">呼び出しの間で答えをディスク上にキャッシュするため。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="2" required>
+    <span class="option"><bdi dir="ltr">64</bdi> 本の辺を一つのマシンワードに詰め、ヒープ確保や文字列ハッシュを一切行わないため。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-2">答えを確認する</button>
+  <p class="receipt" id="receipt-q-03-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">新しい例で試す</p>
+  <form id="form-q-03-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-3"><code dir="ltr">masks = [2, 4, 8, 1]</code>（<bdi dir="ltr">4</bdi> ノードの循環 <code dir="ltr">0→1→2→3→0</code>）で <code dir="ltr">seed = 1</code> とします。修正後の <code dir="ltr">sweepBitset</code> は何を返すでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-3" value="0" required>
+    <span class="option">ビット <bdi dir="ltr">3</bdi> がビット <bdi dir="ltr">0</bdi> を指し戻すため、無限に回り続ける。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="1" required>
+    <span class="option"><code dir="ltr">15</code>（<code dir="ltr">0b1111</code>）を返し、<bdi dir="ltr">4</bdi> ビットそれぞれを一度ずつ取り出した後に正常終了する。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="2" required>
+    <span class="option"><code dir="ltr">3</code>（<code dir="ltr">0b0011</code>）を返し、循環を避けるためビット <bdi dir="ltr">2</bdi> の手前で止まる。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-3">答えを確認する</button>
+  <p class="receipt" id="receipt-q-03-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">英語版プロジェクト一式をお持ちの方は、<code dir="ltr">lessons/03.md</code> も読んでみてください。</p>
+  <footer class="turn">
+    <a href="#contents">レッスン一覧</a>
+    <a href="#lesson-04">次へ · 墓標優先の引き継ぎカプセル →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">レッスン <bdi dir="ltr">04</bdi>（全 <bdi dir="ltr">4</bdi> 回） · 先に学ぶとよいレッスン <a href="#lesson-01" dir="ltr">01</a>, <a href="#lesson-03" dir="ltr">03</a></p>
+    <h2 id="h-04">墓標優先の引き継ぎカプセル</h2>
+    <p class="lead">あるワーカーが厳しい <bdi dir="ltr">3</bdi>.<bdi dir="ltr">6</bdi> KB の予算でデバッグ作業を新しいワーカーへ引き継ぐとき、最新のメッセージだけを取るとカプセルが生の端末出力で埋まります。すると初期の安全規則や、すでに失敗した修正を記した一行の <code dir="ltr">RuledOut</code> 墓標が落ち、新しいワーカーが同じ行き止まりを再挑戦する「再試行の健忘」が起きます。</p>
+    <p>生の端末ログより先に必須規則と <code dir="ltr">RuledOut</code> 墓標を詰め、新しいサブエージェントが再試行の健忘に陥らないようにしましょう。</p>
+    <details class="questions"><summary>読みながら考えること</summary>
+      <ol><li>冗長なログが届くと、なぜ新着順のパッキングは <code dir="ltr">R0</code> 規則や <code dir="ltr">T1</code> 墓標を落としてしまうのでしょうか？</li><li>優先度層（<code dir="ltr">0</code> 規則、<code dir="ltr">1</code> 墓標、<code dir="ltr">2</code> 有効クレーム、<code dir="ltr">3</code> ログ）で並べ替えると、なぜ再試行の健忘が直るのでしょうか？</li><li>引き継ぎカプセルを詰める前に、<code dir="ltr">sweepBitset</code> で絞り込むのはなぜでしょうか？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="04" aria-labelledby="predict-04">
+    <div>
+      <h3 id="predict-04">結果を予想する</h3>
+      <p class="ns-worked-walkthrough">組み立てたエンジンはまず <code dir="ltr">prefixReuse</code>（固定 <bdi dir="ltr">2</bdi> ブロック）を確認し、<code dir="ltr">sweepBitset</code> で失効クレーム <code dir="ltr">S3</code> を除外します。<code dir="ltr">budget = 6</code> 単位に対して残る有効項目は四つ、<code dir="ltr">R0</code>（層 <bdi dir="ltr">0</bdi>、<bdi dir="ltr">2</bdi> 単位）、<code dir="ltr">T1</code> 墓標（層 <bdi dir="ltr">1</bdi>、<bdi dir="ltr">2</bdi> 単位）、<code dir="ltr">C2</code> 有効クレーム（層 <bdi dir="ltr">2</bdi>、<bdi dir="ltr">2</bdi> 単位）、<code dir="ltr">LG</code> 生ログ（層 <bdi dir="ltr">3</bdi>、<bdi dir="ltr">6</bdi> 単位）です。初期コードは配列を逆順にして最新項目から詰めます。</p>
+      <div class="listing">
+  <p class="eyebrow">元のコード・JavaScript 関数の本体</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード・JavaScript 関数の本体"><code id="starter-04">const budget = 6;
+const items = [[&#39;R0&#39;,0,2],[&#39;T1&#39;,1,2],[&#39;C2&#39;,2,2],[&#39;LG&#39;,3,6]];
+const kept = []; let used = 0;
+for (const [tag, , b] of [...items].reverse())
+  if (used + b &lt;= budget) { kept.push(tag); used += b; }
+return kept.join(&#39;,&#39;);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">このレッスンで参考にしたもの
+        <select id="help-04"><option>なし</option><option>ノートや解答例を見た</option><option>ほかの人や AI に聞いた</option></select>
+      </label>
+      <form id="form-pred-04" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-04"><code dir="ltr">budget = 6</code> のとき、<code dir="ltr">[...items].reverse()</code> をたどる初期関数 <code dir="ltr">packHandover</code> はどのタグを詰めるでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-04" value="0" required>
+    <span class="option">R<bdi dir="ltr">0</bdi>,T<bdi dir="ltr">1</bdi>,C<bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="1" required>
+    <span class="option">LG</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="2" required>
+    <span class="option">T<bdi dir="ltr">1</bdi>,C<bdi dir="ltr">2</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-04">予想を保存して実行</button>
+  <p class="receipt" id="receipt-pred-04"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-04" hidden></p></div>
+</form>
+      <p class="hint">最初に選んだ答えはこのブラウザーに残ります。実行後に答えを選び直せます。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-04" data-beat="2" data-live-flip="04" hidden>
+    <h3>入力を一つ変える</h3>
+    <p id="explanation-04"></p>
+    <div class="flip-controls" role="group" aria-label="カプセルのバイト単位予算（budget）">
+      <strong>カプセルのバイト単位予算（budget）</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="0" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="1" aria-pressed="false">4</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="2" aria-pressed="false">6</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="3" aria-pressed="false">12</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">元のコード</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード"><code id="before-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正例"><code id="after-04"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>引き継ぎカプセルの電文配置</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-04" data-kind="stack" viewBox="0 0 320 260" hidden>
+          <title>引き継ぎカプセルの電文配置</title>
+          <desc>同じ入力で両方のコードを実行し、結果を比べましょう。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-04" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>自分で修正してみる</summary>
+      <label for="editor-04">元の関数の本体を書き換えてください。戻り値は短い文字列、整数、真偽値のいずれかにします。一行 <bdi dir="ltr">72</bdi> 文字以内で、六行まで使えます。</label>
+      <p class="hint">信頼できるコードだけを実行してください。変更したコードはこのブラウザーに保存され、書き出す履歴にも含まれます。</p>
+      <textarea id="editor-04" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-04" type="button">変更を保存して実行</button>
+      <div role="status"><p class="worker-output" id="worker-out-04" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-04" data-beat="3" hidden>
+    <h3>規則を使ってみる</h3>
+    <p>各問で答えを確認すると解説が表示されます。最後の問題まで確認すると、実習ノートに規則が残ります。</p>
+    <div class="check">
+  <p class="eyebrow">確認問題 1</p>
+  <form id="form-q-04-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-0">なぜ初期コードは <code dir="ltr">budget = 6</code> で <code dir="ltr">LG</code> しか詰めなかったのでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-0" value="0" required>
+    <span class="option"><code dir="ltr">LG</code> が最新項目であり、上位の層を調べる前に <bdi dir="ltr">6</bdi> 単位すべてを消費したため。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="1" required>
+    <span class="option"><code dir="ltr">packHandover</code> が <code dir="ltr">tier</code> の値が <bdi dir="ltr">3</bdi> 未満の項目を無視するため。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="2" required>
+    <span class="option"><code dir="ltr">R0</code>・<code dir="ltr">T1</code>・<code dir="ltr">C2</code> の合計が <bdi dir="ltr">6</bdi> 単位を超えるため。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-0">答えを確認する</button>
+  <p class="receipt" id="receipt-q-04-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 2</p>
+  <form id="form-q-04-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-1">サブエージェントへの引き継ぎで、なぜ <bdi dir="ltr">40</bdi> バイトの <code dir="ltr">RuledOut</code> 墓標が <bdi dir="ltr">2</bdi>,<bdi dir="ltr">000</bdi> バイトの生の標準出力に勝るのでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-1" value="0" required>
+    <span class="option">生の標準出力は JSON シリアライザで解析できないため。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="1" required>
+    <span class="option">新しいワーカーも同じ直感を持つため、失敗済みと明示されない限り同じ失敗修正を繰り返すから。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="2" required>
+    <span class="option">墓標があると GPU の行列積が <bdi dir="ltr">10</bdi> 倍速くなるため。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-1">答えを確認する</button>
+  <p class="receipt" id="receipt-q-04-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 3</p>
+  <form id="form-q-04-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-2">組み立てた例で、<code dir="ltr">packHandover</code> へ項目を渡す前に <code dir="ltr">sweepBitset</code> を呼んだのはなぜでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-2" value="0" required>
+    <span class="option">生の端末ログを <bdi dir="ltr">2</bdi> バイトまで圧縮するため。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="1" required>
+    <span class="option">キャッシュにヒットした GPU 先頭ブロック数を数えるため。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="2" required>
+    <span class="option">否定された結論が新しいワーカーの引き継ぎへ混入しないよう、失効クレーム <code dir="ltr">S3</code> を除くため。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-2">答えを確認する</button>
+  <p class="receipt" id="receipt-q-04-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">新しい例で試す</p>
+  <form id="form-q-04-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-3">予算 <bdi dir="ltr">5</bdi> 単位の下に <code dir="ltr">R0</code>（層 <bdi dir="ltr">0</bdi>、<bdi dir="ltr">2</bdi> 単位）、<code dir="ltr">T1</code>（層 <bdi dir="ltr">1</bdi>、<bdi dir="ltr">2</bdi> 単位）、<code dir="ltr">T2</code>（層 <bdi dir="ltr">1</bdi>、<bdi dir="ltr">3</bdi> 単位）、<code dir="ltr">C2</code>（層 <bdi dir="ltr">2</bdi>、<bdi dir="ltr">1</bdi> 単位）があります。層順パッキングはどの項目を残すでしょうか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-3" value="0" required>
+    <span class="option"><code dir="ltr">R0</code>・<code dir="ltr">T1</code>・<code dir="ltr">C2</code>（合計 <bdi dir="ltr">5</bdi> 単位。<code dir="ltr">T2</code> は <bdi dir="ltr">2</bdi> + <bdi dir="ltr">2</bdi> + <bdi dir="ltr">3</bdi> &gt; <bdi dir="ltr">5</bdi> のため飛ばす）。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="1" required>
+    <span class="option"><code dir="ltr">R0</code> と <code dir="ltr">T2</code> のみを残し、<code dir="ltr">T1</code> を落とす。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="2" required>
+    <span class="option"><code dir="ltr">T2</code> と <code dir="ltr">T1</code> のみを残し、<code dir="ltr">R0</code> を落とす。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-3">答えを確認する</button>
+  <p class="receipt" id="receipt-q-04-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">英語版プロジェクト一式をお持ちの方は、<code dir="ltr">lessons/04.md</code> も読んでみてください。</p>
+  <footer class="turn">
+    <a href="#contents">レッスン一覧</a>
+    <a href="#notes">実習ノートを見る →</a>
+  </footer>
+</article>
+    <section id="notes" tabindex="-1">
+      <h2>実習ノート</h2>
+      <p id="course-progress" role="status">実習済みのレッスン 0 / 4</p>
+      <p>このノートには試したことが記録されます。履歴を書き出すと、最初の選択、回答の変更、参考にしたもの、実行の記録を保存できます。ブラウザーのデータを消すと、この端末の記録も消えます。書き出した履歴を読み込む機能はありません。</p>
+      <ol class="notes"><li><a href="#lesson-01">01 · 追記専用先頭スラブと KV キャッシュヒット</a>
+    <p id="runcard-01">このレッスンの確認問題にすべて答えると、ここに規則が残ります。</p></li>
+<li><a href="#lesson-02">02 · 因果クレームグラフ — ドミノ盲目を直す</a>
+    <p id="runcard-02">このレッスンの確認問題にすべて答えると、ここに規則が残ります。</p></li>
+<li><a href="#lesson-03">03 · 78 ナノ秒で走るビットセット失効走査</a>
+    <p id="runcard-03">このレッスンの確認問題にすべて答えると、ここに規則が残ります。</p></li>
+<li><a href="#lesson-04">04 · 墓標優先の引き継ぎカプセル</a>
+    <p id="runcard-04">このレッスンの確認問題にすべて答えると、ここに規則が残ります。</p></li></ol>
+      <a href="#contents">目次に戻る</a>
+    </section>
+  </main>
+</body>
+</html>

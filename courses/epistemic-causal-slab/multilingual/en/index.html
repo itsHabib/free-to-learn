@@ -1,0 +1,904 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>Epistemic Causal Slabs: Cache-Safe Agent Memory · Free to Learn</title>
+  <link rel="stylesheet" href="course.css">
+  <script src="course.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="#contents" class="brand" dir="ltr" lang="en">Free to Learn</a>
+    <details class="languages" id="languages">
+    <summary aria-label="Language · English">
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <bdi>English</bdi>
+    </summary>
+    <div class="language-list"><a lang="en" dir="ltr" hreflang="en" href="../en/index.html" aria-current="true">English</a>
+<a lang="ar" dir="rtl" hreflang="ar" href="../ar/index.html">العربية</a>
+<a lang="es" dir="ltr" hreflang="es" href="../es/index.html">Español</a>
+<a lang="fr" dir="ltr" hreflang="fr" href="../fr/index.html">Français</a>
+<a lang="hi" dir="ltr" hreflang="hi" href="../hi/index.html">हिन्दी</a>
+<a lang="id" dir="ltr" hreflang="id" href="../id/index.html">Bahasa Indonesia</a>
+<a lang="ja" dir="ltr" hreflang="ja" href="../ja/index.html">日本語</a>
+<a lang="pt-BR" dir="ltr" hreflang="pt-BR" href="../pt-BR/index.html">Português do Brasil</a>
+<a lang="zh-Hans" dir="ltr" hreflang="zh-Hans" href="../zh-Hans/index.html">简体中文</a></div>
+  </details>
+    <nav aria-label="Book"><a id="project-link" hidden>Course overview</a><a href="#contents">Contents</a><a href="#notes">Practice notes</a><button id="export" type="button">Export history</button></nav>
+  </header>
+  <main>
+    <noscript>You can read the examples and questions here. Turn on JavaScript to run the code and save your choices.</noscript>
+    <p id="storage-status" role="alert"></p>
+    <section id="contents" tabindex="-1">
+      <div class="hero">
+        <div>
+          <p class="eyebrow"><bdi dir="ltr">4</bdi> short labs · JavaScript</p>
+          <h1>Epistemic Causal Slabs: Cache-Safe Agent Memory</h1>
+          <p class="ns-pitch">Think of Causal Slab as <code dir="ltr">Makefile</code> plus <code dir="ltr">git blame</code> for live coding-agent decisions and GPU prompt caches. Every turn an agent runs, the GPU stores attention work in fixed <bdi dir="ltr">64</bdi>-token prefix blocks hashed strictly from byte zero. Editing a single timestamp or summary in the middle triggers KV-Cache Thrashing and forces the GPU to recompute every block after it.</p>
+<p class="ns-pitch">Plain append-only logs fail two more ways. First, Silent Stale Decisions (Domino Blindness): when a file edit disproves an earlier fact, downstream plans built on that fact quietly stay live. Second, Retry Amnesia: slicing only recent terminal logs drops one-line <code dir="ltr">RuledOut</code> tombstones, so the next worker repeats the exact same failed fix.</p>
+<p class="ns-pitch">Causal Slab solves all three in <bdi dir="ltr">78</bdi> ns (C<bdi dir="ltr">11</bdi>) or <bdi dir="ltr">152</bdi> ns (Go) using an append-only prefix slab, a causal dependency graph swept by integer bitsets, and a tombstone-first handover packer. In four cumulative JavaScript labs, you will predict each failure, repair the rule, and inspect the live hardware and graph state.</p>
+          <a class="start" href="#lesson-01">Start lesson 01 →</a>
+        </div>
+        <aside>
+          <h2>In the project</h2>
+          <ul><li>An append-only KV prefix reuse counter that keeps frozen <bdi dir="ltr">64</bdi>-token rule and file blocks warm from byte zero.</li>
+<li>A causal dependency graph sweep that flags every transitive stale claim the moment an underlying fact changes revision.</li>
+<li>A zero-allocation two’s-complement bitset propagation kernel matching the <bdi dir="ltr">78</bdi> ns C<bdi dir="ltr">11</bdi> and <bdi dir="ltr">152</bdi> ns Go stale-cone sweep.</li>
+<li>A priority-tier handover capsule packer that keeps hard rules and <code dir="ltr">RuledOut</code> tombstones ahead of verbose raw logs.</li></ul>
+          <p class="hint">If you can read JavaScript functions and arrays, start here. These labs work on their own. The full English project includes longer readings in <code dir="ltr">lessons</code>.</p>
+        </aside>
+      </div>
+      <h2>Contents</h2>
+      <details class="map">
+        <summary>Which lessons build on each other?</summary>
+        <p>Follow each line from the lower lesson number to the higher one. These are suggested starting points. You can open any lesson.</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
+<title>Which lessons build on each other?</title><desc>01 KV Prefix Slab Starts the course. 02 Causal Claim DAG Builds on 01. 03 Bitset Cone Kernel Builds on 02. 04 Handover Capsule Builds on 01, 03.</desc>
+<rect width="440" height="152" fill="#FAF8F4"/>
+<path d="M55 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M165 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M55 121 c0 -63 330 -63 330 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M275 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="55" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="55" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="165" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="165" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="275" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="275" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="385" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="385" text-anchor="middle" fill="#ffffff">04</text>
+</svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 166" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
+<title>Which lessons build on each other?</title><desc>01 KV Prefix Slab Starts the course. 02 Causal Claim DAG Builds on 01. 03 Bitset Cone Kernel Builds on 02. 04 Handover Capsule Builds on 01, 03.</desc>
+<rect width="320" height="166" fill="#FAF8F4"/>
+<path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 63 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 23 c-63 0 -63 120 0 120" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="81" cy="23" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="28" x="112" fill="#173135" direction="ltr" text-anchor="start">KV Prefix Slab</text>
+<circle cx="81" cy="63" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="81" text-anchor="middle" fill="#ffffff">02</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="68" x="112" fill="#173135" direction="ltr" text-anchor="start">Causal Claim DAG</text>
+<circle cx="81" cy="103" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="81" text-anchor="middle" fill="#ffffff">03</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="108" x="112" fill="#173135" direction="ltr" text-anchor="start">Bitset Cone Kernel</text>
+<circle cx="81" cy="143" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="148" x="112" fill="#173135" direction="ltr" text-anchor="start">Handover Capsule</text>
+</svg>
+      </details>
+      <ol class="ns-toc-list"><li><a href="#lesson-01">
+    <span class="number" dir="ltr">01</span>
+    <span><strong>Append-Only Prefix Slabs &amp; KV Cache Hits</strong><span class="summary">Count unbroken <bdi dir="ltr">64</bdi>-token prefix hits from byte zero while appending deltas at the tail.</span></span>
+    <span class="badge" id="done-01"></span>
+  </a></li>
+<li><a href="#lesson-02">
+    <span class="number" dir="ltr">02</span>
+    <span><strong>Causal Claim Graphs — Fixing Domino Blindness</strong><span class="summary">Follow fact-to-claim dependency edges transitively so disproved child plans go stale.</span></span>
+    <span class="badge" id="done-02"></span>
+  </a></li>
+<li><a href="#lesson-03">
+    <span class="number" dir="ltr">03</span>
+    <span><strong>Bitset Cone Sweeps in 78 Nanoseconds</strong><span class="summary">Replace heap sets with integer bitmasks and lowest-set-bit pops for nanosecond sweeps.</span></span>
+    <span class="badge" id="done-03"></span>
+  </a></li>
+<li><a href="#lesson-04">
+    <span class="number" dir="ltr">04</span>
+    <span><strong>Tombstone-First Handover Capsules</strong><span class="summary">Pack hard rules and <code dir="ltr">RuledOut</code> tombstones ahead of raw logs under a tight byte budget.</span></span>
+    <span class="badge" id="done-04"></span>
+  </a></li></ol>
+    </section>
+    <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson <bdi dir="ltr">01</bdi> of <bdi dir="ltr">4</bdi></p>
+    <h2 id="h-01">Append-Only Prefix Slabs &amp; KV Cache Hits</h2>
+    <p class="lead">An agent adds forty tokens at turn twenty-eight, yet GPU prompt reading runs as slowly as turn one. A GPU caches Key-Value attention in <bdi dir="ltr">64</bdi>-token blocks hashed strictly from byte zero, so rewriting one middle block invalidates every block after it. Freezing static rules and file snapshots up front lets new tombstones append at the tail without thrashing cache.</p>
+    <p>Measure real GPU prefix reuse from byte zero so mid-prompt edits stop thrashing cached <bdi dir="ltr">64</bdi>-token blocks.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>Why does editing block <bdi dir="ltr">2</bdi> invalidate cached GPU attention for unchanged block <bdi dir="ltr">3</bdi>?</li><li>How does scanning from offset <bdi dir="ltr">0</bdi> differ from checking whether a block appears anywhere?</li><li>Where should live timestamps and new <code dir="ltr">RuledOut</code> tombstones go to keep cache reuse near <bdi dir="ltr">90</bdi>%?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="01" aria-labelledby="predict-01">
+    <div>
+      <h3 id="predict-01">Predict the result</h3>
+      <p class="ns-worked-walkthrough">Turn <bdi dir="ltr">1</bdi> sends four frozen <bdi dir="ltr">64</bdi>-token blocks <code dir="ltr">[0xA0, 0xB1, 0xC2, 0xD3]</code>. Turn <bdi dir="ltr">2</bdi> rewrites block <bdi dir="ltr">2</bdi> (<code dir="ltr">editAt = 2</code>) to <code dir="ltr">0xFF</code>, leaves block <bdi dir="ltr">3</bdi> (<code dir="ltr">0xD3</code>) unchanged, and appends a new tail block <code dir="ltr">0xE4</code>. Real GPU hardware stops matching at index <bdi dir="ltr">2</bdi> (only <bdi dir="ltr">2</bdi> hits), while the starter scans every element with <code dir="ltr">prev.includes(tag)</code>.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · JavaScript function body</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter · JavaScript function body"><code id="starter-01">const editAt = 2;
+const prev = [160, 177, 194, 211], curr = [...prev, 228];
+if (editAt &lt; 4) curr[editAt] = 255;
+let hits = 0;
+for (const tag of curr) if (prev.includes(tag)) hits++;
+return hits;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-01"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-01" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-01">With <code dir="ltr">editAt = 2</code>, how many cache hits will the starter function <code dir="ltr">prefixReuse</code> report?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-01" value="0" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="1" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="2" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-01">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-01"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-01" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-01" data-beat="2" data-live-flip="01" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-01"></p>
+    <div class="flip-controls" role="group" aria-label="Edited block index (editAt, 4 = tail append only)">
+      <strong>Edited block index (editAt, <bdi dir="ltr">4</bdi> = tail append only)</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="3" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="4" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter"><code id="before-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre dir="ltr" tabindex="0" aria-label="Worked repair"><code id="after-01"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>GPU <bdi dir="ltr">64</bdi>-token KV prefix blocks</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-01" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>GPU 64-token KV prefix blocks</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-01" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-01">Edit the original function body. Return a short string, a whole number or a boolean. Use up to six lines of <bdi dir="ltr">72</bdi> characters each.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-01" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-01" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-01" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-01" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-01-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-0">Why does changing one byte in block <bdi dir="ltr">2</bdi> force the GPU to recompute unchanged block <bdi dir="ltr">3</bdi>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-0" value="0" required>
+    <span class="option">Causal attention makes block <bdi dir="ltr">3</bdi> depend on every token from byte <bdi dir="ltr">0</bdi> through block <bdi dir="ltr">2</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="1" required>
+    <span class="option">GPU memory always evicts odd-numbered blocks whenever a prompt grows longer.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="2" required>
+    <span class="option">Block <bdi dir="ltr">3</bdi> is deleted from the prompt text whenever block <bdi dir="ltr">2</bdi> changes length.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-01-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-1">Why did the starter <code dir="ltr">prev.includes(tag)</code> give the wrong cache count at <code dir="ltr">editAt = 0</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-1" value="0" required>
+    <span class="option">It only inspected the first block and skipped the rest of the array.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="1" required>
+    <span class="option">It counted matching blocks anywhere in the prompt instead of stopping at the first mismatch.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="2" required>
+    <span class="option">It rejected hexadecimal byte values above <bdi dir="ltr">128</bdi>.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-01-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-2">How does Causal Slab achieve ~<bdi dir="ltr">90</bdi>% prefix cache hits across multi-turn agent sessions?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-2" value="0" required>
+    <span class="option">By rewriting the system prompt at byte <bdi dir="ltr">0</bdi> on every turn with a fresh clock.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="1" required>
+    <span class="option">By deleting old tool outputs from the middle of the prompt after each step.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="2" required>
+    <span class="option">By freezing static rules and file snapshots at the start and appending deltas strictly at the tail.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-01-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-3">A <bdi dir="ltr">10</bdi>-block prompt changes only block <bdi dir="ltr">7</bdi> while keeping blocks <bdi dir="ltr">0–6</bdi> and <bdi dir="ltr">8–9</bdi> identical. How many blocks reuse cached KV tensors?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-3" value="0" required>
+    <span class="option"><bdi dir="ltr">9</bdi> blocks, because only block <bdi dir="ltr">7</bdi> changed.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="1" required>
+    <span class="option"><bdi dir="ltr">7</bdi> blocks (blocks <bdi dir="ltr">0</bdi> through <bdi dir="ltr">6</bdi>), because reuse stops at the first mismatch.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="2" required>
+    <span class="option"><bdi dir="ltr">0</bdi> blocks, because any edit anywhere voids the entire prompt.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">If you have the full English project, you can also read <code dir="ltr">lessons/01.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#lesson-02">Next · Causal Claim Graphs — Fixing Domino Blindness →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson <bdi dir="ltr">02</bdi> of <bdi dir="ltr">4</bdi> · Builds on <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-02">Causal Claim Graphs — Fixing Domino Blindness</h2>
+    <p class="lead">Freezing earlier prompt blocks keeps the GPU cache warm, but old disproved conclusions still sit inside those frozen blocks. Like <code dir="ltr">Makefile</code> targets, claims depend on facts and on earlier claims: <code dir="ltr">rule</code> feeds <code dir="ltr">detect</code>, which feeds <code dir="ltr">safe</code>, which authorizes <code dir="ltr">ship</code>. When <code dir="ltr">rule</code> changes, flagging only direct neighbors leaves deeper plans silently active—Domino Blindness.</p>
+    <p>Propagate fact revisions across the full dependency graph so disproved child plans never silently execute.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>Why does a one-hop scan miss <code dir="ltr">safe</code> and <code dir="ltr">ship</code> when <code dir="ltr">rule</code> changes revision?</li><li>How does a breadth-first queue guarantee every transitive descendant enters the stale cone?</li><li>How does Causal Slab quarantine disproved plans without editing frozen prefix blocks?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="02" aria-labelledby="predict-02">
+    <div>
+      <h3 id="predict-02">Predict the result</h3>
+      <p class="ns-worked-walkthrough">A six-node causal graph has edges <code dir="ltr">0→1</code> (<code dir="ltr">rule→detect</code>), <code dir="ltr">0→2</code> (<code dir="ltr">rule→cache</code>), <code dir="ltr">1→3</code> (<code dir="ltr">detect→safe</code>), <code dir="ltr">1→4</code> (<code dir="ltr">detect→retry</code>), and <code dir="ltr">3→5</code> (<code dir="ltr">safe→ship</code>). When <code dir="ltr">changed = 0</code> (<code dir="ltr">rule</code>), all <bdi dir="ltr">6</bdi> nodes belong in the stale cone, yet the starter loop only checks <code dir="ltr">p === changed</code> once.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · JavaScript function body</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter · JavaScript function body"><code id="starter-02">const changed = 0;
+const edges = [[0, 1], [0, 2], [1, 3], [1, 4], [3, 5]];
+const stale = new Set([changed]);
+for (const [p, c] of edges) if (p === changed) stale.add(c);
+return stale.size;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-02"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-02" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-02">When <code dir="ltr">changed = 0</code> (<code dir="ltr">rule</code>), how many stale nodes will the starter <code dir="ltr">staleCone</code> return?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-02" value="0" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="1" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="2" required>
+    <span class="option"><bdi dir="ltr">6</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-02">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-02"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-02" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-02" data-beat="2" data-live-flip="02" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-02"></p>
+    <div class="flip-controls" role="group" aria-label="Changed node ID (changed: 0=rule, 1=detect, 2=cache, 3=safe)">
+      <strong>Changed node ID (changed: <bdi dir="ltr">0</bdi>=rule, <bdi dir="ltr">1</bdi>=detect, <bdi dir="ltr">2</bdi>=cache, <bdi dir="ltr">3</bdi>=safe)</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="3" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter"><code id="before-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre dir="ltr" tabindex="0" aria-label="Worked repair"><code id="after-02"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Causal dependency graph (stale cone pruned)</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-02" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>Causal dependency graph (stale cone pruned)</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-02" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-02">Edit the original function body. Return a short string, a whole number or a boolean. Use up to six lines of <bdi dir="ltr">72</bdi> characters each.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-02" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-02" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-02" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-02" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-02-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-0">Why did the starter function leave <code dir="ltr">ship</code> active when <code dir="ltr">rule</code> changed?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-0" value="0" required>
+    <span class="option">Because <code dir="ltr">ship</code> is three hops away (<code dir="ltr">rule→detect→safe→ship</code>) and starter only scanned one hop.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="1" required>
+    <span class="option">Because leaf nodes in a dependency graph never depend on upstream facts.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="2" required>
+    <span class="option">Because <code dir="ltr">Set</code> in JavaScript drops elements after reaching size three.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-02-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-1">What prevents the repaired queue loop <code dir="ltr">for (const n of q)</code> from revisiting a shared node twice?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-1" value="0" required>
+    <span class="option">Deleting edges from the <code dir="ltr">edges</code> array after inspecting them.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="1" required>
+    <span class="option">Checking <code dir="ltr">!stale.has(c)</code> before adding <code dir="ltr">c</code> to <code dir="ltr">stale</code> and pushing it onto <code dir="ltr">q</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="2" required>
+    <span class="option">Limiting the queue to stop after two hops.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-02-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-2">Once the stale cone is computed, how does Causal Slab apply it without breaking GPU prefix cache?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-2" value="0" required>
+    <span class="option">By erasing the disproved claims from block <bdi dir="ltr">1</bdi> in place.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="1" required>
+    <span class="option">By clearing the entire prompt history and restarting from an empty turn.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="2" required>
+    <span class="option">By keeping earlier prefix blocks untouched and appending the quarantined claim IDs at the tail.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-02-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-3">In a diamond graph <code dir="ltr">A→B</code>, <code dir="ltr">A→C</code>, <code dir="ltr">B→D</code>, <code dir="ltr">C→D</code>, <code dir="ltr">D→E</code>, fact <code dir="ltr">B</code> changes while <code dir="ltr">C</code> stays valid. Which nodes must be rechecked?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-3" value="0" required>
+    <span class="option">Only <code dir="ltr">B</code>, because <code dir="ltr">C</code> still supports <code dir="ltr">D</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="1" required>
+    <span class="option"><code dir="ltr">B</code>, <code dir="ltr">D</code>, and <code dir="ltr">E</code> — every node reachable from <code dir="ltr">B</code>, while <code dir="ltr">A</code> and <code dir="ltr">C</code> remain valid.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="2" required>
+    <span class="option">All five nodes <code dir="ltr">A</code> through <code dir="ltr">E</code>.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">If you have the full English project, you can also read <code dir="ltr">lessons/02.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#lesson-03">Next · Bitset Cone Sweeps in 78 Nanoseconds →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson <bdi dir="ltr">03</bdi> of <bdi dir="ltr">4</bdi> · Builds on <a href="#lesson-02" dir="ltr">02</a></p>
+    <h2 id="h-03">Bitset Cone Sweeps in 78 Nanoseconds</h2>
+    <p class="lead">Walking JavaScript <code dir="ltr">Set</code> objects and string arrays allocates heap memory on every file sync, taking over <bdi dir="ltr">100</bdi> microseconds. Numbering claims <bdi dir="ltr">0</bdi> through <bdi dir="ltr">63</bdi> lets Causal Slab pack each node’s outgoing edges into one integer bitmask—shrinking the exact same stale-cone sweep to <bdi dir="ltr">78</bdi> ns in C<bdi dir="ltr">11</bdi> and <bdi dir="ltr">152</bdi> ns in Go inside CPU registers.</p>
+    <p>Pack causal child links into integer bitmasks so stale-cone sweeps run inside CPU registers with zero allocations.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>How does <code dir="ltr">front &amp; -front</code> isolate the lowest set bit in two’s-complement arithmetic?</li><li>Why does masking new children with <code dir="ltr">&amp; ~stale</code> guarantee termination even on a cycle?</li><li>What integer bitmask value represents all six nodes <code dir="ltr">0..5</code> marked stale?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="03" aria-labelledby="predict-03">
+    <div>
+      <h3 id="predict-03">Predict the result</h3>
+      <p class="ns-worked-walkthrough">Our <bdi dir="ltr">6</bdi>-node graph packs into <code dir="ltr">masks = [6, 24, 0, 32, 0, 0]</code>: node <bdi dir="ltr">0</bdi> points to bits <bdi dir="ltr">1</bdi> and <bdi dir="ltr">2</bdi> (<code dir="ltr">2 + 4 = 6</code>), node <bdi dir="ltr">1</bdi> points to bits <bdi dir="ltr">3</bdi> and <bdi dir="ltr">4</bdi> (<code dir="ltr">8 + 16 = 24</code>), and node <bdi dir="ltr">3</bdi> points to bit <bdi dir="ltr">5</bdi> (<code dir="ltr">32</code>). Starting at <code dir="ltr">rootId = 0</code> (<code dir="ltr">seed = 1</code>), the starter computes <code dir="ltr">seed | masks[0]</code> once without looping over newly discovered bits.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · JavaScript function body</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter · JavaScript function body"><code id="starter-03">const rootId = 0;
+const masks = [6, 24, 0, 32, 0, 0], seed = 1 &lt;&lt; rootId;
+const b = seed &amp; -seed, i = 31 - Math.clz32(b);
+return seed | masks[i];</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-03"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-03" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-03">With <code dir="ltr">rootId = 0</code> (<code dir="ltr">seed = 1</code>) and <code dir="ltr">masks = [6, 24, 0, 32, 0, 0]</code>, what integer mask will starter <code dir="ltr">sweepBitset</code> return?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-03" value="0" required>
+    <span class="option"><bdi dir="ltr">63</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="1" required>
+    <span class="option"><bdi dir="ltr">6</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="2" required>
+    <span class="option"><bdi dir="ltr">7</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-03">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-03"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-03" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-03" data-beat="2" data-live-flip="03" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-03"></p>
+    <div class="flip-controls" role="group" aria-label="Starting claim bit (rootId: 0..3)">
+      <strong>Starting claim bit (rootId: <bdi dir="ltr">0</bdi>..<bdi dir="ltr">3</bdi>)</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="2" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="3" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter"><code id="before-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre dir="ltr" tabindex="0" aria-label="Worked repair"><code id="after-03"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Bitset stale cone (<bdi dir="ltr">1</bdi> &lt;&lt; i per node)</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-03" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>Bitset stale cone (1 &lt;&lt; i per node)</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-03" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-03">Edit the original function body. Return a short string, a whole number or a boolean. Use up to six lines of <bdi dir="ltr">72</bdi> characters each.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-03" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-03" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-03" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-03" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-03-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-0">What does <code dir="ltr">b = front &amp; -front</code> compute when <code dir="ltr">front</code> is <code dir="ltr">24</code> (<code dir="ltr">0b11000</code>, bits <bdi dir="ltr">3</bdi> and <bdi dir="ltr">4</bdi>)?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-0" value="0" required>
+    <span class="option">It returns <code dir="ltr">8</code> (<code dir="ltr">0b01000</code>), isolating only the lowest active bit (bit <bdi dir="ltr">3</bdi>).</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="1" required>
+    <span class="option">It returns <code dir="ltr">0</code> whenever more than one bit is set in <code dir="ltr">front</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="2" required>
+    <span class="option">It returns <code dir="ltr">16</code> (<code dir="ltr">0b10000</code>), isolating the highest active bit.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-03-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-1">Why can <code dir="ltr">while (front)</code> NEVER hang even if a buggy caller passes a cyclic mask (<code dir="ltr">0 → 1</code> and <code dir="ltr">1 → 0</code>)?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-1" value="0" required>
+    <span class="option">JavaScript automatically aborts bitwise loops after <bdi dir="ltr">64</bdi> steps.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="1" required>
+    <span class="option">Because <code dir="ltr">f = masks[i] &amp; ~stale</code> admits each bit at most once, bounding pops to the word width.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="2" required>
+    <span class="option">Because <code dir="ltr">front ^ b</code> clears every bit in <code dir="ltr">front</code> on the first iteration.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-03-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-2">Why is the bitset sweep roughly <bdi dir="ltr">2</bdi>,<bdi dir="ltr">000</bdi>x faster than walking string <code dir="ltr">Set</code> objects?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-2" value="0" required>
+    <span class="option">Because bitsets skip transitive children and only check direct neighbors.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="1" required>
+    <span class="option">Because it caches answers on disk between calls.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="2" required>
+    <span class="option">Because <bdi dir="ltr">64</bdi> edges pack into one machine word with zero heap allocations or string hashing.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-03-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-3">Suppose <code dir="ltr">masks = [2, 4, 8, 1]</code> (a <bdi dir="ltr">4</bdi>-node cycle <code dir="ltr">0→1→2→3→0</code>) and <code dir="ltr">seed = 1</code>. What does the repaired <code dir="ltr">sweepBitset</code> return?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-3" value="0" required>
+    <span class="option">It loops forever because bit <bdi dir="ltr">3</bdi> points back to bit <bdi dir="ltr">0</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="1" required>
+    <span class="option"><code dir="ltr">15</code> (<code dir="ltr">0b1111</code>), terminating cleanly after popping each of the <bdi dir="ltr">4</bdi> bits once.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="2" required>
+    <span class="option"><code dir="ltr">3</code> (<code dir="ltr">0b0011</code>), stopping before bit <bdi dir="ltr">2</bdi> to avoid the cycle.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">If you have the full English project, you can also read <code dir="ltr">lessons/03.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#lesson-04">Next · Tombstone-First Handover Capsules →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson <bdi dir="ltr">04</bdi> of <bdi dir="ltr">4</bdi> · Builds on <a href="#lesson-01" dir="ltr">01</a>, <a href="#lesson-03" dir="ltr">03</a></p>
+    <h2 id="h-04">Tombstone-First Handover Capsules</h2>
+    <p class="lead">When one worker hands a debugging task to a fresh worker under a strict <bdi dir="ltr">3</bdi>.<bdi dir="ltr">6</bdi> KB budget, taking only the newest messages fills the capsule with raw terminal output. That drops early safety rules and one-line <code dir="ltr">RuledOut</code> tombstones naming fixes that already failed, causing Retry Amnesia where the fresh worker tries the exact same dead end.</p>
+    <p>Pack hard rules and <code dir="ltr">RuledOut</code> tombstones ahead of raw terminal logs so fresh subagents never suffer Retry Amnesia.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>Why does recency-first packing drop <code dir="ltr">R0</code> rules and <code dir="ltr">T1</code> tombstones when a verbose log arrives?</li><li>How does sorting by priority tier (<code dir="ltr">0</code> rules, <code dir="ltr">1</code> tombstones, <code dir="ltr">2</code> live claims, <code dir="ltr">3</code> logs) fix Retry Amnesia?</li><li>Why do we filter with <code dir="ltr">sweepBitset</code> before packing the handover capsule?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="04" aria-labelledby="predict-04">
+    <div>
+      <h3 id="predict-04">Predict the result</h3>
+      <p class="ns-worked-walkthrough">First our assembled engine checks <code dir="ltr">prefixReuse</code> (<bdi dir="ltr">2</bdi> frozen blocks) and sweeps stale claim <code dir="ltr">S3</code> using <code dir="ltr">sweepBitset</code>. Four live items remain for <code dir="ltr">budget = 6</code> units: <code dir="ltr">R0</code> (tier <bdi dir="ltr">0</bdi>, <bdi dir="ltr">2</bdi>u), <code dir="ltr">T1</code> tombstone (tier <bdi dir="ltr">1</bdi>, <bdi dir="ltr">2</bdi>u), <code dir="ltr">C2</code> live claim (tier <bdi dir="ltr">2</bdi>, <bdi dir="ltr">2</bdi>u), and <code dir="ltr">LG</code> raw log (tier <bdi dir="ltr">3</bdi>, <bdi dir="ltr">6</bdi>u). Starter reverses the list and packs newest items first.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · JavaScript function body</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter · JavaScript function body"><code id="starter-04">const budget = 6;
+const items = [[&#39;R0&#39;,0,2],[&#39;T1&#39;,1,2],[&#39;C2&#39;,2,2],[&#39;LG&#39;,3,6]];
+const kept = []; let used = 0;
+for (const [tag, , b] of [...items].reverse())
+  if (used + b &lt;= budget) { kept.push(tag); used += b; }
+return kept.join(&#39;,&#39;);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-04"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-04" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-04">With <code dir="ltr">budget = 6</code>, which tags will starter <code dir="ltr">packHandover</code> pack by walking <code dir="ltr">[...items].reverse()</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-04" value="0" required>
+    <span class="option">R<bdi dir="ltr">0</bdi>,T<bdi dir="ltr">1</bdi>,C<bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="1" required>
+    <span class="option">LG</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="2" required>
+    <span class="option">T<bdi dir="ltr">1</bdi>,C<bdi dir="ltr">2</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-04">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-04"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-04" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-04" data-beat="2" data-live-flip="04" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-04"></p>
+    <div class="flip-controls" role="group" aria-label="Capsule byte-unit budget (budget)">
+      <strong>Capsule byte-unit budget (budget)</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="0" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="1" aria-pressed="false">4</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="2" aria-pressed="false">6</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="3" aria-pressed="false">12</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter"><code id="before-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre dir="ltr" tabindex="0" aria-label="Worked repair"><code id="after-04"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Handover capsule wire layout</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-04" data-kind="stack" viewBox="0 0 320 260" hidden>
+          <title>Handover capsule wire layout</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-04" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-04">Edit the original function body. Return a short string, a whole number or a boolean. Use up to six lines of <bdi dir="ltr">72</bdi> characters each.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-04" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-04" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-04" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-04" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-04-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-0">Why did the starter pack only <code dir="ltr">LG</code> at <code dir="ltr">budget = 6</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-0" value="0" required>
+    <span class="option">Because <code dir="ltr">LG</code> was the newest item and consumed all <bdi dir="ltr">6</bdi> units before earlier tiers were checked.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="1" required>
+    <span class="option">Because <code dir="ltr">packHandover</code> ignores items whose <code dir="ltr">tier</code> is less than <bdi dir="ltr">3</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="2" required>
+    <span class="option">Because <code dir="ltr">R0</code>, <code dir="ltr">T1</code>, and <code dir="ltr">C2</code> together exceed <bdi dir="ltr">6</bdi> units.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-04-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-1">Why does a <bdi dir="ltr">40</bdi>-byte <code dir="ltr">RuledOut</code> tombstone beat <bdi dir="ltr">2</bdi>,<bdi dir="ltr">000</bdi> bytes of raw stdout in a subagent handover?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-1" value="0" required>
+    <span class="option">Because raw stdout cannot be parsed by JSON serializers.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="1" required>
+    <span class="option">Because a fresh worker shares the same instincts and will repeat a failed fix unless explicitly told it failed.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="2" required>
+    <span class="option">Because tombstones speed up GPU matrix multiplication by <bdi dir="ltr">10</bdi>x.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-04-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-2">Why did the assembled example call <code dir="ltr">sweepBitset</code> before passing items into <code dir="ltr">packHandover</code>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-2" value="0" required>
+    <span class="option">To compress raw terminal logs down to <bdi dir="ltr">2</bdi> bytes.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="1" required>
+    <span class="option">To count how many GPU prefix blocks hit cache.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="2" required>
+    <span class="option">To strip stale claim <code dir="ltr">S3</code> so disproved conclusions never enter the fresh worker’s handover.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-04-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-3">Under a <bdi dir="ltr">5</bdi>-unit budget you have <code dir="ltr">R0</code> (tier <bdi dir="ltr">0</bdi>, <bdi dir="ltr">2</bdi>u), <code dir="ltr">T1</code> (tier <bdi dir="ltr">1</bdi>, <bdi dir="ltr">2</bdi>u), <code dir="ltr">T2</code> (tier <bdi dir="ltr">1</bdi>, <bdi dir="ltr">3</bdi>u), and <code dir="ltr">C2</code> (tier <bdi dir="ltr">2</bdi>, <bdi dir="ltr">1</bdi>u). Which items does tier-order packing keep?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-3" value="0" required>
+    <span class="option"><code dir="ltr">R0</code>, <code dir="ltr">T1</code>, and <code dir="ltr">C2</code> (total <bdi dir="ltr">5</bdi>u, skipping <code dir="ltr">T2</code> because <bdi dir="ltr">2</bdi> + <bdi dir="ltr">2</bdi> + <bdi dir="ltr">3</bdi> &gt; <bdi dir="ltr">5</bdi>).</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="1" required>
+    <span class="option"><code dir="ltr">R0</code> and <code dir="ltr">T2</code> only, dropping <code dir="ltr">T1</code>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="2" required>
+    <span class="option"><code dir="ltr">T2</code> and <code dir="ltr">T1</code> only, dropping <code dir="ltr">R0</code>.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">If you have the full English project, you can also read <code dir="ltr">lessons/04.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#notes">Read my practice notes →</a>
+  </footer>
+</article>
+    <section id="notes" tabindex="-1">
+      <h2>Practice notes</h2>
+      <p id="course-progress" role="status">0 of 4 lessons practised</p>
+      <p>These notes track what you tried. Your export keeps first choices, revisions, declared help and runs. Clearing browser data removes the local copy. There is no import step.</p>
+      <ol class="notes"><li><a href="#lesson-01">01 · Append-Only Prefix Slabs &amp; KV Cache Hits</a>
+    <p id="runcard-01">Try all the checks in this lesson to keep its rule here.</p></li>
+<li><a href="#lesson-02">02 · Causal Claim Graphs — Fixing Domino Blindness</a>
+    <p id="runcard-02">Try all the checks in this lesson to keep its rule here.</p></li>
+<li><a href="#lesson-03">03 · Bitset Cone Sweeps in 78 Nanoseconds</a>
+    <p id="runcard-03">Try all the checks in this lesson to keep its rule here.</p></li>
+<li><a href="#lesson-04">04 · Tombstone-First Handover Capsules</a>
+    <p id="runcard-04">Try all the checks in this lesson to keep its rule here.</p></li></ol>
+      <a href="#contents">Return to contents</a>
+    </section>
+  </main>
+</body>
+</html>
