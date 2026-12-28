@@ -1,0 +1,1310 @@
+<!doctype html>
+<html lang="zh-Hans" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>动手写一个能回溯游戏运行过程的调试器 · Free to Learn</title>
+  <link rel="stylesheet" href="course.css">
+  <script src="course.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="#contents" class="brand" dir="ltr" lang="en">Free to Learn</a>
+    <details class="languages" id="languages">
+    <summary aria-label="语言 · 简体中文">
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <bdi>简体中文</bdi>
+    </summary>
+    <div class="language-list"><a lang="en" dir="ltr" hreflang="en" href="../en/index.html">English</a>
+<a lang="ar" dir="rtl" hreflang="ar" href="../ar/index.html">العربية</a>
+<a lang="es" dir="ltr" hreflang="es" href="../es/index.html">Español</a>
+<a lang="fr" dir="ltr" hreflang="fr" href="../fr/index.html">Français</a>
+<a lang="hi" dir="ltr" hreflang="hi" href="../hi/index.html">हिन्दी</a>
+<a lang="id" dir="ltr" hreflang="id" href="../id/index.html">Bahasa Indonesia</a>
+<a lang="ja" dir="ltr" hreflang="ja" href="../ja/index.html">日本語</a>
+<a lang="pt-BR" dir="ltr" hreflang="pt-BR" href="../pt-BR/index.html">Português do Brasil</a>
+<a lang="zh-Hans" dir="ltr" hreflang="zh-Hans" href="../zh-Hans/index.html" aria-current="true">简体中文</a></div>
+  </details>
+    <nav aria-label="课程导航"><a id="project-link" hidden>课程概览</a><a href="#contents">目录</a><a href="#notes">练习笔记</a><button id="export" type="button">导出历史记录</button></nav>
+  </header>
+  <main>
+    <noscript>你可以在这里阅读示例和问题。要运行代码并保存选择，请启用 JavaScript。</noscript>
+    <p id="storage-status" role="alert"></p>
+    <section id="contents" tabindex="-1">
+      <div class="hero">
+        <div>
+          <p class="eyebrow"><bdi dir="ltr">6</bdi> 个小实验 · JavaScript · 译文待审校</p>
+          <h1>动手写一个能回溯游戏运行过程的调试器</h1>
+          <p class="ns-pitch">你发射的炮弹落在旗子附近，按规则应该得分，游戏却判定没有命中。等你按下暂停键时，错误的结果早已显示在屏幕上。究竟是哪一步最先把错误的数值写进了内存？</p>
+<p class="ns-pitch">调试器能让你暂停程序，回看它是怎么运行的。这里的小实验用打包程序演示调试器的工作原理。每次先预测几行 JavaScript 代码的运行结果，再运行代码，试着修正错误。在英文版完整项目中，你会为一个用 JavaScript 模拟计算机执行指令的小程序编写调试器，再用它回放游戏 Lob 的运行记录，追查计分出错的原因。</p>
+          <a class="start" href="#lesson-01">开始第 01 课 →</a>
+        </div>
+        <aside>
+          <h2>英文完整版项目的目标</h2>
+          <ul><li>单步执行功能，每次执行一条指令，让你查看它带来的变化。</li>
+<li>暂停规则，让程序在到达指定指令或某个值发生变化时停下来。</li>
+<li>每一步的执行记录，以及跳回之前某一步的功能。</li>
+<li>在英文版完整项目中，你会编写一个程序来执行游戏指令，重放记录下来的输入。游戏指令采用一种名为 WebAssembly 的格式。</li>
+<li>你还会建立一张查找表，从内存里的数值追溯到提供这个值的指令。</li></ul>
+          <p class="hint">如果你能读懂 JavaScript 函数和数组，就从这里开始。完成这些练习无需其他文件。英文版完整项目的 <code dir="ltr">lessons</code> 文件夹中有更详细的讲解。</p>
+        </aside>
+      </div>
+      <h2>目录</h2>
+      <details class="map">
+        <summary>各课之间有什么先后关系？</summary>
+        <p>顺着连线，从编号小的课看到编号大的课。这只是建议的学习顺序，你可以打开任意一课。</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
+<title>各课之间有什么先后关系？</title><desc>01 查看单步结果 课程起点. 02 条件断点 建议先学 01. 03 监视内存 建议先学 02. 04 跟踪循环 建议先学 01, 03. 05 重放一步 建议先学 04. 06 反向查找 建议先学 05.</desc>
+<rect width="440" height="152" fill="#FAF8F4"/>
+<path d="M36.666666666666664 121 c0 -37 73.33333333333334 -37 73.33333333333334 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M110 121 c0 -37 73.33333333333334 -37 73.33333333333334 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M36.666666666666664 121 c0 -63 220.00000000000003 -63 220.00000000000003 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M183.33333333333334 121 c0 -37 73.33333333333334 -37 73.33333333333334 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M256.6666666666667 121 c0 -37 73.33333333333331 -37 73.33333333333331 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M330 121 c0 -37 73.33333333333331 -37 73.33333333333331 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="36.666666666666664" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="36.666666666666664" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="110" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="110" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="183.33333333333334" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="183.33333333333334" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="256.6666666666667" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="256.6666666666667" text-anchor="middle" fill="#ffffff">04</text>
+<circle cx="330" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="330" text-anchor="middle" fill="#ffffff">05</text>
+<circle cx="403.3333333333333" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="403.3333333333333" text-anchor="middle" fill="#ffffff">06</text>
+</svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 246" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
+<title>各课之间有什么先后关系？</title><desc>01 查看单步结果 课程起点. 02 条件断点 建议先学 01. 03 监视内存 建议先学 02. 04 跟踪循环 建议先学 01, 03. 05 重放一步 建议先学 04. 06 反向查找 建议先学 05.</desc>
+<rect width="320" height="246" fill="#FAF8F4"/>
+<path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 63 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 23 c-63 0 -63 120 0 120" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 143 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 183 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="81" cy="23" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="28" x="112" fill="#173135" direction="ltr" text-anchor="start">查看单步结果</text>
+<circle cx="81" cy="63" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="81" text-anchor="middle" fill="#ffffff">02</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="68" x="112" fill="#173135" direction="ltr" text-anchor="start">条件断点</text>
+<circle cx="81" cy="103" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="81" text-anchor="middle" fill="#ffffff">03</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="108" x="112" fill="#173135" direction="ltr" text-anchor="start">监视内存</text>
+<circle cx="81" cy="143" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="148" x="112" fill="#173135" direction="ltr" text-anchor="start">跟踪循环</text>
+<circle cx="81" cy="183" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="188" x="81" text-anchor="middle" fill="#ffffff">05</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="188" x="112" fill="#173135" direction="ltr" text-anchor="start">重放一步</text>
+<circle cx="81" cy="223" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="228" x="81" text-anchor="middle" fill="#ffffff">06</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="228" x="112" fill="#173135" direction="ltr" text-anchor="start">反向查找</text>
+</svg>
+      </details>
+      <ol class="ns-toc-list"><li><a href="#lesson-01">
+    <span class="number" dir="ltr">01</span>
+    <span><strong>查看打包程序的计数器</strong><span class="summary">能否修改调试报告，又不影响正在运行的程序？</span></span>
+    <span class="badge" id="done-01"></span>
+  </a></li>
+<li><a href="#lesson-02">
+    <span class="number" dir="ltr">02</span>
+    <span><strong>在箱子送走前暂停</strong><span class="summary">程序多次到达同一条指令，该在哪一次暂停？</span></span>
+    <span class="badge" id="done-02"></span>
+  </a></li>
+<li><a href="#lesson-03">
+    <span class="number" dir="ltr">03</span>
+    <span><strong>找出内存里的数值何时改变</strong><span class="summary">哪次写入改变了你关心的那个数？</span></span>
+    <span class="badge" id="done-03"></span>
+  </a></li>
+<li><a href="#lesson-04">
+    <span class="number" dir="ltr">04</span>
+    <span><strong>记下循环里每条指令的执行过程</strong><span class="summary">同一条指令执行了两次，怎么把它们区分开？</span></span>
+    <span class="badge" id="done-04"></span>
+  </a></li>
+<li><a href="#lesson-05">
+    <span class="number" dir="ltr">05</span>
+    <span><strong>重放一步，别多记一次</strong><span class="summary">退回去再向前走一步，历史记录会怎么变？</span></span>
+    <span class="badge" id="done-05"></span>
+  </a></li>
+<li><a href="#lesson-06">
+    <span class="number" dir="ltr">06</span>
+    <span><strong>找出上一次匹配的状态</strong><span class="summary">在当前位置之前，上一次出现这个值是在第几步？</span></span>
+    <span class="badge" id="done-06"></span>
+  </a></li></ol>
+    </section>
+    <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">01</bdi> 课，共 <bdi dir="ltr">6</bdi> 课</p>
+    <h2 id="h-01">查看打包程序的计数器</h2>
+    <p class="lead">打包程序暂停时，有五箱货准备发出。让程序暂停的工具叫作调试器。你在调试器生成的报告里把其中一箱标为待复查，从备好货的箱数里扣除。如果这处修改连程序里的计数也改了，发货时就可能少一箱。</p>
+    <p>试试修改报告会不会影响程序里记录的箱数。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li>报告和程序共用哪些数据？</li><li>怎样才能只修改报告，不影响程序？</li><li>怎么知道程序有没有执行一步？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="01" aria-labelledby="predict-01">
+    <div>
+      <h3 id="predict-01">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">调试器可以让程序每次只执行一条指令，称为一步。一步就可能改变内存中的一个数。这里的内存是程序用来存放数值的列表。如果某一步把第一个数设成 <bdi dir="ltr">8</bdi>，连续查看两次都应该看到 <bdi dir="ltr">8</bdi>。下面用 <code dir="ltr">live</code> 表示程序当前的状态，<code dir="ltr">mem</code> 的第一项存着箱子数量。数组字段里存的是引用，也就是指向数组的链接。<code dir="ltr">{ ...live }</code> 中的展开语法把外层字段复制到名为 <code dir="ltr">view</code> 的报告里。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-01">const count = 5;
+const live = { mem: [count] };
+const view = { ...live };
+view.mem[0] -= 1;
+return live.mem[0];</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-01"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-01" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-01">修改报告之后，程序会返回多少箱？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-01" value="0" required>
+    <span class="option"><bdi dir="ltr">5</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="1" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="2" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-01">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-01"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-01" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-01" data-beat="2" data-live-flip="01" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-01"></p>
+    <div class="flip-controls" role="group" aria-label="暂停时的箱数">
+      <strong>暂停时的箱数</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="1" aria-pressed="false">5</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="2" aria-pressed="false">8</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-01"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>修改报告后程序里的箱数</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-01" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>修改报告后程序里的箱数</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-01" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-01">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-01" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-01" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-01" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-01" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-01-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-0">你用展开语法复制程序状态。里面有一个名叫 tick 的数，表示步数，还有一个输出数组。哪项修改可能改变原来的状态？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-0" value="0" required>
+    <span class="option">把副本里的 tick 设为零。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="1" required>
+    <span class="option">往副本的输出数组里追加一个数。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="2" required>
+    <span class="option">把副本里的输出数组换成新数组。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-01-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-01-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-1">第一个内存单元里存着 <bdi dir="ltr">4</bdi>，寄存器 c 里存着 <bdi dir="ltr">2</bdi>。报告单独复制了内存，却和程序共用寄存器对象。你在报告里把这个内存单元改为 <bdi dir="ltr">9</bdi>，把 c 改为 <bdi dir="ltr">7</bdi>。再查看程序时会看到什么？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-1" value="0" required>
+    <span class="option">内存里是 <bdi dir="ltr">9</bdi>，寄存器里是 <bdi dir="ltr">7</bdi>。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="1" required>
+    <span class="option">内存里是 <bdi dir="ltr">4</bdi>，寄存器里是 <bdi dir="ltr">2</bdi>。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="2" required>
+    <span class="option">内存里是 <bdi dir="ltr">4</bdi>，寄存器里是 <bdi dir="ltr">7</bdi>。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-01-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-01-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-2">调试器当前停在第 <bdi dir="ltr">6</bdi> 步。你查看两次，执行一条指令，再查看一次。此时应该看到第几步？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-2" value="0" required>
+    <span class="option">第 <bdi dir="ltr">9</bdi> 步</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="1" required>
+    <span class="option">第 <bdi dir="ltr">7</bdi> 步</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="2" required>
+    <span class="option">第 <bdi dir="ltr">6</bdi> 步</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-01-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-01-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-3">在绘图软件中点击撤销，图形的名称恢复了，颜色却还是最新的。每个图形对象里都嵌着一个调色板。你应该先试什么？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-3" value="0" required>
+    <span class="option">改颜色前，单独复制每个调色板。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="1" required>
+    <span class="option">每次改完颜色，再保存一次名称。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="2" required>
+    <span class="option">把同一批图形对象再存进另一个列表。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-01-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/01.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
+    <a href="#lesson-02">下一课 · 在箱子送走前暂停 →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">02</bdi> 课，共 <bdi dir="ltr">6</bdi> 课 · 建议先学 <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-02">在箱子送走前暂停</h2>
+    <p class="lead">打包机按 <bdi dir="ltr">3</bdi>、<bdi dir="ltr">2</bdi>、<bdi dir="ltr">1</bdi> 的顺序给箱子贴标签。一位顾客说有两个箱子的标签号相同。你得在打包机给某个箱子写入号码的前一刻，看看内存里还留着哪个标签号。</p>
+    <p>用调试器暂停程序，在写入下一个标签号之前，看看原来的号码。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li>程序多次到达同一条指令，调试器该在哪一次停下？</li><li>暂停时，内存里应当保留什么值？</li><li>怎样才能执行暂停时正要执行的那条指令？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="02" aria-labelledby="predict-02">
+    <div>
+      <h3 id="predict-02">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">在指定指令处设置断点，程序到达那里就会暂停。条件断点还会检查一个条件，以此决定哪一次该停。假设打包机依次写入标签号 <bdi dir="ltr">8</bdi> 和 <bdi dir="ltr">7</bdi>，两次写完后，内存里存的是 <bdi dir="ltr">7</bdi>。循环结束后，函数返回打包机暂停时显示的标签号。初始值 <bdi dir="ltr">0</bdi> 代表空白标签。赋值会改变标签号，<code dir="ltr">break</code> 命令会立即退出循环。按代码中两者出现的顺序往下看。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-02">const stopAt = 2;
+let label = 0;
+for (const box of [3, 2, 1]) {
+  label = box; if (box === stopAt) break;
+}
+return label;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-02"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-02" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-02">循环结束后，函数返回哪个标签号？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-02" value="0" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="1" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="2" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-02">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-02"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-02" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-02" data-beat="2" data-live-flip="02" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-02"></p>
+    <div class="flip-controls" role="group" aria-label="应该触发暂停的箱号">
+      <strong>应该触发暂停的箱号</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="2" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-02"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>为这个箱子写入前的标签号</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-02" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>为这个箱子写入前的标签号</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-02" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-02">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-02" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-02" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-02" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-02" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-02-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-0">你在写入指令上设置了断点，条件是箱号为 <bdi dir="ltr">7</bdi>。循环依次给 <bdi dir="ltr">5</bdi>、<bdi dir="ltr">6</bdi>、<bdi dir="ltr">7</bdi> 号箱写入标签号。应该在哪里暂停？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-0" value="0" required>
+    <span class="option">给 <bdi dir="ltr">7</bdi> 号箱写完后，在下一条指令处暂停</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="1" required>
+    <span class="option">第一次到达写入指令时暂停</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="2" required>
+    <span class="option">第三次到达写入指令时暂停</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-02-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-02-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-1">内存里原来存着 <bdi dir="ltr">9</bdi>。第一条指令会把它换成 <bdi dir="ltr">4</bdi>。程序一到这条指令就触发了断点。此时查看内存，应该看到什么？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-1" value="0" required>
+    <span class="option">数值为 <bdi dir="ltr">9</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="1" required>
+    <span class="option">数值为 <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="2" required>
+    <span class="option">数值为 <bdi dir="ltr">0</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-02-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-02-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-2">用 JavaScript 模拟的小机器遇到符合条件的断点，已经暂停。怎样才能让这条指令执行一次，同时保留断点供以后使用？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-2" value="0" required>
+    <span class="option">先用 step 执行一步，再调用 run。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="1" required>
+    <span class="option">查看标签号，再调用 run。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="2" required>
+    <span class="option">调用 run，把步数上限设为一。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-02-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-02-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-3">编辑器要批量替换草稿标题。在第一次给标题赋值时暂停，只有排在最前面的草稿恰好加急，才看得到加急稿的原题。怎样设置暂停位置，才能不受顺序影响，始终看到第一篇加急稿的原题？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-3" value="0" required>
+    <span class="option">保存第一篇加急稿后暂停</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="1" required>
+    <span class="option">每次要改动加急稿的标题之前暂停</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="2" required>
+    <span class="option">在第一次给这批草稿中的标题赋值时暂停</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-02-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/02.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
+    <a href="#lesson-03">下一课 · 找出内存里的数值何时改变 →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">03</bdi> 课，共 <bdi dir="ltr">6</bdi> 课 · 建议先学 <a href="#lesson-02" dir="ltr">02</a></p>
+    <h2 id="h-03">找出内存里的数值何时改变</h2>
+    <p class="lead">程序刚更新完计数，仓库显示屏上的箱数就少了一箱。好几条指令都会往同一个位置写入数据。你知道哪个计数出了错，还得找出是哪条指令改了它。</p>
+    <p>设置一个监视点，让程序在指定内存单元的值第一次改变后暂停。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li>哪个内存单元的变化应该触发暂停？</li><li>又写入一次相同的值，算变化吗？</li><li>暂停时，写入已经完成了吗？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="03" aria-labelledby="predict-03">
+    <div>
+      <h3 id="predict-03">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">调试器能暂停程序，让你查看它的状态。内存里每个有编号的存储位置叫作内存单元。监视点是调试器用来跟踪某个单元的规则。这里每一行记录一次写入，依次列出单元编号、旧值和新值。例如，<bdi dir="ltr">[4, 8, 7]</bdi> 表示把 <bdi dir="ltr">4</bdi> 号单元的值从 <bdi dir="ltr">8</bdi> 改成 <bdi dir="ltr">7</bdi>。每执行完一条指令就算一步。这里每条指令写入一次。检查时按 <code dir="ltr">[cell, old, next]</code> 读取每一行。<code dir="ltr">findIndex</code> 方法从头逐行检查，返回第一个匹配行的下标。行号从零开始，加一就得到步数。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-03">const watched = 2;
+const rows = [[2,0,0], [3,0,4], [2,0,5], [1,0,9]];
+const i = rows.findIndex(([cell, old, next]) =&gt;
+  cell === watched);
+return i + 1;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-03"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-03" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-03">查找 <bdi dir="ltr">2</bdi> 号单元时，这段代码返回的是第几步？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-03" value="0" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="1" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="2" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-03">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-03"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-03" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-03" data-beat="2" data-live-flip="03" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-03"></p>
+    <div class="flip-controls" role="group" aria-label="监视的内存单元">
+      <strong>监视的内存单元</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="2" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-03"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>所选单元第一次发生变化的步数</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-03" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>所选单元第一次发生变化的步数</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-03" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-03">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-03" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-03" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-03" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-03" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-03-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-0">你在监视 <bdi dir="ltr">5</bdi> 号单元。程序先改变 <bdi dir="ltr">6</bdi> 号单元的值，再改变 <bdi dir="ltr">5</bdi> 号单元的值，随后又改变 <bdi dir="ltr">6</bdi> 号单元的值。哪次写入会触发第一次暂停？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-0" value="0" required>
+    <span class="option">第一次写入</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="1" required>
+    <span class="option">第二次写入</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="2" required>
+    <span class="option">第三次写入</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-03-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-03-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-1"><bdi dir="ltr">4</bdi> 号单元里存着 <bdi dir="ltr">8</bdi>。程序又往里面写入 <bdi dir="ltr">8</bdi>。你该怎么记录和处理这次写入？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-1" value="0" required>
+    <span class="option">记下这次写入，然后暂停。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="1" required>
+    <span class="option">记下这次写入，继续运行。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="2" required>
+    <span class="option">不记这次写入，继续运行。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-03-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-03-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-2"><bdi dir="ltr">6</bdi> 号单元的值从 <bdi dir="ltr">2</bdi> 变成 <bdi dir="ltr">5</bdi>，触发了监视点。暂停时应该看到哪种状态？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-2" value="0" required>
+    <span class="option"><bdi dir="ltr">6</bdi> 号单元里是 <bdi dir="ltr">2</bdi>，写入尚未执行。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="1" required>
+    <span class="option"><bdi dir="ltr">6</bdi> 号单元里是 <bdi dir="ltr">5</bdi>，又执行了一条指令。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="2" required>
+    <span class="option"><bdi dir="ltr">6</bdi> 号单元里是 <bdi dir="ltr">5</bdi>，下一步尚未执行。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-03-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-03-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-3">你在图书馆预约了一本书，希望每次记录显示这本书从借出变为可借时都收到通知。中午书还在外借，下午一点已归还，两点仍在馆。三点这本书又被借出，另一本书归还。四点你预约的书又还回来了。应该几点收到通知？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-3" value="0" required>
+    <span class="option">一点和四点。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="1" required>
+    <span class="option">一点、两点和四点。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="2" required>
+    <span class="option">一点、三点和四点。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-03-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/03.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
+    <a href="#lesson-04">下一课 · 记下循环里每条指令的执行过程 →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">04</bdi> 课，共 <bdi dir="ltr">6</bdi> 课 · 建议先学 <a href="#lesson-01" dir="ltr">01</a>, <a href="#lesson-03" dir="ltr">03</a></p>
+    <h2 id="h-04">记下循环里每条指令的执行过程</h2>
+    <p class="lead">打包程序在循环里打印了两张标签。执行轨迹记录程序运行过哪些指令，可里面只看到一次打印。你要判断该修打印机，还是该改记录方法。</p>
+    <p>记录程序的执行轨迹，把每一轮循环都完整保留下来。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li>用哪个数能指明某条指令的某一次执行？</li><li>哪些指令应该记入执行轨迹？</li><li>怎样才能把执行轨迹交给别人，又保住原始记录？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="04" aria-labelledby="predict-04">
+    <div>
+      <h3 id="predict-04">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">程序计数器指明下一条指令的编号。每执行完一条指令，步数增加一。假如依次执行指令 <bdi dir="ltr">0</bdi>、<bdi dir="ltr">1</bdi> 和 <bdi dir="ltr">0</bdi>，第三步记下的就是指令 <bdi dir="ltr">0</bdi> 的第二次执行。在这里，指令 <bdi dir="ltr">0</bdi> 启动机器，<bdi dir="ltr">1</bdi> 打印，<bdi dir="ltr">2</bdi> 让计数递减，<bdi dir="ltr">3</bdi> 决定是否继续循环，<bdi dir="ltr">4</bdi> 让机器停机。JavaScript 的 <code dir="ltr">Set</code> 是一种集合，每个不同的值只保留一份。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-04">const passes = 2;
+const visits = [0];
+for (let i = 0; i &lt; passes; i++)
+  visits.push(1, 2, 3);
+visits.push(4);
+return new Set(visits).size;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-04"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-04" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-04">循环跑两轮，最后一行会返回哪个数？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-04" value="0" required>
+    <span class="option"><bdi dir="ltr">6</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="1" required>
+    <span class="option"><bdi dir="ltr">5</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="2" required>
+    <span class="option"><bdi dir="ltr">8</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-04">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-04"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-04" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-04" data-beat="2" data-live-flip="04" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-04"></p>
+    <div class="flip-controls" role="group" aria-label="循环轮数">
+      <strong>循环轮数</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="2" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-04"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>完整执行轨迹中的事件数</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-04" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>完整执行轨迹中的事件数</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-04" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-04">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-04" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-04" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-04" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-04" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-04-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-0">指令 <bdi dir="ltr">6</bdi> 在第 <bdi dir="ltr">7</bdi> 步和第 <bdi dir="ltr">12</bdi> 步各执行了一次。怎样才能在这份执行轨迹里指明它的第二次执行？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-0" value="0" required>
+    <span class="option">第 <bdi dir="ltr">12</bdi> 步</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="1" required>
+    <span class="option">指令 <bdi dir="ltr">7</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="2" required>
+    <span class="option">只说指令 <bdi dir="ltr">6</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-04-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-04-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-1">一条指令把零写进原来就存着零的位置。你查看了两次内存，然后执行停机指令。执行轨迹里多了几个事件？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-1" value="0" required>
+    <span class="option">一个事件</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="1" required>
+    <span class="option">四个事件</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="2" required>
+    <span class="option">两个事件</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-04-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-04-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-2">调用方改了返回的某个事件中的第一条写入记录，结果原来的执行轨迹里也显示了改后的值。你该改什么？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-2" value="0" required>
+    <span class="option">只复制事件列表，不复制写入记录。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="1" required>
+    <span class="option">既要复制事件，也要复制里面的写入记录。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="2" required>
+    <span class="option">把保存的事件再按步数排一次序。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-04-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-04-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-3">一辆接驳车两次经过同一个站点，乘客知道两次的计划到站时间。哪种记录能让他们分别核对每次是否晚点，即使两次都晚点也能查清？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-3" value="0" required>
+    <span class="option">只统计每个站点的晚点次数。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="1" required>
+    <span class="option">每个站点只留一行，写上最近一次的到站时间。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="2" required>
+    <span class="option">每次到站都记下先后顺序、站点和时间。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-04-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/04.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
+    <a href="#lesson-05">下一课 · 重放一步，别多记一次 →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-05" tabindex="-1" aria-labelledby="h-05">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">05</bdi> 课，共 <bdi dir="ltr">6</bdi> 课 · 建议先学 <a href="#lesson-04" dir="ltr">04</a></p>
+    <h2 id="h-05">重放一步，别多记一次</h2>
+    <p class="lead">打包程序已经执行了四条指令。你退回去核对之前的一张标签，再往前走一步。假如历史记录里多出一份这一步的记录，复查的人就可能以为货发了两次。</p>
+    <p>比较你正在查看的位置和历史记录的终点，看看它们各是第几步。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li>从哪里可以开始重放一次已保存的运行过程？</li><li>退回去以后，历史记录还保留到第几步？</li><li>什么时候往前走一步应该新增一个事件？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="05" aria-labelledby="predict-05">
+    <div>
+      <h3 id="predict-05">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">每执行完一条指令就算一步。执行轨迹按顺序记下运行过的指令。检查点保存机器在某一步的完整状态。要查看第 <bdi dir="ltr">6</bdi> 步，可以用第 <bdi dir="ltr">4</bdi> 步的检查点副本恢复机器状态，再依次重放第 <bdi dir="ltr">5</bdi> 步和第 <bdi dir="ltr">6</bdi> 步。这台小机器从相同的状态出发，总会执行相同的指令。下面的执行轨迹里，每一项都是一条指令执行完毕时的步数。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-05">const position = 2;
+const events = [1, 2, 3, 4];
+const next = position + 1;
+events.push(next);
+return events.length;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-05"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-05" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-05">从第 <bdi dir="ltr">2</bdi> 步往前走一步，代码返回的数组长度是多少？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-05" value="0" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-05" value="1" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-05" value="2" required>
+    <span class="option"><bdi dir="ltr">5</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-05">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-05"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-05" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-05" data-beat="2" data-live-flip="05" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-05"></p>
+    <div class="flip-controls" role="group" aria-label="单步执行前的位置">
+      <strong>单步执行前的位置</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="2" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-05"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-05"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>走一步后的历史记录</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-05" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>走一步后的历史记录</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-05" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-05">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-05" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-05" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-05" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-05" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-05-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-0">第 <bdi dir="ltr">3</bdi>、<bdi dir="ltr">7</bdi> 和 <bdi dir="ltr">11</bdi> 步都有检查点。从哪一步开始，向前执行最少的指令就能到第 <bdi dir="ltr">9</bdi> 步？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-0" value="0" required>
+    <span class="option">第 <bdi dir="ltr">11</bdi> 步</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-0" value="1" required>
+    <span class="option">第 <bdi dir="ltr">3</bdi> 步</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-0" value="2" required>
+    <span class="option">第 <bdi dir="ltr">7</bdi> 步</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-05-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-05-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-1">执行轨迹记下了第 <bdi dir="ltr">1</bdi> 步到第 <bdi dir="ltr">10</bdi> 步。你跳到第 <bdi dir="ltr">3</bdi> 步，再走到第 <bdi dir="ltr">4</bdi> 步。此时再跳转，最远能跳到第几步？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-1" value="0" required>
+    <span class="option">第 <bdi dir="ltr">4</bdi> 步</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-1" value="1" required>
+    <span class="option">第 <bdi dir="ltr">10</bdi> 步</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-1" value="2" required>
+    <span class="option">第 <bdi dir="ltr">11</bdi> 步</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-05-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-05-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-2">历史记录到第 <bdi dir="ltr">8</bdi> 步为止。你跳到第 <bdi dir="ltr">7</bdi> 步，又执行两条指令。应该追加哪些事件？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-2" value="0" required>
+    <span class="option">第 <bdi dir="ltr">8</bdi> 步和第 <bdi dir="ltr">9</bdi> 步</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-2" value="1" required>
+    <span class="option">两步都不追加</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-2" value="2" required>
+    <span class="option">只追加第 <bdi dir="ltr">9</bdi> 步</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-05-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-05-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-3">一名音乐编辑回放了保存的音符，接着在末尾录入一个新音符。导出的乐曲把刚听过的音符全都重复了一遍。怎么改才能修好这个问题？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-3" value="0" required>
+    <span class="option">只在录制时追加音符。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-3" value="1" required>
+    <span class="option">从开始回放的位置截断乐曲。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-3" value="2" required>
+    <span class="option">删掉乐曲中音高重复的所有音符。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-05-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/05.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
+    <a href="#lesson-06">下一课 · 找出上一次匹配的状态 →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-06" tabindex="-1" aria-labelledby="h-06">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">06</bdi> 课，共 <bdi dir="ltr">6</bdi> 课 · 建议先学 <a href="#lesson-05" dir="ltr">05</a></p>
+    <h2 id="h-06">找出上一次匹配的状态</h2>
+    <p class="lead">计数器连续两步显示七箱，接着降到一箱，然后又回到七箱。同一批货可能发了两次。要比较这两次记录，你得先找到上一次显示七箱的是哪一步。</p>
+    <p>从当前位置往回查，找出计数器上一次显示指定数值是在第几步。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li>往回查时，搜索的起点本身能算一次匹配吗？</li><li>状态符合条件，就说明这一步写入了新值吗？</li><li>找不到匹配的状态时，该怎么办？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="06" aria-labelledby="predict-06">
+    <div>
+      <h3 id="predict-06">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">每执行完一条指令就算一步，第 <bdi dir="ltr">0</bdi> 步是起点。机器在某一步保存的所有值合起来，叫作这一步的状态。这里用数组下标表示步数。假设计数依次为 <bdi dir="ltr">[0, 6, 6, 2]</bdi>，在第 <bdi dir="ltr">3</bdi> 步之前，最近一次出现六是在第 <bdi dir="ltr">2</bdi> 步。<code dir="ltr">findLastIndex</code> 方法从右向左查找，返回找到的第一个匹配项的下标。找不到就返回 <bdi dir="ltr">−1</bdi>。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-06">const before = 4;
+const count = [0, 7, 7, 1, 7];
+return count.findLastIndex((value, tick) =&gt;
+  tick &lt;= before &amp;&amp; value === 7);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-06"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-06" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-06">把搜索边界设为第 <bdi dir="ltr">4</bdi> 步，这段代码会返回第几步？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-06" value="0" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-06" value="1" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-06" value="2" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-06">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-06"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-06" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-06" data-beat="2" data-live-flip="06" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-06"></p>
+    <div class="flip-controls" role="group" aria-label="在哪一步之前查找">
+      <strong>在哪一步之前查找</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="2" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="3" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-06"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-06"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>此前最近一次匹配</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-06" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>此前最近一次匹配</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-06" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-06">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-06" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-06" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-06" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-06" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-06-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-0">计数器只在第 <bdi dir="ltr">2</bdi>、<bdi dir="ltr">3</bdi> 和 <bdi dir="ltr">8</bdi> 步显示九。要找第 <bdi dir="ltr">8</bdi> 步之前最近一次出现的九，应该返回哪一步？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-0" value="0" required>
+    <span class="option">第 <bdi dir="ltr">8</bdi> 步</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-0" value="1" required>
+    <span class="option">第 <bdi dir="ltr">3</bdi> 步</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-0" value="2" required>
+    <span class="option">第 <bdi dir="ltr">2</bdi> 步</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-06-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-06-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-1">第 <bdi dir="ltr">4</bdi> 步把一个内存单元的值设为 <bdi dir="ltr">6</bdi>。它一直保持为 <bdi dir="ltr">6</bdi>，直到第 <bdi dir="ltr">9</bdi> 步才改变。要找数值 <bdi dir="ltr">6</bdi> 在第 <bdi dir="ltr">9</bdi> 步之前最后出现的位置，应该停在哪一步？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-1" value="0" required>
+    <span class="option">第 <bdi dir="ltr">4</bdi> 步</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-1" value="1" required>
+    <span class="option">第 <bdi dir="ltr">9</bdi> 步</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-1" value="2" required>
+    <span class="option">第 <bdi dir="ltr">8</bdi> 步</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-06-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-06-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-2">调试器暂停在第 <bdi dir="ltr">12</bdi> 步。往回查时没有找到任何包含指定值的状态。搜索结束后，调试器应该停在哪里？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-2" value="0" required>
+    <span class="option">回到第 <bdi dir="ltr">12</bdi> 步</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-2" value="1" required>
+    <span class="option">停在第零步</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-2" value="2" required>
+    <span class="option">停在第 <bdi dir="ltr">11</bdi> 步</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-06-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-06-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-3">观测站每小时保存一次观测结果，只有调整传感器时才会记录调整操作。你想找起雾前最后一次天气晴朗的观测结果。应该怎么查？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-3" value="0" required>
+    <span class="option">查起雾前最后一次调整传感器的记录。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-3" value="1" required>
+    <span class="option">从起雾前的最后一条观测记录开始，倒着找天气晴朗的记录。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-3" value="2" required>
+    <span class="option">查全部记录中第一次天气晴朗的观测结果。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-06-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/06.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
+    <a href="#notes">查看我的练习笔记 →</a>
+  </footer>
+</article>
+    <section id="notes" tabindex="-1">
+      <h2>练习笔记</h2>
+      <p id="course-progress" role="status">已练习 0 课，共 6 课</p>
+      <p>笔记会记录你的练习情况。导出的历史记录包括首次选择、后续修改、你注明的求助情况和运行记录。清除浏览器数据会删除本地副本。导出的记录无法重新导入。</p>
+      <ol class="notes"><li><a href="#lesson-01">01 · 查看打包程序的计数器</a>
+    <p id="runcard-01">做完本课的所有练习，这里就会记下本课的规则。</p></li>
+<li><a href="#lesson-02">02 · 在箱子送走前暂停</a>
+    <p id="runcard-02">做完本课的所有练习，这里就会记下本课的规则。</p></li>
+<li><a href="#lesson-03">03 · 找出内存里的数值何时改变</a>
+    <p id="runcard-03">做完本课的所有练习，这里就会记下本课的规则。</p></li>
+<li><a href="#lesson-04">04 · 记下循环里每条指令的执行过程</a>
+    <p id="runcard-04">做完本课的所有练习，这里就会记下本课的规则。</p></li>
+<li><a href="#lesson-05">05 · 重放一步，别多记一次</a>
+    <p id="runcard-05">做完本课的所有练习，这里就会记下本课的规则。</p></li>
+<li><a href="#lesson-06">06 · 找出上一次匹配的状态</a>
+    <p id="runcard-06">做完本课的所有练习，这里就会记下本课的规则。</p></li></ol>
+      <a href="#contents">返回目录</a>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,1310 @@
+<!doctype html>
+<html lang="ja" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>ゲームの実行を巻き戻せるデバッガーを作ろう · Free to Learn</title>
+  <link rel="stylesheet" href="course.css">
+  <script src="course.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="#contents" class="brand" dir="ltr" lang="en">Free to Learn</a>
+    <details class="languages" id="languages">
+    <summary aria-label="言語 · 日本語">
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <bdi>日本語</bdi>
+    </summary>
+    <div class="language-list"><a lang="en" dir="ltr" hreflang="en" href="../en/index.html">English</a>
+<a lang="ar" dir="rtl" hreflang="ar" href="../ar/index.html">العربية</a>
+<a lang="es" dir="ltr" hreflang="es" href="../es/index.html">Español</a>
+<a lang="fr" dir="ltr" hreflang="fr" href="../fr/index.html">Français</a>
+<a lang="hi" dir="ltr" hreflang="hi" href="../hi/index.html">हिन्दी</a>
+<a lang="id" dir="ltr" hreflang="id" href="../id/index.html">Bahasa Indonesia</a>
+<a lang="ja" dir="ltr" hreflang="ja" href="../ja/index.html" aria-current="true">日本語</a>
+<a lang="pt-BR" dir="ltr" hreflang="pt-BR" href="../pt-BR/index.html">Português do Brasil</a>
+<a lang="zh-Hans" dir="ltr" hreflang="zh-Hans" href="../zh-Hans/index.html">简体中文</a></div>
+  </details>
+    <nav aria-label="コース内の移動"><a id="project-link" hidden>コースの概要</a><a href="#contents">目次</a><a href="#notes">実習ノート</a><button id="export" type="button">履歴を書き出す</button></nav>
+  </header>
+  <main>
+    <noscript>ここで例と問題文を読めます。コードを実行して回答を保存するには、JavaScript を有効にしてください。</noscript>
+    <p id="storage-status" role="alert"></p>
+    <section id="contents" tabindex="-1">
+      <div class="hero">
+        <div>
+          <p class="eyebrow">短い実習 <bdi dir="ltr">6</bdi> 件・JavaScript · 翻訳は確認待ちです</p>
+          <h1>ゲームの実行を巻き戻せるデバッガーを作ろう</h1>
+          <p class="ns-pitch">弾は的のすぐそばに落ちました。得点になる距離なのに、ゲームの判定は「外れ」です。一時停止したときには、もう間違った結果が画面に出ています。最初に誤った数値をメモリに書き込んだのは、どのステップでしょうか？</p>
+<p class="ns-pitch">プログラムを一時停止して、そこまでの実行をさかのぼって調べる道具「デバッガー」を作ります。まずは JavaScript で書かれた小さな仮想マシンを使います。これは、コンピューターのように命令を一つずつ実行するプログラムです。英語版のプロジェクトでは、さらにゲーム「Lob」の実行記録をたどり、得点が狂った原因を探ります。ここでは短い実習ごとに、数行のコードの動きを予想し、実行して修正を試しましょう。</p>
+          <a class="start" href="#lesson-01">レッスン 01 を始める →</a>
+        </div>
+        <aside>
+          <h2>英語版の本編で作るもの</h2>
+          <ul><li>命令を一つずつ実行し、その結果を調べるステップ実行機能。</li>
+<li>指定した命令に来たときや、値が変わったときに一時停止するための規則。</li>
+<li>ステップごとの実行記録と、以前のステップに戻る機能。</li>
+<li>ゲームの命令を読み取って実行し、記録した入力を再現するプログラム。ゲームの命令は WebAssembly という形式で書かれています。</li>
+<li>保存された数値をたどり、その元になった命令を探すための表。</li></ul>
+          <p class="hint">JavaScript の関数と配列が読める方はここから始めましょう。この実習だけで学べます。英語版プロジェクト一式の <code dir="ltr">lessons</code> フォルダーには、さらに詳しい解説があります。</p>
+        </aside>
+      </div>
+      <h2>目次</h2>
+      <details class="map">
+        <summary>各レッスンの前に何を学ぶとよいですか？</summary>
+        <p>線を小さい番号から大きい番号へたどってください。学ぶ順番の目安です。どのレッスンからでも始められます。</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
+<title>各レッスンの前に何を学ぶとよいですか？</title><desc>01 実行結果の確認 最初のレッスン. 02 指定の回で止める 先に学ぶとよいレッスン 01. 03 メモリの監視 先に学ぶとよいレッスン 02. 04 ループの記録 先に学ぶとよいレッスン 01, 03. 05 ステップの再現 先に学ぶとよいレッスン 04. 06 過去の状態を探す 先に学ぶとよいレッスン 05.</desc>
+<rect width="440" height="152" fill="#FAF8F4"/>
+<path d="M36.666666666666664 121 c0 -37 73.33333333333334 -37 73.33333333333334 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M110 121 c0 -37 73.33333333333334 -37 73.33333333333334 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M36.666666666666664 121 c0 -63 220.00000000000003 -63 220.00000000000003 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M183.33333333333334 121 c0 -37 73.33333333333334 -37 73.33333333333334 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M256.6666666666667 121 c0 -37 73.33333333333331 -37 73.33333333333331 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M330 121 c0 -37 73.33333333333331 -37 73.33333333333331 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="36.666666666666664" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="36.666666666666664" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="110" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="110" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="183.33333333333334" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="183.33333333333334" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="256.6666666666667" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="256.6666666666667" text-anchor="middle" fill="#ffffff">04</text>
+<circle cx="330" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="330" text-anchor="middle" fill="#ffffff">05</text>
+<circle cx="403.3333333333333" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="403.3333333333333" text-anchor="middle" fill="#ffffff">06</text>
+</svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 246" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
+<title>各レッスンの前に何を学ぶとよいですか？</title><desc>01 実行結果の確認 最初のレッスン. 02 指定の回で止める 先に学ぶとよいレッスン 01. 03 メモリの監視 先に学ぶとよいレッスン 02. 04 ループの記録 先に学ぶとよいレッスン 01, 03. 05 ステップの再現 先に学ぶとよいレッスン 04. 06 過去の状態を探す 先に学ぶとよいレッスン 05.</desc>
+<rect width="320" height="246" fill="#FAF8F4"/>
+<path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 63 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 23 c-63 0 -63 120 0 120" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 143 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 183 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="81" cy="23" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="28" x="112" fill="#173135" direction="ltr" text-anchor="start">実行結果の確認</text>
+<circle cx="81" cy="63" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="81" text-anchor="middle" fill="#ffffff">02</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="68" x="112" fill="#173135" direction="ltr" text-anchor="start">指定の回で止める</text>
+<circle cx="81" cy="103" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="81" text-anchor="middle" fill="#ffffff">03</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="108" x="112" fill="#173135" direction="ltr" text-anchor="start">メモリの監視</text>
+<circle cx="81" cy="143" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="148" x="112" fill="#173135" direction="ltr" text-anchor="start">ループの記録</text>
+<circle cx="81" cy="183" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="188" x="81" text-anchor="middle" fill="#ffffff">05</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="188" x="112" fill="#173135" direction="ltr" text-anchor="start">ステップの再現</text>
+<circle cx="81" cy="223" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="228" x="81" text-anchor="middle" fill="#ffffff">06</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="228" x="112" fill="#173135" direction="ltr" text-anchor="start">過去の状態を探す</text>
+</svg>
+      </details>
+      <ol class="ns-toc-list"><li><a href="#lesson-01">
+    <span class="number" dir="ltr">01</span>
+    <span><strong>実行中のカウンターを調べる</strong><span class="summary">プログラムの状態を変えずに、レポートだけを編集できますか？</span></span>
+    <span class="badge" id="done-01"></span>
+  </a></li>
+<li><a href="#lesson-02">
+    <span class="number" dir="ltr">02</span>
+    <span><strong>箱を送り出す前に止める</strong><span class="summary">同じ命令を繰り返すとき、何回目で一時停止しますか？</span></span>
+    <span class="badge" id="done-02"></span>
+  </a></li>
+<li><a href="#lesson-03">
+    <span class="number" dir="ltr">03</span>
+    <span><strong>メモリの値が変わった瞬間を捉える</strong><span class="summary">調べたい数値を変えたのはどの書き込みですか？</span></span>
+    <span class="badge" id="done-03"></span>
+  </a></li>
+<li><a href="#lesson-04">
+    <span class="number" dir="ltr">04</span>
+    <span><strong>ループの実行を毎回記録する</strong><span class="summary">同じ命令を二度実行したとき、それぞれをどう区別しますか？</span></span>
+    <span class="badge" id="done-04"></span>
+  </a></li>
+<li><a href="#lesson-05">
+    <span class="number" dir="ltr">05</span>
+    <span><strong>履歴を増やさずに巻き戻す</strong><span class="summary">前に戻って一歩進むと、履歴はどうなりますか？</span></span>
+    <span class="badge" id="done-05"></span>
+  </a></li>
+<li><a href="#lesson-06">
+    <span class="number" dir="ltr">06</span>
+    <span><strong>前に同じ値だったのはいつか</strong><span class="summary">現在位置より前で、最後にその値だったのはいつですか？</span></span>
+    <span class="badge" id="done-06"></span>
+  </a></li></ol>
+    </section>
+    <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">レッスン <bdi dir="ltr">01</bdi>（全 <bdi dir="ltr">6</bdi> 回）</p>
+    <h2 id="h-01">実行中のカウンターを調べる</h2>
+    <p class="lead">箱が五つ出荷できる状態で、梱包プログラムを一時停止しました。プログラムを止めて中身を調べる道具がデバッガーです。デバッガーのレポートで、箱を一つ「要確認」として出荷数から外します。この編集がプログラムにまで反映されると、箱が一つ出荷から漏れるかもしれません。</p>
+    <p>レポートを編集すると、プログラム側の箱の数まで変わるかどうかを確かめましょう。</p>
+    <details class="questions"><summary>読みながら考えること</summary>
+      <ol><li>レポートとプログラムが共有している値はどれですか？</li><li>プログラムに影響を与えずにレポートを編集するにはどうしますか？</li><li>一ステップ実行されたことをどう確かめますか？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="01" aria-labelledby="predict-01">
+    <div>
+      <h3 id="predict-01">結果を予想する</h3>
+      <p class="ns-worked-walkthrough">デバッガーでは命令を一つずつ実行できます。この一ステップで、プログラムが数値を保存する場所「メモリ」の値が変わることがあります。ある命令で先頭の値が <bdi dir="ltr">8</bdi> になったら、その後で二度調べてもどちらも <bdi dir="ltr">8</bdi> のはずです。下のプログラム <code dir="ltr">live</code> は、<code dir="ltr">mem</code> の先頭に箱の数を保存します。配列を入れたプロパティにあるのは、配列の場所を指す「参照」です。<code dir="ltr">{ ...live }</code> というスプレッド構文で、外側のプロパティを <code dir="ltr">view</code> というレポートにコピーします。</p>
+      <div class="listing">
+  <p class="eyebrow">元のコード・JavaScript 関数の本体</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード・JavaScript 関数の本体"><code id="starter-01">const count = 5;
+const live = { mem: [count] };
+const view = { ...live };
+view.mem[0] -= 1;
+return live.mem[0];</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">このレッスンで参考にしたもの
+        <select id="help-01"><option>なし</option><option>ノートや解答例を見た</option><option>ほかの人や AI に聞いた</option></select>
+      </label>
+      <form id="form-pred-01" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-01">レポートを編集した後、プログラムは箱の数としていくつ返しますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-01" value="0" required>
+    <span class="option"><bdi dir="ltr">5</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="1" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="2" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-01">予想を保存して実行</button>
+  <p class="receipt" id="receipt-pred-01"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-01" hidden></p></div>
+</form>
+      <p class="hint">最初に選んだ答えはこのブラウザーに残ります。実行後に答えを選び直せます。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-01" data-beat="2" data-live-flip="01" hidden>
+    <h3>入力を一つ変える</h3>
+    <p id="explanation-01"></p>
+    <div class="flip-controls" role="group" aria-label="一時停止したときの箱の数">
+      <strong>一時停止したときの箱の数</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="1" aria-pressed="false">5</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="2" aria-pressed="false">8</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">元のコード</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード"><code id="before-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正例"><code id="after-01"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>レポート編集後のプログラム側の箱の数</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-01" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>レポート編集後のプログラム側の箱の数</title>
+          <desc>同じ入力で両方のコードを実行し、結果を比べましょう。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-01" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>自分で修正してみる</summary>
+      <label for="editor-01">元の関数の本体を書き換えてください。戻り値は短い文字列、整数、真偽値のいずれかにします。一行 <bdi dir="ltr">72</bdi> 文字以内で、六行まで使えます。</label>
+      <p class="hint">信頼できるコードだけを実行してください。変更したコードはこのブラウザーに保存され、書き出す履歴にも含まれます。</p>
+      <textarea id="editor-01" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-01" type="button">変更を保存して実行</button>
+      <div role="status"><p class="worker-output" id="worker-out-01" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-01" data-beat="3" hidden>
+    <h3>規則を使ってみる</h3>
+    <p>各問で答えを確認すると解説が表示されます。最後の問題まで確認すると、実習ノートに規則が残ります。</p>
+    <div class="check">
+  <p class="eyebrow">確認問題 1</p>
+  <form id="form-q-01-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-0">スプレッド構文でプログラムの状態をコピーします。中には tick という数値と、出力を入れた配列があります。どの編集で元の状態まで変わる可能性がありますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-0" value="0" required>
+    <span class="option">コピー側の tick をゼロにする。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="1" required>
+    <span class="option">コピー側の出力配列に数値を追加する。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="2" required>
+    <span class="option">コピー側の出力配列を新しい配列に置き換える。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-0">答えを確認する</button>
+  <p class="receipt" id="receipt-q-01-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 2</p>
+  <form id="form-q-01-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-1">メモリの先頭のマス（セル）には <bdi dir="ltr">4</bdi>、レジスター c には <bdi dir="ltr">2</bdi> が入っています。レポートはメモリをコピーし、レジスターのオブジェクトを共有しています。レポートの先頭のセルを <bdi dir="ltr">9</bdi>、c を <bdi dir="ltr">7</bdi> に変えました。実行中のプログラムをもう一度調べると何が表示されますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-1" value="0" required>
+    <span class="option">メモリは <bdi dir="ltr">9</bdi>、レジスターは <bdi dir="ltr">7</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="1" required>
+    <span class="option">メモリは <bdi dir="ltr">4</bdi>、レジスターは <bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="2" required>
+    <span class="option">メモリは <bdi dir="ltr">4</bdi>、レジスターは <bdi dir="ltr">7</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-1">答えを確認する</button>
+  <p class="receipt" id="receipt-q-01-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 3</p>
+  <form id="form-q-01-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-2">デバッガーはティック <bdi dir="ltr">6</bdi> から始まります。状態を二度調べ、命令を一つ実行し、もう一度状態を調べました。どのティックが表示されるはずですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-2" value="0" required>
+    <span class="option">ティック <bdi dir="ltr">9</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="1" required>
+    <span class="option">ティック <bdi dir="ltr">7</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="2" required>
+    <span class="option">ティック <bdi dir="ltr">6</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-2">答えを確認する</button>
+  <p class="receipt" id="receipt-q-01-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">新しい例で試す</p>
+  <form id="form-q-01-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-3">お絵描きアプリの「元に戻す」ボタンで図形の名前は戻るのに、色は最新のままです。各図形の中には色をまとめたパレットが入っています。最初に何を試しますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-3" value="0" required>
+    <span class="option">色を変える前に各図形のパレットをコピーする。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="1" required>
+    <span class="option">色を変えるたびに名前を保存し直す。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="2" required>
+    <span class="option">同じ図形オブジェクトを並べた一覧をもう一つ保存する。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-3">答えを確認する</button>
+  <p class="receipt" id="receipt-q-01-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">英語版プロジェクト一式をお持ちの方は、<code dir="ltr">lessons/01.md</code> も読んでみてください。</p>
+  <footer class="turn">
+    <a href="#contents">レッスン一覧</a>
+    <a href="#lesson-02">次へ · 箱を送り出す前に止める →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">レッスン <bdi dir="ltr">02</bdi>（全 <bdi dir="ltr">6</bdi> 回） · 先に学ぶとよいレッスン <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-02">箱を送り出す前に止める</h2>
+    <p class="lead">梱包機は <bdi dir="ltr">3</bdi>、<bdi dir="ltr">2</bdi>、<bdi dir="ltr">1</bdi> の順に箱にラベルを貼ります。お客さんから、二つの箱に同じ番号のラベルが付いていたと連絡がありました。特定の箱に番号を書き込む直前に、メモリに残っているラベルの番号を確かめる必要があります。</p>
+    <p>プログラムを一時停止できるデバッガーを使い、次の書き込みの直前にラベルの番号を確かめましょう。</p>
+    <details class="questions"><summary>読みながら考えること</summary>
+      <ol><li>何回目の書き込み命令で一時停止しますか？</li><li>一時停止した時点で、どの値が残っているはずですか？</li><li>一時停止した命令の先へどう進みますか？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="02" aria-labelledby="predict-02">
+    <div>
+      <h3 id="predict-02">結果を予想する</h3>
+      <p class="ns-worked-walkthrough">指定した命令でプログラムを一時停止する仕組みをブレークポイントと呼びます。条件付きブレークポイントは、その命令に来るたびに条件を調べ、どの回で止めるかを決めます。たとえば、梱包機がラベルに <bdi dir="ltr">8</bdi>、次に <bdi dir="ltr">7</bdi> と書き込むと、両方の書き込みを終えたメモリには <bdi dir="ltr">7</bdi> が残ります。この関数はループを抜けた後、梱包機を止めたときに見える番号を返します。初めの <bdi dir="ltr">0</bdi> は空白のラベルを表します。代入で番号が変わり、<code dir="ltr">break</code> ですぐにループを抜けます。コードに書かれた順に追ってみましょう。</p>
+      <div class="listing">
+  <p class="eyebrow">元のコード・JavaScript 関数の本体</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード・JavaScript 関数の本体"><code id="starter-02">const stopAt = 2;
+let label = 0;
+for (const box of [3, 2, 1]) {
+  label = box; if (box === stopAt) break;
+}
+return label;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">このレッスンで参考にしたもの
+        <select id="help-02"><option>なし</option><option>ノートや解答例を見た</option><option>ほかの人や AI に聞いた</option></select>
+      </label>
+      <form id="form-pred-02" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-02">ループを抜けた後、この関数はどの番号を返しますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-02" value="0" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="1" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="2" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-02">予想を保存して実行</button>
+  <p class="receipt" id="receipt-pred-02"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-02" hidden></p></div>
+</form>
+      <p class="hint">最初に選んだ答えはこのブラウザーに残ります。実行後に答えを選び直せます。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-02" data-beat="2" data-live-flip="02" hidden>
+    <h3>入力を一つ変える</h3>
+    <p id="explanation-02"></p>
+    <div class="flip-controls" role="group" aria-label="一時停止する箱の番号">
+      <strong>一時停止する箱の番号</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="2" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">元のコード</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード"><code id="before-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正例"><code id="after-02"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>指定の箱に書き込む直前のラベル</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-02" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>指定の箱に書き込む直前のラベル</title>
+          <desc>同じ入力で両方のコードを実行し、結果を比べましょう。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-02" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>自分で修正してみる</summary>
+      <label for="editor-02">元の関数の本体を書き換えてください。戻り値は短い文字列、整数、真偽値のいずれかにします。一行 <bdi dir="ltr">72</bdi> 文字以内で、六行まで使えます。</label>
+      <p class="hint">信頼できるコードだけを実行してください。変更したコードはこのブラウザーに保存され、書き出す履歴にも含まれます。</p>
+      <textarea id="editor-02" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-02" type="button">変更を保存して実行</button>
+      <div role="status"><p class="worker-output" id="worker-out-02" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-02" data-beat="3" hidden>
+    <h3>規則を使ってみる</h3>
+    <p>各問で答えを確認すると解説が表示されます。最後の問題まで確認すると、実習ノートに規則が残ります。</p>
+    <div class="check">
+  <p class="eyebrow">確認問題 1</p>
+  <form id="form-q-02-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-0">箱の番号が <bdi dir="ltr">7</bdi> のときに止まるブレークポイントを書き込み命令に設定します。ループで処理する箱は <bdi dir="ltr">5</bdi>、<bdi dir="ltr">6</bdi>、<bdi dir="ltr">7</bdi> の順です。どこで一時停止するはずですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-0" value="0" required>
+    <span class="option">箱 <bdi dir="ltr">7</bdi> に書き込んだ次の命令</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="1" required>
+    <span class="option">最初に書き込み命令に来たところ</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="2" required>
+    <span class="option">三回目に書き込み命令に来たところ</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-0">答えを確認する</button>
+  <p class="receipt" id="receipt-q-02-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 2</p>
+  <form id="form-q-02-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-1">最初のメモリの値は <bdi dir="ltr">9</bdi> です。先頭の命令でこれを <bdi dir="ltr">4</bdi> に置き換えます。その命令のブレークポイントですぐに停止しました。メモリを調べるとどの値が見えるはずですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-1" value="0" required>
+    <span class="option">値は <bdi dir="ltr">9</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="1" required>
+    <span class="option">値は <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="2" required>
+    <span class="option">値は <bdi dir="ltr">0</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-1">答えを確認する</button>
+  <p class="receipt" id="receipt-q-02-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 3</p>
+  <form id="form-q-02-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-2">小さな JavaScript の仮想マシンがブレークポイントの条件に合って止まりました。停止条件を次回も使えるように残しながら、今の命令を一度だけ実行するにはどうしますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-2" value="0" required>
+    <span class="option">step で一度進めてから run を呼ぶ。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="1" required>
+    <span class="option">ラベルを調べてからもう一度 run を呼ぶ。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="2" required>
+    <span class="option">実行数の上限を一にして run を呼ぶ。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-2">答えを確認する</button>
+  <p class="receipt" id="receipt-q-02-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">新しい例で試す</p>
+  <form id="form-q-02-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-3">編集ツールが下書きのタイトルを一括で置き換えます。最初の代入で一時停止すると、急ぎの下書きが先頭にある場合しか元のタイトルを確認できません。並び順にかかわらず、最初に見つかる急ぎの下書きの元のタイトルを見るには、どこで止めますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-3" value="0" required>
+    <span class="option">急ぎの下書きを最初に保存した後</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="1" required>
+    <span class="option">急ぎの下書きのタイトルを変える直前に毎回止める。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="2" required>
+    <span class="option">一括処理で最初にタイトルを代入するところ</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-3">答えを確認する</button>
+  <p class="receipt" id="receipt-q-02-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">英語版プロジェクト一式をお持ちの方は、<code dir="ltr">lessons/02.md</code> も読んでみてください。</p>
+  <footer class="turn">
+    <a href="#contents">レッスン一覧</a>
+    <a href="#lesson-03">次へ · メモリの値が変わった瞬間を捉える →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">レッスン <bdi dir="ltr">03</bdi>（全 <bdi dir="ltr">6</bdi> 回） · 先に学ぶとよいレッスン <a href="#lesson-02" dir="ltr">02</a></p>
+    <h2 id="h-03">メモリの値が変わった瞬間を捉える</h2>
+    <p class="lead">プログラムが在庫数を更新すると、倉庫の表示から箱が一つ消えます。複数の命令が同じ場所に書き込んでいます。どの棚の数がおかしいかはわかっています。次はその数を変えた命令を突き止めます。</p>
+    <p>指定したメモリのセルを監視し、値が初めて変わったところで一時停止するウォッチポイントを作りましょう。</p>
+    <details class="questions"><summary>読みながら考えること</summary>
+      <ol><li>メモリのどのセルが変わったら一時停止しますか？</li><li>同じ値をもう一度書いたら、変化として数えますか？</li><li>一時停止したときには、もう書き込みは済んでいますか？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="03" aria-labelledby="predict-03">
+    <div>
+      <h3 id="predict-03">結果を予想する</h3>
+      <p class="ns-worked-walkthrough">デバッガーはプログラムを一時停止して中身を調べる道具です。メモリの番号付きのマスをセルと呼び、一つのセルを監視する規則をウォッチポイントと呼びます。ここでは一行に一回の書き込みを、セル番号、元の値、新しい値の順で記録します。<bdi dir="ltr">[4, 8, 7]</bdi> ならセル <bdi dir="ltr">4</bdi> が <bdi dir="ltr">8</bdi> から <bdi dir="ltr">7</bdi> に変わりました。命令が一つ終わるとティックが一つ進みます。この例では一命令につき書き込みが一回あります。各行を <code dir="ltr">[cell, old, next]</code> として調べます。<code dir="ltr">findIndex</code> は先頭から調べ、最初に一致した行の番号を返します。行番号はゼロから始まるので、一を足すとティックになります。</p>
+      <div class="listing">
+  <p class="eyebrow">元のコード・JavaScript 関数の本体</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード・JavaScript 関数の本体"><code id="starter-03">const watched = 2;
+const rows = [[2,0,0], [3,0,4], [2,0,5], [1,0,9]];
+const i = rows.findIndex(([cell, old, next]) =&gt;
+  cell === watched);
+return i + 1;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">このレッスンで参考にしたもの
+        <select id="help-03"><option>なし</option><option>ノートや解答例を見た</option><option>ほかの人や AI に聞いた</option></select>
+      </label>
+      <form id="form-pred-03" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-03">このコードでセル <bdi dir="ltr">2</bdi> を検索すると、どのティックが返りますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-03" value="0" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="1" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="2" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-03">予想を保存して実行</button>
+  <p class="receipt" id="receipt-pred-03"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-03" hidden></p></div>
+</form>
+      <p class="hint">最初に選んだ答えはこのブラウザーに残ります。実行後に答えを選び直せます。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-03" data-beat="2" data-live-flip="03" hidden>
+    <h3>入力を一つ変える</h3>
+    <p id="explanation-03"></p>
+    <div class="flip-controls" role="group" aria-label="監視するセル">
+      <strong>監視するセル</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="2" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">元のコード</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード"><code id="before-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正例"><code id="after-03"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>選んだセルで最初に起きた変化</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-03" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>選んだセルで最初に起きた変化</title>
+          <desc>同じ入力で両方のコードを実行し、結果を比べましょう。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-03" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>自分で修正してみる</summary>
+      <label for="editor-03">元の関数の本体を書き換えてください。戻り値は短い文字列、整数、真偽値のいずれかにします。一行 <bdi dir="ltr">72</bdi> 文字以内で、六行まで使えます。</label>
+      <p class="hint">信頼できるコードだけを実行してください。変更したコードはこのブラウザーに保存され、書き出す履歴にも含まれます。</p>
+      <textarea id="editor-03" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-03" type="button">変更を保存して実行</button>
+      <div role="status"><p class="worker-output" id="worker-out-03" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-03" data-beat="3" hidden>
+    <h3>規則を使ってみる</h3>
+    <p>各問で答えを確認すると解説が表示されます。最後の問題まで確認すると、実習ノートに規則が残ります。</p>
+    <div class="check">
+  <p class="eyebrow">確認問題 1</p>
+  <form id="form-q-03-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-0">セル <bdi dir="ltr">5</bdi> を監視しています。プログラムはセル <bdi dir="ltr">6</bdi>、次にセル <bdi dir="ltr">5</bdi>、もう一度セル <bdi dir="ltr">6</bdi> の値を変えます。最初に一時停止するのはどの書き込みですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-0" value="0" required>
+    <span class="option">最初の書き込み</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="1" required>
+    <span class="option">二度目の書き込み</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="2" required>
+    <span class="option">三度目の書き込み</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-0">答えを確認する</button>
+  <p class="receipt" id="receipt-q-03-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 2</p>
+  <form id="form-q-03-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-1">セル <bdi dir="ltr">4</bdi> には <bdi dir="ltr">8</bdi> が入っています。プログラムが同じセルにもう一度 <bdi dir="ltr">8</bdi> を書き込みました。どんな記録を残し、どう動作させますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-1" value="0" required>
+    <span class="option">書き込みを記録して一時停止する。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="1" required>
+    <span class="option">書き込みを記録して続行する。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="2" required>
+    <span class="option">書き込みを記録せずに続行する。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-1">答えを確認する</button>
+  <p class="receipt" id="receipt-q-03-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 3</p>
+  <form id="form-q-03-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-2">セル <bdi dir="ltr">6</bdi> が <bdi dir="ltr">2</bdi> から <bdi dir="ltr">5</bdi> に変わり、ウォッチポイントで停止しました。どんな状態を調べられるはずですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-2" value="0" required>
+    <span class="option">セル <bdi dir="ltr">6</bdi> は <bdi dir="ltr">2</bdi> で、書き込みは待機中。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="1" required>
+    <span class="option">セル <bdi dir="ltr">6</bdi> は <bdi dir="ltr">5</bdi> で、その後さらに一命令実行済み。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="2" required>
+    <span class="option">セル <bdi dir="ltr">6</bdi> は <bdi dir="ltr">5</bdi> で、次のステップは待機中。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-2">答えを確認する</button>
+  <p class="receipt" id="receipt-q-03-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">新しい例で試す</p>
+  <form id="form-q-03-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-3">図書館の記録で、予約した本が貸し出し可能になるたびに通知を受け取ります。正午には貸し出し中で、一時には返却済み、二時もそのままです。三時にはまた貸し出し中になり、別の本が返却されます。四時には予約した本が再び返却済みです。通知が届くのはいつですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-3" value="0" required>
+    <span class="option">一時と四時</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="1" required>
+    <span class="option">一時、二時、四時</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="2" required>
+    <span class="option">一時、三時、四時</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-3">答えを確認する</button>
+  <p class="receipt" id="receipt-q-03-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">英語版プロジェクト一式をお持ちの方は、<code dir="ltr">lessons/03.md</code> も読んでみてください。</p>
+  <footer class="turn">
+    <a href="#contents">レッスン一覧</a>
+    <a href="#lesson-04">次へ · ループの実行を毎回記録する →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">レッスン <bdi dir="ltr">04</bdi>（全 <bdi dir="ltr">6</bdi> 回） · 先に学ぶとよいレッスン <a href="#lesson-01" dir="ltr">01</a>, <a href="#lesson-03" dir="ltr">03</a></p>
+    <h2 id="h-04">ループの実行を毎回記録する</h2>
+    <p class="lead">梱包プログラムのループでラベルが二枚印刷されました。ところが、何を実行したかを記録する「トレース」には印刷命令が一度しか出てきません。直すべきなのは印刷機でしょうか、それとも記録の取り方でしょうか？</p>
+    <p>ループを通るたびに、その回の実行内容を残すトレースを作りましょう。</p>
+    <details class="questions"><summary>読みながら考えること</summary>
+      <ol><li>同じ命令を何度も実行したとき、特定の一回をどの番号で見分けますか？</li><li>どの命令をトレースに記録しますか？</li><li>元の記録を損なわずにトレースを共有するにはどうしますか？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="04" aria-labelledby="predict-04">
+    <div>
+      <h3 id="predict-04">結果を予想する</h3>
+      <p class="ns-worked-walkthrough">プログラムカウンターは、次に実行する命令の番号を示します。命令が一つ終わるとティックが一つ進みます。命令 <bdi dir="ltr">0</bdi>、<bdi dir="ltr">1</bdi>、<bdi dir="ltr">0</bdi> の順に実行したなら、三つ目のティックには命令 <bdi dir="ltr">0</bdi> の二度目の実行が記録されます。この例では <bdi dir="ltr">0</bdi> が起動、<bdi dir="ltr">1</bdi> が印刷、<bdi dir="ltr">2</bdi> がカウントダウン、<bdi dir="ltr">3</bdi> がループを繰り返すかの判定、<bdi dir="ltr">4</bdi> が停止です。JavaScript の <code dir="ltr">Set</code> は、同じ値を一つだけ残す集合です。</p>
+      <div class="listing">
+  <p class="eyebrow">元のコード・JavaScript 関数の本体</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード・JavaScript 関数の本体"><code id="starter-04">const passes = 2;
+const visits = [0];
+for (let i = 0; i &lt; passes; i++)
+  visits.push(1, 2, 3);
+visits.push(4);
+return new Set(visits).size;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">このレッスンで参考にしたもの
+        <select id="help-04"><option>なし</option><option>ノートや解答例を見た</option><option>ほかの人や AI に聞いた</option></select>
+      </label>
+      <form id="form-pred-04" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-04">ループを二回通ると、最後の行はどの数を返しますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-04" value="0" required>
+    <span class="option"><bdi dir="ltr">6</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="1" required>
+    <span class="option"><bdi dir="ltr">5</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="2" required>
+    <span class="option"><bdi dir="ltr">8</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-04">予想を保存して実行</button>
+  <p class="receipt" id="receipt-pred-04"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-04" hidden></p></div>
+</form>
+      <p class="hint">最初に選んだ答えはこのブラウザーに残ります。実行後に答えを選び直せます。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-04" data-beat="2" data-live-flip="04" hidden>
+    <h3>入力を一つ変える</h3>
+    <p id="explanation-04"></p>
+    <div class="flip-controls" role="group" aria-label="ループの回数">
+      <strong>ループの回数</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="2" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">元のコード</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード"><code id="before-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正例"><code id="after-04"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>完全なトレースのイベント数</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-04" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>完全なトレースのイベント数</title>
+          <desc>同じ入力で両方のコードを実行し、結果を比べましょう。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-04" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>自分で修正してみる</summary>
+      <label for="editor-04">元の関数の本体を書き換えてください。戻り値は短い文字列、整数、真偽値のいずれかにします。一行 <bdi dir="ltr">72</bdi> 文字以内で、六行まで使えます。</label>
+      <p class="hint">信頼できるコードだけを実行してください。変更したコードはこのブラウザーに保存され、書き出す履歴にも含まれます。</p>
+      <textarea id="editor-04" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-04" type="button">変更を保存して実行</button>
+      <div role="status"><p class="worker-output" id="worker-out-04" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-04" data-beat="3" hidden>
+    <h3>規則を使ってみる</h3>
+    <p>各問で答えを確認すると解説が表示されます。最後の問題まで確認すると、実習ノートに規則が残ります。</p>
+    <div class="check">
+  <p class="eyebrow">確認問題 1</p>
+  <form id="form-q-04-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-0">命令 <bdi dir="ltr">6</bdi> をティック <bdi dir="ltr">7</bdi> と <bdi dir="ltr">12</bdi> で実行しました。このトレースで二度目の実行を特定するには、どう指定しますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-0" value="0" required>
+    <span class="option">ティック <bdi dir="ltr">12</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="1" required>
+    <span class="option">命令 <bdi dir="ltr">7</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="2" required>
+    <span class="option">命令 <bdi dir="ltr">6</bdi> だけ</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-0">答えを確認する</button>
+  <p class="receipt" id="receipt-q-04-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 2</p>
+  <form id="form-q-04-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-1">ある命令がゼロの上にゼロを書き込みました。メモリを二度調べてから、停止命令を実行しました。イベントは何件増えましたか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-1" value="0" required>
+    <span class="option">一件</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="1" required>
+    <span class="option">四件</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="2" required>
+    <span class="option">二件</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-1">答えを確認する</button>
+  <p class="receipt" id="receipt-q-04-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 3</p>
+  <form id="form-q-04-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-2">呼び出し元が、返されたイベントにある最初の書き込みを編集したところ、トレースの内容まで変わってしまいました。どこを直しますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-2" value="0" required>
+    <span class="option">書き込みはコピーせず、イベントの一覧だけコピーする。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="1" required>
+    <span class="option">イベントと一緒に、中にある書き込みもコピーする。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="2" required>
+    <span class="option">保存したイベントをもう一度ティック順に並べる。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-2">答えを確認する</button>
+  <p class="receipt" id="receipt-q-04-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">新しい例で試す</p>
+  <form id="form-q-04-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-3">シャトルバスが同じ停留所に二度来ます。乗客は両方の到着予定時刻を知っています。二回とも遅れた場合でも、それぞれの遅れを確かめられる記録はどれですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-3" value="0" required>
+    <span class="option">停留所ごとに遅れて到着した回数を数える。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="1" required>
+    <span class="option">停留所ごとに一行だけ使い、最新の到着時刻を残す。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="2" required>
+    <span class="option">到着のたびに、順番と停留所と時刻を記録する。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-3">答えを確認する</button>
+  <p class="receipt" id="receipt-q-04-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">英語版プロジェクト一式をお持ちの方は、<code dir="ltr">lessons/04.md</code> も読んでみてください。</p>
+  <footer class="turn">
+    <a href="#contents">レッスン一覧</a>
+    <a href="#lesson-05">次へ · 履歴を増やさずに巻き戻す →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-05" tabindex="-1" aria-labelledby="h-05">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">レッスン <bdi dir="ltr">05</bdi>（全 <bdi dir="ltr">6</bdi> 回） · 先に学ぶとよいレッスン <a href="#lesson-04" dir="ltr">04</a></p>
+    <h2 id="h-05">履歴を増やさずに巻き戻す</h2>
+    <p class="lead">梱包プログラムが四つの命令を実行しました。前のラベルを確かめるために実行を巻き戻し、そこから一ステップ進めます。そのステップがもう一度履歴に加わると、記録を調べた人が同じ箱を二度出荷したと報告するかもしれません。</p>
+    <p>今見ている位置と、すでに記録した最後のステップの位置を比べましょう。</p>
+    <details class="questions"><summary>読みながら考えること</summary>
+      <ol><li>保存した実行をどこから再現できますか？</li><li>巻き戻した後、履歴はどこまで残っていますか？</li><li>一ステップ進めたとき、どんな場合に新しいイベントを追加しますか？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="05" aria-labelledby="predict-05">
+    <div>
+      <h3 id="predict-05">結果を予想する</h3>
+      <p class="ns-worked-walkthrough">命令が一つ終わるとティックが一つ進みます。実行した内容を順番に記録したものがトレースです。チェックポイントには、あるティックでのマシンの状態を丸ごと保存します。ティック <bdi dir="ltr">6</bdi> を調べるには、ティック <bdi dir="ltr">4</bdi> のチェックポイントのコピーを復元し、ティック <bdi dir="ltr">5</bdi> と <bdi dir="ltr">6</bdi> を順に再現します。この小さなマシンは、同じ状態からは必ず同じ順序で命令を実行します。下のトレースの各項目は、一つの命令が終わった時点のティックです。</p>
+      <div class="listing">
+  <p class="eyebrow">元のコード・JavaScript 関数の本体</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード・JavaScript 関数の本体"><code id="starter-05">const position = 2;
+const events = [1, 2, 3, 4];
+const next = position + 1;
+events.push(next);
+return events.length;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">このレッスンで参考にしたもの
+        <select id="help-05"><option>なし</option><option>ノートや解答例を見た</option><option>ほかの人や AI に聞いた</option></select>
+      </label>
+      <form id="form-pred-05" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-05">ティック <bdi dir="ltr">2</bdi> から一ステップ進めた後、このコードが返す配列の長さはいくつですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-05" value="0" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-05" value="1" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-05" value="2" required>
+    <span class="option"><bdi dir="ltr">5</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-05">予想を保存して実行</button>
+  <p class="receipt" id="receipt-pred-05"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-05" hidden></p></div>
+</form>
+      <p class="hint">最初に選んだ答えはこのブラウザーに残ります。実行後に答えを選び直せます。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-05" data-beat="2" data-live-flip="05" hidden>
+    <h3>入力を一つ変える</h3>
+    <p id="explanation-05"></p>
+    <div class="flip-controls" role="group" aria-label="一ステップ進める前の位置">
+      <strong>一ステップ進める前の位置</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="2" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">元のコード</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード"><code id="before-05"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正例"><code id="after-05"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>一ステップ進めた後の履歴</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-05" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>一ステップ進めた後の履歴</title>
+          <desc>同じ入力で両方のコードを実行し、結果を比べましょう。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-05" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>自分で修正してみる</summary>
+      <label for="editor-05">元の関数の本体を書き換えてください。戻り値は短い文字列、整数、真偽値のいずれかにします。一行 <bdi dir="ltr">72</bdi> 文字以内で、六行まで使えます。</label>
+      <p class="hint">信頼できるコードだけを実行してください。変更したコードはこのブラウザーに保存され、書き出す履歴にも含まれます。</p>
+      <textarea id="editor-05" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-05" type="button">変更を保存して実行</button>
+      <div role="status"><p class="worker-output" id="worker-out-05" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-05" data-beat="3" hidden>
+    <h3>規則を使ってみる</h3>
+    <p>各問で答えを確認すると解説が表示されます。最後の問題まで確認すると、実習ノートに規則が残ります。</p>
+    <div class="check">
+  <p class="eyebrow">確認問題 1</p>
+  <form id="form-q-05-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-0">ティック <bdi dir="ltr">3</bdi>、<bdi dir="ltr">7</bdi>、<bdi dir="ltr">11</bdi> にチェックポイントがあります。そこから順に実行して、最も少ないステップでティック <bdi dir="ltr">9</bdi> に着くのはどの開始位置ですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-0" value="0" required>
+    <span class="option">ティック <bdi dir="ltr">11</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-0" value="1" required>
+    <span class="option">ティック <bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-0" value="2" required>
+    <span class="option">ティック <bdi dir="ltr">7</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-0">答えを確認する</button>
+  <p class="receipt" id="receipt-q-05-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 2</p>
+  <form id="form-q-05-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-1">トレースにはティック <bdi dir="ltr">1</bdi> から <bdi dir="ltr">10</bdi> までが記録されています。ティック <bdi dir="ltr">3</bdi> に戻り、一ステップ進めてティック <bdi dir="ltr">4</bdi> に移りました。次に移動先を指定するとき、どのティックまで選べますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-1" value="0" required>
+    <span class="option">ティック <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-1" value="1" required>
+    <span class="option">ティック <bdi dir="ltr">10</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-1" value="2" required>
+    <span class="option">ティック <bdi dir="ltr">11</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-1">答えを確認する</button>
+  <p class="receipt" id="receipt-q-05-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 3</p>
+  <form id="form-q-05-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-2">履歴の末尾はティック <bdi dir="ltr">8</bdi> です。ティック <bdi dir="ltr">7</bdi> に戻ってから命令を二つ実行します。どのイベントを追加すべきですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-2" value="0" required>
+    <span class="option">ティック <bdi dir="ltr">8</bdi> と <bdi dir="ltr">9</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-2" value="1" required>
+    <span class="option">どちらも追加しない</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-2" value="2" required>
+    <span class="option">ティック <bdi dir="ltr">9</bdi> だけ</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-2">答えを確認する</button>
+  <p class="receipt" id="receipt-q-05-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">新しい例で試す</p>
+  <form id="form-q-05-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-3">音楽編集ソフトで保存した音符を再生し、曲の末尾に新しい音符を一つ録音しました。曲を書き出すと、聴き直した音符がすべて重複しています。どう直せばよいですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-3" value="0" required>
+    <span class="option">録音中だけ音符を追加する。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-3" value="1" required>
+    <span class="option">再生を始めた位置で曲を切る。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-3" value="2" required>
+    <span class="option">繰り返し出てくる同じ高さの音をすべて省く。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-3">答えを確認する</button>
+  <p class="receipt" id="receipt-q-05-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">英語版プロジェクト一式をお持ちの方は、<code dir="ltr">lessons/05.md</code> も読んでみてください。</p>
+  <footer class="turn">
+    <a href="#contents">レッスン一覧</a>
+    <a href="#lesson-06">次へ · 前に同じ値だったのはいつか →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-06" tabindex="-1" aria-labelledby="h-06">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">レッスン <bdi dir="ltr">06</bdi>（全 <bdi dir="ltr">6</bdi> 回） · 先に学ぶとよいレッスン <a href="#lesson-05" dir="ltr">05</a></p>
+    <h2 id="h-06">前に同じ値だったのはいつか</h2>
+    <p class="lead">箱の数が二ステップ続けて七つと表示され、その後一つに減ってから、また七つに戻りました。同じ荷物を二度出荷したのかもしれません。今と前の状況を比べるため、今より前で最後に七つと表示された時点を探します。</p>
+    <p>現在位置より前で、カウンターが指定の値を示していた直近のティックを探しましょう。</p>
+    <details class="questions"><summary>読みながら考えること</summary>
+      <ol><li>さかのぼって検索するとき、出発点のティック自体が結果に含まれることはありますか？</li><li>状態が条件に合うには、新たな書き込みが必要ですか？</li><li>条件に合う状態が見つからなかったら、どうしますか？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="06" aria-labelledby="predict-06">
+    <div>
+      <h3 id="predict-06">結果を予想する</h3>
+      <p class="ns-worked-walkthrough">命令が一つ終わるとティックが一つ進みます。まだ命令を一つも実行していない時点がティック <bdi dir="ltr">0</bdi> です。あるティックでマシンが保持している値をまとめて「状態」と呼びます。ここでは配列の添字がティックを表します。カウンターの記録が <bdi dir="ltr">[0, 6, 6, 2]</bdi> なら、ティック <bdi dir="ltr">3</bdi> より前で最後に六だったのはティック <bdi dir="ltr">2</bdi> です。<code dir="ltr">findLastIndex</code> は右から順に調べ、最初に条件を満たした要素の添字を返します。見つからなければ <bdi dir="ltr">−1</bdi> を返します。</p>
+      <div class="listing">
+  <p class="eyebrow">元のコード・JavaScript 関数の本体</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード・JavaScript 関数の本体"><code id="starter-06">const before = 4;
+const count = [0, 7, 7, 1, 7];
+return count.findLastIndex((value, tick) =&gt;
+  tick &lt;= before &amp;&amp; value === 7);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">このレッスンで参考にしたもの
+        <select id="help-06"><option>なし</option><option>ノートや解答例を見た</option><option>ほかの人や AI に聞いた</option></select>
+      </label>
+      <form id="form-pred-06" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-06">検索範囲の境目を <bdi dir="ltr">4</bdi> にすると、このコードはどのティックを返しますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-06" value="0" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-06" value="1" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-06" value="2" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-06">予想を保存して実行</button>
+  <p class="receipt" id="receipt-pred-06"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-06" hidden></p></div>
+</form>
+      <p class="hint">最初に選んだ答えはこのブラウザーに残ります。実行後に答えを選び直せます。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-06" data-beat="2" data-live-flip="06" hidden>
+    <h3>入力を一つ変える</h3>
+    <p id="explanation-06"></p>
+    <div class="flip-controls" role="group" aria-label="このティックより前を検索">
+      <strong>このティックより前を検索</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="2" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="3" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">元のコード</p>
+  <pre dir="ltr" tabindex="0" aria-label="元のコード"><code id="before-06"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正例"><code id="after-06"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>直近で一致した過去のティック</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-06" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>直近で一致した過去のティック</title>
+          <desc>同じ入力で両方のコードを実行し、結果を比べましょう。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-06" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>自分で修正してみる</summary>
+      <label for="editor-06">元の関数の本体を書き換えてください。戻り値は短い文字列、整数、真偽値のいずれかにします。一行 <bdi dir="ltr">72</bdi> 文字以内で、六行まで使えます。</label>
+      <p class="hint">信頼できるコードだけを実行してください。変更したコードはこのブラウザーに保存され、書き出す履歴にも含まれます。</p>
+      <textarea id="editor-06" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-06" type="button">変更を保存して実行</button>
+      <div role="status"><p class="worker-output" id="worker-out-06" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-06" data-beat="3" hidden>
+    <h3>規則を使ってみる</h3>
+    <p>各問で答えを確認すると解説が表示されます。最後の問題まで確認すると、実習ノートに規則が残ります。</p>
+    <div class="check">
+  <p class="eyebrow">確認問題 1</p>
+  <form id="form-q-06-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-0">カウンターの値が九なのはティック <bdi dir="ltr">2</bdi>、<bdi dir="ltr">3</bdi>、<bdi dir="ltr">8</bdi> だけです。ティック <bdi dir="ltr">8</bdi> より前で九を探すと、どのティックが返るはずですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-0" value="0" required>
+    <span class="option">ティック <bdi dir="ltr">8</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-0" value="1" required>
+    <span class="option">ティック <bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-0" value="2" required>
+    <span class="option">ティック <bdi dir="ltr">2</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-0">答えを確認する</button>
+  <p class="receipt" id="receipt-q-06-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 2</p>
+  <form id="form-q-06-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-1">ティック <bdi dir="ltr">4</bdi> でセルに <bdi dir="ltr">6</bdi> を書き込みました。値は <bdi dir="ltr">6</bdi> のまま、ティック <bdi dir="ltr">9</bdi> で変わります。値が <bdi dir="ltr">6</bdi> だった状態をティック <bdi dir="ltr">9</bdi> より前で探すと、どこで止まるはずですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-1" value="0" required>
+    <span class="option">ティック <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-1" value="1" required>
+    <span class="option">ティック <bdi dir="ltr">9</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-1" value="2" required>
+    <span class="option">ティック <bdi dir="ltr">8</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-1">答えを確認する</button>
+  <p class="receipt" id="receipt-q-06-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">確認問題 3</p>
+  <form id="form-q-06-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-2">デバッガーはティック <bdi dir="ltr">12</bdi> で一時停止しています。過去にさかのぼっても、指定した値を持つ状態が見つかりません。検索の後、デバッガーはどこにいるべきですか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-2" value="0" required>
+    <span class="option">元のティック <bdi dir="ltr">12</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-2" value="1" required>
+    <span class="option">ティックゼロ</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-2" value="2" required>
+    <span class="option">ティック <bdi dir="ltr">11</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-2">答えを確認する</button>
+  <p class="receipt" id="receipt-q-06-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">新しい例で試す</p>
+  <form id="form-q-06-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-3">観測所では毎時の観測結果を保存し、センサーの調整については実際に調整したときだけ記録します。霧が出る前で最後に晴れていたときの観測結果が必要です。どう探しますか？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-3" value="0" required>
+    <span class="option">霧が出る前の最後のセンサー調整を探す。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-3" value="1" required>
+    <span class="option">霧が出る前の観測結果を新しい順に調べ、晴れを探す。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-3" value="2" required>
+    <span class="option">すべての記録の中で最初に晴れていたときを探す。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-3">答えを確認する</button>
+  <p class="receipt" id="receipt-q-06-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">英語版プロジェクト一式をお持ちの方は、<code dir="ltr">lessons/06.md</code> も読んでみてください。</p>
+  <footer class="turn">
+    <a href="#contents">レッスン一覧</a>
+    <a href="#notes">実習ノートを見る →</a>
+  </footer>
+</article>
+    <section id="notes" tabindex="-1">
+      <h2>実習ノート</h2>
+      <p id="course-progress" role="status">実習済みのレッスン 0 / 6</p>
+      <p>このノートには試したことが記録されます。履歴を書き出すと、最初の選択、回答の変更、参考にしたもの、実行の記録を保存できます。ブラウザーのデータを消すと、この端末の記録も消えます。書き出した履歴を読み込む機能はありません。</p>
+      <ol class="notes"><li><a href="#lesson-01">01 · 実行中のカウンターを調べる</a>
+    <p id="runcard-01">このレッスンの確認問題にすべて答えると、ここに規則が残ります。</p></li>
+<li><a href="#lesson-02">02 · 箱を送り出す前に止める</a>
+    <p id="runcard-02">このレッスンの確認問題にすべて答えると、ここに規則が残ります。</p></li>
+<li><a href="#lesson-03">03 · メモリの値が変わった瞬間を捉える</a>
+    <p id="runcard-03">このレッスンの確認問題にすべて答えると、ここに規則が残ります。</p></li>
+<li><a href="#lesson-04">04 · ループの実行を毎回記録する</a>
+    <p id="runcard-04">このレッスンの確認問題にすべて答えると、ここに規則が残ります。</p></li>
+<li><a href="#lesson-05">05 · 履歴を増やさずに巻き戻す</a>
+    <p id="runcard-05">このレッスンの確認問題にすべて答えると、ここに規則が残ります。</p></li>
+<li><a href="#lesson-06">06 · 前に同じ値だったのはいつか</a>
+    <p id="runcard-06">このレッスンの確認問題にすべて答えると、ここに規則が残ります。</p></li></ol>
+      <a href="#contents">目次に戻る</a>
+    </section>
+  </main>
+</body>
+</html>

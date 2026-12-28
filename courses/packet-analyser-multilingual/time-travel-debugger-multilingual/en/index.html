@@ -1,0 +1,1310 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>Build a time-travel debugger for a game · Free to Learn</title>
+  <link rel="stylesheet" href="course.css">
+  <script src="course.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="#contents" class="brand" dir="ltr" lang="en">Free to Learn</a>
+    <details class="languages" id="languages">
+    <summary aria-label="Language · English">
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <bdi>English</bdi>
+    </summary>
+    <div class="language-list"><a lang="en" dir="ltr" hreflang="en" href="../en/index.html" aria-current="true">English</a>
+<a lang="ar" dir="rtl" hreflang="ar" href="../ar/index.html">العربية</a>
+<a lang="es" dir="ltr" hreflang="es" href="../es/index.html">Español</a>
+<a lang="fr" dir="ltr" hreflang="fr" href="../fr/index.html">Français</a>
+<a lang="hi" dir="ltr" hreflang="hi" href="../hi/index.html">हिन्दी</a>
+<a lang="id" dir="ltr" hreflang="id" href="../id/index.html">Bahasa Indonesia</a>
+<a lang="ja" dir="ltr" hreflang="ja" href="../ja/index.html">日本語</a>
+<a lang="pt-BR" dir="ltr" hreflang="pt-BR" href="../pt-BR/index.html">Português do Brasil</a>
+<a lang="zh-Hans" dir="ltr" hreflang="zh-Hans" href="../zh-Hans/index.html">简体中文</a></div>
+  </details>
+    <nav aria-label="Book"><a id="project-link" hidden>Course overview</a><a href="#contents">Contents</a><a href="#notes">Practice notes</a><button id="export" type="button">Export history</button></nav>
+  </header>
+  <main>
+    <noscript>You can read the examples and questions here. Turn on JavaScript to run the code and save your choices.</noscript>
+    <p id="storage-status" role="alert"></p>
+    <section id="contents" tabindex="-1">
+      <div class="hero">
+        <div>
+          <p class="eyebrow"><bdi dir="ltr">6</bdi> short labs · JavaScript</p>
+          <h1>Build a time-travel debugger for a game</h1>
+          <p class="ns-pitch">Your shot lands close enough to score, yet the game calls it a miss. By the time you pause, the wrong result is already on screen. Which step first put a wrong number in memory?</p>
+<p class="ns-pitch">A debugger lets you pause a program and inspect its past. The first labs use a box counter on a small machine written in JavaScript. Predict what a few lines will do, run them and try a repair. In the full project you’ll build a debugger and trace the bad score through a recording of a game called Lob.</p>
+          <a class="start" href="#lesson-01">Start lesson 01 →</a>
+        </div>
+        <aside>
+          <h2>What you build in the full English project</h2>
+          <ul><li>A step control that runs one instruction and lets you inspect its effects.</li>
+<li>Rules for pausing at a particular instruction or when a value changes.</li>
+<li>A record of each step and a way to jump back to an earlier one.</li>
+<li>A machine that runs the game and replays recorded inputs. The game uses an instruction format called WebAssembly.</li>
+<li>A lookup table for tracing a stored number to the instructions that supplied it.</li></ul>
+          <p class="hint">If you can read JavaScript functions and arrays, you can try the labs on their own. For the full investigation, follow the project in the <code dir="ltr">lessons</code> folder.</p>
+        </aside>
+      </div>
+      <h2>Contents</h2>
+      <details class="map">
+        <summary>Which lessons build on each other?</summary>
+        <p>On each line, the lower-numbered lesson is a suggested starting point for the higher-numbered one. You can open any lesson.</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
+<title>Which lessons build on each other?</title><desc>01 Inspect a step Starts the course. 02 Stop on a visit Builds on 01. 03 Watch a cell Builds on 02. 04 Trace a loop Builds on 01, 03. 05 Replay a step Builds on 04. 06 Search backwards Builds on 05.</desc>
+<rect width="440" height="152" fill="#FAF8F4"/>
+<path d="M36.666666666666664 121 c0 -37 73.33333333333334 -37 73.33333333333334 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M110 121 c0 -37 73.33333333333334 -37 73.33333333333334 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M36.666666666666664 121 c0 -63 220.00000000000003 -63 220.00000000000003 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M183.33333333333334 121 c0 -37 73.33333333333334 -37 73.33333333333334 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M256.6666666666667 121 c0 -37 73.33333333333331 -37 73.33333333333331 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M330 121 c0 -37 73.33333333333331 -37 73.33333333333331 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="36.666666666666664" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="36.666666666666664" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="110" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="110" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="183.33333333333334" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="183.33333333333334" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="256.6666666666667" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="256.6666666666667" text-anchor="middle" fill="#ffffff">04</text>
+<circle cx="330" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="330" text-anchor="middle" fill="#ffffff">05</text>
+<circle cx="403.3333333333333" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="403.3333333333333" text-anchor="middle" fill="#ffffff">06</text>
+</svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 246" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
+<title>Which lessons build on each other?</title><desc>01 Inspect a step Starts the course. 02 Stop on a visit Builds on 01. 03 Watch a cell Builds on 02. 04 Trace a loop Builds on 01, 03. 05 Replay a step Builds on 04. 06 Search backwards Builds on 05.</desc>
+<rect width="320" height="246" fill="#FAF8F4"/>
+<path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 63 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 23 c-63 0 -63 120 0 120" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 143 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 183 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="81" cy="23" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="28" x="112" fill="#173135" direction="ltr" text-anchor="start">Inspect a step</text>
+<circle cx="81" cy="63" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="81" text-anchor="middle" fill="#ffffff">02</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="68" x="112" fill="#173135" direction="ltr" text-anchor="start">Stop on a visit</text>
+<circle cx="81" cy="103" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="81" text-anchor="middle" fill="#ffffff">03</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="108" x="112" fill="#173135" direction="ltr" text-anchor="start">Watch a cell</text>
+<circle cx="81" cy="143" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="148" x="112" fill="#173135" direction="ltr" text-anchor="start">Trace a loop</text>
+<circle cx="81" cy="183" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="188" x="81" text-anchor="middle" fill="#ffffff">05</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="188" x="112" fill="#173135" direction="ltr" text-anchor="start">Replay a step</text>
+<circle cx="81" cy="223" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="228" x="81" text-anchor="middle" fill="#ffffff">06</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="228" x="112" fill="#173135" direction="ltr" text-anchor="start">Search backwards</text>
+</svg>
+      </details>
+      <ol class="ns-toc-list"><li><a href="#lesson-01">
+    <span class="number" dir="ltr">01</span>
+    <span><strong>Inspect a running counter</strong><span class="summary">Can you edit a report without changing the program?</span></span>
+    <span class="badge" id="done-01"></span>
+  </a></li>
+<li><a href="#lesson-02">
+    <span class="number" dir="ltr">02</span>
+    <span><strong>Pause before a box leaves</strong><span class="summary">Which visit to a repeated instruction should pause the run?</span></span>
+    <span class="badge" id="done-02"></span>
+  </a></li>
+<li><a href="#lesson-03">
+    <span class="number" dir="ltr">03</span>
+    <span><strong>Catch a change in memory</strong><span class="summary">Which write changed the number you care about?</span></span>
+    <span class="badge" id="done-03"></span>
+  </a></li>
+<li><a href="#lesson-04">
+    <span class="number" dir="ltr">04</span>
+    <span><strong>Keep every pass through a loop</strong><span class="summary">How can you tell two visits to the same instruction apart?</span></span>
+    <span class="badge" id="done-04"></span>
+  </a></li>
+<li><a href="#lesson-05">
+    <span class="number" dir="ltr">05</span>
+    <span><strong>Rewind without adding a visit</strong><span class="summary">What happens to the history when you jump back and step?</span></span>
+    <span class="badge" id="done-05"></span>
+  </a></li>
+<li><a href="#lesson-06">
+    <span class="number" dir="ltr">06</span>
+    <span><strong>Find the previous matching state</strong><span class="summary">When did the counter last show this value before the current tick?</span></span>
+    <span class="badge" id="done-06"></span>
+  </a></li></ol>
+    </section>
+    <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson <bdi dir="ltr">01</bdi> of <bdi dir="ltr">6</bdi></p>
+    <h2 id="h-01">Inspect a running counter</h2>
+    <p class="lead">A packing program pauses with five boxes ready. You mark one box for review in a report from your debugger, the tool that pauses the program. If that edit changes the program too, a box could disappear from the shipment.</p>
+    <p>You’ll check whether editing a report changes the box count in a running program.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>Which values does the report share with the program?</li><li>How can you edit a report safely?</li><li>How do you tell whether a step ran?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="01" aria-labelledby="predict-01">
+    <div>
+      <h3 id="predict-01">Predict the result</h3>
+      <p class="ns-worked-walkthrough">A debugger can run one instruction at a time. One step can change a number in memory, the program’s list of saved numbers. If a step sets the first number to <bdi dir="ltr">8</bdi>, inspecting it twice should show <bdi dir="ltr">8</bdi> both times. In the program <code dir="ltr">live</code>, the first entry of <code dir="ltr">mem</code> holds the count. An array field holds a reference, a link to the array. The spread syntax in <code dir="ltr">{ ...live }</code> copies the outer fields into a report called <code dir="ltr">view</code>.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · JavaScript function body</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter · JavaScript function body"><code id="starter-01">const count = 5;
+const live = { mem: [count] };
+const view = { ...live };
+view.mem[0] -= 1;
+return live.mem[0];</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-01"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-01" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-01">What count does the program return after the report edit?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-01" value="0" required>
+    <span class="option"><bdi dir="ltr">5</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="1" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="2" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-01">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-01"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-01" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-01" data-beat="2" data-live-flip="01" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-01"></p>
+    <div class="flip-controls" role="group" aria-label="Boxes at the pause">
+      <strong>Boxes at the pause</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="1" aria-pressed="false">5</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="2" aria-pressed="false">8</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter"><code id="before-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre dir="ltr" tabindex="0" aria-label="Worked repair"><code id="after-01"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Live count after editing the report</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-01" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>Live count after editing the report</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-01" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-01">Edit the original function body. Return a short string, a whole number or a boolean. Use up to six lines of <bdi dir="ltr">72</bdi> characters each.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-01" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-01" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-01" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-01" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-01-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-0">You copy a state with spread. It holds a number called tick and an array of outputs. Which edit can change the original?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-0" value="0" required>
+    <span class="option">Set the copied tick to zero.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="1" required>
+    <span class="option">Push a number into the copied outputs.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="2" required>
+    <span class="option">Replace the copied outputs with a new array.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-01-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-1">The first memory cell holds <bdi dir="ltr">4</bdi>. Register c holds <bdi dir="ltr">2</bdi>. A report copies memory but shares the register object. In the report you set that cell to <bdi dir="ltr">9</bdi> and c to <bdi dir="ltr">7</bdi>. What does a fresh inspection of the running program show?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-1" value="0" required>
+    <span class="option">Memory <bdi dir="ltr">9</bdi>, register <bdi dir="ltr">7</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="1" required>
+    <span class="option">Memory <bdi dir="ltr">4</bdi>, register <bdi dir="ltr">2</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="2" required>
+    <span class="option">Memory <bdi dir="ltr">4</bdi>, register <bdi dir="ltr">7</bdi>.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-01-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-2">The debugger starts at tick <bdi dir="ltr">6</bdi>. You inspect twice, run one instruction, then inspect again. Which tick should you see?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-2" value="0" required>
+    <span class="option">Tick <bdi dir="ltr">9</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="1" required>
+    <span class="option">Tick <bdi dir="ltr">7</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="2" required>
+    <span class="option">Tick <bdi dir="ltr">6</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-01-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-3">An undo button for a drawing restores old shape names but keeps the newest colors. Each shape holds a nested palette. What should you try first?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-3" value="0" required>
+    <span class="option">Copy each palette before editing colors.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="1" required>
+    <span class="option">Save the names again after each color edit.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="2" required>
+    <span class="option">Store a second list of the same shape objects.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-01-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">If you have the full English project, you can also read <code dir="ltr">lessons/01.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#lesson-02">Next · Pause before a box leaves →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson <bdi dir="ltr">02</bdi> of <bdi dir="ltr">6</bdi> · Builds on <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-02">Pause before a box leaves</h2>
+    <p class="lead">The packing machine labels boxes in the order <bdi dir="ltr">3</bdi>, <bdi dir="ltr">2</bdi>, <bdi dir="ltr">1</bdi>. A customer reports two boxes with the same label. You need to see the label still in memory just before a particular box gets its number.</p>
+    <p>Use a debugger, a tool for pausing a program, to catch the label just before the next write.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>Which visit should the debugger stop on?</li><li>What value should remain at the pause?</li><li>How can you get past the paused instruction?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="02" aria-labelledby="predict-02">
+    <div>
+      <h3 id="predict-02">Predict the result</h3>
+      <p class="ns-worked-walkthrough">A breakpoint pauses a program at a chosen instruction. A conditional breakpoint selects a visit by testing a condition. Suppose a machine writes labels <bdi dir="ltr">8</bdi> and <bdi dir="ltr">7</bdi> in order. After both writes, memory holds <bdi dir="ltr">7</bdi>. When the loop stops, the function returns the label a paused machine would show. The label starts at <bdi dir="ltr">0</bdi>, meaning blank. An assignment changes the label. The command <code dir="ltr">break</code> exits the loop immediately. For each box, follow the assignment and the test in the order shown.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · JavaScript function body</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter · JavaScript function body"><code id="starter-02">const stopAt = 2;
+let label = 0;
+for (const box of [3, 2, 1]) {
+  label = box; if (box === stopAt) break;
+}
+return label;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-02"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-02" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-02">What label does the function return after the loop stops?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-02" value="0" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="1" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="2" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-02">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-02"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-02" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-02" data-beat="2" data-live-flip="02" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-02"></p>
+    <div class="flip-controls" role="group" aria-label="Box that should trigger the pause">
+      <strong>Box that should trigger the pause</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="2" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter"><code id="before-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre dir="ltr" tabindex="0" aria-label="Worked repair"><code id="after-02"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Label just before the matching write</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-02" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>Label just before the matching write</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-02" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-02">Edit the original function body. Return a short string, a whole number or a boolean. Use up to six lines of <bdi dir="ltr">72</bdi> characters each.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-02" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-02" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-02" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-02" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-02-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-0">You set a breakpoint at the write when the box number is <bdi dir="ltr">7</bdi>. The loop writes labels for boxes <bdi dir="ltr">5</bdi>, <bdi dir="ltr">6</bdi> and <bdi dir="ltr">7</bdi> in that order. Where should it pause?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-0" value="0" required>
+    <span class="option">At the next instruction after box <bdi dir="ltr">7</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="1" required>
+    <span class="option">At the first visit to the write</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="2" required>
+    <span class="option">At the third visit to the write</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-02-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-1">Memory starts at <bdi dir="ltr">9</bdi>. The first instruction will replace it with <bdi dir="ltr">4</bdi>. A breakpoint catches that instruction immediately. What should inspection show?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-1" value="0" required>
+    <span class="option">A value of <bdi dir="ltr">9</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="1" required>
+    <span class="option">A value of <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="2" required>
+    <span class="option">A value of <bdi dir="ltr">0</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-02-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-2">You’re stopped at a matching breakpoint on the small JavaScript machine. How can you run that instruction once while keeping the rule for later?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-2" value="0" required>
+    <span class="option">Step once and then call run.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="1" required>
+    <span class="option">Inspect the label and call run again.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="2" required>
+    <span class="option">Call run with a limit of one.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-02-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-3">An editor replaces draft titles in a batch. Pausing at the first assignment shows an urgent draft’s old title only if it leads the batch. Where should you pause to see the first urgent draft’s old title in any order?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-3" value="0" required>
+    <span class="option">After saving the first urgent draft</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="1" required>
+    <span class="option">Before each urgent draft’s title changes</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="2" required>
+    <span class="option">At the first title assignment in the batch</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-02-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">If you have the full English project, you can also read <code dir="ltr">lessons/02.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#lesson-03">Next · Catch a change in memory →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson <bdi dir="ltr">03</bdi> of <bdi dir="ltr">6</bdi> · Builds on <a href="#lesson-02" dir="ltr">02</a></p>
+    <h2 id="h-03">Catch a change in memory</h2>
+    <p class="lead">A warehouse display loses a box when the program updates its counts. Several instructions write to the same place. You know which count went wrong, but you need to catch the instruction that changed it.</p>
+    <p>You’ll make a watchpoint pause on the first change to a chosen memory cell.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>Which memory cell should trigger a pause?</li><li>Does a repeated value count as a change?</li><li>At the pause, has the write already happened?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="03" aria-labelledby="predict-03">
+    <div>
+      <h3 id="predict-03">Predict the result</h3>
+      <p class="ns-worked-walkthrough">A debugger pauses a program so you can inspect it. A watchpoint is its rule for following one memory cell, a numbered slot. Practise on a short record of writes. Each row here records a write as the cell number, old value and new value. For example, <bdi dir="ltr">[4, 8, 7]</bdi> took cell <bdi dir="ltr">4</bdi> from <bdi dir="ltr">8</bdi> to <bdi dir="ltr">7</bdi>. A tick counts one finished instruction. In this example each instruction makes one write. The test reads each row as <code dir="ltr">[cell, old, next]</code>. The method <code dir="ltr">findIndex</code> checks the rows from the start and returns the first matching row’s index. Row numbers start at zero. Add one to get the tick.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · JavaScript function body</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter · JavaScript function body"><code id="starter-03">const watched = 2;
+const rows = [[2,0,0], [3,0,4], [2,0,5], [1,0,9]];
+const i = rows.findIndex(([cell, old, next]) =&gt;
+  cell === watched);
+return i + 1;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-03"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-03" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-03">Which tick does this search return for cell <bdi dir="ltr">2</bdi>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-03" value="0" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="1" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="2" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-03">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-03"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-03" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-03" data-beat="2" data-live-flip="03" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-03"></p>
+    <div class="flip-controls" role="group" aria-label="Watched cell">
+      <strong>Watched cell</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="2" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter"><code id="before-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre dir="ltr" tabindex="0" aria-label="Worked repair"><code id="after-03"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>First change at the selected cell</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-03" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>First change at the selected cell</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-03" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-03">Edit the original function body. Return a short string, a whole number or a boolean. Use up to six lines of <bdi dir="ltr">72</bdi> characters each.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-03" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-03" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-03" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-03" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-03-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-0">You watch cell <bdi dir="ltr">5</bdi>. The program changes cell <bdi dir="ltr">6</bdi>, then cell <bdi dir="ltr">5</bdi>, then cell <bdi dir="ltr">6</bdi> again. Which write causes the first pause?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-0" value="0" required>
+    <span class="option">The first write</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="1" required>
+    <span class="option">The second write</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="2" required>
+    <span class="option">The third write</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-03-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-1">Cell <bdi dir="ltr">4</bdi> holds <bdi dir="ltr">8</bdi>. The program writes <bdi dir="ltr">8</bdi> to it again. What evidence should you keep?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-1" value="0" required>
+    <span class="option">Record the write and pause.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="1" required>
+    <span class="option">Log it and continue.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="2" required>
+    <span class="option">Omit the write and keep running.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-03-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-2">A watchpoint stops as cell <bdi dir="ltr">6</bdi> goes from <bdi dir="ltr">2</bdi> to <bdi dir="ltr">5</bdi>. Which state should you inspect?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-2" value="0" required>
+    <span class="option">Cell <bdi dir="ltr">6</bdi> holds <bdi dir="ltr">2</bdi> with the write still waiting.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="1" required>
+    <span class="option">Cell <bdi dir="ltr">6</bdi> holds <bdi dir="ltr">5</bdi> after one more instruction.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="2" required>
+    <span class="option">Cell <bdi dir="ltr">6</bdi> holds <bdi dir="ltr">5</bdi>. The next step is pending.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-03-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-3">You want a notice each time the library log shows your reserved book becoming available. At noon it is out. At one it is in. At two it is still in. At three it is out and another book comes in. At four your book is in again. When should the notices come?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-3" value="0" required>
+    <span class="option">At one and four.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="1" required>
+    <span class="option">At one, two and four.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="2" required>
+    <span class="option">At one, three and four.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-03-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">If you have the full English project, you can also read <code dir="ltr">lessons/03.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#lesson-04">Next · Keep every pass through a loop →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson <bdi dir="ltr">04</bdi> of <bdi dir="ltr">6</bdi> · Builds on <a href="#lesson-01" dir="ltr">01</a>, <a href="#lesson-03" dir="ltr">03</a></p>
+    <h2 id="h-04">Keep every pass through a loop</h2>
+    <p class="lead">A packing loop prints two labels. The trace, a record of what ran, shows just one visit to the print instruction. You need to decide whether to repair the printer or the way you collect evidence.</p>
+    <p>You’ll make a trace that preserves every trip through a loop.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>Which number identifies a particular visit?</li><li>Which instructions belong in the trace?</li><li>How can you share a trace without losing evidence?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="04" aria-labelledby="predict-04">
+    <div>
+      <h3 id="predict-04">Predict the result</h3>
+      <p class="ns-worked-walkthrough">The program counter names the next instruction. Each finished instruction adds one tick. If instructions <bdi dir="ltr">0</bdi>, <bdi dir="ltr">1</bdi> and <bdi dir="ltr">0</bdi> run, the third tick records a second visit to instruction <bdi dir="ltr">0</bdi>. Here <bdi dir="ltr">0</bdi> starts the machine, <bdi dir="ltr">1</bdi> prints, <bdi dir="ltr">2</bdi> counts down, <bdi dir="ltr">3</bdi> decides whether to loop and <bdi dir="ltr">4</bdi> halts. A JavaScript <code dir="ltr">Set</code> keeps one entry per distinct value.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · JavaScript function body</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter · JavaScript function body"><code id="starter-04">const passes = 2;
+const visits = [0];
+for (let i = 0; i &lt; passes; i++)
+  visits.push(1, 2, 3);
+visits.push(4);
+return new Set(visits).size;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-04"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-04" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-04">What number does the final line return for two passes?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-04" value="0" required>
+    <span class="option"><bdi dir="ltr">6</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="1" required>
+    <span class="option"><bdi dir="ltr">5</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="2" required>
+    <span class="option"><bdi dir="ltr">8</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-04">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-04"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-04" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-04" data-beat="2" data-live-flip="04" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-04"></p>
+    <div class="flip-controls" role="group" aria-label="Loop passes">
+      <strong>Loop passes</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="2" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter"><code id="before-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre dir="ltr" tabindex="0" aria-label="Worked repair"><code id="after-04"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Events in the complete trace</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-04" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>Events in the complete trace</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-04" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-04">Edit the original function body. Return a short string, a whole number or a boolean. Use up to six lines of <bdi dir="ltr">72</bdi> characters each.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-04" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-04" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-04" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-04" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-04-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-0">Instruction <bdi dir="ltr">6</bdi> runs at ticks <bdi dir="ltr">7</bdi> and <bdi dir="ltr">12</bdi>. How should you refer to its second visit in this trace?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-0" value="0" required>
+    <span class="option">Tick <bdi dir="ltr">12</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="1" required>
+    <span class="option">Instruction <bdi dir="ltr">7</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="2" required>
+    <span class="option">Instruction <bdi dir="ltr">6</bdi> alone</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-04-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-1">An instruction writes zero over zero. You inspect memory twice and then execute halt. How many events did you add?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-1" value="0" required>
+    <span class="option">One event</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="1" required>
+    <span class="option">Four events</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="2" required>
+    <span class="option">Two events</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-04-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-2">A caller edits the first write inside a returned event and the trace now reports that edit. What should you change?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-2" value="0" required>
+    <span class="option">Copy the list of events without copying the writes.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="1" required>
+    <span class="option">Copy nested writes as well as the events.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="2" required>
+    <span class="option">Sort the stored events by tick again.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-04-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-3">A shuttle visits the same stop twice. Riders have both scheduled times. Which log lets them check each visit for lateness, even if both visits were late?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-3" value="0" required>
+    <span class="option">Keep a count of late arrivals at each stop.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="1" required>
+    <span class="option">Keep one row per stop with the latest arrival time.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="2" required>
+    <span class="option">Log the order, stop and time of every visit.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-04-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">If you have the full English project, you can also read <code dir="ltr">lessons/04.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#lesson-05">Next · Rewind without adding a visit →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-05" tabindex="-1" aria-labelledby="h-05">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson <bdi dir="ltr">05</bdi> of <bdi dir="ltr">6</bdi> · Builds on <a href="#lesson-04" dir="ltr">04</a></p>
+    <h2 id="h-05">Rewind without adding a visit</h2>
+    <p class="lead">A packing program has run four instructions. You rewind it to check an earlier label, then step forward once. If your history gains a second copy of that step, a reviewer could report a duplicate shipment.</p>
+    <p>You’ll compare the position you’re viewing with the farthest step already recorded.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>Where can you begin replaying a saved run?</li><li>How far does the history reach after a rewind?</li><li>When should a step add a new event?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="05" aria-labelledby="predict-05">
+    <div>
+      <h3 id="predict-05">Predict the result</h3>
+      <p class="ns-worked-walkthrough">A tick counts one finished instruction. A trace records what ran in order. A checkpoint saves the complete machine state at a tick. To inspect tick <bdi dir="ltr">6</bdi>, restore a copy of the checkpoint at tick <bdi dir="ltr">4</bdi> and replay ticks <bdi dir="ltr">5</bdi> and <bdi dir="ltr">6</bdi> in order. This small machine always follows the same instructions from the same state. Below, each entry in the trace is the tick of a completed instruction.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · JavaScript function body</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter · JavaScript function body"><code id="starter-05">const position = 2;
+const events = [1, 2, 3, 4];
+const next = position + 1;
+events.push(next);
+return events.length;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-05"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-05" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-05">What length does the code return after stepping from tick <bdi dir="ltr">2</bdi>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-05" value="0" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-05" value="1" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-05" value="2" required>
+    <span class="option"><bdi dir="ltr">5</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-05">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-05"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-05" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-05" data-beat="2" data-live-flip="05" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-05"></p>
+    <div class="flip-controls" role="group" aria-label="Position before one step">
+      <strong>Position before one step</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="2" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter"><code id="before-05"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre dir="ltr" tabindex="0" aria-label="Worked repair"><code id="after-05"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>History after the step</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-05" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>History after the step</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-05" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-05">Edit the original function body. Return a short string, a whole number or a boolean. Use up to six lines of <bdi dir="ltr">72</bdi> characters each.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-05" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-05" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-05" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-05" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-05-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-0">You have checkpoints at ticks <bdi dir="ltr">3</bdi>, <bdi dir="ltr">7</bdi> and <bdi dir="ltr">11</bdi>. Which start reaches tick <bdi dir="ltr">9</bdi> with the fewest forward steps?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-0" value="0" required>
+    <span class="option">Tick <bdi dir="ltr">11</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-0" value="1" required>
+    <span class="option">Tick <bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-0" value="2" required>
+    <span class="option">Tick <bdi dir="ltr">7</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-05-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-05-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-1">A trace covers ticks <bdi dir="ltr">1</bdi> through <bdi dir="ltr">10</bdi>. You seek to tick <bdi dir="ltr">3</bdi> and step to tick <bdi dir="ltr">4</bdi>. Which tick is the last one available for another seek?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-1" value="0" required>
+    <span class="option">Tick <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-1" value="1" required>
+    <span class="option">Tick <bdi dir="ltr">10</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-1" value="2" required>
+    <span class="option">Tick <bdi dir="ltr">11</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-05-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-05-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-2">The history ends at tick <bdi dir="ltr">8</bdi>. You seek to tick <bdi dir="ltr">7</bdi> and run two more instructions. Which events should be appended?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-2" value="0" required>
+    <span class="option">Ticks <bdi dir="ltr">8</bdi> and <bdi dir="ltr">9</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-2" value="1" required>
+    <span class="option">Neither tick</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-2" value="2" required>
+    <span class="option">Tick <bdi dir="ltr">9</bdi> alone</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-05-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-05-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-3">A music editor replays saved notes, then records a new note at the end. The export repeats every note the editor listened to. What change fixes the export?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-3" value="0" required>
+    <span class="option">Append notes only while recording.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-3" value="1" required>
+    <span class="option">Cut the song at the start of playback.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-3" value="2" required>
+    <span class="option">Remove every repeated pitch from the song.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-05-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">If you have the full English project, you can also read <code dir="ltr">lessons/05.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#lesson-06">Next · Find the previous matching state →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-06" tabindex="-1" aria-labelledby="h-06">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Lesson <bdi dir="ltr">06</bdi> of <bdi dir="ltr">6</bdi> · Builds on <a href="#lesson-05" dir="ltr">05</a></p>
+    <h2 id="h-06">Find the previous matching state</h2>
+    <p class="lead">A counter shows seven boxes for two steps, drops to one, then returns to seven. A shipment may have gone through twice. You need the most recent earlier reading of seven to compare the two events.</p>
+    <p>You’ll search for the nearest earlier tick at which a counter held a chosen value.</p>
+    <details class="questions"><summary>Questions to keep in mind</summary>
+      <ol><li>Can the starting tick match its own backward search?</li><li>Does a matching state require a new write?</li><li>What should happen when the search fails?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="06" aria-labelledby="predict-06">
+    <div>
+      <h3 id="predict-06">Predict the result</h3>
+      <p class="ns-worked-walkthrough">A tick counts one finished instruction. Tick <bdi dir="ltr">0</bdi> is the start. A state is the set of values the machine holds at a tick. Array indices are ticks. For a counter showing <bdi dir="ltr">[0, 6, 6, 2]</bdi>, the latest six before tick <bdi dir="ltr">3</bdi> is at tick <bdi dir="ltr">2</bdi>. The method <code dir="ltr">findLastIndex</code> scans from the right and returns the index of the first match it finds, or <bdi dir="ltr">−1</bdi> if none fits.</p>
+      <div class="listing">
+  <p class="eyebrow">Starter · JavaScript function body</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter · JavaScript function body"><code id="starter-06">const before = 4;
+const count = [0, 7, 7, 1, 7];
+return count.findLastIndex((value, tick) =&gt;
+  tick &lt;= before &amp;&amp; value === 7);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Help used on this lesson
+        <select id="help-06"><option>None</option><option>Notes or a worked example</option><option>Another person or an AI</option></select>
+      </label>
+      <form id="form-pred-06" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-06">Which tick does the search return with the boundary set to <bdi dir="ltr">4</bdi>?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-06" value="0" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-06" value="1" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-06" value="2" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-06">Save prediction and run</button>
+  <p class="receipt" id="receipt-pred-06"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-06" hidden></p></div>
+</form>
+      <p class="hint">Your first choice stays in this browser. You can revise it after the run.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-06" data-beat="2" data-live-flip="06" hidden>
+    <h3>Change one input</h3>
+    <p id="explanation-06"></p>
+    <div class="flip-controls" role="group" aria-label="Search before tick">
+      <strong>Search before tick</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="2" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="3" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Starter</p>
+  <pre dir="ltr" tabindex="0" aria-label="Starter"><code id="before-06"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Worked repair</p>
+  <pre dir="ltr" tabindex="0" aria-label="Worked repair"><code id="after-06"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Nearest earlier match</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-06" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>Nearest earlier match</title>
+          <desc>Run the two versions to compare their results for one input.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-06" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Try your own repair</summary>
+      <label for="editor-06">Edit the original function body. Return a short string, a whole number or a boolean. Use up to six lines of <bdi dir="ltr">72</bdi> characters each.</label>
+      <p class="hint">Run only code you trust. Your edit stays in this browser and is included in the history export.</p>
+      <textarea id="editor-06" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-06" type="button">Save and run my edit</button>
+      <div role="status"><p class="worker-output" id="worker-out-06" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-06" data-beat="3" hidden>
+    <h3>Use the rule</h3>
+    <p>Check each choice for feedback. After the last check, find the rule in your practice notes.</p>
+    <div class="check">
+  <p class="eyebrow">Check 1</p>
+  <form id="form-q-06-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-0">A counter is nine only at ticks <bdi dir="ltr">2</bdi>, <bdi dir="ltr">3</bdi> and <bdi dir="ltr">8</bdi>. Which result should a search for nine before tick <bdi dir="ltr">8</bdi> return?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-0" value="0" required>
+    <span class="option">Tick <bdi dir="ltr">8</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-0" value="1" required>
+    <span class="option">Tick <bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-0" value="2" required>
+    <span class="option">Tick <bdi dir="ltr">2</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-0">Check my choice</button>
+  <p class="receipt" id="receipt-q-06-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 2</p>
+  <form id="form-q-06-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-1">A write at tick <bdi dir="ltr">4</bdi> sets a cell to <bdi dir="ltr">6</bdi>. It stays at <bdi dir="ltr">6</bdi> until tick <bdi dir="ltr">9</bdi> changes it. Where should a search for the value <bdi dir="ltr">6</bdi> before tick <bdi dir="ltr">9</bdi> stop?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-1" value="0" required>
+    <span class="option">Tick <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-1" value="1" required>
+    <span class="option">Tick <bdi dir="ltr">9</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-1" value="2" required>
+    <span class="option">Tick <bdi dir="ltr">8</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-1">Check my choice</button>
+  <p class="receipt" id="receipt-q-06-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Check 3</p>
+  <form id="form-q-06-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-2">Your debugger is paused at tick <bdi dir="ltr">12</bdi>. A backward search finds no state with the requested value. Where should the debugger end up?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-2" value="0" required>
+    <span class="option">Back at tick <bdi dir="ltr">12</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-2" value="1" required>
+    <span class="option">At tick zero</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-2" value="2" required>
+    <span class="option">At tick <bdi dir="ltr">11</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-2">Check my choice</button>
+  <p class="receipt" id="receipt-q-06-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Try a new case</p>
+  <form id="form-q-06-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-3">An observatory saves a reading each hour but records a sensor adjustment only when one happens. You need the last clear reading before fog arrived. Which search fits?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-3" value="0" required>
+    <span class="option">Find the last sensor adjustment before the fog.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-3" value="1" required>
+    <span class="option">Scan earlier readings backwards for clear skies.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-3" value="2" required>
+    <span class="option">Find the first clear reading in the entire record.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-3">Check my choice</button>
+  <p class="receipt" id="receipt-q-06-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">If you have the full English project, you can also read <code dir="ltr">lessons/06.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">All lessons</a>
+    <a href="#notes">Read my practice notes →</a>
+  </footer>
+</article>
+    <section id="notes" tabindex="-1">
+      <h2>Practice notes</h2>
+      <p id="course-progress" role="status">0 of 6 lessons practised</p>
+      <p>These notes track what you tried. Your export keeps first choices, revisions, declared help and runs. Clearing browser data removes the local copy. There is no import step.</p>
+      <ol class="notes"><li><a href="#lesson-01">01 · Inspect a running counter</a>
+    <p id="runcard-01">Try all the checks in this lesson to keep its rule here.</p></li>
+<li><a href="#lesson-02">02 · Pause before a box leaves</a>
+    <p id="runcard-02">Try all the checks in this lesson to keep its rule here.</p></li>
+<li><a href="#lesson-03">03 · Catch a change in memory</a>
+    <p id="runcard-03">Try all the checks in this lesson to keep its rule here.</p></li>
+<li><a href="#lesson-04">04 · Keep every pass through a loop</a>
+    <p id="runcard-04">Try all the checks in this lesson to keep its rule here.</p></li>
+<li><a href="#lesson-05">05 · Rewind without adding a visit</a>
+    <p id="runcard-05">Try all the checks in this lesson to keep its rule here.</p></li>
+<li><a href="#lesson-06">06 · Find the previous matching state</a>
+    <p id="runcard-06">Try all the checks in this lesson to keep its rule here.</p></li></ol>
+      <a href="#contents">Return to contents</a>
+    </section>
+  </main>
+</body>
+</html>

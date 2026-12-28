@@ -37,18 +37,18 @@
     <section id="contents" tabindex="-1">
       <div class="hero">
         <div>
-          <p class="eyebrow"><bdi dir="ltr">4</bdi> 个小实验 · JavaScript · 译文待审校</p>
+          <p class="eyebrow"><bdi dir="ltr">10</bdi> 个小实验 · JavaScript · 译文待审校</p>
           <h1>跟踪网络通信，动手写一个数据包分析器</h1>
-          <p class="ns-pitch">港口的电脑向测量潮位的验潮站请求一份文件。记录显示，有些回复片段已经收到了两遍，程序却还读不到任何内容。还要等哪一段到达，程序才能显示第一条潮位读数？</p>
-<p class="ns-pitch">网络上传送的消息叫作数据包，记录这些数据包的文件叫作抓包文件。在开头的四次实验中，你将用模拟生成的抓包文件追踪这次通信。每段 JavaScript 示例都有一处错误。先预测结果，再改变一个输入，根据观察到的现象修好你写的数据包读取工具 <code dir="ltr">peek</code>。</p>
+          <p class="ns-pitch">港口的电脑向测量潮位的验潮站请求一份文件。回复里的某些片段已经收到了两遍，程序却连第一个词都读不出来。它得从头按顺序读取这些片段。还要等哪一段到达，程序才能开始读？</p>
+<p class="ns-pitch">网络上传送的消息叫作数据包，记录这些数据包的文件叫作抓包文件。这里的抓包文件都来自模拟。你会通过一系列小实验追踪这次通信。每段 JavaScript 示例都有一处错误。先来查查程序为什么会跳过回复的到达时间。做实验时，先预测结果，再改动一个输入，试着根据运行结果修正代码。在英文版完整项目中，你会把这些方法用在自己写的数据包读取工具 <code dir="ltr">peek</code> 上。</p>
           <a class="start" href="#lesson-01">开始第 01 课 →</a>
         </div>
         <aside>
-          <h2>项目中要实现的功能</h2>
-          <ul><li>一个文件读取器，能区分记录仪保存的字节数和验潮站发送的字节数。</li>
-<li>一个数据包读取器，能找到各层的起点，核对随数据一起保存的数值。</li>
-<li>在后续实验中，你还会分别记录通信双方发出的数据中，哪些字节缺失，哪些重复，哪些可以使用。</li>
-<li>最后，你会写一个筛选器来选出符合条件的数据包，再写一个解码器来找出每份潮位报告的起止位置。</li></ul>
+          <h2>英文完整版项目的目标</h2>
+          <ul><li>一个文件读取器，能区分验潮站发送的数据量和记录仪保存的数据量。衡量数据量的单位是字节。</li>
+<li>一个数据包读取器，能找到各层的起点并核对数值。数据一层层包起来，每层开头都有一段说明后面内容的信息，叫作首部。</li>
+<li>一份双向通信记录，分别列出两个方向上哪些字节缺失、哪些重复、哪些可以交给程序。</li>
+<li>一个能选出符合条件的数据包的筛选器，以及一个能找出每份潮位报告起止位置的解码器。</li></ul>
           <p class="hint">如果你能读懂 JavaScript 函数和数组，就从这里开始。完成这些练习无需其他文件。英文版完整项目的 <code dir="ltr">lessons</code> 文件夹中有更详细的讲解。</p>
         </aside>
       </div>
@@ -56,27 +56,57 @@
       <details class="map">
         <summary>各课之间有什么先后关系？</summary>
         <p>顺着连线，从编号小的课看到编号大的课。这只是建议的学习顺序，你可以打开任意一课。</p>
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
-<title>各课之间有什么先后关系？</title><desc>01 保存的字节 课程起点. 02 选项填充 建议先学 01. 03 数据包的分层 建议先学 01. 04 校验和与字节配对 建议先学 03.</desc>
-<rect width="440" height="152" fill="#FAF8F4"/>
-<path d="M55 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
-<path d="M55 121 c0 -50 220 -50 220 0" fill="none" stroke="#557a74" stroke-width="2"></path>
-<path d="M275 121 c0 -37 110 -37 110 0" fill="none" stroke="#557a74" stroke-width="2"></path>
-<circle cx="55" cy="121" r="17" fill="#18564d"></circle>
-<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="55" text-anchor="middle" fill="#ffffff">01</text>
-<circle cx="165" cy="121" r="17" fill="#18564d"></circle>
-<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="165" text-anchor="middle" fill="#ffffff">02</text>
-<circle cx="275" cy="121" r="17" fill="#18564d"></circle>
-<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="275" text-anchor="middle" fill="#ffffff">03</text>
-<circle cx="385" cy="121" r="17" fill="#18564d"></circle>
-<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="385" text-anchor="middle" fill="#ffffff">04</text>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
+<title>各课之间有什么先后关系？</title><desc>01 保存的字节 课程起点. 02 选项填充 建议先学 01. 03 数据包的分层 建议先学 01. 04 校验和与字节配对 建议先学 03. 05 缺失的字节 建议先学 03. 06 按序交付 建议先学 05. 07 会话统计 建议先学 06. 08 消息边界 建议先学 06. 09 筛选条件 建议先学 03, 07. 10 潮位报告 建议先学 04, 08, 09.</desc>
+<rect width="520" height="152" fill="#FAF8F4"/>
+<path d="M26 121 c0 -37 52 -37 52 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M26 121 c0 -50 104 -50 104 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M130 121 c0 -37 52 -37 52 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M130 121 c0 -50 104 -50 104 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M234 121 c0 -37 52 -37 52 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M286 121 c0 -37 52 -37 52 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M286 121 c0 -50 104 -50 104 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M130 121 c0 -102 312 -102 312 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M338 121 c0 -50 104 -50 104 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M182 121 c0 -102 312 -102 312 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M390 121 c0 -50 104 -50 104 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M442 121 c0 -37 52 -37 52 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="26" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="26" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="78" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="78" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="130" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="130" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="182" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="182" text-anchor="middle" fill="#ffffff">04</text>
+<circle cx="234" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="234" text-anchor="middle" fill="#ffffff">05</text>
+<circle cx="286" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="286" text-anchor="middle" fill="#ffffff">06</text>
+<circle cx="338" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="338" text-anchor="middle" fill="#ffffff">07</text>
+<circle cx="390" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="390" text-anchor="middle" fill="#ffffff">08</text>
+<circle cx="442" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="442" text-anchor="middle" fill="#ffffff">09</text>
+<circle cx="494" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="494" text-anchor="middle" fill="#ffffff">10</text>
 </svg>
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 166" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
-<title>各课之间有什么先后关系？</title><desc>01 保存的字节 课程起点. 02 选项填充 建议先学 01. 03 数据包的分层 建议先学 01. 04 校验和与字节配对 建议先学 03.</desc>
-<rect width="320" height="166" fill="#FAF8F4"/>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 406" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
+<title>各课之间有什么先后关系？</title><desc>01 保存的字节 课程起点. 02 选项填充 建议先学 01. 03 数据包的分层 建议先学 01. 04 校验和与字节配对 建议先学 03. 05 缺失的字节 建议先学 03. 06 按序交付 建议先学 05. 07 会话统计 建议先学 06. 08 消息边界 建议先学 06. 09 筛选条件 建议先学 03, 07. 10 潮位报告 建议先学 04, 08, 09.</desc>
+<rect width="320" height="406" fill="#FAF8F4"/>
 <path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
 <path d="M81 23 c-50 0 -50 80 0 80" fill="none" stroke="#557a74" stroke-width="2"></path>
 <path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-50 0 -50 80 0 80" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 183 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 223 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 223 c-50 0 -50 80 0 80" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-96 0 -96 240 0 240" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 263 c-50 0 -50 80 0 80" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 143 c-96 0 -96 240 0 240" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 303 c-50 0 -50 80 0 80" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 343 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
 <circle cx="81" cy="23" r="17" fill="#18564d"></circle>
 <text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
 <text font-family="system-ui, sans-serif" font-size="16" y="28" x="112" fill="#173135" direction="ltr" text-anchor="start">保存的字节</text>
@@ -89,6 +119,24 @@
 <circle cx="81" cy="143" r="17" fill="#18564d"></circle>
 <text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
 <text font-family="system-ui, sans-serif" font-size="16" y="148" x="112" fill="#173135" direction="ltr" text-anchor="start">校验和与字节配对</text>
+<circle cx="81" cy="183" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="188" x="81" text-anchor="middle" fill="#ffffff">05</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="188" x="112" fill="#173135" direction="ltr" text-anchor="start">缺失的字节</text>
+<circle cx="81" cy="223" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="228" x="81" text-anchor="middle" fill="#ffffff">06</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="228" x="112" fill="#173135" direction="ltr" text-anchor="start">按序交付</text>
+<circle cx="81" cy="263" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="268" x="81" text-anchor="middle" fill="#ffffff">07</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="268" x="112" fill="#173135" direction="ltr" text-anchor="start">会话统计</text>
+<circle cx="81" cy="303" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="308" x="81" text-anchor="middle" fill="#ffffff">08</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="308" x="112" fill="#173135" direction="ltr" text-anchor="start">消息边界</text>
+<circle cx="81" cy="343" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="348" x="81" text-anchor="middle" fill="#ffffff">09</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="348" x="112" fill="#173135" direction="ltr" text-anchor="start">筛选条件</text>
+<circle cx="81" cy="383" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="388" x="81" text-anchor="middle" fill="#ffffff">10</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="388" x="112" fill="#173135" direction="ltr" text-anchor="start">潮位报告</text>
 </svg>
       </details>
       <ol class="ns-toc-list"><li><a href="#lesson-01">
@@ -110,11 +158,41 @@
     <span class="number" dir="ltr">04</span>
     <span><strong>为什么字节的值变大，算出的和反而变小了</strong><span class="summary">看看最后一个字节落单时，它在校验和中占多大分量。</span></span>
     <span class="badge" id="done-04"></span>
+  </a></li>
+<li><a href="#lesson-05">
+    <span class="number" dir="ltr">05</span>
+    <span><strong>最后一个分片先到了</strong><span class="summary">一条消息拆成几片传来，找出两个分片之间还缺哪些字节。</span></span>
+    <span class="badge" id="done-05"></span>
+  </a></li>
+<li><a href="#lesson-06">
+    <span class="number" dir="ltr">06</span>
+    <span><strong>港口的电脑能读到哪些字母？</strong><span class="summary">港口收到的第 <bdi dir="ltr">7</bdi> 和第 <bdi dir="ltr">8</bdi> 个数据包都带来了编号为 <bdi dir="ltr">1000–1999</bdi> 的字节。接着，第 <bdi dir="ltr">9</bdi> 个带来 <bdi dir="ltr">2000–2666</bdi>，第 <bdi dir="ltr">10</bdi> 个带来 <bdi dir="ltr">2000–2039</bdi>，第 <bdi dir="ltr">11</bdi> 个带来 <bdi dir="ltr">0–999</bdi>。程序什么时候能从编号为 <bdi dir="ltr">0</bdi> 的字节开始读？</span></span>
+    <span class="badge" id="done-06"></span>
+  </a></li>
+<li><a href="#lesson-07">
+    <span class="number" dir="ltr">07</span>
+    <span><strong>回复里有多少新数据？</strong><span class="summary">分清回复中哪些字节是重复的，哪些能交给程序使用。</span></span>
+    <span class="badge" id="done-07"></span>
+  </a></li>
+<li><a href="#lesson-08">
+    <span class="number" dir="ltr">08</span>
+    <span><strong>网站的回复在哪里结束？</strong><span class="summary">从同一条字节流里分出网站先后发来的两条回复。</span></span>
+    <span class="badge" id="done-08"></span>
+  </a></li>
+<li><a href="#lesson-09">
+    <span class="number" dir="ltr">09</span>
+    <span><strong>为什么排除的端口还在？</strong><span class="summary">检查通信双方的端口号，判断数据包是否符合筛选条件。</span></span>
+    <span class="badge" id="done-09"></span>
+  </a></li>
+<li><a href="#lesson-10">
+    <span class="number" dir="ltr">10</span>
+    <span><strong>一份长报告推翻了猜想</strong><span class="summary">用长短不同的消息检验你的猜想，看看哪几个字节表示长度。</span></span>
+    <span class="badge" id="done-10"></span>
   </a></li></ol>
     </section>
     <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
   <header class="opening" data-beat="0">
-    <p class="eyebrow">第 <bdi dir="ltr">01</bdi> 课，共 <bdi dir="ltr">4</bdi> 课</p>
+    <p class="eyebrow">第 <bdi dir="ltr">01</bdi> 课，共 <bdi dir="ltr">10</bdi> 课</p>
     <h2 id="h-01">下一条记录从哪里开始</h2>
     <p class="lead">港口的记录仪记下了两个数据包，也就是两条网络消息。一条用来查询潮位，另一条是回复。记录仪只保存了请求的开头。你的程序在文件里找下一条记录时，跳过了存放回复时间的位置。</p>
     <p>找到下一条记录的起点，确定回复时间存在哪几个字节里。</p>
@@ -303,7 +381,7 @@ return start + (114 - saved);</code></pre>
 </article>
 <article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
   <header class="opening" data-beat="0">
-    <p class="eyebrow">第 <bdi dir="ltr">02</bdi> 课，共 <bdi dir="ltr">4</bdi> 课 · 建议先学 <a href="#lesson-01" dir="ltr">01</a></p>
+    <p class="eyebrow">第 <bdi dir="ltr">02</bdi> 课，共 <bdi dir="ltr">10</bdi> 课 · 建议先学 <a href="#lesson-01" dir="ltr">01</a></p>
     <h2 id="h-02">找到名称后面的选项</h2>
     <p class="lead">港口有两台记录仪，各自用自己的时钟给网络消息标上时间。你的读取器漏掉了记录仪名称后面的时钟设置。结果，明明很快就收到了回复，看起来却像等了很久。</p>
     <p>跳过记录仪的名称，找到决定时钟每一刻度代表多长时间的设置。</p>
@@ -494,7 +572,7 @@ return start + size + padding;</code></pre>
 </article>
 <article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
   <header class="opening" data-beat="0">
-    <p class="eyebrow">第 <bdi dir="ltr">03</bdi> 课，共 <bdi dir="ltr">4</bdi> 课 · 建议先学 <a href="#lesson-01" dir="ltr">01</a></p>
+    <p class="eyebrow">第 <bdi dir="ltr">03</bdi> 课，共 <bdi dir="ltr">10</bdi> 课 · 建议先学 <a href="#lesson-01" dir="ltr">01</a></p>
     <h2 id="h-03">端口号的位置变了</h2>
     <p class="lead">潮位查询请求装在一条网络消息里，这种消息叫作数据包。在这次模拟中，端口号可以帮助我们判断是哪个程序发出了请求。地址首部里多了几项设置，把端口号挤到了后面，结果你的读取器认错了发送程序。</p>
     <p>即使地址首部变长了，也要找到程序使用的端口号。</p>
@@ -683,7 +761,7 @@ return start + words;</code></pre>
 </article>
 <article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
   <header class="opening" data-beat="0">
-    <p class="eyebrow">第 <bdi dir="ltr">04</bdi> 课，共 <bdi dir="ltr">4</bdi> 课 · 建议先学 <a href="#lesson-03" dir="ltr">03</a></p>
+    <p class="eyebrow">第 <bdi dir="ltr">04</bdi> 课，共 <bdi dir="ltr">10</bdi> 课 · 建议先学 <a href="#lesson-03" dir="ltr">03</a></p>
     <h2 id="h-04">为什么字节的值变大，算出的和反而变小了</h2>
     <p class="lead">验潮站把每次的读数装进一条网络消息里发出，这种消息叫作数据包。你的读取器根据包里的字节算出一个数，用来检测数据是否损坏，这个数就是校验和。可当字节数为奇数时，读取器有时会把完好的读数也判为损坏。</p>
     <p>两个读取器拿到的是完全相同的三个字节。要找出错误，你得把自己的计算结果与验潮站在同一步算出的和进行比较。</p>
@@ -870,12 +948,1157 @@ return total - 65536 + 1;</code></pre>
   <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/04.md</code>。</p>
   <footer class="turn">
     <a href="#contents">所有课时</a>
+    <a href="#lesson-05">下一课 · 最后一个分片先到了 →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-05" tabindex="-1" aria-labelledby="h-05">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">05</bdi> 课，共 <bdi dir="ltr">10</bdi> 课 · 建议先学 <a href="#lesson-03" dir="ltr">03</a></p>
+    <h2 id="h-05">最后一个分片先到了</h2>
+    <p class="lead">港口先收到了潮位报告的结尾，接着又收到了开头。如果读取器忽略中间的空缺，直接把两段拼在一起，就可能把潮位读数和时间配错。</p>
+    <p>报告分成几片传来。交给读取器之前，先找出缺失的字节。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li>怎么找出分片的起始位置？</li><li>怎么计算一段空缺有多长？</li><li>重复收到的分片能填上空缺吗？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="05" aria-labelledby="predict-05">
+    <div>
+      <h3 id="predict-05">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">一条消息可以拆成几段传送，每一段叫作一个分片。分片的偏移量表示它离数据开头有多远，按每八个字节一组来数。偏移量为 <bdi dir="ltr">2</bdi> 的分片从字节 <bdi dir="ltr">16</bdi> 开始。这里，接收方已有字节 <bdi dir="ltr">0</bdi> 到 <bdi dir="ltr">15</bdi>，还收到了长 <bdi dir="ltr">16</bdi> 字节的最后一个分片。<code dir="ltr">Math.max</code> 取输入值中较大的那个，这里用它来避免算出负的空缺长度。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-05">const offset = 3;
+const covered = 16;
+const start = offset;
+return Math.max(0, start - covered);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-05"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-05" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-05">原始代码会报告这两个分片之间缺了多少字节？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-05" value="0" required>
+    <span class="option"><bdi dir="ltr">0</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-05" value="1" required>
+    <span class="option"><bdi dir="ltr">8</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-05" value="2" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-05">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-05"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-05" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-05" data-beat="2" data-live-flip="05" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-05"></p>
+    <div class="flip-controls" role="group" aria-label="末片偏移量（每组八字节）">
+      <strong>末片偏移量（每组八字节）</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="2" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="3" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-05"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-05"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>分片之间缺少的字节数</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-05" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>分片之间缺少的字节数</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-05" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-05">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-05" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-05" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-05" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-05" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-05-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-0">一个分片长 <bdi dir="ltr">16</bdi> 字节，偏移量为 <bdi dir="ltr">5</bdi>，每组八个字节。它占了数据中的哪些位置？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-0" value="0" required>
+    <span class="option">字节 <bdi dir="ltr">5</bdi> 到 <bdi dir="ltr">20</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-0" value="1" required>
+    <span class="option">字节 <bdi dir="ltr">40</bdi> 到 <bdi dir="ltr">56</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-0" value="2" required>
+    <span class="option">字节 <bdi dir="ltr">40</bdi> 到 <bdi dir="ltr">55</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-05-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-05-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-1">读取器已收到一条消息的字节 <bdi dir="ltr">0</bdi> 到 <bdi dir="ltr">23</bdi> 和字节 <bdi dir="ltr">40</bdi> 到 <bdi dir="ltr">47</bdi>。哪个区间正好是这两个分片之间缺失的部分？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-1" value="0" required>
+    <span class="option">字节 <bdi dir="ltr">23</bdi> 到 <bdi dir="ltr">40</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-1" value="1" required>
+    <span class="option">字节 <bdi dir="ltr">24</bdi> 到 <bdi dir="ltr">39</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-1" value="2" required>
+    <span class="option">字节 <bdi dir="ltr">24</bdi> 到 <bdi dir="ltr">40</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-05-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-05-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-2">末片包含字节 <bdi dir="ltr">32</bdi> 到 <bdi dir="ltr">47</bdi>，收到了两遍。字节 <bdi dir="ltr">0</bdi> 到 <bdi dir="ltr">15</bdi> 收到了一遍。读取器能得出什么结论？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-2" value="0" required>
+    <span class="option">还缺十六个字节。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-2" value="1" required>
+    <span class="option">整条消息已经收齐。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-2" value="2" required>
+    <span class="option">还不知道消息有多长。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-05-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-05-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-3">扫描仪保存了图像的第 <bdi dir="ltr">0</bdi> 到 <bdi dir="ltr">7</bdi> 行和第 <bdi dir="ltr">12</bdi> 到 <bdi dir="ltr">19</bdi> 行。又扫了一遍，补录了第 <bdi dir="ltr">6</bdi> 到 <bdi dir="ltr">13</bdi> 行。现在哪些行已经有了？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-3" value="0" required>
+    <span class="option">还缺四行。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-3" value="1" required>
+    <span class="option">到第 <bdi dir="ltr">19</bdi> 行为止，每一行都齐了。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-3" value="2" required>
+    <span class="option">图像末尾多了四行。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-05-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/05.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
+    <a href="#lesson-06">下一课 · 港口的电脑能读到哪些字母？ →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-06" tabindex="-1" aria-labelledby="h-06">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">06</bdi> 课，共 <bdi dir="ltr">10</bdi> 课 · 建议先学 <a href="#lesson-05" dir="ltr">05</a></p>
+    <h2 id="h-06">港口的电脑能读到哪些字母？</h2>
+    <p class="lead">港口的电脑向验潮站请求一份潮位文件。回复的结尾比中间那段先到。这时就把两段拼起来，可能会把一个单词变成另一个。</p>
+    <p>判断下一段数据到达之前，程序能读到多少文字。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li>遇到缺失的字节，读取器应该在哪里停下？</li><li>空缺之后的字节该怎么处理？</li><li>哪个字节一到，就能把等待中的好几个字节一起交给程序？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="06" aria-labelledby="predict-06">
+    <div>
+      <h3 id="predict-06">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">字节流从位置零开始，按顺序把字节交给程序。这个例子总长六个字节，每个字母和感叹号各占一个字节。<code dir="ltr">slice</code> 方法从第一个参数指定的位置开始复制，到第二个参数指定的位置之前为止。省略第二个参数，就会一直复制到末尾。例如，从 <code dir="ltr">boats!</code> 取前两个位置得到 <code dir="ltr">bo</code>，从位置 <bdi dir="ltr">3</bdi> 取到末尾得到 <code dir="ltr">ts!</code>。下面的代码只从原词里取出实际收到的两段。结尾从位置 <bdi dir="ltr">3</bdi> 开始，开头可能刚好接到这里，也可能与结尾重叠。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-06">const prefix = 2;
+const original = &quot;tides!&quot;;
+const head = original.slice(0, prefix);
+const tail = original.slice(3);
+return head + tail;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-06"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-06" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-06">收到这两段后，原始代码会返回什么文字？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-06" value="0" required>
+    <span class="option"><bdi dir="ltr">ti</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-06" value="1" required>
+    <span class="option"><bdi dir="ltr">ties!</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-06" value="2" required>
+    <span class="option"><bdi dir="ltr">tides!</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-06">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-06"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-06" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-06" data-beat="2" data-live-flip="06" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-06"></p>
+    <div class="flip-controls" role="group" aria-label="已收到的开头字节数">
+      <strong>已收到的开头字节数</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="2" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="3" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-06"></code></pre>
+</div>
+        <p class="hint">在 <code dir="ltr">test ? a : b</code> 中，如果条件成立，JavaScript 就选 <code dir="ltr">a</code>，否则选 <code dir="ltr">b</code>。</p>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-06"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>可以交给程序的文字</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-06" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>可以交给程序的文字</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-06" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-06">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-06" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-06" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-06" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-06" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-06-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-0">第一批收到的数据占据位置 <bdi dir="ltr">0</bdi> 到 <bdi dir="ltr">3</bdi> 和位置 <bdi dir="ltr">5</bdi> 到 <bdi dir="ltr">9</bdi>。能立刻交给程序的文字有多少？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-0" value="0" required>
+    <span class="option">保存的全部九个字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-0" value="1" required>
+    <span class="option">开头四个字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-0" value="2" required>
+    <span class="option">暂时一个字节也不能交付</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-06-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-06-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-1">结尾在位置 <bdi dir="ltr">10</bdi> 到 <bdi dir="ltr">15</bdi>，比开头十个字节先到。读取器该怎样保存这段结尾？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-1" value="0" required>
+    <span class="option">存放在位置 <bdi dir="ltr">10</bdi> 到 <bdi dir="ltr">15</bdi>。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-1" value="1" required>
+    <span class="option">移到位置 <bdi dir="ltr">0</bdi> 到 <bdi dir="ltr">5</bdi>。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-1" value="2" required>
+    <span class="option">先丢掉，等它再来一次。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-06-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-06-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-2">位置 <bdi dir="ltr">0</bdi> 到 <bdi dir="ltr">5</bdi> 的字节已经交付。位置 <bdi dir="ltr">8</bdi> 到 <bdi dir="ltr">12</bdi> 的字节还在等待。现在一个数据包补上了位置 <bdi dir="ltr">6</bdi> 和 <bdi dir="ltr">7</bdi>。这次有多少字节可以交付？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-2" value="0" required>
+    <span class="option">两个字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-2" value="1" required>
+    <span class="option">十三个字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-2" value="2" required>
+    <span class="option">七个字节</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-06-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-06-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-3">字幕播放器已显示第 <bdi dir="ltr">1</bdi> 行，暂存着第 <bdi dir="ltr">3</bdi> 行和第 <bdi dir="ltr">5</bdi> 行。现在又收到了第 <bdi dir="ltr">2</bdi> 行和第 <bdi dir="ltr">6</bdi> 行。要让观众按顺序阅读，现在哪些行可以显示？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-3" value="0" required>
+    <span class="option">第 <bdi dir="ltr">2</bdi> 行和第 <bdi dir="ltr">3</bdi> 行</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-3" value="1" required>
+    <span class="option">第 <bdi dir="ltr">2</bdi>、<bdi dir="ltr">3</bdi>、<bdi dir="ltr">5</bdi> 和 <bdi dir="ltr">6</bdi> 行</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-3" value="2" required>
+    <span class="option">只有第 <bdi dir="ltr">2</bdi> 行</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-06-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/06.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
+    <a href="#lesson-07">下一课 · 回复里有多少新数据？ →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-07" tabindex="-1" aria-labelledby="h-07">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">07</bdi> 课，共 <bdi dir="ltr">10</bdi> 课 · 建议先学 <a href="#lesson-06" dir="ltr">06</a></p>
+    <h2 id="h-07">回复里有多少新数据？</h2>
+    <p class="lead">港口的电脑收到了一条网络消息，也就是一个数据包。包里先是上一条潮位读数的末尾，这部分已经收到过了，接着才是新的测量结果。如果把整个包丢掉，新读数也会丢失。</p>
+    <p>有些数据重复传来了。算一算在连接的一个方向上，程序实际收到了多少数据。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li>哪些位置的数据算重复？</li><li>一段数据只有部分重复，能新增多少字节？</li><li>数据包的总字节数和交给程序的总字节数有什么区别？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="07" aria-labelledby="predict-07">
+    <div>
+      <h3 id="predict-07">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">同一条连接可以双向传输数据，这里只统计回复。在 <code dir="ltr">test ? a : b</code> 中，条件成立时 JavaScript 选择 <code dir="ltr">a</code>，否则选择 <code dir="ltr">b</code>。第二段数据可能和第一段重叠，再次带来已交付过的字节。假如它先重复位置 <bdi dir="ltr">4</bdi> 和 <bdi dir="ltr">5</bdi>，再首次带来位置 <bdi dir="ltr">6</bdi> 的字节，重叠的就有两个位置。这里第二段总是紧接第一段的末尾或与它重叠，中间没有空缺，也没有之前暂存着等待交付的数据。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-07">const overlap = 2;
+const first = 8;
+const second = 4;
+const fresh = overlap === 0 ? second : 0;
+return first + fresh;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-07"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-07" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-07">原始代码算出这条回复已交付多少字节？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-07" value="0" required>
+    <span class="option"><bdi dir="ltr">8</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-07" value="1" required>
+    <span class="option"><bdi dir="ltr">12</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-07" value="2" required>
+    <span class="option"><bdi dir="ltr">10</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-07">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-07"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-07" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-07" data-beat="2" data-live-flip="07" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-07"></p>
+    <div class="flip-controls" role="group" aria-label="第二段中重复的位置数">
+      <strong>第二段中重复的位置数</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="07" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="07" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="07" data-stop-index="2" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-07"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-07"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>这个方向上已交付的数据量</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-07" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>这个方向上已交付的数据量</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-07" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-07">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-07" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-07" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-07" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-07" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-07-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-07-0">目前只收到回复中位置 <bdi dir="ltr">0</bdi> 到 <bdi dir="ltr">9</bdi> 的字节。新来的一段占据位置 <bdi dir="ltr">7</bdi> 到 <bdi dir="ltr">12</bdi>。哪些位置重复了？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-07-0" value="0" required>
+    <span class="option">位置 <bdi dir="ltr">7</bdi> 到 <bdi dir="ltr">12</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-07-0" value="1" required>
+    <span class="option">位置 <bdi dir="ltr">7</bdi> 到 <bdi dir="ltr">9</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-07-0" value="2" required>
+    <span class="option">位置 <bdi dir="ltr">10</bdi> 到 <bdi dir="ltr">12</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-07-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-07-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-07-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-07-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-07-1">后面没有暂存的数据在等待。现在收到一段长五字节的数据，开头重复了刚交付的最后三个位置，接着往后延伸。程序能多收到多少字节？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-07-1" value="0" required>
+    <span class="option">多收五个字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-07-1" value="1" required>
+    <span class="option">一个字节也没多收</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-07-1" value="2" required>
+    <span class="option">多收两个字节</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-07-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-07-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-07-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-07-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-07-2">一个数据包装下了整条回复，首部占 <bdi dir="ltr">40</bdi> 字节，数据占 <bdi dir="ltr">20</bdi> 字节，对应回复中的位置 <bdi dir="ltr">0</bdi> 到 <bdi dir="ltr">19</bdi>。这个包收到了两遍。本课的会话统计表会怎样记录这两次接收？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-07-2" value="0" required>
+    <span class="option">数据包共 <bdi dir="ltr">120</bdi> 字节，交付 <bdi dir="ltr">20</bdi> 字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-07-2" value="1" required>
+    <span class="option">数据包共 <bdi dir="ltr">40</bdi> 字节，交付 <bdi dir="ltr">20</bdi> 字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-07-2" value="2" required>
+    <span class="option">数据包共 <bdi dir="ltr">120</bdi> 字节，交付 <bdi dir="ltr">40</bdi> 字节</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-07-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-07-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-07-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-07-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-07-3">一条请求和它的回复各自从位置 <bdi dir="ltr">0</bdi> 开始，各带六个字节。回复又原样传了一遍。两个程序一共收到了多少数据？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-07-3" value="0" required>
+    <span class="option">六个字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-07-3" value="1" required>
+    <span class="option">十二个字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-07-3" value="2" required>
+    <span class="option">十八个字节</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-07-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-07-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-07-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/07.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
+    <a href="#lesson-08">下一课 · 网站的回复在哪里结束？ →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-08" tabindex="-1" aria-labelledby="h-08">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">08</bdi> 课，共 <bdi dir="ltr">10</bdi> 课 · 建议先学 <a href="#lesson-06" dir="ltr">06</a></p>
+    <h2 id="h-08">网站的回复在哪里结束？</h2>
+    <p class="lead">港口接连向网站请求了两份文件。网络消息以数据包的形式传来，其中一个包里既有第一条回复的结尾，也有第二条回复的开头。把这些数据都归入第一份文件，两份文件就都错了。</p>
+    <p>根据正文长度，也就是文件内容占用的字节数，找出一条回复的终点。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li>标明的正文长度只计算回复中的哪一部分？</li><li>当前这个数据包里有多少字节属于这段正文？</li><li>下一条回复应该从哪里开始？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="08" aria-labelledby="predict-08">
+    <div>
+      <h3 id="predict-08">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">数据包的首部描述这个包的传输信息。去掉每个包的首部，将数据按顺序排好并去掉重复的部分，就得到一条回复字节流。每条回复又有自己的首部，后面跟着的内容叫作正文。这里，回复首部中名为 <code dir="ltr">Content-Length</code> 的字段标明了正文长度。六个字节的正文可能先到四个字节，再到两个。在下面的例子里，五个正文字节已经到了两个。这里只数按顺序接上的新字节。<code dir="ltr">Math.min</code> 方法取两个数中较小的那个。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-08">const arriving = 4;
+const size = 5;
+return Math.min(arriving, size);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-08"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-08" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-08">原始代码会从新到的回复数据里取多少字节放进当前正文？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-08" value="0" required>
+    <span class="option"><bdi dir="ltr">5</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-08" value="1" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-08" value="2" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-08">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-08"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-08" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-08" data-beat="2" data-live-flip="08" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-08"></p>
+    <div class="flip-controls" role="group" aria-label="按序接上的新字节数">
+      <strong>按序接上的新字节数</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="08" data-stop-index="0" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="08" data-stop-index="1" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="08" data-stop-index="2" aria-pressed="false">4</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="08" data-stop-index="3" aria-pressed="false">7</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-08"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-08"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>本次取作正文的字节数</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-08" data-kind="range" viewBox="0 0 320 260" hidden>
+          <title>本次取作正文的字节数</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-08" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-08">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-08" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-08" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-08" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-08" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-08-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-08-0">一条定长回复的首部占 <bdi dir="ltr">60</bdi> 字节，其中标明正文长 <bdi dir="ltr">12</bdi> 字节。这 <bdi dir="ltr">12</bdi> 字节指的是哪一部分？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-08-0" value="0" required>
+    <span class="option">首部开头的 <bdi dir="ltr">12</bdi> 个字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-08-0" value="1" required>
+    <span class="option">首部之后的十二个字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-08-0" value="2" required>
+    <span class="option">一直到数据包末尾的所有字节</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-08-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-08-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-08-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-08-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-08-1">一段定长正文需要八个字节，已有五个。字节流中又按序来了六个新字节。应再取多少字节放进这段正文？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-08-1" value="0" required>
+    <span class="option">三个字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-08-1" value="1" required>
+    <span class="option">六个字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-08-1" value="2" required>
+    <span class="option">八个字节</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-08-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-08-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-08-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-08-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-08-2">一段正文从字节流的位置 <bdi dir="ltr">70</bdi> 开始，占 <bdi dir="ltr">12</bdi> 字节。下一条回复紧随其后。它从哪个位置开始？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-08-2" value="0" required>
+    <span class="option">位置 <bdi dir="ltr">81</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-08-2" value="1" required>
+    <span class="option">位置 <bdi dir="ltr">83</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-08-2" value="2" required>
+    <span class="option">位置 <bdi dir="ltr">82</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-08-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-08-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-08-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-08-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-08-3">音频档案把录音片段一个接一个地存放。一个数据块先用三个字节补齐上一段录音。下一段以两个字节的标签开头，后面有四个字节的声音数据。这个块总共八个字节，能装下下一段的多少字节声音数据？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-08-3" value="0" required>
+    <span class="option">五个字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-08-3" value="1" required>
+    <span class="option">三个字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-08-3" value="2" required>
+    <span class="option">四个字节</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-08-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-08-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-08-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/08.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
+    <a href="#lesson-09">下一课 · 为什么排除的端口还在？ →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-09" tabindex="-1" aria-labelledby="h-09">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">09</bdi> 课，共 <bdi dir="ltr">10</bdi> 课 · 建议先学 <a href="#lesson-03" dir="ltr">03</a>, <a href="#lesson-07" dir="ltr">07</a></p>
+    <h2 id="h-09">为什么排除的端口还在？</h2>
+    <p class="lead">数据包是网络上传送的一条消息。端口号能帮你识别服务，港口的通信报告只应列出记录了端口号的数据包。你要求排除任意一端使用端口 <bdi dir="ltr">80</bdi> 的数据包，可报告里还是挤满了这样的包，其他通信都很难看清。</p>
+    <p>写一个筛选条件，检查两端的端口号，也能处理没有端口字段的数据包。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li>端口字段里有通信哪一端的端口号？</li><li>什么情况下，数据包能通过“不等于”测试？</li><li>如果数据包没有端口字段，会怎么样？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="09" aria-labelledby="predict-09">
+    <div>
+      <h3 id="predict-09">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">筛选器会选出符合规则的数据包。在完整项目的数据包读取器 <code dir="ltr">peek</code> 中，只要记录了端口号，<code dir="ltr">tcp.port</code> 字段就会列出发送端和接收端的端口号。假如两端的端口号是 <bdi dir="ltr">21</bdi> 和 <bdi dir="ltr">25</bdi>，查找 <bdi dir="ltr">25</bdi> 时就有一项匹配。空列表表示没有这个字段。下面的代码用三个列表表示三个数据包。对每个列表，<code dir="ltr">some</code> 检查是否至少有一项符合条件，<code dir="ltr">filter</code> 保留通过检查的列表。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-09">const port = 80;
+const packets = [[80, 4000], [25, 80], []];
+const keep = pair =&gt; pair.some(p =&gt; p !== port);
+return packets.filter(keep).length;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-09"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-09" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-09">要求排除端口 <bdi dir="ltr">80</bdi> 时，原始代码会保留三个数据包中的几个？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-09" value="0" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-09" value="1" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-09" value="2" required>
+    <span class="option"><bdi dir="ltr">0</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-09">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-09"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-09" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-09" data-beat="2" data-live-flip="09" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-09"></p>
+    <div class="flip-controls" role="group" aria-label="要排除的端口号">
+      <strong>要排除的端口号</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="09" data-stop-index="0" aria-pressed="false">25</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="09" data-stop-index="1" aria-pressed="false">80</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="09" data-stop-index="2" aria-pressed="false">443</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-09"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-09"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>筛选器保留的数据包</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-09" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>筛选器保留的数据包</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-09" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-09">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-09" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-09" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-09" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-09" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-09-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-09-0">抓包文件中有一个包从端口 <bdi dir="ltr">30</bdi> 发往 <bdi dir="ltr">90</bdi>，回复从 <bdi dir="ltr">90</bdi> 发往 <bdi dir="ltr">30</bdi>。用合并两端端口号的字段查找 <bdi dir="ltr">90</bdi>，哪些包会匹配？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-09-0" value="0" required>
+    <span class="option">只有第一个包</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-09-0" value="1" required>
+    <span class="option">只有回复</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-09-0" value="2" required>
+    <span class="option">两个包都匹配</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-09-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-09-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-09-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-09-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-09-1">按照本课的“不等于”规则，要求排除端口 <bdi dir="ltr">20</bdi> 时，下面哪对端口能通过筛选？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-09-1" value="0" required>
+    <span class="option"><bdi dir="ltr">20</bdi> 和 <bdi dir="ltr">55</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-09-1" value="1" required>
+    <span class="option"><bdi dir="ltr">30</bdi> 和 <bdi dir="ltr">55</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-09-1" value="2" required>
+    <span class="option"><bdi dir="ltr">30</bdi> 和 <bdi dir="ltr">20</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-09-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-09-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-09-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-09-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-09-2">读取器没找到某个数据包的端口字段。本课的筛选器把它与端口 <bdi dir="ltr">90</bdi> 比较时，结果如何？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-09-2" value="0" required>
+    <span class="option">“等于”和“不等于”都不通过。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-09-2" value="1" required>
+    <span class="option">只有“不等于”能通过。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-09-2" value="2" required>
+    <span class="option">两种比较都能通过。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-09-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-09-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-09-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-09-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-09-3">图书目录对每本书的语言列表应用同样的“不等于”规则，要求排除法语。第一本列出法语和荷兰语，第二本只列荷兰语，第三本没列语言。筛选后该显示哪些书？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-09-3" value="0" required>
+    <span class="option">列有荷兰语的两本</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-09-3" value="1" required>
+    <span class="option">只列荷兰语的那本和没列语言的那本</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-09-3" value="2" required>
+    <span class="option">只列荷兰语的那本书</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-09-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-09-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-09-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/09.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
+    <a href="#lesson-10">下一课 · 一份长报告推翻了猜想 →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-10" tabindex="-1" aria-labelledby="h-10">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">第 <bdi dir="ltr">10</bdi> 课，共 <bdi dir="ltr">10</bdi> 课 · 建议先学 <a href="#lesson-04" dir="ltr">04</a>, <a href="#lesson-08" dir="ltr">08</a>, <a href="#lesson-09" dir="ltr">09</a></p>
+    <h2 id="h-10">一份长报告推翻了猜想</h2>
+    <p class="lead">港口验潮站的多条简短读数之间，夹着一段很长的维护记录。读取器从记录中间开始读下一份报告，竟把一段文字读成了一条根本不存在的潮位读数。</p>
+    <p>用一条完整消息检验两种计算正文长度的规则。正文长度是首部与末尾校验字节之间那段内容的字节数。</p>
+    <details class="questions"><summary>带着这些问题往下看</summary>
+      <ol><li>计算正文长度时，哪些字节应该排除在外？</li><li>为什么只看短消息，可能发现不了长度规则有错？</li><li>什么证据能推翻你对消息格式的猜想？</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="10" aria-labelledby="predict-10">
+    <div>
+      <h3 id="predict-10">预测运行结果</h3>
+      <p class="ns-worked-walkthrough">在分析验潮仪的报告之前，先用一种简化的格式练习。正文前有四个首部字节，后有两个校验字节。你猜首部中的两个字节表示正文长度。按你的猜想，第一个字节表示有多少组，每组 <bdi dir="ltr">256</bdi> 字节，第二个字节表示剩下几个单独的字节。正文长八字节时，这一对数应该先是 <bdi dir="ltr">0</bdi>，后是 <bdi dir="ltr">8</bdi>，整条消息共 <bdi dir="ltr">14</bdi> 字节。现在换一对数，第一个字节不再是零。</p>
+      <div class="listing">
+  <p class="eyebrow">原始代码 · JavaScript 函数体</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码 · JavaScript 函数体"><code id="starter-10">const groups = 1;
+const units = 14;
+const outside = 6;
+return outside + groups + units;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">这节课你借助了什么？
+        <select id="help-10"><option>独立完成</option><option>笔记或例题解答</option><option>其他人或人工智能</option></select>
+      </label>
+      <form id="form-pred-10" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-10">表示长度的两个字节依次为 <bdi dir="ltr">1</bdi> 和 <bdi dir="ltr">14</bdi>。原始代码返回的整条消息长度是多少？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-10" value="0" required>
+    <span class="option"><bdi dir="ltr">276</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-10" value="1" required>
+    <span class="option"><bdi dir="ltr">21</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-10" value="2" required>
+    <span class="option"><bdi dir="ltr">20</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-10">保存预测并运行</button>
+  <p class="receipt" id="receipt-pred-10"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-10" hidden></p></div>
+</form>
+      <p class="hint">这个浏览器会保留你的第一次选择。代码运行后，你可以修改答案。</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-10" data-beat="2" data-live-flip="10" hidden>
+    <h3>改变一个输入</h3>
+    <p id="explanation-10"></p>
+    <div class="flip-controls" role="group" aria-label="表示长度的第一个字节">
+      <strong>表示长度的第一个字节</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="10" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="10" data-stop-index="1" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="10" data-stop-index="2" aria-pressed="false">2</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">原始代码</p>
+  <pre dir="ltr" tabindex="0" aria-label="原始代码"><code id="before-10"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">修正示例</p>
+  <pre dir="ltr" tabindex="0" aria-label="修正示例"><code id="after-10"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>按猜想算出的消息总长度</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-10" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>按猜想算出的消息总长度</title>
+          <desc>用同一个输入运行两个版本，比较它们的结果。</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-10" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>试着自己修正</summary>
+      <label for="editor-10">修改原来的函数体，让它返回短字符串、整数或布尔值。最多写六行，每行不超过 <bdi dir="ltr">72</bdi> 个字符。</label>
+      <p class="hint">请只运行你信任的代码。修改后的代码保存在这个浏览器中，导出的历史记录也会包含它。</p>
+      <textarea id="editor-10" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-10" type="button">保存并运行我的代码</button>
+      <div role="status"><p class="worker-output" id="worker-out-10" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-10" data-beat="3" hidden>
+    <h3>运用规则</h3>
+    <p>每次核对答案后都会显示解释。核对完最后一道题，就能在练习笔记里找到这条规则。</p>
+    <div class="check">
+  <p class="eyebrow">练习 1</p>
+  <form id="form-q-10-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-10-0">一条完整的练习消息共 <bdi dir="ltr">39</bdi> 字节，包括四字节的首部和两个校验字节。正文长度字段应该表示多长？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-10-0" value="0" required>
+    <span class="option"><bdi dir="ltr">33</bdi> 字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-10-0" value="1" required>
+    <span class="option"><bdi dir="ltr">35</bdi> 字节</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-10-0" value="2" required>
+    <span class="option"><bdi dir="ltr">39</bdi> 字节</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-10-0">核对我的答案</button>
+  <p class="receipt" id="receipt-q-10-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-10-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 2</p>
+  <form id="form-q-10-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-10-1">每个样本里，表示长度的第一个字节都是零。为什么把两个字节的值直接相加，与把第一个字节按每组 <bdi dir="ltr">256</bdi> 字节来算，结果一样？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-10-1" value="0" required>
+    <span class="option">末尾的校验字节给出了长度。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-10-1" value="1" required>
+    <span class="option">正文长度总是零。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-10-1" value="2" required>
+    <span class="option">两种算法中，第一个字节对结果都没有影响。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-10-1">核对我的答案</button>
+  <p class="receipt" id="receipt-q-10-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-10-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">练习 3</p>
+  <form id="form-q-10-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-10-2">下面哪项观察最能说明练习中猜想的规则有错？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-10-2" value="0" required>
+    <span class="option">一条完整消息长 <bdi dir="ltr">26</bdi> 字节，长度字节依次为 <bdi dir="ltr">0</bdi> 和 <bdi dir="ltr">20</bdi>。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-10-2" value="1" required>
+    <span class="option">一条完整消息长 <bdi dir="ltr">40</bdi> 字节，长度字节依次为 <bdi dir="ltr">1</bdi> 和 <bdi dir="ltr">2</bdi>。</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-10-2" value="2" required>
+    <span class="option">一份截短的副本还没到预计长度就结束了。</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-10-2">核对我的答案</button>
+  <p class="receipt" id="receipt-q-10-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-10-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">换个情境试试</p>
+  <form id="form-q-10-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-10-3">一台新仪器用一个字节表示组数，每组 <bdi dir="ltr">256</bdi> 字节，另一个字节表示余下的单个字节数。如果两个数相同，比如先是 <bdi dir="ltr">2</bdi>，后是 <bdi dir="ltr">2</bdi>，两种顺序都说得通。已知正文外有多少字节，哪种样本能让你判断字节顺序？</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-10-3" value="0" required>
+    <span class="option">一份更长的完整报告，长度字节依次为 <bdi dir="ltr">3</bdi> 和 <bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-10-3" value="1" required>
+    <span class="option">只有依次为 <bdi dir="ltr">1</bdi> 和 <bdi dir="ltr">0</bdi> 的两个长度字节，不知道原始大小</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-10-3" value="2" required>
+    <span class="option">一份完整报告，长度字节依次为 <bdi dir="ltr">1</bdi> 和 <bdi dir="ltr">0</bdi>，且测过总长度</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-10-3">核对我的答案</button>
+  <p class="receipt" id="receipt-q-10-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-10-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">如果你有英文版完整项目，还可以阅读 <code dir="ltr">lessons/10.md</code>。</p>
+  <footer class="turn">
+    <a href="#contents">所有课时</a>
     <a href="#notes">查看我的练习笔记 →</a>
   </footer>
 </article>
     <section id="notes" tabindex="-1">
       <h2>练习笔记</h2>
-      <p id="course-progress" role="status">已练习 0 课，共 4 课</p>
+      <p id="course-progress" role="status">已练习 0 课，共 10 课</p>
       <p>笔记会记录你的练习情况。导出的历史记录包括首次选择、后续修改、你注明的求助情况和运行记录。清除浏览器数据会删除本地副本。导出的记录无法重新导入。</p>
       <ol class="notes"><li><a href="#lesson-01">01 · 下一条记录从哪里开始</a>
     <p id="runcard-01">做完本课的所有练习，这里就会记下本课的规则。</p></li>
@@ -884,7 +2107,19 @@ return total - 65536 + 1;</code></pre>
 <li><a href="#lesson-03">03 · 端口号的位置变了</a>
     <p id="runcard-03">做完本课的所有练习，这里就会记下本课的规则。</p></li>
 <li><a href="#lesson-04">04 · 为什么字节的值变大，算出的和反而变小了</a>
-    <p id="runcard-04">做完本课的所有练习，这里就会记下本课的规则。</p></li></ol>
+    <p id="runcard-04">做完本课的所有练习，这里就会记下本课的规则。</p></li>
+<li><a href="#lesson-05">05 · 最后一个分片先到了</a>
+    <p id="runcard-05">做完本课的所有练习，这里就会记下本课的规则。</p></li>
+<li><a href="#lesson-06">06 · 港口的电脑能读到哪些字母？</a>
+    <p id="runcard-06">做完本课的所有练习，这里就会记下本课的规则。</p></li>
+<li><a href="#lesson-07">07 · 回复里有多少新数据？</a>
+    <p id="runcard-07">做完本课的所有练习，这里就会记下本课的规则。</p></li>
+<li><a href="#lesson-08">08 · 网站的回复在哪里结束？</a>
+    <p id="runcard-08">做完本课的所有练习，这里就会记下本课的规则。</p></li>
+<li><a href="#lesson-09">09 · 为什么排除的端口还在？</a>
+    <p id="runcard-09">做完本课的所有练习，这里就会记下本课的规则。</p></li>
+<li><a href="#lesson-10">10 · 一份长报告推翻了猜想</a>
+    <p id="runcard-10">做完本课的所有练习，这里就会记下本课的规则。</p></li></ol>
       <a href="#contents">返回目录</a>
     </section>
   </main>

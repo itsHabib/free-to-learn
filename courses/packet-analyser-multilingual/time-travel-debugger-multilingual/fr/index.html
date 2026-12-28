@@ -1,0 +1,1310 @@
+<!doctype html>
+<html lang="fr" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#FAF8F4">
+  <title>Créer un débogueur pour remonter le temps dans un jeu · Free to Learn</title>
+  <link rel="stylesheet" href="course.css">
+  <script src="course.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <a href="#contents" class="brand" dir="ltr" lang="en">Free to Learn</a>
+    <details class="languages" id="languages">
+    <summary aria-label="Langue · Français">
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <bdi>Français</bdi>
+    </summary>
+    <div class="language-list"><a lang="en" dir="ltr" hreflang="en" href="../en/index.html">English</a>
+<a lang="ar" dir="rtl" hreflang="ar" href="../ar/index.html">العربية</a>
+<a lang="es" dir="ltr" hreflang="es" href="../es/index.html">Español</a>
+<a lang="fr" dir="ltr" hreflang="fr" href="../fr/index.html" aria-current="true">Français</a>
+<a lang="hi" dir="ltr" hreflang="hi" href="../hi/index.html">हिन्दी</a>
+<a lang="id" dir="ltr" hreflang="id" href="../id/index.html">Bahasa Indonesia</a>
+<a lang="ja" dir="ltr" hreflang="ja" href="../ja/index.html">日本語</a>
+<a lang="pt-BR" dir="ltr" hreflang="pt-BR" href="../pt-BR/index.html">Português do Brasil</a>
+<a lang="zh-Hans" dir="ltr" hreflang="zh-Hans" href="../zh-Hans/index.html">简体中文</a></div>
+  </details>
+    <nav aria-label="Navigation du cours"><a id="project-link" hidden>Présentation du cours</a><a href="#contents">Sommaire</a><a href="#notes">Carnet d’exercices</a><button id="export" type="button">Exporter l’historique</button></nav>
+  </header>
+  <main>
+    <noscript>Vous pouvez lire les exemples et les questions ici. Activez JavaScript pour exécuter le code et enregistrer vos réponses.</noscript>
+    <p id="storage-status" role="alert"></p>
+    <section id="contents" tabindex="-1">
+      <div class="hero">
+        <div>
+          <p class="eyebrow"><bdi dir="ltr">6</bdi> ateliers courts · JavaScript · Traduction en attente de relecture</p>
+          <h1>Créer un débogueur pour remonter le temps dans un jeu</h1>
+          <p class="ns-pitch">Votre tir tombe assez près de la cible pour marquer des points. Pourtant, le jeu le compte comme un échec. Le temps de mettre la partie en pause, le mauvais score est déjà à l’écran. À quel moment le programme a-t-il écrit pour la première fois un nombre erroné en mémoire ?</p>
+<p class="ns-pitch">Un débogueur permet de mettre un programme en pause et d’examiner ce qui s’est passé avant l’arrêt. Dans ces ateliers, vous en découvrirez le fonctionnement sur une petite machine écrite en JavaScript. Prévoyez l’effet de quelques lignes de code, exécutez-les et essayez une correction. Dans le projet complet en anglais, vous construirez le débogueur et vous l’utiliserez pour retrouver l’origine d’une erreur de score dans une partie enregistrée du jeu Lob.</p>
+          <a class="start" href="#lesson-01">Commencer la leçon 01 →</a>
+        </div>
+        <aside>
+          <h2>Ce que vous réaliserez dans le projet complet en anglais</h2>
+          <ul><li>Une commande pour exécuter les instructions une à une et observer leurs effets.</li>
+<li>Des règles pour mettre le programme en pause à une instruction précise ou quand une valeur change.</li>
+<li>Un historique de chaque pas et une commande pour revenir à un pas antérieur.</li>
+<li>Un programme qui exécute les instructions du jeu et rejoue les entrées enregistrées. Ces instructions sont écrites dans un format appelé WebAssembly.</li>
+<li>Une table qui permet de remonter d’un nombre en mémoire aux instructions qui l’ont produit.</li></ul>
+          <p class="hint">Si vous savez lire des fonctions et des tableaux en JavaScript, commencez ici. Ces ateliers se suffisent à eux-mêmes. Le dossier <code dir="ltr">lessons</code> du projet complet en anglais contient des explications plus détaillées.</p>
+        </aside>
+      </div>
+      <h2>Sommaire</h2>
+      <details class="map">
+        <summary>Dans quel ordre aborder les leçons ?</summary>
+        <p>Suivez les lignes du plus petit numéro au plus grand. Ce parcours est une suggestion. Vous pouvez ouvrir la leçon de votre choix.</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 152" role="img" dir="ltr" direction="ltr" class="svg-desktop-only">
+<title>Dans quel ordre aborder les leçons ?</title><desc>01 Examiner un pas Début du cours. 02 Choisir l’arrêt S’appuie sur 01. 03 Surveiller une case S’appuie sur 02. 04 Suivre une boucle S’appuie sur 01, 03. 05 Rejouer un pas S’appuie sur 04. 06 Remonter le temps S’appuie sur 05.</desc>
+<rect width="440" height="152" fill="#FAF8F4"/>
+<path d="M36.666666666666664 121 c0 -37 73.33333333333334 -37 73.33333333333334 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M110 121 c0 -37 73.33333333333334 -37 73.33333333333334 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M36.666666666666664 121 c0 -63 220.00000000000003 -63 220.00000000000003 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M183.33333333333334 121 c0 -37 73.33333333333334 -37 73.33333333333334 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M256.6666666666667 121 c0 -37 73.33333333333331 -37 73.33333333333331 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M330 121 c0 -37 73.33333333333331 -37 73.33333333333331 0" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="36.666666666666664" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="36.666666666666664" text-anchor="middle" fill="#ffffff">01</text>
+<circle cx="110" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="110" text-anchor="middle" fill="#ffffff">02</text>
+<circle cx="183.33333333333334" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="183.33333333333334" text-anchor="middle" fill="#ffffff">03</text>
+<circle cx="256.6666666666667" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="256.6666666666667" text-anchor="middle" fill="#ffffff">04</text>
+<circle cx="330" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="330" text-anchor="middle" fill="#ffffff">05</text>
+<circle cx="403.3333333333333" cy="121" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="126" x="403.3333333333333" text-anchor="middle" fill="#ffffff">06</text>
+</svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 246" role="img" dir="ltr" direction="ltr" class="svg-mobile-only">
+<title>Dans quel ordre aborder les leçons ?</title><desc>01 Examiner un pas Début du cours. 02 Choisir l’arrêt S’appuie sur 01. 03 Surveiller une case S’appuie sur 02. 04 Suivre une boucle S’appuie sur 01, 03. 05 Rejouer un pas S’appuie sur 04. 06 Remonter le temps S’appuie sur 05.</desc>
+<rect width="320" height="246" fill="#FAF8F4"/>
+<path d="M81 23 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 63 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 23 c-63 0 -63 120 0 120" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 103 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 143 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<path d="M81 183 c-37 0 -37 40 0 40" fill="none" stroke="#557a74" stroke-width="2"></path>
+<circle cx="81" cy="23" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="28" x="81" text-anchor="middle" fill="#ffffff">01</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="28" x="112" fill="#173135" direction="ltr" text-anchor="start">Examiner un pas</text>
+<circle cx="81" cy="63" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="68" x="81" text-anchor="middle" fill="#ffffff">02</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="68" x="112" fill="#173135" direction="ltr" text-anchor="start">Choisir l’arrêt</text>
+<circle cx="81" cy="103" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="108" x="81" text-anchor="middle" fill="#ffffff">03</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="108" x="112" fill="#173135" direction="ltr" text-anchor="start">Surveiller une case</text>
+<circle cx="81" cy="143" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="148" x="81" text-anchor="middle" fill="#ffffff">04</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="148" x="112" fill="#173135" direction="ltr" text-anchor="start">Suivre une boucle</text>
+<circle cx="81" cy="183" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="188" x="81" text-anchor="middle" fill="#ffffff">05</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="188" x="112" fill="#173135" direction="ltr" text-anchor="start">Rejouer un pas</text>
+<circle cx="81" cy="223" r="17" fill="#18564d"></circle>
+<text font-family="ui-monospace, Menlo, monospace" font-size="16" y="228" x="81" text-anchor="middle" fill="#ffffff">06</text>
+<text font-family="system-ui, sans-serif" font-size="16" y="228" x="112" fill="#173135" direction="ltr" text-anchor="start">Remonter le temps</text>
+</svg>
+      </details>
+      <ol class="ns-toc-list"><li><a href="#lesson-01">
+    <span class="number" dir="ltr">01</span>
+    <span><strong>Observer le compteur d’un programme en cours d’exécution</strong><span class="summary">Peut-on modifier un rapport sans changer le programme ?</span></span>
+    <span class="badge" id="done-01"></span>
+  </a></li>
+<li><a href="#lesson-02">
+    <span class="number" dir="ltr">02</span>
+    <span><strong>Faire une pause avant le départ d’un colis</strong><span class="summary">Si une instruction se répète, à quel passage faut-il mettre le programme en pause ?</span></span>
+    <span class="badge" id="done-02"></span>
+  </a></li>
+<li><a href="#lesson-03">
+    <span class="number" dir="ltr">03</span>
+    <span><strong>Repérer un changement en mémoire</strong><span class="summary">Quelle écriture a changé le nombre qui vous intéresse ?</span></span>
+    <span class="badge" id="done-03"></span>
+  </a></li>
+<li><a href="#lesson-04">
+    <span class="number" dir="ltr">04</span>
+    <span><strong>Garder la trace de chaque tour de boucle</strong><span class="summary">Comment distinguer deux passages par la même instruction ?</span></span>
+    <span class="badge" id="done-04"></span>
+  </a></li>
+<li><a href="#lesson-05">
+    <span class="number" dir="ltr">05</span>
+    <span><strong>Revenir en arrière sans compter deux fois le même passage</strong><span class="summary">Que devient l’historique quand on revient en arrière puis qu’on avance d’un pas ?</span></span>
+    <span class="badge" id="done-05"></span>
+  </a></li>
+<li><a href="#lesson-06">
+    <span class="number" dir="ltr">06</span>
+    <span><strong>Retrouver le dernier état qui remplit une condition</strong><span class="summary">Avant le pas actuel, à quel pas le compteur affichait-il ce nombre pour la dernière fois ?</span></span>
+    <span class="badge" id="done-06"></span>
+  </a></li></ol>
+    </section>
+    <article class="chapter-block" id="lesson-01" tabindex="-1" aria-labelledby="h-01">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Leçon <bdi dir="ltr">01</bdi> sur <bdi dir="ltr">6</bdi></p>
+    <h2 id="h-01">Observer le compteur d’un programme en cours d’exécution</h2>
+    <p class="lead">À l’entrepôt, votre débogueur met le programme d’emballage en pause alors que cinq colis sont prêts. Vous voulez signaler qu’un colis reste à vérifier. Dans le rapport du débogueur seulement, vous diminuez d’une unité le nombre de colis prêts. Si ce changement touche aussi le compteur du programme, un colis risque de manquer à l’expédition.</p>
+    <p>Vérifiez si la modification d’un rapport change le nombre de colis dans le programme.</p>
+    <details class="questions"><summary>Questions à garder en tête</summary>
+      <ol><li>Quelles valeurs le rapport partage-t-il avec le programme ?</li><li>Comment modifier le rapport sans toucher aux données du programme ?</li><li>Comment savoir si le programme a avancé d’un pas ?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="01" aria-labelledby="predict-01">
+    <div>
+      <h3 id="predict-01">Prévoyez le résultat</h3>
+      <p class="ns-worked-walkthrough">Un débogueur permet d’exécuter une instruction à la fois. Chacun de ces pas peut changer un nombre en mémoire, le tableau où le programme conserve ses nombres. Si un pas met le premier nombre à <bdi dir="ltr">8</bdi>, deux consultations successives doivent toutes deux afficher <bdi dir="ltr">8</bdi>. Dans l’objet <code dir="ltr">live</code> qui représente le programme, la première case de <code dir="ltr">mem</code> contient le nombre de colis. Un champ qui contient un tableau conserve en fait une référence, un lien vers ce tableau. La syntaxe de décomposition dans <code dir="ltr">{ ...live }</code> copie les champs de l’objet principal dans un rapport appelé <code dir="ltr">view</code>.</p>
+      <div class="listing">
+  <p class="eyebrow">Code initial · Corps de la fonction JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial · Corps de la fonction JavaScript"><code id="starter-01">const count = 5;
+const live = { mem: [count] };
+const view = { ...live };
+view.mem[0] -= 1;
+return live.mem[0];</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Aide utilisée pour cette leçon
+        <select id="help-01"><option>Aucune</option><option>Des notes ou un exemple résolu</option><option>Une autre personne ou une IA</option></select>
+      </label>
+      <form id="form-pred-01" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-01">Quel nombre de colis le programme renvoie-t-il après la modification du rapport ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-01" value="0" required>
+    <span class="option"><bdi dir="ltr">5</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="1" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-01" value="2" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-01">Enregistrer ma prévision et lancer le code</button>
+  <p class="receipt" id="receipt-pred-01"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-01" hidden></p></div>
+</form>
+      <p class="hint">Votre premier choix reste dans ce navigateur. Vous pourrez le modifier après l’exécution.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-01" data-beat="2" data-live-flip="01" hidden>
+    <h3>Modifiez une donnée</h3>
+    <p id="explanation-01"></p>
+    <div class="flip-controls" role="group" aria-label="Colis prêts au moment de la pause">
+      <strong>Colis prêts au moment de la pause</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="1" aria-pressed="false">5</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="01" data-stop-index="2" aria-pressed="false">8</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Code initial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial"><code id="before-01"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Code corrigé</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code corrigé"><code id="after-01"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Décompte du programme après modification du rapport</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-01" data-kind="cells" viewBox="0 0 320 260" hidden>
+          <title>Décompte du programme après modification du rapport</title>
+          <desc>Exécutez les deux versions avec la même donnée pour comparer les résultats.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-01" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Essayez votre propre correction</summary>
+      <label for="editor-01">Modifiez le corps de la fonction de départ. Renvoyez une chaîne courte, un entier ou un booléen. Limitez le code à six lignes de <bdi dir="ltr">72</bdi> caractères chacune.</label>
+      <p class="hint">N’exécutez que du code auquel vous faites confiance. Votre version reste dans ce navigateur et figure dans l’historique exporté.</p>
+      <textarea id="editor-01" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-01" type="button">Enregistrer et exécuter ma version</button>
+      <div role="status"><p class="worker-output" id="worker-out-01" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-01" data-beat="3" hidden>
+    <h3>Appliquez la règle</h3>
+    <p>Vérifiez chaque réponse pour obtenir une explication. Après la dernière vérification, retrouvez la règle dans votre carnet d’exercices.</p>
+    <div class="check">
+  <p class="eyebrow">Exercice 1</p>
+  <form id="form-q-01-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-0">Vous copiez par décomposition un objet qui décrit l’état du programme. Il contient un nombre appelé tick et un tableau de sorties. Quelle modification de la copie peut changer l’original ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-0" value="0" required>
+    <span class="option">Remettre le numéro de pas de la copie à zéro.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="1" required>
+    <span class="option">Ajouter un nombre au tableau de sorties de la copie.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-0" value="2" required>
+    <span class="option">Remplacer le tableau de sorties de la copie par un nouveau tableau.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-0">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-01-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 2</p>
+  <form id="form-q-01-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-1">La première case mémoire contient <bdi dir="ltr">4</bdi>. Le registre c contient <bdi dir="ltr">2</bdi>. Un rapport copie la mémoire mais partage l’objet des registres avec le programme. Dans le rapport, vous mettez la case à <bdi dir="ltr">9</bdi> et c à <bdi dir="ltr">7</bdi>. Que montre une nouvelle inspection du programme ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-1" value="0" required>
+    <span class="option">Mémoire à <bdi dir="ltr">9</bdi>, registre à <bdi dir="ltr">7</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="1" required>
+    <span class="option">Mémoire à <bdi dir="ltr">4</bdi>, registre à <bdi dir="ltr">2</bdi>.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-1" value="2" required>
+    <span class="option">Mémoire à <bdi dir="ltr">4</bdi>, registre à <bdi dir="ltr">7</bdi>.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-1">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-01-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 3</p>
+  <form id="form-q-01-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-2">Le débogueur est au pas <bdi dir="ltr">6</bdi>. Vous examinez deux fois l’état du programme, exécutez une instruction et l’examinez à nouveau. Quel numéro de pas devez-vous voir ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-2" value="0" required>
+    <span class="option">Pas <bdi dir="ltr">9</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="1" required>
+    <span class="option">Pas <bdi dir="ltr">7</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-2" value="2" required>
+    <span class="option">Pas <bdi dir="ltr">6</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-2">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-01-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Essayez un nouveau cas</p>
+  <form id="form-q-01-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-01-3">Dans un logiciel de dessin, le bouton Annuler rétablit les anciens noms des formes mais conserve les couleurs les plus récentes. Chaque forme contient une palette. Quel essai feriez-vous en premier ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-01-3" value="0" required>
+    <span class="option">Copier chaque palette avant de modifier les couleurs.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="1" required>
+    <span class="option">Enregistrer à nouveau les noms après chaque changement de couleur.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-01-3" value="2" required>
+    <span class="option">Créer une seconde liste contenant les mêmes objets de forme.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-01-3">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-01-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-01-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Si vous avez le projet complet en anglais, vous pouvez aussi lire <code dir="ltr">lessons/01.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Toutes les leçons</a>
+    <a href="#lesson-02">Suite · Faire une pause avant le départ d’un colis →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-02" tabindex="-1" aria-labelledby="h-02">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Leçon <bdi dir="ltr">02</bdi> sur <bdi dir="ltr">6</bdi> · S’appuie sur <a href="#lesson-01" dir="ltr">01</a></p>
+    <h2 id="h-02">Faire une pause avant le départ d’un colis</h2>
+    <p class="lead">La machine d’emballage étiquette les colis dans l’ordre <bdi dir="ltr">3</bdi>, <bdi dir="ltr">2</bdi>, <bdi dir="ltr">1</bdi>. Un client signale que deux colis portent la même étiquette. Vous devez voir quel numéro reste en mémoire juste avant que la machine en attribue un à un colis précis.</p>
+    <p>Avec un débogueur, un outil qui met le programme en pause, lisez le numéro de l’étiquette juste avant l’écriture suivante.</p>
+    <details class="questions"><summary>Questions à garder en tête</summary>
+      <ol><li>À quel passage le débogueur doit-il s’arrêter ?</li><li>Quelle valeur doit rester en mémoire à la pause ?</li><li>Comment franchir l’instruction sur laquelle le programme s’est arrêté ?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="02" aria-labelledby="predict-02">
+    <div>
+      <h3 id="predict-02">Prévoyez le résultat</h3>
+      <p class="ns-worked-walkthrough">Un point d’arrêt met le programme en pause à une instruction donnée. Un point d’arrêt conditionnel vérifie une condition pour choisir le passage où s’arrêter. Supposons qu’une machine inscrive les numéros <bdi dir="ltr">8</bdi> puis <bdi dir="ltr">7</bdi>. Après ces deux écritures, la mémoire contient <bdi dir="ltr">7</bdi>. À la sortie de la boucle, la fonction renvoie le numéro qu’afficherait la machine en pause. Au départ, <bdi dir="ltr">0</bdi> représente une étiquette vierge. Une affectation change son numéro. La commande <code dir="ltr">break</code> quitte aussitôt la boucle. Suivez les instructions dans l’ordre où elles apparaissent.</p>
+      <div class="listing">
+  <p class="eyebrow">Code initial · Corps de la fonction JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial · Corps de la fonction JavaScript"><code id="starter-02">const stopAt = 2;
+let label = 0;
+for (const box of [3, 2, 1]) {
+  label = box; if (box === stopAt) break;
+}
+return label;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Aide utilisée pour cette leçon
+        <select id="help-02"><option>Aucune</option><option>Des notes ou un exemple résolu</option><option>Une autre personne ou une IA</option></select>
+      </label>
+      <form id="form-pred-02" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-02">Quel numéro d’étiquette la fonction renvoie-t-elle à la sortie de la boucle ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-02" value="0" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="1" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-02" value="2" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-02">Enregistrer ma prévision et lancer le code</button>
+  <p class="receipt" id="receipt-pred-02"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-02" hidden></p></div>
+</form>
+      <p class="hint">Votre premier choix reste dans ce navigateur. Vous pourrez le modifier après l’exécution.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-02" data-beat="2" data-live-flip="02" hidden>
+    <h3>Modifiez une donnée</h3>
+    <p id="explanation-02"></p>
+    <div class="flip-controls" role="group" aria-label="Colis qui doit déclencher la pause">
+      <strong>Colis qui doit déclencher la pause</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="02" data-stop-index="2" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Code initial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial"><code id="before-02"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Code corrigé</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code corrigé"><code id="after-02"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Numéro d’étiquette juste avant l’écriture prévue</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-02" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>Numéro d’étiquette juste avant l’écriture prévue</title>
+          <desc>Exécutez les deux versions avec la même donnée pour comparer les résultats.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-02" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Essayez votre propre correction</summary>
+      <label for="editor-02">Modifiez le corps de la fonction de départ. Renvoyez une chaîne courte, un entier ou un booléen. Limitez le code à six lignes de <bdi dir="ltr">72</bdi> caractères chacune.</label>
+      <p class="hint">N’exécutez que du code auquel vous faites confiance. Votre version reste dans ce navigateur et figure dans l’historique exporté.</p>
+      <textarea id="editor-02" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-02" type="button">Enregistrer et exécuter ma version</button>
+      <div role="status"><p class="worker-output" id="worker-out-02" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-02" data-beat="3" hidden>
+    <h3>Appliquez la règle</h3>
+    <p>Vérifiez chaque réponse pour obtenir une explication. Après la dernière vérification, retrouvez la règle dans votre carnet d’exercices.</p>
+    <div class="check">
+  <p class="eyebrow">Exercice 1</p>
+  <form id="form-q-02-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-0">Vous placez un point d’arrêt sur l’instruction d’écriture pour le colis numéro <bdi dir="ltr">7</bdi>. La boucle étiquette les colis <bdi dir="ltr">5</bdi>, <bdi dir="ltr">6</bdi>, <bdi dir="ltr">7</bdi>. Quand doit-elle s’arrêter ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-0" value="0" required>
+    <span class="option">À l’instruction qui suit l’étiquetage du colis <bdi dir="ltr">7</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="1" required>
+    <span class="option">Au premier passage par l’instruction d’écriture</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-0" value="2" required>
+    <span class="option">Au troisième passage par l’instruction d’écriture</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-0">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-02-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 2</p>
+  <form id="form-q-02-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-1">La mémoire contient initialement <bdi dir="ltr">9</bdi>. La première instruction doit y écrire <bdi dir="ltr">4</bdi> à la place. Un point d’arrêt interrompt le programme dès qu’il atteint cette instruction. Que doit montrer l’inspection ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-1" value="0" required>
+    <span class="option">La valeur <bdi dir="ltr">9</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="1" required>
+    <span class="option">La valeur <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-1" value="2" required>
+    <span class="option">La valeur <bdi dir="ltr">0</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-1">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-02-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 3</p>
+  <form id="form-q-02-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-2">Un point d’arrêt vient de suspendre l’exécution sur la petite machine JavaScript. Comment exécuter une seule fois l’instruction en attente tout en gardant la règle pour la suite ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-2" value="0" required>
+    <span class="option">Avancer d’un pas avec step, puis appeler run.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="1" required>
+    <span class="option">Examiner l’étiquette et appeler run à nouveau.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-2" value="2" required>
+    <span class="option">Appeler run avec une limite d’une instruction.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-2">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-02-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Essayez un nouveau cas</p>
+  <form id="form-q-02-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-02-3">Un éditeur remplace les titres d’un lot de brouillons. Une pause à la première affectation ne montre l’ancien titre d’un brouillon urgent que si celui-ci arrive en tête du lot. Où faire une pause pour voir l’ancien titre du premier brouillon urgent, quel que soit l’ordre du lot ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-02-3" value="0" required>
+    <span class="option">Après avoir enregistré le premier brouillon urgent</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="1" required>
+    <span class="option">Avant de modifier le titre de chaque brouillon urgent</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-02-3" value="2" required>
+    <span class="option">À la première affectation de titre du lot</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-02-3">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-02-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-02-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Si vous avez le projet complet en anglais, vous pouvez aussi lire <code dir="ltr">lessons/02.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Toutes les leçons</a>
+    <a href="#lesson-03">Suite · Repérer un changement en mémoire →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-03" tabindex="-1" aria-labelledby="h-03">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Leçon <bdi dir="ltr">03</bdi> sur <bdi dir="ltr">6</bdi> · S’appuie sur <a href="#lesson-02" dir="ltr">02</a></p>
+    <h2 id="h-03">Repérer un changement en mémoire</h2>
+    <p class="lead">À l’entrepôt, le tableau d’affichage indique un colis de moins quand le programme met ses compteurs à jour. Plusieurs instructions écrivent au même endroit. Vous savez quel compteur est faux. Il vous reste à trouver l’instruction qui l’a modifié.</p>
+    <p>Réglez un point de surveillance pour arrêter le programme au premier changement de valeur dans la case mémoire choisie.</p>
+    <details class="questions"><summary>Questions à garder en tête</summary>
+      <ol><li>Quelle case mémoire doit déclencher la pause ?</li><li>Réécrire la même valeur compte-t-il comme un changement ?</li><li>Au moment de la pause, l’écriture a-t-elle déjà eu lieu ?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="03" aria-labelledby="predict-03">
+    <div>
+      <h3 id="predict-03">Prévoyez le résultat</h3>
+      <p class="ns-worked-walkthrough">Un débogueur met un programme en pause pour vous permettre de l’examiner. Un point de surveillance lui indique quelle case numérotée de la mémoire suivre. Chaque ligne décrit une écriture en indiquant le numéro de case, l’ancienne valeur et la nouvelle. Ainsi, <bdi dir="ltr">[4, 8, 7]</bdi> fait passer la case <bdi dir="ltr">4</bdi> de <bdi dir="ltr">8</bdi> à <bdi dir="ltr">7</bdi>. Chaque instruction terminée compte pour un pas. Ici, chaque instruction effectue une écriture. Le test lit chaque ligne sous la forme <code dir="ltr">[cell, old, next]</code>. La méthode <code dir="ltr">findIndex</code> parcourt les lignes depuis le début et renvoie l’indice de la première qui satisfait au test. Les indices commencent à zéro. Ajoutez un pour obtenir le numéro de pas.</p>
+      <div class="listing">
+  <p class="eyebrow">Code initial · Corps de la fonction JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial · Corps de la fonction JavaScript"><code id="starter-03">const watched = 2;
+const rows = [[2,0,0], [3,0,4], [2,0,5], [1,0,9]];
+const i = rows.findIndex(([cell, old, next]) =&gt;
+  cell === watched);
+return i + 1;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Aide utilisée pour cette leçon
+        <select id="help-03"><option>Aucune</option><option>Des notes ou un exemple résolu</option><option>Une autre personne ou une IA</option></select>
+      </label>
+      <form id="form-pred-03" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-03">Quel numéro de pas cette recherche renvoie-t-elle pour la case <bdi dir="ltr">2</bdi> ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-03" value="0" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="1" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-03" value="2" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-03">Enregistrer ma prévision et lancer le code</button>
+  <p class="receipt" id="receipt-pred-03"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-03" hidden></p></div>
+</form>
+      <p class="hint">Votre premier choix reste dans ce navigateur. Vous pourrez le modifier après l’exécution.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-03" data-beat="2" data-live-flip="03" hidden>
+    <h3>Modifiez une donnée</h3>
+    <p id="explanation-03"></p>
+    <div class="flip-controls" role="group" aria-label="Case surveillée">
+      <strong>Case surveillée</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="03" data-stop-index="2" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Code initial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial"><code id="before-03"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Code corrigé</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code corrigé"><code id="after-03"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Premier changement dans la case choisie</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-03" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>Premier changement dans la case choisie</title>
+          <desc>Exécutez les deux versions avec la même donnée pour comparer les résultats.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-03" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Essayez votre propre correction</summary>
+      <label for="editor-03">Modifiez le corps de la fonction de départ. Renvoyez une chaîne courte, un entier ou un booléen. Limitez le code à six lignes de <bdi dir="ltr">72</bdi> caractères chacune.</label>
+      <p class="hint">N’exécutez que du code auquel vous faites confiance. Votre version reste dans ce navigateur et figure dans l’historique exporté.</p>
+      <textarea id="editor-03" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-03" type="button">Enregistrer et exécuter ma version</button>
+      <div role="status"><p class="worker-output" id="worker-out-03" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-03" data-beat="3" hidden>
+    <h3>Appliquez la règle</h3>
+    <p>Vérifiez chaque réponse pour obtenir une explication. Après la dernière vérification, retrouvez la règle dans votre carnet d’exercices.</p>
+    <div class="check">
+  <p class="eyebrow">Exercice 1</p>
+  <form id="form-q-03-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-0">Vous surveillez la case <bdi dir="ltr">5</bdi>. Le programme modifie la case <bdi dir="ltr">6</bdi>, puis la case <bdi dir="ltr">5</bdi>, puis de nouveau la case <bdi dir="ltr">6</bdi>. Quelle écriture déclenche la première pause ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-0" value="0" required>
+    <span class="option">La première écriture</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="1" required>
+    <span class="option">La deuxième écriture</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-0" value="2" required>
+    <span class="option">La troisième écriture</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-0">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-03-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 2</p>
+  <form id="form-q-03-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-1">La case <bdi dir="ltr">4</bdi> contient <bdi dir="ltr">8</bdi>. Le programme y écrit de nouveau <bdi dir="ltr">8</bdi>. Quelle trace faut-il garder et que doit faire le débogueur ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-1" value="0" required>
+    <span class="option">Enregistrer l’écriture et faire une pause.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="1" required>
+    <span class="option">Enregistrer l’écriture et continuer.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-1" value="2" required>
+    <span class="option">Omettre l’écriture et continuer.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-1">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-03-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 3</p>
+  <form id="form-q-03-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-2">Un point de surveillance arrête le programme quand la case <bdi dir="ltr">6</bdi> passe de <bdi dir="ltr">2</bdi> à <bdi dir="ltr">5</bdi>. Quel état devez-vous pouvoir examiner ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-2" value="0" required>
+    <span class="option">La case <bdi dir="ltr">6</bdi> contient <bdi dir="ltr">2</bdi> et l’écriture est encore en attente.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="1" required>
+    <span class="option">La case <bdi dir="ltr">6</bdi> contient <bdi dir="ltr">5</bdi> et une instruction de plus a été exécutée.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-2" value="2" required>
+    <span class="option">La case <bdi dir="ltr">6</bdi> contient <bdi dir="ltr">5</bdi> et l’instruction suivante est en attente.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-2">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-03-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Essayez un nouveau cas</p>
+  <form id="form-q-03-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-03-3">Vous souhaitez recevoir un avis chaque fois que le livre que vous avez réservé redevient disponible à la bibliothèque. À midi, il est emprunté. À une heure, il est disponible. À deux heures, il l’est toujours. À trois heures, il est emprunté et un autre livre revient. À quatre heures, votre livre est de nouveau disponible. Quand devez-vous recevoir les avis ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-03-3" value="0" required>
+    <span class="option">À une heure et à quatre heures.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="1" required>
+    <span class="option">À une heure, à deux heures et à quatre heures.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-03-3" value="2" required>
+    <span class="option">À une heure, à trois heures et à quatre heures.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-03-3">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-03-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-03-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Si vous avez le projet complet en anglais, vous pouvez aussi lire <code dir="ltr">lessons/03.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Toutes les leçons</a>
+    <a href="#lesson-04">Suite · Garder la trace de chaque tour de boucle →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-04" tabindex="-1" aria-labelledby="h-04">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Leçon <bdi dir="ltr">04</bdi> sur <bdi dir="ltr">6</bdi> · S’appuie sur <a href="#lesson-01" dir="ltr">01</a>, <a href="#lesson-03" dir="ltr">03</a></p>
+    <h2 id="h-04">Garder la trace de chaque tour de boucle</h2>
+    <p class="lead">La boucle du programme d’emballage imprime deux étiquettes. La trace, qui indique quelles instructions ont été exécutées, ne montre qu’un passage par l’instruction d’impression. Faut-il réparer l’imprimante ou corriger la façon dont vous enregistrez les passages ?</p>
+    <p>Enregistrez tous les passages dans une boucle pour pouvoir les distinguer.</p>
+    <details class="questions"><summary>Questions à garder en tête</summary>
+      <ol><li>Quel numéro permet d’identifier un passage précis ?</li><li>Quelles instructions doivent figurer dans la trace ?</li><li>Comment partager une trace en gardant l’original intact ?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="04" aria-labelledby="predict-04">
+    <div>
+      <h3 id="predict-04">Prévoyez le résultat</h3>
+      <p class="ns-worked-walkthrough">Le compteur ordinal donne le numéro de la prochaine instruction. Chaque instruction terminée compte pour un pas. Si la machine exécute les instructions <bdi dir="ltr">0</bdi>, <bdi dir="ltr">1</bdi> puis <bdi dir="ltr">0</bdi>, le troisième pas correspond au deuxième passage par l’instruction <bdi dir="ltr">0</bdi>. Ici, l’instruction <bdi dir="ltr">0</bdi> démarre la machine, <bdi dir="ltr">1</bdi> imprime, <bdi dir="ltr">2</bdi> fait avancer le compte à rebours, <bdi dir="ltr">3</bdi> décide s’il faut refaire un tour et <bdi dir="ltr">4</bdi> arrête la machine. En JavaScript, un ensemble <code dir="ltr">Set</code> ne garde qu’une entrée par valeur distincte.</p>
+      <div class="listing">
+  <p class="eyebrow">Code initial · Corps de la fonction JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial · Corps de la fonction JavaScript"><code id="starter-04">const passes = 2;
+const visits = [0];
+for (let i = 0; i &lt; passes; i++)
+  visits.push(1, 2, 3);
+visits.push(4);
+return new Set(visits).size;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Aide utilisée pour cette leçon
+        <select id="help-04"><option>Aucune</option><option>Des notes ou un exemple résolu</option><option>Une autre personne ou une IA</option></select>
+      </label>
+      <form id="form-pred-04" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-04">Quel nombre la dernière ligne renvoie-t-elle pour deux tours ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-04" value="0" required>
+    <span class="option"><bdi dir="ltr">6</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="1" required>
+    <span class="option"><bdi dir="ltr">5</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-04" value="2" required>
+    <span class="option"><bdi dir="ltr">8</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-04">Enregistrer ma prévision et lancer le code</button>
+  <p class="receipt" id="receipt-pred-04"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-04" hidden></p></div>
+</form>
+      <p class="hint">Votre premier choix reste dans ce navigateur. Vous pourrez le modifier après l’exécution.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-04" data-beat="2" data-live-flip="04" hidden>
+    <h3>Modifiez une donnée</h3>
+    <p id="explanation-04"></p>
+    <div class="flip-controls" role="group" aria-label="Nombre de tours de boucle">
+      <strong>Nombre de tours de boucle</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="04" data-stop-index="2" aria-pressed="false">3</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Code initial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial"><code id="before-04"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Code corrigé</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code corrigé"><code id="after-04"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Événements dans la trace complète</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-04" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>Événements dans la trace complète</title>
+          <desc>Exécutez les deux versions avec la même donnée pour comparer les résultats.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-04" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Essayez votre propre correction</summary>
+      <label for="editor-04">Modifiez le corps de la fonction de départ. Renvoyez une chaîne courte, un entier ou un booléen. Limitez le code à six lignes de <bdi dir="ltr">72</bdi> caractères chacune.</label>
+      <p class="hint">N’exécutez que du code auquel vous faites confiance. Votre version reste dans ce navigateur et figure dans l’historique exporté.</p>
+      <textarea id="editor-04" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-04" type="button">Enregistrer et exécuter ma version</button>
+      <div role="status"><p class="worker-output" id="worker-out-04" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-04" data-beat="3" hidden>
+    <h3>Appliquez la règle</h3>
+    <p>Vérifiez chaque réponse pour obtenir une explication. Après la dernière vérification, retrouvez la règle dans votre carnet d’exercices.</p>
+    <div class="check">
+  <p class="eyebrow">Exercice 1</p>
+  <form id="form-q-04-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-0">L’instruction <bdi dir="ltr">6</bdi> s’exécute aux pas <bdi dir="ltr">7</bdi> et <bdi dir="ltr">12</bdi>. Comment désigner le deuxième passage par cette instruction dans la trace ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-0" value="0" required>
+    <span class="option">Le pas <bdi dir="ltr">12</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="1" required>
+    <span class="option">L’instruction <bdi dir="ltr">7</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-0" value="2" required>
+    <span class="option">L’instruction <bdi dir="ltr">6</bdi> seule</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-0">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-04-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 2</p>
+  <form id="form-q-04-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-1">Une instruction écrit zéro à la place de zéro. Vous examinez deux fois la mémoire, puis vous exécutez l’instruction d’arrêt. Combien d’événements avez-vous ajoutés ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-1" value="0" required>
+    <span class="option">Un événement</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="1" required>
+    <span class="option">Quatre événements</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-1" value="2" required>
+    <span class="option">Deux événements</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-1">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-04-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 3</p>
+  <form id="form-q-04-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-2">Le code qui reçoit un événement modifie la première écriture qu’il contient. La modification apparaît ensuite dans la trace. Que devez-vous changer ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-2" value="0" required>
+    <span class="option">Copier la liste des événements sans copier les écritures.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="1" required>
+    <span class="option">Copier les événements et les écritures qu’ils contiennent.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-2" value="2" required>
+    <span class="option">Trier à nouveau les événements enregistrés par numéro de pas.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-2">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-04-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Essayez un nouveau cas</p>
+  <form id="form-q-04-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-04-3">Une navette passe deux fois au même arrêt. Les voyageurs connaissent les deux horaires prévus. Quel relevé leur permet de vérifier le retard de chaque passage, même si les deux ont eu du retard ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-04-3" value="0" required>
+    <span class="option">Compter les arrivées en retard à chaque arrêt.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="1" required>
+    <span class="option">Garder une ligne par arrêt avec l’heure du dernier passage.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-04-3" value="2" required>
+    <span class="option">Enregistrer l’ordre, l’arrêt et l’heure de chaque passage.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-04-3">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-04-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-04-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Si vous avez le projet complet en anglais, vous pouvez aussi lire <code dir="ltr">lessons/04.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Toutes les leçons</a>
+    <a href="#lesson-05">Suite · Revenir en arrière sans compter deux fois le même passage →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-05" tabindex="-1" aria-labelledby="h-05">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Leçon <bdi dir="ltr">05</bdi> sur <bdi dir="ltr">6</bdi> · S’appuie sur <a href="#lesson-04" dir="ltr">04</a></p>
+    <h2 id="h-05">Revenir en arrière sans compter deux fois le même passage</h2>
+    <p class="lead">Un programme d’emballage a exécuté quatre instructions. Vous revenez en arrière pour vérifier une étiquette, puis vous avancez d’un pas. Si ce pas apparaît une seconde fois dans l’historique, la personne qui le contrôle risque de signaler un envoi en double.</p>
+    <p>Comparez la position que vous consultez au dernier pas enregistré.</p>
+    <details class="questions"><summary>Questions à garder en tête</summary>
+      <ol><li>À quel endroit peut-on commencer à rejouer une exécution enregistrée ?</li><li>Jusqu’à quel pas va l’historique après un retour en arrière ?</li><li>Quand faut-il ajouter un nouvel événement à l’historique ?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="05" aria-labelledby="predict-05">
+    <div>
+      <h3 id="predict-05">Prévoyez le résultat</h3>
+      <p class="ns-worked-walkthrough">Chaque instruction terminée compte pour un pas. La trace indique ce qui a été exécuté et dans quel ordre. Un point de reprise est une sauvegarde de l’état complet de la machine à un pas donné. Pour examiner le pas <bdi dir="ltr">6</bdi>, restaurez une copie du point de reprise du pas <bdi dir="ltr">4</bdi>, puis rejouez les pas <bdi dir="ltr">5</bdi> et <bdi dir="ltr">6</bdi> dans l’ordre. À partir d’un même état, cette petite machine exécute toujours les mêmes instructions. Ici, chaque entrée de la trace donne le numéro de pas d’une instruction terminée.</p>
+      <div class="listing">
+  <p class="eyebrow">Code initial · Corps de la fonction JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial · Corps de la fonction JavaScript"><code id="starter-05">const position = 2;
+const events = [1, 2, 3, 4];
+const next = position + 1;
+events.push(next);
+return events.length;</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Aide utilisée pour cette leçon
+        <select id="help-05"><option>Aucune</option><option>Des notes ou un exemple résolu</option><option>Une autre personne ou une IA</option></select>
+      </label>
+      <form id="form-pred-05" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-05">Quelle longueur de tableau le code renvoie-t-il si vous avancez d’un pas à partir du pas <bdi dir="ltr">2</bdi> ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-05" value="0" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-05" value="1" required>
+    <span class="option"><bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-05" value="2" required>
+    <span class="option"><bdi dir="ltr">5</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-05">Enregistrer ma prévision et lancer le code</button>
+  <p class="receipt" id="receipt-pred-05"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-05" hidden></p></div>
+</form>
+      <p class="hint">Votre premier choix reste dans ce navigateur. Vous pourrez le modifier après l’exécution.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-05" data-beat="2" data-live-flip="05" hidden>
+    <h3>Modifiez une donnée</h3>
+    <p id="explanation-05"></p>
+    <div class="flip-controls" role="group" aria-label="Position avant d’avancer d’un pas">
+      <strong>Position avant d’avancer d’un pas</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="0" aria-pressed="false">0</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="05" data-stop-index="2" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Code initial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial"><code id="before-05"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Code corrigé</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code corrigé"><code id="after-05"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Historique après ce pas</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-05" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>Historique après ce pas</title>
+          <desc>Exécutez les deux versions avec la même donnée pour comparer les résultats.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-05" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Essayez votre propre correction</summary>
+      <label for="editor-05">Modifiez le corps de la fonction de départ. Renvoyez une chaîne courte, un entier ou un booléen. Limitez le code à six lignes de <bdi dir="ltr">72</bdi> caractères chacune.</label>
+      <p class="hint">N’exécutez que du code auquel vous faites confiance. Votre version reste dans ce navigateur et figure dans l’historique exporté.</p>
+      <textarea id="editor-05" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-05" type="button">Enregistrer et exécuter ma version</button>
+      <div role="status"><p class="worker-output" id="worker-out-05" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-05" data-beat="3" hidden>
+    <h3>Appliquez la règle</h3>
+    <p>Vérifiez chaque réponse pour obtenir une explication. Après la dernière vérification, retrouvez la règle dans votre carnet d’exercices.</p>
+    <div class="check">
+  <p class="eyebrow">Exercice 1</p>
+  <form id="form-q-05-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-0">Vous avez des points de reprise aux pas <bdi dir="ltr">3</bdi>, <bdi dir="ltr">7</bdi> et <bdi dir="ltr">11</bdi>. Lequel permet d’atteindre le pas <bdi dir="ltr">9</bdi> en rejouant le moins d’instructions possible ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-0" value="0" required>
+    <span class="option">Celui du pas <bdi dir="ltr">11</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-0" value="1" required>
+    <span class="option">Celui du pas <bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-0" value="2" required>
+    <span class="option">Celui du pas <bdi dir="ltr">7</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-0">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-05-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 2</p>
+  <form id="form-q-05-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-1">Une trace couvre les pas <bdi dir="ltr">1</bdi> à <bdi dir="ltr">10</bdi>. Vous revenez au pas <bdi dir="ltr">3</bdi>, puis vous avancez jusqu’au pas <bdi dir="ltr">4</bdi>. Quel est le dernier pas encore accessible si vous changez de position ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-1" value="0" required>
+    <span class="option">Le pas <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-1" value="1" required>
+    <span class="option">Le pas <bdi dir="ltr">10</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-1" value="2" required>
+    <span class="option">Le pas <bdi dir="ltr">11</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-1">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-05-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 3</p>
+  <form id="form-q-05-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-2">L’historique s’arrête au pas <bdi dir="ltr">8</bdi>. Vous revenez au pas <bdi dir="ltr">7</bdi> et exécutez deux instructions. Quels événements faut-il ajouter ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-2" value="0" required>
+    <span class="option">Les pas <bdi dir="ltr">8</bdi> et <bdi dir="ltr">9</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-2" value="1" required>
+    <span class="option">Aucun des deux pas</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-2" value="2" required>
+    <span class="option">Le pas <bdi dir="ltr">9</bdi> seulement</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-2">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-05-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Essayez un nouveau cas</p>
+  <form id="form-q-05-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-05-3">Dans un logiciel de musique, vous réécoutez des notes enregistrées, puis vous enregistrez une nouvelle note à la fin. Le fichier exporté répète chaque note réécoutée. Quelle modification corrige l’export ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-05-3" value="0" required>
+    <span class="option">Ajouter des notes uniquement pendant l’enregistrement.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-3" value="1" required>
+    <span class="option">Couper le morceau à l’endroit où commence la lecture.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-05-3" value="2" required>
+    <span class="option">Supprimer toutes les notes qui répètent une hauteur déjà jouée.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-05-3">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-05-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-05-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Si vous avez le projet complet en anglais, vous pouvez aussi lire <code dir="ltr">lessons/05.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Toutes les leçons</a>
+    <a href="#lesson-06">Suite · Retrouver le dernier état qui remplit une condition →</a>
+  </footer>
+</article>
+<article class="chapter-block" id="lesson-06" tabindex="-1" aria-labelledby="h-06">
+  <header class="opening" data-beat="0">
+    <p class="eyebrow">Leçon <bdi dir="ltr">06</bdi> sur <bdi dir="ltr">6</bdi> · S’appuie sur <a href="#lesson-05" dir="ltr">05</a></p>
+    <h2 id="h-06">Retrouver le dernier état qui remplit une condition</h2>
+    <p class="lead">Un compteur indique sept colis pendant deux pas, descend à un, puis revient à sept. Un envoi a peut-être été compté deux fois. Pour comparer les deux événements, il faut retrouver la dernière fois où le compteur indiquait sept avant de revenir à cette valeur.</p>
+    <p>Avant le pas que vous indiquez, retrouvez le pas le plus récent où le compteur affichait sept.</p>
+    <details class="questions"><summary>Questions à garder en tête</summary>
+      <ol><li>Une recherche en arrière peut-elle renvoyer le pas d’où elle est partie ?</li><li>Faut-il une nouvelle écriture pour qu’un état remplisse la condition ?</li><li>Que doit-il se passer si la recherche échoue ?</li></ol>
+    </details>
+  </header>
+  <section class="experiment" data-beat="1" data-prediction-gate="06" aria-labelledby="predict-06">
+    <div>
+      <h3 id="predict-06">Prévoyez le résultat</h3>
+      <p class="ns-worked-walkthrough">Chaque instruction terminée compte pour un pas. Le pas <bdi dir="ltr">0</bdi> est le point de départ. L’état de la machine regroupe toutes les valeurs qu’elle contient à un pas donné. Les indices du tableau correspondent aux numéros de pas. Si le compteur indique successivement <bdi dir="ltr">[0, 6, 6, 2]</bdi>, la dernière fois qu’il vaut six avant le pas <bdi dir="ltr">3</bdi> est au pas <bdi dir="ltr">2</bdi>. La méthode <code dir="ltr">findLastIndex</code> parcourt le tableau depuis la droite. Elle renvoie l’indice de la première valeur qui satisfait au test, ou <bdi dir="ltr">−1</bdi> si elle n’en trouve aucune.</p>
+      <div class="listing">
+  <p class="eyebrow">Code initial · Corps de la fonction JavaScript</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial · Corps de la fonction JavaScript"><code id="starter-06">const before = 4;
+const count = [0, 7, 7, 1, 7];
+return count.findLastIndex((value, tick) =&gt;
+  tick &lt;= before &amp;&amp; value === 7);</code></pre>
+</div>
+    </div>
+    <div class="decision">
+      <label class="help">Aide utilisée pour cette leçon
+        <select id="help-06"><option>Aucune</option><option>Des notes ou un exemple résolu</option><option>Une autre personne ou une IA</option></select>
+      </label>
+      <form id="form-pred-06" class="item predict" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-pred-06">Quel numéro de pas la recherche renvoie-t-elle quand la limite est fixée à <bdi dir="ltr">4</bdi> ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="pred-06" value="0" required>
+    <span class="option"><bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-06" value="1" required>
+    <span class="option"><bdi dir="ltr">2</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="pred-06" value="2" required>
+    <span class="option"><bdi dir="ltr">1</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-pred-06">Enregistrer ma prévision et lancer le code</button>
+  <p class="receipt" id="receipt-pred-06"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-pred-06" hidden></p></div>
+</form>
+      <p class="hint">Votre premier choix reste dans ce navigateur. Vous pourrez le modifier après l’exécution.</p>
+    </div>
+  </section>
+  <section class="comparison" id="beat2-06" data-beat="2" data-live-flip="06" hidden>
+    <h3>Modifiez une donnée</h3>
+    <p id="explanation-06"></p>
+    <div class="flip-controls" role="group" aria-label="Chercher avant le pas">
+      <strong>Chercher avant le pas</strong>
+      <button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="0" aria-pressed="false">1</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="1" aria-pressed="false">2</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="2" aria-pressed="false">3</button>
+<button type="button" class="flip-stop-btn" dir="ltr" data-flip-chapter="06" data-stop-index="3" aria-pressed="false">4</button>
+    </div>
+    <div class="compare-grid">
+      <div>
+        <div class="listing">
+  <p class="eyebrow">Code initial</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code initial"><code id="before-06"></code></pre>
+</div>
+        <div class="listing">
+  <p class="eyebrow">Code corrigé</p>
+  <pre dir="ltr" tabindex="0" aria-label="Code corrigé"><code id="after-06"></code></pre>
+</div>
+      </div>
+      <figure class="diagram-figure">
+        <h4>Dernier pas antérieur qui convient</h4>
+        <svg xmlns="http://www.w3.org/2000/svg" dir="ltr" direction="ltr" role="img" id="svg-b2-06" data-kind="timeline" viewBox="0 0 320 260" hidden>
+          <title>Dernier pas antérieur qui convient</title>
+          <desc>Exécutez les deux versions avec la même donnée pour comparer les résultats.</desc>
+          <rect width="320" height="260" fill="#FAF8F4"/>
+        </svg>
+        <figcaption class="invariant-readout" id="inv-06" role="status"></figcaption>
+      </figure>
+    </div>
+    <details class="edit">
+      <summary>Essayez votre propre correction</summary>
+      <label for="editor-06">Modifiez le corps de la fonction de départ. Renvoyez une chaîne courte, un entier ou un booléen. Limitez le code à six lignes de <bdi dir="ltr">72</bdi> caractères chacune.</label>
+      <p class="hint">N’exécutez que du code auquel vous faites confiance. Votre version reste dans ce navigateur et figure dans l’historique exporté.</p>
+      <textarea id="editor-06" dir="ltr" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <button id="run-btn-06" type="button">Enregistrer et exécuter ma version</button>
+      <div role="status"><p class="worker-output" id="worker-out-06" hidden></p></div>
+    </details>
+  </section>
+  <section class="quiz" id="beat3-06" data-beat="3" hidden>
+    <h3>Appliquez la règle</h3>
+    <p>Vérifiez chaque réponse pour obtenir une explication. Après la dernière vérification, retrouvez la règle dans votre carnet d’exercices.</p>
+    <div class="check">
+  <p class="eyebrow">Exercice 1</p>
+  <form id="form-q-06-0" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-0">Un compteur ne vaut neuf qu’aux pas <bdi dir="ltr">2</bdi>, <bdi dir="ltr">3</bdi> et <bdi dir="ltr">8</bdi>. Quel résultat doit donner la recherche de la valeur neuf avant le pas <bdi dir="ltr">8</bdi> ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-0" value="0" required>
+    <span class="option">Le pas <bdi dir="ltr">8</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-0" value="1" required>
+    <span class="option">Le pas <bdi dir="ltr">3</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-0" value="2" required>
+    <span class="option">Le pas <bdi dir="ltr">2</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-0">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-06-0"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-0" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 2</p>
+  <form id="form-q-06-1" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-1">Au pas <bdi dir="ltr">4</bdi>, une instruction écrit <bdi dir="ltr">6</bdi> dans une case. La case garde la valeur <bdi dir="ltr">6</bdi> jusqu’à ce que le pas <bdi dir="ltr">9</bdi> la modifie. Où doit s’arrêter la recherche de la valeur <bdi dir="ltr">6</bdi> avant le pas <bdi dir="ltr">9</bdi> ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-1" value="0" required>
+    <span class="option">Au pas <bdi dir="ltr">4</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-1" value="1" required>
+    <span class="option">Au pas <bdi dir="ltr">9</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-1" value="2" required>
+    <span class="option">Au pas <bdi dir="ltr">8</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-1">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-06-1"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-1" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Exercice 3</p>
+  <form id="form-q-06-2" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-2">Votre débogueur est en pause au pas <bdi dir="ltr">12</bdi>. Une recherche en arrière ne trouve aucun état contenant la valeur demandée. Où doit se trouver le débogueur à la fin de la recherche ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-2" value="0" required>
+    <span class="option">De retour au pas <bdi dir="ltr">12</bdi></span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-2" value="1" required>
+    <span class="option">Au pas zéro</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-2" value="2" required>
+    <span class="option">Au pas <bdi dir="ltr">11</bdi></span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-2">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-06-2"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-2" hidden></p></div>
+</form>
+</div>
+<div class="check">
+  <p class="eyebrow">Essayez un nouveau cas</p>
+  <form id="form-q-06-3" class="item" autocomplete="off">
+  <fieldset>
+    <legend id="prompt-q-06-3">Un observatoire conserve un relevé par heure et ne note les réglages du capteur que lorsqu’ils changent. Vous cherchez le dernier relevé par ciel dégagé avant l’arrivée du brouillard. Quelle recherche convient ?</legend>
+    <div class="choices"><label class="choice-row">
+    <input type="radio" name="q-06-3" value="0" required>
+    <span class="option">Trouver le dernier réglage du capteur avant le brouillard.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-3" value="1" required>
+    <span class="option">Remonter les relevés depuis l’arrivée du brouillard jusqu’au premier ciel dégagé.</span>
+  </label>
+<label class="choice-row">
+    <input type="radio" name="q-06-3" value="2" required>
+    <span class="option">Trouver le premier relevé par ciel dégagé de tout l’historique.</span>
+  </label></div>
+  </fieldset>
+  <button type="submit" id="submit-q-06-3">Vérifier ma réponse</button>
+  <p class="receipt" id="receipt-q-06-3"></p>
+  <div aria-live="polite"><p class="feedback-note" id="feedback-q-06-3" hidden></p></div>
+</form>
+</div>
+  </section>
+  <p class="hint">Si vous avez le projet complet en anglais, vous pouvez aussi lire <code dir="ltr">lessons/06.md</code>.</p>
+  <footer class="turn">
+    <a href="#contents">Toutes les leçons</a>
+    <a href="#notes">Ouvrir mon carnet d’exercices →</a>
+  </footer>
+</article>
+    <section id="notes" tabindex="-1">
+      <h2>Carnet d’exercices</h2>
+      <p id="course-progress" role="status">Leçons travaillées · 0 sur 6</p>
+      <p>Votre carnet garde la trace de vos essais. L’export conserve vos premiers choix, vos corrections, l’aide déclarée et les exécutions. Effacer les données du navigateur supprime la copie locale. Le fichier exporté ne peut pas être réimporté.</p>
+      <ol class="notes"><li><a href="#lesson-01">01 · Observer le compteur d’un programme en cours d’exécution</a>
+    <p id="runcard-01">Répondez à tous les exercices de cette leçon pour garder la règle ici.</p></li>
+<li><a href="#lesson-02">02 · Faire une pause avant le départ d’un colis</a>
+    <p id="runcard-02">Répondez à tous les exercices de cette leçon pour garder la règle ici.</p></li>
+<li><a href="#lesson-03">03 · Repérer un changement en mémoire</a>
+    <p id="runcard-03">Répondez à tous les exercices de cette leçon pour garder la règle ici.</p></li>
+<li><a href="#lesson-04">04 · Garder la trace de chaque tour de boucle</a>
+    <p id="runcard-04">Répondez à tous les exercices de cette leçon pour garder la règle ici.</p></li>
+<li><a href="#lesson-05">05 · Revenir en arrière sans compter deux fois le même passage</a>
+    <p id="runcard-05">Répondez à tous les exercices de cette leçon pour garder la règle ici.</p></li>
+<li><a href="#lesson-06">06 · Retrouver le dernier état qui remplit une condition</a>
+    <p id="runcard-06">Répondez à tous les exercices de cette leçon pour garder la règle ici.</p></li></ol>
+      <a href="#contents">Retour au sommaire</a>
+    </section>
+  </main>
+</body>
+</html>
