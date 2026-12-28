@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FAF8F4">
+  <meta name="description" content="Use the coordinates on a modern star chart to find the right speck on a century-old photograph.">
+  <title>MIT 18.06 · Linear Algebra · Inverses, A = LU, and Undoing a Transformation — Free to Learn</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="seminar.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-seminar">Skip to chalkboard seminar</a>
+
+  <div class="seminar-shell" id="seminar-shell">
+    <header class="topbar">
+      <div class="brand-cluster">
+        <span class="brand-badge">MIT 18.06 · Linear Algebra · Class 04</span>
+        <span class="progress-pill" id="course-progress" aria-live="polite">0 / 5 milestones verified</span>
+      </div>
+      <nav class="topbar-actions" aria-label="Seminar sections">
+        <a class="nav-link-btn" href="/university/">← Seminar Hall</a>
+        <a class="nav-link-btn" href="/mit-1806-linear-algebra.html">Overview</a>
+        <a class="nav-link-btn" href="#chalkboard-stage">Chalkboard</a>
+        <a class="nav-link-btn" href="#problem-set-section">Problem Set</a>
+        <a class="nav-link-btn" href="#oral-viva-section">Oral Viva</a>
+        <button type="button" class="btn btn-raise-hand js-raise-hand">Raise Hand · Ask TA</button>
+      </nav>
+    </header>
+
+    <main id="main-seminar">
+      <section class="front-door" aria-labelledby="seminar-h1">
+        <p class="kicker">Free to Learn · The University of the Future · Unit 1</p>
+        <h1 id="seminar-h1">Inverses, A = LU, and Undoing a Transformation</h1>
+        <p class="subtitle">Use the coordinates on a modern star chart to find the right speck on a century-old photograph.</p>
+
+        <h2>What’s at stake</h2>
+        <p>An archivist needs to check whether a faint star was visible in an old photograph. The modern chart puts it at (3, 1). Looking there on the raw scan turns up a scratch. Closing the search here could erase a real observation from the record.</p>
+        <p>Both grids start at the same guide star, but the scanner’s calibration moves points sideways and then up or down. One step right on the scan moves you one right and one up on the chart. One step up on the scan moves you one right and two up on the chart. Use the two sliders to find a patch that maps to the star, then check your result.</p>
+
+        <h2>What you’ll be able to do</h2>
+        <ul class="build-list">
+          <li>Recover the raw position of the star by undoing two shears in the right order.</li>
+          <li>Build an inverse by carrying a second grid through the same row edits as the first.</li>
+          <li>Save elimination multipliers, solve for a second star and trace how an extra term can enter a three-row calculation.</li>
+          <li>Repair a locator that must handle row exchanges and refuse a calibration that has lost a direction.</li>
+        </ul>
+
+        <figure class="arch-figure">
+<ol class="arch-steps"><li><strong>Find the raw spot</strong><span>Undo the last shear first</span></li><li><strong>Build the inverse</strong><span>Carry the identity along</span></li><li><strong>Save the factors</strong><span>Trace the changed row</span></li><li><strong>Test the locator</strong><span>Catch a lost direction</span></li></ol>
+          <figcaption class="arch-caption">Recorded seminar with captions · Move an arrow or use the controls. Watch the output and signed area change.</figcaption>
+        </figure>
+
+        <div class="toc-wrap">
+          <h2>Class 04 · Seminar roadmap</h2>
+          <ol class="ns-toc-list">
+          <li class="ns-toc-item"><a class="ns-toc-link" href="#chalkboard-stage" data-jump-beat="0"><span class="ns-toc-num">01</span><span class="ns-toc-body"><span class="ns-toc-title">From sky chart to raw scan</span><span class="ns-toc-promise">Check the scratch, then reverse the calibration for another chart position.</span></span></a></li>
+          <li class="ns-toc-item"><a class="ns-toc-link" href="#chalkboard-stage" data-jump-beat="2"><span class="ns-toc-num">02</span><span class="ns-toc-body"><span class="ns-toc-title">Where the inverse comes from</span><span class="ns-toc-promise">Watch both halves of a Gauss–Jordan reduction and verify its two columns.</span></span></a></li>
+          <li class="ns-toc-item"><a class="ns-toc-link" href="#chalkboard-stage" data-jump-beat="4"><span class="ns-toc-num">03</span><span class="ns-toc-body"><span class="ns-toc-title">What belongs in the lower triangle?</span><span class="ns-toc-promise">Reuse the same factors on another star, then follow an indirect contribution across three rows.</span></span></a></li>
+          <li class="ns-toc-item"><a class="ns-toc-link" href="#chalkboard-stage" data-jump-beat="7"><span class="ns-toc-num">04</span><span class="ns-toc-body"><span class="ns-toc-title">When reversal fails</span><span class="ns-toc-promise">Distinguish lost information from equations that just need a row exchange.</span></span></a></li>
+          <li class="ns-toc-item"><a class="ns-toc-link" href="#problem-set-section"><span class="ns-toc-num">05</span><span class="ns-toc-body"><span class="ns-toc-title">Repair the archive locator</span><span class="ns-toc-promise">Check the two triangular solves, the target swap and the singular cases.</span></span></a></li>
+          <li class="ns-toc-item"><a class="ns-toc-link" href="#oral-viva-section"><span class="ns-toc-num">06</span><span class="ns-toc-body"><span class="ns-toc-title">Defend your method</span><span class="ns-toc-promise">Apply the same reasoning to an image editor, a sound mixer and a new scan.</span></span></a></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="chalkboard-section" id="chalkboard-stage" aria-labelledby="stage-beat-title">
+        <div class="stage-header">
+          <div class="stage-title-group">
+            <p class="kicker" id="stage-beat-kicker">Seminar beat 1 of 9</p>
+            <h2 id="stage-beat-title">The same address picks out a different speck</h2>
+          </div>
+          <button type="button" class="btn btn-raise-hand js-raise-hand">Raise Hand · Ask Board TA</button>
+        </div>
+
+        <div class="formula-banner" id="formula-banner">Scan → chart     A = [[1, 1], [1, 2]]     A(3, 1) = (4, 5)     Target b = (3, 1)</div>
+
+        <div class="beat-strip" id="beat-strip" role="navigation" aria-label="Seminar beats and Socratic cold-calls">
+        <button type="button" class="beat-pill" data-beat-index="0">01 · The scratch</button>
+        <button type="button" class="beat-pill" data-beat-index="1">02 · Undo in order</button>
+        <button type="button" class="beat-pill cold-call-pill" data-cc-id="cc1">Cold-Call 1</button>
+        <button type="button" class="beat-pill" data-beat-index="2">03 · Two blocks</button>
+        <button type="button" class="beat-pill" data-beat-index="3">04 · Check both axes</button>
+        <button type="button" class="beat-pill" data-beat-index="4">05 · Save the factors</button>
+        <button type="button" class="beat-pill" data-beat-index="5">06 · Three rows</button>
+        <button type="button" class="beat-pill" data-beat-index="6">07 · Indirect effects</button>
+        <button type="button" class="beat-pill cold-call-pill" data-cc-id="cc2">Cold-Call 2</button>
+        <button type="button" class="beat-pill" data-beat-index="7">08 · Lost direction</button>
+        <button type="button" class="beat-pill cold-call-pill" data-cc-id="cc3">Cold-Call 3</button>
+        <button type="button" class="beat-pill" data-beat-index="8">09 · Exchange rows</button>
+        </div>
+
+        <div class="sandbox-banner" id="sandbox-banner" hidden>
+          <span class="sandbox-banner-text">Lecture paused. Move an arrow or use the controls. Watch the output and signed area change.</span>
+          <button type="button" class="btn" id="return-to-case" hidden>Back to exercise ↓</button>
+          <button type="button" class="btn btn-cobalt" id="resume-professor-btn">Resume seminar →</button>
+        </div>
+
+        <div class="board-grid">
+          <div class="board-left">
+            <div class="step-list" id="board-steps" role="group" aria-label="Worked steps" hidden></div>
+            <div class="canvas-frame">
+              <canvas id="chalkboard-canvas" class="chalkboard-canvas" width="800" height="550" aria-label="Interactive linear algebra chalkboard. Drag an arrow or use the controls below." aria-describedby="board-note"></canvas>
+              <div class="board-legend" id="board-legend">
+                <span class="legend-item"><span class="swatch swatch-col1"></span>Column 1 (a₁)</span>
+                <span class="legend-item"><span class="swatch swatch-col2"></span>Column 2 (a₂)</span>
+                <span class="legend-item"><span class="swatch swatch-target"></span>Target ring b / Result Ax</span>
+                <span class="legend-item"><span class="swatch swatch-collapse"></span>Flip / Collapse / Nullspace</span>
+              </div>
+            </div>
+
+            <p class="board-note" id="board-note">Move an arrow or use the controls. Watch the output and signed area change.</p>
+            <div id="quorum-outcome" class="quorum-outcome" role="status" hidden></div>
+            <div class="caption-strip" aria-live="polite">
+              <span class="caption-speaker" id="caption-speaker">Recorded seminar with captions</span>
+              <span id="caption-text">Play the seminar or choose any beat. Move an arrow or use the controls. Watch the output and signed area change.</span>
+            </div>
+
+            <a class="btn go-to-call" id="go-to-call" href="#cold-call-card" hidden>Answer on the board ↓</a>
+            <details class="transcript" id="transcript">
+              <summary>Read this beat</summary>
+              <p id="beat-transcript"></p>
+            </details>
+
+            <div class="transport-bar">
+              <div class="transport-top">
+                <div class="transport-left">
+                  <button type="button" class="btn" id="prev-beat-btn" aria-label="Previous beat">← Prev</button>
+                  <button type="button" class="btn btn-primary" id="play-pause-btn" aria-pressed="false">Play Seminar</button>
+                  <button type="button" class="btn" id="next-beat-btn" aria-label="Next beat">Next →</button>
+                </div>
+                <div class="transport-right">
+                  <button type="button" class="speed-btn" data-speed="1" aria-pressed="true">1×</button>
+                  <button type="button" class="speed-btn" data-speed="1.25" aria-pressed="false">1.25×</button>
+                  <button type="button" class="speed-btn" data-speed="1.5" aria-pressed="false">1.5×</button>
+                  <button type="button" class="btn" id="mute-btn" aria-pressed="false">Sound On</button>
+                </div>
+              </div>
+              <div class="scrub-row">
+                <label for="scrub-slider" class="telemetry-label">Timeline</label>
+                <input type="range" id="scrub-slider" min="0" max="1000" value="0" aria-label="Scrub seminar beat timeline">
+                <span class="time-readout" id="time-readout">0:00</span>
+              </div>
+            </div>
+          </div>
+
+          <aside class="instrument-panel" aria-label="Chalkboard telemetry and Socratic controls">
+            <div class="telemetry-grid">
+              <div class="telemetry-cell">
+                <span class="telemetry-label">Column a₁ (Cobalt)</span>
+                <span class="telemetry-val" id="tel-a1">(2.0, 1.0)</span>
+              </div>
+              <div class="telemetry-cell">
+                <span class="telemetry-label">Column a₂ (Emerald)</span>
+                <span class="telemetry-val" id="tel-a2">(1.0, 2.0)</span>
+              </div>
+              <div class="telemetry-cell area-positive" id="tel-area-cell">
+                <span class="telemetry-label">Unit-Square Signed Area</span>
+                <span class="telemetry-val" id="tel-area">+3.0</span>
+              </div>
+              <div class="telemetry-cell">
+                <span class="telemetry-label">Combined Tip (x₁a₁ + x₂a₂)</span>
+                <span class="telemetry-val" id="tel-output">(3.0, 3.0)</span>
+              </div>
+            </div>
+
+            <div class="equation-mirror" id="equation-mirror">1.0·(2.0, 1.0) + 1.0·(1.0, 2.0) = (3.0, 3.0)</div>
+
+            <div class="cold-call-card" id="cold-call-card" tabindex="-1" hidden>
+              <span class="cold-call-badge" id="cc-badge">Cold-Call 1 of 3</span>
+              <h3 id="cc-title">Locate the second star</h3>
+              <p class="cold-call-question" id="cc-question"></p>
+              <div class="cc-choices" id="cc-choices" hidden></div>
+
+
+              <div class="pset-actions">
+                <button type="button" class="btn btn-amber" id="cc-commit-btn">Commit answer</button>
+                <button type="button" class="btn btn-primary" id="cc-continue-btn" hidden>Continue Seminar →</button>
+              </div>
+              <div class="cold-call-feedback" id="cc-feedback" hidden aria-live="polite"></div>
+            </div>
+
+            <div class="control-group">
+              <div>
+                <div class="slider-header">
+                  <label for="x1-slider">Blue Multiplier x₁</label>
+                  <span id="x1-val">1.0</span>
+                </div>
+                <div class="stepper-row">
+                  <button type="button" class="step-btn" id="x1-minus" aria-label="Decrease x1 by 0.5">−</button>
+                  <input type="range" id="x1-slider" min="-6" max="6" step="0.5" value="1">
+                  <button type="button" class="step-btn" id="x1-plus" aria-label="Increase x1 by 0.5">+</button>
+                </div>
+              </div>
+
+              <div>
+                <div class="slider-header">
+                  <label for="x2-slider">Green Multiplier x₂</label>
+                  <span id="x2-val">1.0</span>
+                </div>
+                <div class="stepper-row">
+                  <button type="button" class="step-btn" id="x2-minus" aria-label="Decrease x2 by 0.5">−</button>
+                  <input type="range" id="x2-slider" min="-6" max="6" step="0.5" value="1">
+                  <button type="button" class="step-btn" id="x2-plus" aria-label="Increase x2 by 0.5">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="control-group" id="a1-control-block" hidden>
+              <span class="telemetry-label">Move the blue column</span>
+              <div class="stepper-row"><button type="button" class="step-btn" id="a1x-minus" aria-label="Move blue column west">a₁ₓ −</button><button type="button" class="step-btn" id="a1x-plus" aria-label="Move blue column east">a₁ₓ +</button><button type="button" class="step-btn" id="a1y-minus" aria-label="Move blue column south">a₁ᵧ −</button><button type="button" class="step-btn" id="a1y-plus" aria-label="Move blue column north">a₁ᵧ +</button></div>
+            </div>
+            <div class="control-group" id="a2-control-block" hidden>
+              <div class="slider-header">
+                <span>Green Column Tip a₂ = (<span id="a2x-val">1.0</span>, <span id="a2y-val">2.0</span>)</span>
+              </div>
+              <div class="stepper-row">
+                <button type="button" class="step-btn" id="a2x-minus" aria-label="Move green a2 west">a₂ₓ −</button>
+                <button type="button" class="step-btn" id="a2x-plus" aria-label="Move green a2 east">a₂ₓ +</button>
+                <button type="button" class="step-btn" id="a2y-minus" aria-label="Move green a2 south">a₂ᵧ −</button>
+                <button type="button" class="step-btn" id="a2y-plus" aria-label="Move green a2 north">a₂ᵧ +</button>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <audio id="lecture-audio" preload="metadata" hidden></audio>
+        <audio id="feedback-audio" preload="none" hidden></audio>
+      </section>
+
+      <section class="pset-section" id="problem-set-section" aria-labelledby="pset-h2">
+        <p class="kicker">Part 05 · Problem set</p>
+        <h2 id="pset-h2" tabindex="-1">Repair the archive locator</h2>
+        <p>Map a chart target back to a raw scan point. The first four arguments give a 2×2 matrix in row order, followed by the two target entries. Use elimination. Exchange equations only if the first pivot is zero and the entry below it is nonzero. Apply every row edit to the target too. For a unique solution, give {status: &quot;ok&quot;, swapped: true or false, multiplier: m, point: [x, y]}. The point gives the raw scan address and m is the signed multiple of the current top row that you subtract from the bottom row. If either pivot is unavailable, give only {status: &quot;singular&quot;}, even if some input hits the target. These small exact examples use zero as the pivot test. Run the starter first. Which failures involve a swap?</p>
+        <aside class="hint-aside">After any exchange, m = bottomLeft / topLeft. The second pivot is bottomRight − m·topRight. Make the same change to goalY using goalX, solve for y, then use the top equation to get x. Check your point against the original rows.</aside>
+
+        <div class="workbench-card">
+          <div class="code-meta-bar">
+            <span><code>function locateScan(topLeft, topRight, bottomLeft, bottomRight, goalX, goalY) &#123;</code></span>
+            <span class="line-counter" id="pset-line-counter">7 / 16 non-empty lines</span>
+          </div>
+          <label for="pset-code-editor" class="telemetry-label">Editable Function Body (max 16 non-empty lines)</label>
+          <textarea id="pset-code-editor" class="code-editor" spellcheck="false">if (topLeft === 0) return {status: &quot;singular&quot;};
+const multiplier = bottomLeft / topLeft;
+const pivot = bottomRight - multiplier * topRight;
+if (pivot === 0) return {status: &quot;singular&quot;};
+const y = goalY / pivot;
+const x = (goalX - topRight * y) / topLeft;
+return {status: &quot;ok&quot;, swapped: false, multiplier, point: [x, y]};</textarea>
+          <div class="code-meta-bar">
+            <span><code>&#125;</code></span>
+          </div>
+          <div class="pset-actions">
+            <button type="button" class="btn btn-primary" id="pset-run-btn">Run 6 Unit Cases in Worker</button>
+            <button type="button" class="btn" id="pset-reset-btn">Reset Starter Code</button>
+            <button type="button" class="btn btn-amber" id="pset-plot-fail-btn" hidden>Inspect the first failing case ↑</button>
+          </div>
+          <div class="case-results" id="pset-case-results" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section class="viva-section" id="oral-viva-section" aria-labelledby="viva-h2">
+        <p class="kicker">Part 06 · Oral viva</p>
+        <h2 id="viva-h2">Oral viva · Can you defend the undo?</h2>
+        <p>For each new case, say which operation you would do first and predict what the forward check will show. Then commit to an answer and compare your reasoning with the explanation.</p>
+
+        <div class="unlock-checklist" aria-label="Oral Viva unlock prerequisites">
+          <span class="unlock-chip" id="chip-cc1">1 · Locate the second star</span><span class="unlock-chip" id="chip-cc2">2 · Where does the six go?</span><span class="unlock-chip" id="chip-cc3">3 · Would you trust the match?</span>
+          <span class="unlock-chip" id="chip-pset">Problem Set: 6/6 Worker Cases</span>
+        </div>
+        <p class="hint-aside" id="viva-gate-note">Complete all three cold calls and pass all six problem set cases to defend your answers.</p>
+
+        <article class="viva-card" data-viva-id="viva_q1_editor">
+          <p class="kicker">Viva 1 of 3 · The image editor</p>
+          <h3>An editor stretches a drawing horizontally by a factor of 2, then slides each row right by its height. A dot finishes at (4, 2). Which undo plan recovers the original dot?</h3>
+          <div class="viva-options" role="radiogroup" aria-label="Viva 1 of 3 · The image editor">
+            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">A.</span><span>Halve the horizontal coordinate first, then undo the slide. Start at (0, 2).</span></button>
+            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">B.</span><span>Undo only the slide. Start at (2, 2).</span></button>
+            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">C.</span><span>Undo the slide first, then halve the restored horizontal coordinate. Start at (1, 2).</span></button>
+            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">D.</span><span>Undo the slide, then halve both coordinates. Start at (1, 1).</span></button>
+          </div>
+          <div class="pset-actions">
+            <button type="button" class="btn btn-primary js-viva-defend-btn" disabled>Commit Viva Defense</button>
+            <button type="button" class="btn js-viva-preview-btn">Inspect this example ↑</button>
+          </div>
+          <div class="viva-feedback" hidden aria-live="polite"></div>
+        </article>
+        <article class="viva-card" data-viva-id="viva_q2_mixer">
+          <p class="kicker">Viva 2 of 3 · The sound mixer</p>
+          <h3>A sound mixer eliminates three channels without swaps. It applies R₂ ← R₂ + R₁, then R₃ ← R₃ − R₁, then R₃ ← R₃ − 2R₂ using the updated row 2. Which entries belong in (L₂₁, L₃₁, L₃₂) for A = LU?</h3>
+          <div class="viva-options" role="radiogroup" aria-label="Viva 2 of 3 · The sound mixer">
+            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">A.</span><span>(−1, 1, 2)</span></button>
+            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">B.</span><span>(−1, −3, 2)</span></button>
+            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">C.</span><span>(−1, 3, 2)</span></button>
+            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">D.</span><span>(1, −1, −2)</span></button>
+          </div>
+          <div class="pset-actions">
+            <button type="button" class="btn btn-primary js-viva-defend-btn" disabled>Commit Viva Defense</button>
+            <button type="button" class="btn js-viva-preview-btn">Inspect this example ↑</button>
+          </div>
+          <div class="viva-feedback" hidden aria-live="polite"></div>
+        </article>
+        <article class="viva-card" data-viva-id="viva_q3_swap">
+          <p class="kicker">Viva 3 of 3 · A rotated scan</p>
+          <h3>A new scan uses B = [[0, 2], [1, −1]]. The chart target is (4, 1). A colleague flags the zero first pivot. Which action and raw address survive a check using B?</h3>
+          <div class="viva-options" role="radiogroup" aria-label="Viva 3 of 3 · A rotated scan">
+            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">A.</span><span>Reject the scan as singular because the first entry is zero.</span></button>
+            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">B.</span><span>Exchange both equations with their target entries and use (3, 2).</span></button>
+            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">C.</span><span>Exchange only the matrix rows and use (4.5, 0.5).</span></button>
+            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">D.</span><span>Exchange the equations, then reverse the input order to use (2, 3).</span></button>
+          </div>
+          <div class="pset-actions">
+            <button type="button" class="btn btn-primary js-viva-defend-btn" disabled>Commit Viva Defense</button>
+            <button type="button" class="btn js-viva-preview-btn">Inspect this example ↑</button>
+          </div>
+          <div class="viva-feedback" hidden aria-live="polite"></div>
+        </article>
+
+        <div class="run-card-unlocked" id="run-card-unlocked" hidden aria-live="polite">
+          <p class="kicker">All five milestones complete</p>
+          <h3 id="run-card-title"></h3>
+          <ul class="run-card-list" id="run-card-list"></ul>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="ta-backdrop" id="ta-backdrop" hidden>
+    <aside class="ta-drawer" role="dialog" aria-modal="true" aria-labelledby="ta-drawer-title">
+      <div class="ta-drawer-head">
+        <h2 id="ta-drawer-title">Office Hours · Chalkboard TA</h2>
+        <button type="button" class="btn" id="ta-close-btn">Close</button>
+      </div>
+
+      <div class="ta-state-pill" id="ta-state-pill">Inspecting live chalkboard telemetry…</div>
+
+      <div class="ta-quick-prompts">
+        <button type="button" class="ta-prompt-btn js-ta-quick">What is the chalkboard showing right now?</button><button type="button" class="ta-prompt-btn js-ta-quick">Give me a hint for this step.</button><button type="button" class="ta-prompt-btn js-ta-quick">What happens if the columns line up?</button><button type="button" class="ta-prompt-btn js-ta-quick">How can I check a failed case?</button>
+      </div>
+
+      <div class="ta-log" id="ta-log" aria-live="polite"></div>
+
+      <form class="ta-form" id="ta-form">
+        <label for="ta-input" class="telemetry-label">Ask about this board</label>
+        <input type="text" id="ta-input" class="ta-input" placeholder="Try a question about this step">
+        <button type="submit" class="btn btn-primary">Ask TA</button>
+      </form>
+
+      <p class="arch-caption">The offline TA uses your current board and a set of guided prompts. Questions stay here.</p>
+    </aside>
+  </div>
+
+  <script src="seminar.js"></script>
+</body>
+</html>
