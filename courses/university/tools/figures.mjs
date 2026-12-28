@@ -14,7 +14,7 @@ const FIGURES = [
     "Passive video: frozen board",
     "No way to test edge cases mid-sentence",
     "Living chalkboard: pause, test, defend",
-    "Voiced beats, cold-calls, bench Voiced beats, 3 cold-calls, code bench & viva viva"
+    "Live chalkboard, written notes, 6-line lab & quiz"
   ]
 ];
 

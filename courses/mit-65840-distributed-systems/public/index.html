@@ -5,320 +5,219 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#FAF8F4">
-  <meta name="description" content="Two desks can still see the last seat. Cut the link, change the voting rule and decide who can safely print a ticket.">
-  <title>MIT 6.5840 · Distributed Systems · Network Partitions, Split-Brain &amp; Why Majority Quorums Work — Free to Learn</title>
+  <meta name="description" content="Decide when database servers can promise a saved change will survive a crash.">
+  <title>Raft database replication · MIT 6.5840 · Free to Learn</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="seminar.css">
 </head>
 <body>
-  <a class="skip-link" href="#main-seminar">Skip to chalkboard seminar</a>
-
-  <div class="seminar-shell" id="seminar-shell">
-    <header class="topbar">
-      <div class="brand-cluster">
-        <span class="brand-badge">MIT 6.5840 · Distributed Systems · Class 01</span>
-        <span class="progress-pill" id="course-progress" aria-live="polite">0 / 5 milestones verified</span>
+  <a class="skip" href="#workspace">Skip to workspace</a>
+  <main>
+    <header>
+      <div class="topline">
+        <a href="/university/">← Seminar Hall</a>
+        <span>MIT 6.5840 · Class 01</span>
       </div>
-      <nav class="topbar-actions" aria-label="Seminar sections">
-        <a class="nav-link-btn" href="/university/">← Seminar Hall</a>
-        <a class="nav-link-btn" href="/mit-65840-distributed-systems.html">Overview</a>
-        <a class="nav-link-btn" href="#chalkboard-stage">Chalkboard</a>
-        <a class="nav-link-btn" href="#problem-set-section">Problem Set</a>
-        <a class="nav-link-btn" href="#oral-viva-section">Oral Viva</a>
-        <button type="button" class="btn btn-raise-hand js-raise-hand">Raise Hand · Ask TA</button>
-      </nav>
+      <h1>Raft database replication</h1>
+      <p class="use">Decide when database servers can promise a saved change will survive a crash.</p>
     </header>
-
-    <main id="main-seminar">
-      <section class="front-door" aria-labelledby="seminar-h1">
-        <p class="kicker">Free to Learn · The University of the Future · Unit 1</p>
-        <h1 id="seminar-h1">Network Partitions, Split-Brain &amp; Why Majority Quorums Work</h1>
-        <p class="subtitle">Two desks can still see the last seat. Cut the link, change the voting rule and decide who can safely print a ticket.</p>
-
-        <h2>What’s at stake</h2>
-        <p>Mina and Jo reach opposite ticket desks just as the doors open. There’s one seat left. Both clerks see it marked free. A cable fails between the two halves of the building. Which clerk, if either, can safely print a ticket?</p>
-        <p>Five servers keep copies of the booking record. Each desk can reach the servers on its side of the break. Drag the red cut between the circles to decide who can still talk. A leader proposes the next reservation. Switch to “Unsafe · count only this side” and then “Replicate the reservation”. Can both leaders get enough storage receipts to promise the same seat?</p>
-
-        <h2>What you’ll be able to do</h2>
-        <ul class="build-list">
-          <li>Produce two conflicting confirmations. Replace the unsafe rule and find the voter that prevents two leaders in the same election term.</li>
-          <li>Distinguish permission to lead from proof that a new reservation is safely stored. Delay a reply and challenge an old leader.</li>
-          <li>Repair a JavaScript check that counts distinct storage receipts for one request and refuses to act after a newer term arrives.</li>
-        </ul>
-
-        <figure class="arch-figure">
-<ol class="arch-steps"><li><strong>Break the link</strong><span>Move the cut between the two desks</span></li><li><strong>Test a rule</strong><span>Let both sides elect a leader</span></li><li><strong>Find a witness</strong><span>Locate the shared voter and test a stale request</span></li><li><strong>Make a promise</strong><span>Check whether the current leader can reply</span></li></ol>
-          <figcaption class="arch-caption">Recorded seminar with captions · Drag the cut between voters. Compare the vote count with the replies to a new write.</figcaption>
-        </figure>
-
-        <div class="toc-wrap">
-          <h2>Class 01 · Seminar roadmap</h2>
-          <ol class="ns-toc-list">
-          <li class="ns-toc-item"><a class="ns-toc-link" href="#chalkboard-stage" data-jump-beat="0"><span class="ns-toc-num">01</span><span class="ns-toc-body"><span class="ns-toc-title">The last seat</span><span class="ns-toc-promise">See why a silent server might still be selling tickets. Drag the partition and try a rule that counts only neighbors.</span></span></a></li>
-          <li class="ns-toc-item"><a class="ns-toc-link" href="#chalkboard-stage" data-jump-beat="2"><span class="ns-toc-num">02</span><span class="ns-toc-body"><span class="ns-toc-title">Who gets a vote?</span><span class="ns-toc-promise">Find a voter required by two competing campaigns and predict the outcome of an even split.</span></span></a></li>
-          <li class="ns-toc-item"><a class="ns-toc-link" href="#chalkboard-stage" data-jump-beat="4"><span class="ns-toc-num">03</span><span class="ns-toc-body"><span class="ns-toc-title">Can I print the ticket?</span><span class="ns-toc-promise">Separate a vote from a storage receipt, test a late leader and follow a lost reply.</span></span></a></li>
-          <li class="ns-toc-item"><a class="ns-toc-link" href="#problem-set-section"><span class="ns-toc-num">04</span><span class="ns-toc-body"><span class="ns-toc-title">Problem set · Count receipts</span><span class="ns-toc-promise">Repair a booking check across six deliveries, including a duplicate and a leadership change.</span></span></a></li>
-          <li class="ns-toc-item"><a class="ns-toc-link" href="#oral-viva-section"><span class="ns-toc-num">05</span><span class="ns-toc-body"><span class="ns-toc-title">Oral viva · Defend the decision</span><span class="ns-toc-promise">Explain a deadlock, a delayed acknowledgement and an old leader’s limits.</span></span></a></li>
-          </ol>
-        </div>
-      </section>
-
-      <section class="chalkboard-section" id="chalkboard-stage" aria-labelledby="stage-beat-title">
-        <div class="stage-header">
-          <div class="stage-title-group">
-            <p class="kicker" id="stage-beat-kicker">Seminar beat 1 of 9</p>
-            <h2 id="stage-beat-title">Two printers, one promise</h2>
-          </div>
-          <button type="button" class="btn btn-raise-hand js-raise-hand">Raise Hand · Ask Board TA</button>
-        </div>
-
-        <div class="formula-banner" id="formula-banner">5 servers · One ordered log · Reserve only if still free</div>
-
-        <div class="beat-strip" id="beat-strip" role="navigation" aria-label="Seminar beats and Socratic cold-calls">
-        <button type="button" class="beat-pill" data-beat-index="0">01 · A broken cable</button>
-        <button type="button" class="beat-pill" data-beat-index="1">02 · Split brain</button>
-        <button type="button" class="beat-pill cold-call-pill" data-cc-id="cc1">Cold-Call 1</button>
-        <button type="button" class="beat-pill" data-beat-index="2">03 · A fixed roster</button>
-        <button type="button" class="beat-pill" data-beat-index="3">04 · An even split</button>
-        <button type="button" class="beat-pill" data-beat-index="4">05 · A write</button>
-        <button type="button" class="beat-pill" data-beat-index="5">06 · Missing evidence</button>
-        <button type="button" class="beat-pill cold-call-pill" data-cc-id="cc2">Cold-Call 2</button>
-        <button type="button" class="beat-pill" data-beat-index="6">07 · A stale leader</button>
-        <button type="button" class="beat-pill" data-beat-index="7">08 · What survives</button>
-        <button type="button" class="beat-pill" data-beat-index="8">09 · A lost response</button>
-        <button type="button" class="beat-pill cold-call-pill" data-cc-id="cc3">Cold-Call 3</button>
-        </div>
-
-        <div class="sandbox-banner" id="sandbox-banner" hidden>
-          <span class="sandbox-banner-text">Lecture paused. Drag the cut between voters. Compare the vote count with the replies to a new write.</span>
-          <button type="button" class="btn" id="return-to-case" hidden>Back to exercise ↓</button>
-          <button type="button" class="btn btn-cobalt" id="resume-professor-btn">Resume seminar →</button>
-        </div>
-
-        <div class="board-grid">
-          <div class="board-left">
-            <div class="step-list" id="board-steps" role="group" aria-label="Worked steps" hidden></div>
-            <div class="canvas-frame">
-              <canvas id="chalkboard-canvas" class="chalkboard-canvas" width="800" height="550" aria-label="Raft voting network. Drag the cut or use the voter slider to change the partition." aria-describedby="board-note"></canvas>
-              <div class="board-legend" id="board-legend">
-                <span class="legend-item"><span class="swatch swatch-col1"></span>Request</span>
-                <span class="legend-item"><span class="swatch swatch-col2"></span>Vote or stored reply</span>
-                <span class="legend-item"><span class="swatch swatch-collapse"></span>Cut or rejection</span>
-                <span class="legend-item"><span class="swatch swatch-target"></span>Candidate or witness</span>
-              </div>
-            </div>
-
-            <p class="board-note" id="board-note">Drag the cut between voters. Compare the vote count with the replies to a new write.</p>
-            <div id="quorum-outcome" class="quorum-outcome" role="status" hidden></div>
-            <div class="caption-strip" aria-live="polite">
-              <span class="caption-speaker" id="caption-speaker">Recorded seminar with captions</span>
-              <span id="caption-text">Play the seminar or choose any beat. Drag the cut between voters. Compare the vote count with the replies to a new write.</span>
-            </div>
-
-            <a class="btn go-to-call" id="go-to-call" href="#cold-call-card" hidden>Answer on the board ↓</a>
-            <details class="transcript" id="transcript">
-              <summary>Read this beat</summary>
-              <p id="beat-transcript"></p>
-            </details>
-
-            <div class="transport-bar">
-              <div class="transport-top">
-                <div class="transport-left">
-                  <button type="button" class="btn" id="prev-beat-btn" aria-label="Previous beat">← Prev</button>
-                  <button type="button" class="btn btn-primary" id="play-pause-btn" aria-pressed="false">Play Seminar</button>
-                  <button type="button" class="btn" id="next-beat-btn" aria-label="Next beat">Next →</button>
-                </div>
-                <div class="transport-right">
-                  <button type="button" class="speed-btn" data-speed="1" aria-pressed="true">1×</button>
-                  <button type="button" class="speed-btn" data-speed="1.25" aria-pressed="false">1.25×</button>
-                  <button type="button" class="speed-btn" data-speed="1.5" aria-pressed="false">1.5×</button>
-                  <button type="button" class="btn" id="mute-btn" aria-pressed="false">Sound On</button>
-                </div>
-              </div>
-              <div class="scrub-row">
-                <label for="scrub-slider" class="telemetry-label">Timeline</label>
-                <input type="range" id="scrub-slider" min="0" max="1000" value="0" aria-label="Scrub seminar beat timeline">
-                <span class="time-readout" id="time-readout">0:00</span>
-              </div>
-            </div>
-          </div>
-
-          <aside class="instrument-panel" aria-label="Chalkboard telemetry and Socratic controls">
-            <div class="cold-call-card" id="cold-call-card" tabindex="-1" hidden>
-              <span class="cold-call-badge" id="cc-badge">Cold-Call 1 of 3</span>
-              <h3 id="cc-title">The quiet doorway</h3>
-              <p class="cold-call-question" id="cc-question"></p>
-              <div class="cc-choices" id="cc-choices" hidden></div>
-
-
-              <div class="pset-actions">
-                <button type="button" class="btn btn-amber" id="cc-commit-btn">Commit answer</button>
-                <button type="button" class="btn btn-primary" id="cc-continue-btn" hidden>Continue Seminar →</button>
-              </div>
-              <div class="cold-call-feedback" id="cc-feedback" hidden aria-live="polite"></div>
-            </div>
-
-
-            <div class="network-controls">
-              <h3>Control the partition</h3>
-              <div class="quorum-values" id="quorum-values"></div>
-              <label for="roster-size">Configured voters</label>
-              <select id="roster-size">
-                <option>3</option><option>4</option><option selected>5</option>
-                <option>6</option><option>7</option>
-              </select>
-              <label for="round-phase">Show on the board</label>
-              <select id="round-phase">
-                <option value="election">Request votes</option>
-                <option value="append">Replicate the reservation</option>
-                <option value="overlap">Compare two majorities</option>
-                <option value="fence">Test a delayed leader</option>
-              </select>
-              <label for="quorum-rule">Decision rule</label>
-              <select id="quorum-rule">
-                <option value="majority">Majority of all voters</option>
-                <option value="minority">Unsafe · half or fewer</option>
-                <option value="local">Unsafe · count only this side</option>
-              </select>
-              <div id="cut-controls">
-                <label for="partition-cut">Voters left of the cut</label>
-                <output id="partition-label" for="partition-cut"></output>
-                <input type="range" min="0" max="5" step="1" value="2" id="partition-cut">
-                <div class="network-buttons">
-                  <button type="button" class="btn" id="network-split">Split near the middle</button>
-                  <button type="button" class="btn" id="network-heal">Reconnect</button>
-                </div>
-              </div>
-              <div id="ack-controls" hidden>
-                <label for="missing-acks">Delayed follower replies per side</label>
-                <output for="missing-acks" id="missing-label">0</output>
-                <input type="range" id="missing-acks" min="0" max="4" value="0">
-              </div>
-              <button type="button" class="btn" id="reset-board">Restore this example</button>
-              <p class="arch-caption">Each adjustment starts a fresh example. Voters keep their membership.
-              Candidates start with matching logs. In the replication view only a storage acknowledgement counts. One leader copy is included.</p>
-            </div>          </aside>
-        </div>
-
-        <audio id="lecture-audio" preload="metadata" hidden></audio>
-        <audio id="feedback-audio" preload="none" hidden></audio>
-      </section>
-
-      <section class="pset-section" id="problem-set-section" aria-labelledby="pset-h2">
-        <p class="kicker">Part 04 · Problem set</p>
-        <h2 id="pset-h2" tabindex="-1">Can this leader confirm storage?</h2>
-        <p>Repair the body of mayConfirm(total, leaderTerm, knownTerm, reports) in at most 9 nonempty lines. The candidate already won an election and proposed a new entry in leaderTerm. knownTerm is the highest term it has since heard, at least leaderTerm. Each [voter, term] reports durable storage for this request. All inputs are integers, total ≥ 3. Count distinct voters from 0 through total − 1 (A is 0) reporting leaderTerm. Count the leader only when explicitly listed. Return {quorum, stored, confirm}. quorum is a strict majority of the entire roster. stored is the count even if the leader has stepped down. confirm is true only if this server still leads in that term and has enough evidence to confirm storage now. The booking result is a separate decision.</p>
-        <aside class="hint-aside">Try a cut through the middle of four servers. Then put two messages from the same voter on a single circle. How many disks have you covered?</aside>
-
-        <div class="workbench-card">
-          <div class="code-meta-bar">
-            <span><code>function mayConfirm(total, leaderTerm, knownTerm, reports) &#123;</code></span>
-            <span class="line-counter" id="pset-line-counter">3 / 9 non-empty lines</span>
-          </div>
-          <label for="pset-code-editor" class="telemetry-label">Editable Function Body (max 9 non-empty lines)</label>
-          <textarea id="pset-code-editor" class="code-editor" spellcheck="false">const quorum = Math.ceil(total / 2);
-const stored = reports.length;
-return {quorum, stored, confirm: stored &gt;= quorum};</textarea>
-          <div class="code-meta-bar">
-            <span><code>&#125;</code></span>
-          </div>
-          <div class="pset-actions">
-            <button type="button" class="btn btn-primary" id="pset-run-btn">Run 6 Unit Cases in Worker</button>
-            <button type="button" class="btn" id="pset-reset-btn">Reset Starter Code</button>
-            <button type="button" class="btn btn-amber" id="pset-plot-fail-btn" hidden>Inspect the first failing case ↑</button>
-          </div>
-          <div class="case-results" id="pset-case-results" aria-live="polite"></div>
-        </div>
-      </section>
-
-      <section class="viva-section" id="oral-viva-section" aria-labelledby="viva-h2">
-        <p class="kicker">Part 05 · Oral viva</p>
-        <h2 id="viva-h2">Oral viva · Would you print?</h2>
-        <p>Say your decision aloud before selecting it. Name the voter, receipt or history that supports your answer.</p>
-
-        <div class="unlock-checklist" aria-label="Oral Viva unlock prerequisites">
-          <span class="unlock-chip" id="chip-cc1">1 · The quiet doorway</span><span class="unlock-chip" id="chip-cc2">2 · Does the ticket print?</span><span class="unlock-chip" id="chip-cc3">3 · The previous manager</span>
-          <span class="unlock-chip" id="chip-pset">Problem Set: 6/6 Worker Cases</span>
-        </div>
-        <p class="hint-aside" id="viva-gate-note">Complete all three cold calls and pass all six problem set cases to defend your answers.</p>
-
-        <article class="viva-card" data-viva-id="viva_q1_ferries">
-          <p class="kicker">Viva 1 of 3 · Two ferry terminals</p>
-          <h3>A ferry has one remaining vehicle slot. The four booking servers split into pairs. Each pair can hear its partner. The operator wants both terminals to stay open. Which response preserves the single booking history?</h3>
-          <div class="viva-options" role="radiogroup" aria-label="Viva 1 of 3 · Two ferry terminals">
-            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">A.</span><span>Let each pair confirm and prefer the earliest timestamp after recovery.</span></button>
-            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">B.</span><span>Let the pair with the last elected leader keep committing new entries on two disks.</span></button>
-            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">C.</span><span>Pause new confirmations until a leader can reach at least three voters, including itself.</span></button>
-          </div>
-          <div class="pset-actions">
-            <button type="button" class="btn btn-primary js-viva-defend-btn" disabled>Commit Viva Defense</button>
-            <button type="button" class="btn js-viva-preview-btn">Inspect this example ↑</button>
-          </div>
-          <div class="viva-feedback" hidden aria-live="polite"></div>
-        </article>
-        <article class="viva-card" data-viva-id="viva_q2_lab">
-          <p class="kicker">Viva 2 of 3 · The last microscope booking</p>
-          <h3>In a seven-server lab scheduler, five servers elected the current leader. For a new request in this term it has its own durable copy and replies from two distinct followers. One follower replies twice. Is that enough?</h3>
-          <div class="viva-options" role="radiogroup" aria-label="Viva 2 of 3 · The last microscope booking">
-            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">A.</span><span>Wait for a fourth distinct copy before confirming storage.</span></button>
-            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">B.</span><span>Yes, the five election votes cover the request.</span></button>
-            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">C.</span><span>Yes, a repeated reply supplies the missing evidence.</span></button>
-          </div>
-          <div class="pset-actions">
-            <button type="button" class="btn btn-primary js-viva-defend-btn" disabled>Commit Viva Defense</button>
-            <button type="button" class="btn js-viva-preview-btn">Inspect this example ↑</button>
-          </div>
-          <div class="viva-feedback" hidden aria-live="polite"></div>
-        </article>
-        <article class="viva-card" data-viva-id="viva_q3_recovery">
-          <p class="kicker">Viva 3 of 3 · A delayed retry</p>
-          <h3>A reservation was committed and applied in term 7. Its request ID and result are in the replicated state. The customer missed the reply. The old leader learns term 8 just as the retry arrives. What should happen?</h3>
-          <div class="viva-options" role="radiogroup" aria-label="Viva 3 of 3 · A delayed retry">
-            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">A.</span><span>Treat the missing reply as proof that the reservation failed.</span></button>
-            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">B.</span><span>The old leader steps down. Retry the same ID through the current service and recover its recorded result.</span></button>
-            <button type="button" role="radio" aria-checked="false" class="viva-option-btn"><span class="option-letter">C.</span><span>Start a new reservation with a new ID and let the old leader confirm it.</span></button>
-          </div>
-          <div class="pset-actions">
-            <button type="button" class="btn btn-primary js-viva-defend-btn" disabled>Commit Viva Defense</button>
-            <button type="button" class="btn js-viva-preview-btn">Inspect this example ↑</button>
-          </div>
-          <div class="viva-feedback" hidden aria-live="polite"></div>
-        </article>
-
-        <div class="run-card-unlocked" id="run-card-unlocked" hidden aria-live="polite">
-          <p class="kicker">All five milestones complete</p>
-          <h3 id="run-card-title"></h3>
-          <ul class="run-card-list" id="run-card-list"></ul>
-        </div>
-      </section>
-    </main>
-  </div>
-
-  <div class="ta-backdrop" id="ta-backdrop" hidden>
-    <aside class="ta-drawer" role="dialog" aria-modal="true" aria-labelledby="ta-drawer-title">
-      <div class="ta-drawer-head">
-        <h2 id="ta-drawer-title">Office Hours · Chalkboard TA</h2>
-        <button type="button" class="btn" id="ta-close-btn">Close</button>
+    <div id="workspace">
+      <div role="tablist" aria-label="Workspace" class="tabs">
+        <button role="tab" id="tab-live" aria-controls="live" aria-selected="true" aria-label="1. Live Chalkboard"><span class="long">1. Live Chalkboard</span><span class="short" aria-hidden="true">1. Board</span></button>
+        <button role="tab" id="tab-notes" aria-controls="notes" aria-selected="false" tabindex="-1" aria-label="2. Written Chapter Notes"><span class="long">2. Written Chapter Notes</span><span class="short" aria-hidden="true">2. Notes</span></button>
+        <button role="tab" id="tab-lab" aria-controls="lab" aria-selected="false" tabindex="-1" aria-label="3. 6-Line Lab &amp; Mastery Quiz"><span class="long">3. 6-Line Lab &amp; Mastery Quiz</span><span class="short" aria-hidden="true">3. Lab &amp; quiz</span></button>
       </div>
-
-      <div class="ta-state-pill" id="ta-state-pill">Inspecting live chalkboard telemetry…</div>
-
-      <div class="ta-quick-prompts">
-        <button type="button" class="ta-prompt-btn js-ta-quick">What is the chalkboard showing right now?</button><button type="button" class="ta-prompt-btn js-ta-quick">Why can a side with fewer voters get stuck?</button><button type="button" class="ta-prompt-btn js-ta-quick">What changes when an old leader reconnects?</button><button type="button" class="ta-prompt-btn js-ta-quick">What is the difference between a vote and a write?</button>
+      <section id="live" role="tabpanel" aria-labelledby="tab-live">
+        <div class="studio">
+          <nav class="parts" aria-label="Three questions to answer"><button data-part="0" aria-pressed="true"><span>Part 1</span>Five servers split 2 to 3. Who can elect a leader?</button><button data-part="1" aria-pressed="false"><span>Part 2</span>Why do two pairs of voters stall in a group of four?</button><button data-part="2" aria-pressed="false"><span>Part 3</span>When can a leader confirm a new database write?</button></nav>
+          <div class="board">
+            <div class="transport">
+              <button class="primary" id="play" aria-pressed="false">▶ Play</button>
+              <input id="timeline" aria-label="Move through this part" type="range" min="0" max="1000" step="1" value="0">
+              <output for="timeline" id="time">0:00</output>
+              <button id="sound" aria-pressed="false" >Mute</button>
+            </div>
+            <canvas id="chalkboard-canvas" tabindex="-1" width="720" height="368" aria-label="Interactive chalkboard" aria-describedby="readout board-note"></canvas>
+            <p id="readout" class="readout"></p>
+            <small id="clock-only" hidden>Audio unavailable · following timed captions</small>
+            <strong id="scene" hidden></strong>
+            <p id="caption" class="caption" aria-live="polite"></p>
+          </div>
+          <div class="inspector">
+            <div class="status-row">
+              <h2 id="part-title"></h2>
+              <button id="restore">Reset</button>
+            </div>
+            <p id="formula" class="math"></p>
+            <p id="board-note"></p>
+            <div class="controls">
+      <div id="cut-controls">
+        <label for="partition-cut">Partition <output id="partition-label" for="partition-cut"></output></label>
+        <input type="range" min="0" max="5" step="1" value="2" id="partition-cut">
       </div>
-
-      <div class="ta-log" id="ta-log" aria-live="polite"></div>
-
-      <form class="ta-form" id="ta-form">
-        <label for="ta-input" class="telemetry-label">Ask about this board</label>
-        <input type="text" id="ta-input" class="ta-input" placeholder="Try a question about this step">
-        <button type="submit" class="btn btn-primary">Ask TA</button>
-      </form>
-
-      <p class="arch-caption">The offline TA uses your current board and a set of guided prompts. Questions stay here.</p>
-    </aside>
-  </div>
-
+      <div id="ack-controls" hidden>
+        <label for="missing-acks">Delay up to this many replies per side <output for="missing-acks" id="missing-label">0</output></label>
+        <input type="range" id="missing-acks" min="0" max="4" value="0">
+      </div>
+      <div class="network-settings">
+        <label>Voters<select id="roster-size">
+          <option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option>
+        </select></label>
+        <label>Message<select id="round-phase">
+          <option value="election">Request votes</option><option value="append">Replicate a write</option>
+          <option value="overlap">Compare majorities</option><option value="fence">Test a stale leader</option>
+        </select></label>
+        <label>Decision rule<select id="quorum-rule">
+          <option value="majority">Majority of all voters</option>
+          <option value="minority">Unsafe · half or fewer</option>
+          <option value="local">Unsafe · count only this group</option>
+        </select></label>
+        <button id="network-heal">Reconnect</button>
+      </div>
+      <details class="legend">
+        <summary>Read the votes and replies</summary>
+        <p>Each circle is a <strong>voter</strong>. A <strong>partition</strong> blocks messages across the red line. Each side starts with one candidate and matching logs.</p>
+        <p>Blue arrows carry requests. Green arrows below carry replies. A <strong>vote</strong> supports a candidate in an <strong>election</strong>. A <strong>storage reply</strong> confirms that a server has saved the write. The leader counts its own copy too.</p>
+        <p>A dotted arrow means a delayed reply. A cross marks a rejection. A <strong>term</strong> numbers an election round. A <strong>quorum</strong> is the smallest group that can decide. Here it takes a majority of the whole roster.</p>
+      </details></div>
+            <button id="return" hidden>Back to exercise ↓</button>
+          </div>
+        </div>
+        <div class="bridge">
+          <p id="reasoning"></p>
+          <button id="read-part">See the worked steps →</button>
+        </div>
+        <section class="inline-check" aria-labelledby="check-prompt">
+          <div class="status-row"><span class="eyebrow" id="check-number"></span>
+            <button id="try-check">Inspect on board ↑</button></div>
+          <h2 id="check-prompt"></h2>
+          <div class="answers" id="check-choices"></div>
+          <p class="feedback" id="check-feedback" role="status"></p>
+          <button id="continue" class="primary" hidden>Next part →</button>
+        </section>
+        <details class="transcript">
+          <summary>Read the current audio transcript</summary>
+          <p id="transcript"></p>
+        </details>
+        <audio id="guide" preload="metadata" hidden></audio>
+      </section>
+      <section id="notes" role="tabpanel" aria-labelledby="tab-notes" tabindex="0" hidden>
+        <div class="section-head"><h2>Written chapter</h2><span>653 words · 4 min</span></div>
+        <div class="prose"><section id="written-1" tabindex="-1">
+          <h3>1. Choosing a leader</h3>
+          <p class="lead">Five servers split 2 to 3. Who can elect a leader?</p>
+          <p>An operator sends PUT workers 12 to change the worker count from 8 to 12. The change must survive a server failure.</p><p>Each server keeps a numbered log of commands. Replication copies this log across servers. The leader picks the next command. Two leaders could put different values in slot 42.</p><p>A network partition separates servers A and B from C, D and E. Silence could mean a broken connection or a crash. All five remain voters.</p><p>In election round 8, called term 8, A and E vote for themselves. They request votes by remote procedure call (RPC), a request and reply over the network.</p>
+          <ol class="calculation"><li><code>A → B   RequestVote(term=8)</code><span>B votes for A. C and D vote for E.</span></li><li><code>Local votes   A 2/2   ·   E 3/3</code><span>Counting only reachable voters elects two leaders in one term. This is split brain.</span></li><li><code>5 ÷ 2 = 2.5</code><span>Raft requires more than half of all voters. The minimum, called a quorum, is three. Only E wins.</span></li></ol>
+          <p class="takeaway">Losing contact leaves the quorum at three.</p>
+          <button data-try="0">Try the part 1 check →</button>
+        </section><section id="written-2" tabindex="-1">
+          <h3>2. Why majorities overlap</h3>
+          <p class="lead">Why do two pairs of voters stall in a group of four?</p>
+          <p>Try four voters. If half were enough, A and B could elect A while C and D elected D. Nobody would vote twice.</p><p>Require three votes. Any two winning groups now overlap. A voter backs at most one candidate per term. It saves its term and vote on disk before replying, so a restart cannot erase its choice.</p>
+          <ol class="calculation"><li><code>ABC and BCD share B and C</code><span>Two winners in one term would require both shared voters to vote twice.</span></li><li><code>A → C   AppendEntries(term=7)</code><span>Back to five voters. A led term 7. After a break separates A and B, the other three elect E in term 8. Reconnected, A asks C to copy an entry.</span></li><li><code>C → A   term=8, success=false</code><span>C helped elect E in term 8. It refuses. A learns the higher term and steps down.</span></li></ol>
+          <p class="takeaway">Each term permits a fresh vote. Learning of a higher term ends a leader’s authority.</p>
+          <button data-try="1">Try the part 2 check →</button>
+        </section><section id="written-3" tabindex="-1">
+          <h3>3. Confirming a write</h3>
+          <p class="lead">When can a leader confirm a new database write?</p>
+          <p>E saves entry 42 in term 8. AppendEntries asks other servers, called followers, to copy it. Each checks the slot and term of entry 41. A mismatch means reject and repair the gap. Checking each link this way preserves the same earlier history.</p><p>A follower saves the entry on disk before replying. Its reply confirms a durable copy that survives a restart.</p><p>E can commit its own term’s entry once it knows a majority stored it. The database applies committed commands in order.</p><p>The client, the program requesting a change, might miss the reply. It retries with the same request number. If the database saved the result with the change, it can reply without repeating the change. A new request gets a new number.</p>
+          <ol class="calculation"><li><code>E → D   AppendEntries(… PUT workers 12)</code><span>E sends the same entry to C. Only D replies promptly.</span></li><li><code>E, D, D → 2 confirmed copies</code><span>D replies twice. E counts its own disk and D’s once each.</span></li><li><code>C → E   term=8, success=true</code><span>C’s delayed reply lets E commit entry 42, set workers to 12 and report success.</span></li></ol>
+          <p class="takeaway">A new leader can replace an uncommitted older entry. Committing an entry from the current term makes it and every earlier command permanent.</p>
+          <button data-try="2">Try the part 3 check →</button>
+        </section></div><h3>Visual cheat sheet</h3><ul class="reference"><li>
+          <h4>Quorum</h4><svg class="mini" viewBox="0 0 216 80" role="img" aria-label="2 servers left and 3 right. A majority needs 3."><desc>2 servers left and 3 right. A majority needs 3.</desc><path d="M86.4 8 V72" stroke="#b12c28" stroke-width="2" stroke-dasharray="5 4"/><circle cx="21.6" cy="40" r="13" stroke="#234fc1" stroke-width="2" fill="#FAF8F4"/><text x="21.6" y="45" fill="#234fc1" font-size="15" text-anchor="middle" font-family="monospace">A</text><circle cx="64.8" cy="40" r="13" stroke="#234fc1" stroke-width="2" fill="#FAF8F4"/><text x="64.8" y="45" fill="#234fc1" font-size="15" text-anchor="middle" font-family="monospace">B</text><circle cx="108.0" cy="40" r="13" stroke="#08745b" stroke-width="2" fill="#FAF8F4"/><text x="108.0" y="45" fill="#08745b" font-size="15" text-anchor="middle" font-family="monospace">C</text><circle cx="151.2" cy="40" r="13" stroke="#08745b" stroke-width="2" fill="#FAF8F4"/><text x="151.2" y="45" fill="#08745b" font-size="15" text-anchor="middle" font-family="monospace">D</text><circle cx="194.4" cy="40" r="13" stroke="#08745b" stroke-width="2" fill="#FAF8F4"/><text x="194.4" y="45" fill="#08745b" font-size="15" text-anchor="middle" font-family="monospace">E</text></svg>
+          <code>⌊N/2⌋ + 1</code>
+          <p>N is the full roster. Round half down and add one. Five servers need three votes.</p>
+          <button data-example="0,4">Try part 1 on the board ↑</button>
+        </li><li>
+          <h4>Minimum overlap</h4><svg class="mini" viewBox="0 0 216 80" role="img" aria-label="Two groups of 3 share 2 voters."><desc>Two groups of 3 share 2 voters.</desc><path d="M27.0 40 V10 H135.0 V40" stroke="#234fc1" stroke-width="2" fill="none"/><path d="M81.0 40 V70 H189.0 V40" stroke="#08745b" stroke-width="2" fill="none"/><circle cx="27.0" cy="40" r="13" stroke="#234fc1" stroke-width="2" fill="#FAF8F4"/><text x="27.0" y="45" fill="#234fc1" font-size="15" text-anchor="middle" font-family="monospace">A</text><circle cx="81.0" cy="40" r="13" stroke="#08745b" stroke-width="2" fill="#FAF8F4"/><text x="81.0" y="45" fill="#08745b" font-size="15" text-anchor="middle" font-family="monospace">B</text><circle cx="135.0" cy="40" r="13" stroke="#08745b" stroke-width="2" fill="#FAF8F4"/><text x="135.0" y="45" fill="#08745b" font-size="15" text-anchor="middle" font-family="monospace">C</text><circle cx="189.0" cy="40" r="13" stroke="#234fc1" stroke-width="2" fill="#FAF8F4"/><text x="189.0" y="45" fill="#234fc1" font-size="15" text-anchor="middle" font-family="monospace">D</text></svg>
+          <code>3 + 3 − 4 = 2</code>
+          <p>Two groups of three need six places. Four voters can fill them only if two are counted in both. Here B and C appear twice.</p>
+          <button data-example="1,3">Try part 2 on the board ↑</button>
+        </li><li>
+          <h4>Commit</h4><svg class="mini" viewBox="0 0 216 80" role="img" aria-label="2 servers left and 3 right. A majority needs 3. 3 confirmed copies."><desc>2 servers left and 3 right. A majority needs 3. 3 confirmed copies.</desc><path d="M86.4 8 V72" stroke="#b12c28" stroke-width="2" stroke-dasharray="5 4"/><circle cx="21.6" cy="40" r="13" stroke="#234fc1" stroke-width="2" fill="#FAF8F4"/><text x="21.6" y="45" fill="#234fc1" font-size="15" text-anchor="middle" font-family="monospace">A</text><circle cx="64.8" cy="40" r="13" stroke="#234fc1" stroke-width="2" fill="#FAF8F4"/><text x="64.8" y="45" fill="#234fc1" font-size="15" text-anchor="middle" font-family="monospace">B</text><circle cx="108.0" cy="40" r="13" stroke="#08745b" stroke-width="2" fill="#FAF8F4"/><text x="108.0" y="45" fill="#08745b" font-size="15" text-anchor="middle" font-family="monospace">C</text><circle cx="151.2" cy="40" r="13" stroke="#08745b" stroke-width="2" fill="#FAF8F4"/><text x="151.2" y="45" fill="#08745b" font-size="15" text-anchor="middle" font-family="monospace">D</text><circle cx="194.4" cy="40" r="13" stroke="#08745b" stroke-width="2" fill="#FAF8F4"/><text x="194.4" y="45" fill="#08745b" font-size="15" text-anchor="middle" font-family="monospace">E</text><path d="M188.4 65 l4 4 l8 -9" stroke="#08745b" stroke-width="3" fill="none"/><path d="M145.2 65 l4 4 l8 -9" stroke="#08745b" stroke-width="3" fill="none"/><path d="M102.0 65 l4 4 l8 -9" stroke="#08745b" stroke-width="3" fill="none"/></svg>
+          <code>E, D, D, C → 3</code>
+          <p>While still leader, count distinct servers storing the same current-term entry.</p>
+          <button data-example="2,4">Try part 3 on the board ↑</button>
+        </li></ul>
+        <button class="primary" id="notes-to-lab">Try the lab →</button>
+      </section>
+      <section id="lab" role="tabpanel" aria-labelledby="tab-lab" hidden>
+        <div class="section-head"><h2>Decide when the leader can confirm a write</h2><span>JavaScript · 6 test cases</span></div>
+        <p class="description">Count the distinct servers that stored a new entry from the leader’s term. Check the term before confirming the write. Each report is [integer voter ID, entry term] for the same log slot, including the leader’s own copy. The fixed roster uses IDs 0 through total − 1. Server A is 0.</p>
+        <p class="lab-example">For mayCommit(5, 8, 8, [[4,8],[3,8],[2,8]]), three servers stored the entry from term 8. Change knownTerm, the latest term heard, to 9. The copies still count, but the term 8 leader must step down.</p>
+        <details id="dependencies" hidden>
+          <summary id="dependency-summary">Earlier functions</summary>
+          <p>Use the supplied functions, paste your version, or load work saved in this browser. Each run rechecks the earlier cases first.</p>
+          <div id="upstream"></div>
+          <div class="actions">
+            <button id="load-work">Load saved functions</button>
+            <button id="load-defaults">Use supplied functions</button>
+          </div>
+          <p role="status" id="load-status"></p>
+        </details>
+        <div class="workbench">
+          <div class="editor">
+            <label for="code"><code>function mayCommit(total, leaderTerm, knownTerm, reports) {</code></label>
+            <textarea id="code" rows="8" wrap="soft" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-describedby="lines">const quorum = Math.ceil(total / 2);
+const copies = new Set();
+for (const [id, term] of reports)
+  if (id &gt;= 0 &amp;&amp; id &lt; total &amp;&amp; term === leaderTerm) copies.add(id);
+const stored = copies.size;
+return {quorum, stored, confirm: knownTerm &gt;= leaderTerm &amp;&amp; stored &gt;= quorum};</textarea>
+            <div class="status-row"><code>}</code><output id="lines" for="code"></output></div>
+            <div class="actions">
+              <button class="primary" id="run">Run 6 cases</button>
+              <button id="reset-code">Reset starter</button>
+              <button id="load-current" hidden>Load saved answer</button>
+            </div>
+            <details><summary>Show a hint</summary><p>The starter uses a set to remove duplicates. Check whether exactly half the roster can win. A leader that has learned of a newer term must step down even if earlier receipts arrive.</p></details>
+          </div>
+          <div class="results">
+            <h3 id="result" role="status">Predict the first failure, then run.</h3>
+            <ol id="cases"></ol>
+            <div id="passed" hidden>
+              <details><summary>Read the complete program</summary><pre id="program"></pre></details>
+              <p>Save this function or download the full program. Loading code leaves it idle until you press Run.</p>
+              <div class="actions"><button id="save-work">Save this function</button><a id="download" download="program.js">Download program.js</a></div>
+              <p id="save-status" role="status"></p>
+            </div>
+          </div>
+        </div>
+        <section class="mastery" aria-labelledby="quiz-heading">
+          <span class="eyebrow">Mastery quiz · 3 new problems</span>
+          <h2 id="quiz-heading">Defend a database decision</h2>
+          <p>Explain your decision aloud. Say which servers or messages give you enough evidence.</p>
+          <div class="actions" id="gates" aria-label="Complete the three checks and lab to unlock the quiz">
+            <button data-check="0">Part 1</button><button data-check="1">Part 2</button><button data-check="2">Part 3</button><button id="go-lab">Problem Set: 0 / 6 passed</button>
+          </div>
+          <p id="requirements" role="status"></p>
+          <article class="quiz-item" data-question="viva_q1_outages">
+          <h3>1. Compare two databases with matching logs. One has five voters and the other has six. The remaining servers can all communicate. How many voters can each lose and still elect a leader?</h3>
+          <div class="answers"><button class="answer" aria-pressed="false"><span>A</span>Both can lose two voters.</button><button class="answer" aria-pressed="false"><span>B</span>Five can lose two and six can lose three.</button><button class="answer" aria-pressed="false"><span>C</span>Both can lose three voters.</button></div>
+          <div class="actions"><button class="defend primary" disabled>Check answer</button>
+          <button class="quiz-preview">Inspect on board ↑</button></div>
+          <p class="feedback" role="status"></p>
+        </article><article class="quiz-item" data-question="viva_q2_restart">
+          <h3>2. A wins term 9 with votes from A, B and C. C restarts. E already has votes from D and E and asks C for its vote in term 9. What should C do?</h3>
+          <div class="answers"><button class="answer" aria-pressed="false"><span>A</span>Vote for E if its log matches.</button><button class="answer" aria-pressed="false"><span>B</span>Vote for E because the restart began a new term.</button><button class="answer" aria-pressed="false"><span>C</span>Read the saved vote and refuse E.</button></div>
+          <div class="actions"><button class="defend primary" disabled>Check answer</button>
+          <button class="quiz-preview">Inspect on board ↑</button></div>
+          <p class="feedback" role="status"></p>
+        </article><article class="quiz-item" data-question="viva_q3_retry">
+          <h3>3. A database saves each request number (ID) and result with the change. Request 91 set workers to 12, but its success reply never reached the client. A later write set workers to 16. The client retries request 91. What should the database do?</h3>
+          <div class="answers"><button class="answer" aria-pressed="false"><span>A</span>Run request 91 again and set workers to 12.</button><button class="answer" aria-pressed="false"><span>B</span>Return the saved success and leave workers at 16.</button><button class="answer" aria-pressed="false"><span>C</span>Report that request 91 failed because workers is now 16.</button></div>
+          <div class="actions"><button class="defend primary" disabled>Check answer</button>
+          <button class="quiz-preview">Inspect on board ↑</button></div>
+          <p class="feedback" role="status"></p>
+        </article>
+          <section id="summary" hidden aria-live="polite"><h3 id="summary-title"></h3><ul id="summary-list"></ul></section>
+        </section>
+      </section>
+    </div>
+    <footer><nav aria-label="Class navigation"><a href="/university/">Seminar Hall</a></nav>
+    <small>Free to Learn · Independent lessons based on MIT course notes</small></footer>
+  </main>
   <script src="seminar.js"></script>
 </body>
 </html>
