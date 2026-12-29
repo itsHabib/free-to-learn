@@ -65,3 +65,7 @@ Use `ftl catalog` for the directory, `ftl list` for the 25 embedded packs and `f
 ## If an agent connection is already available
 
 `ftl mcp --inspect` lists tools and write access. The examples tool is read-only. For one pattern call `ftl_examples` with `{"query":"animation jump","file":"PATTERN.md"}`. For a known ID use `{"id":"radio-dial","file":"PATTERN.md"}`. For a complete small task request `{"id":"radio-dial","file":"HANDOFF.md"}`. To see source request `{"id":"radio-dial","file":"rule.js"}` or `{"id":"radio-dial","file":"app.js","edited":true}`. Use `ftl_catalog` for course selection. Studying modules, grading answers, creating lab folders and verifying files can write local state. Use those tools only within the requested work. A local program path and a single `mcp` argument start the server. A one-off study can use the terminal without changing any agent settings.
+
+## Create your own course (`ftl author`)
+
+Use `ftl author init <slug> [--template book-lab|chalkboard-seminar]` to scaffold a declarative course, `ftl author check <dir>` to run the Direct-Teaching Anti-Slop Compiler Gate, `ftl author build <dir> --out <dir>/dist` to compile a standalone offline `#FAF8F4` interactive course (isolated `Blob` Web Worker, zero `'unsafe-eval'`), `ftl author cold-read <dir>` to emit a blind cold-reader transfer packet, and `ftl author serve <dir> --port 8765` for live-reload preview. For the full course-authoring workflow, use the paired `ftl-course-creator` skill installed by `ftl skill install`.

@@ -44,8 +44,8 @@ func TestV040EndToEndSubprocessMCPPlayAndPacks(t *testing.T) {
 		t.Fatalf("stat compiled ftl binary: %v", err)
 	}
 	t.Logf("Compiled stripped static ftl v%s binary size: %d bytes (%.2f MiB)", ftl.Version, st.Size(), float64(st.Size())/(1024*1024))
-	if st.Size() > 8*1024*1024 {
-		t.Fatalf("expected core static ftl binary < 8 MiB, got %d bytes", st.Size())
+	if st.Size() > 10*1024*1024 {
+		t.Fatalf("expected core static ftl binary < 10 MiB, got %d bytes", st.Size())
 	}
 
 	mcpCmd := exec.Command(binPath, "mcp")

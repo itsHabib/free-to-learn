@@ -126,9 +126,30 @@ make build
 
 > **Note:** `ftl`, `ftl dash`, `ftl viz`, `ftl learn`, `ftl exam --part a|c`, and `ftl catalog` run with zero external runtimes. `ftl verify` and `ftl watch` execute `.mjs` Practical Lab verification suites using local Node.js 20+.
 
+## Create Your Own Course (`ftl author`)
+
+Scaffold, verify, compile, blind cold-read, and preview your own offline-ready `#FAF8F4` interactive course (isolated `Blob` Web Worker, zero `'unsafe-eval'`) with the built-in Teach to Fish authoring engine:
+
+```sh
+ftl author init ring-buffer-lab --template book-lab
+ftl author check ring-buffer-lab
+ftl author build ring-buffer-lab --out ring-buffer-lab/dist --locales
+ftl author cold-read ring-buffer-lab
+ftl author serve ring-buffer-lab --port 8765
+```
+
+`ftl skill install` installs both `ftl` and `ftl-course-creator` skills into Claude Code, Codex, Antigravity, or Cursor. See [CREATE-A-COURSE.md](../CREATE-A-COURSE.md) and the zero-install browser studio at <https://freetolearn.world/teach-to-fish.html>.
+
 ## Quickstart Commands
 
 ```sh
+# 0. Create, check, build, cold-read, and preview your own interactive course
+ftl author init ring-buffer-lab --template book-lab
+ftl author check ring-buffer-lab
+ftl author build ring-buffer-lab --out ring-buffer-lab/dist --locales
+ftl author cold-read ring-buffer-lab
+ftl author serve ring-buffer-lab --port 8765
+
 # 1. Launch 60fps interactive Truecolor physics playgrounds (v0.4.1)
 ftl play decision-cascades
 ftl play tiny-gpu

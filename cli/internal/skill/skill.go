@@ -10,13 +10,15 @@ import (
 )
 
 type InstallOptions struct {
-	Target string
-	Home   string
-	DryRun bool
-	Force  bool
+	Target    string
+	SkillName string
+	Home      string
+	DryRun    bool
+	Force     bool
 }
 
 type InstallResult struct {
+	Skill   string `json:"skill,omitempty"`
 	Target  string `json:"target"`
 	Path    string `json:"path,omitempty"`
 	DryRun  bool   `json:"dry_run"`
@@ -25,24 +27,49 @@ type InstallResult struct {
 
 var ValidTargets = []string{"claude", "codex", "antigravity", "cursor", "stdout"}
 
+// EmbeddedSkills lists all first-party SKILL.md guides embedded in the ftl binary.
+var EmbeddedSkills = []string{"ftl", "ftl-course-creator"}
+
 func ReadTemplate(assets fs.FS) ([]byte, error) {
-	b, err := fs.ReadFile(assets, "skills/ftl/SKILL.md")
+	return ReadNamedTemplate(assets, "ftl")
+}
+
+func ReadNamedTemplate(assets fs.FS, name string) ([]byte, error) {
+	clean := strings.ToLower(strings.TrimSpace(name))
+	if clean == "" {
+		clean = "ftl"
+	}
+	valid := false
+	for _, s := range EmbeddedSkills {
+		if s == clean {
+			valid = true
+			break
+		}
+	}
+	if !valid {
+		return nil, fmt.Errorf("unknown --skill %q (valid skills: %s|all)", name, strings.Join(EmbeddedSkills, "|"))
+	}
+	b, err := fs.ReadFile(assets, "skills/"+clean+"/SKILL.md")
 	if err != nil {
-		return nil, fmt.Errorf("read embedded SKILL.md: %w", err)
+		return nil, fmt.Errorf("read embedded %s SKILL.md: %w", clean, err)
 	}
 	return b, nil
 }
 
 func ResolveTargetPath(home, target string) (string, error) {
+	return ResolveNamedTargetPath(home, target, "ftl")
+}
+
+func ResolveNamedTargetPath(home, target, skillName string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(target)) {
 	case "claude":
-		return filepath.Join(home, ".claude", "skills", "ftl", "SKILL.md"), nil
+		return filepath.Join(home, ".claude", "skills", skillName, "SKILL.md"), nil
 	case "codex":
-		return filepath.Join(home, ".codex", "skills", "ftl", "SKILL.md"), nil
+		return filepath.Join(home, ".codex", "skills", skillName, "SKILL.md"), nil
 	case "antigravity":
-		return filepath.Join(home, ".gemini", "antigravity", "skills", "ftl", "SKILL.md"), nil
+		return filepath.Join(home, ".gemini", "antigravity", "skills", skillName, "SKILL.md"), nil
 	case "cursor":
-		return filepath.Join(home, ".cursor", "skills", "ftl", "SKILL.md"), nil
+		return filepath.Join(home, ".cursor", "skills", skillName, "SKILL.md"), nil
 	case "stdout":
 		return "", nil
 	default:
@@ -50,19 +77,41 @@ func ResolveTargetPath(home, target string) (string, error) {
 	}
 }
 
+func resolveSkillList(req string) ([]string, error) {
+	s := strings.ToLower(strings.TrimSpace(req))
+	if s == "" || s == "all" {
+		return append([]string(nil), EmbeddedSkills...), nil
+	}
+	for _, valid := range EmbeddedSkills {
+		if valid == s {
+			return []string{valid}, nil
+		}
+	}
+	return nil, fmt.Errorf("unknown --skill %q (valid skills: %s|all)", req, strings.Join(EmbeddedSkills, "|"))
+}
+
 func Install(assets fs.FS, opts InstallOptions) ([]InstallResult, error) {
-	content, err := ReadTemplate(assets)
+	skillNames, err := resolveSkillList(opts.SkillName)
 	if err != nil {
 		return nil, err
 	}
 
 	target := strings.ToLower(strings.TrimSpace(opts.Target))
 	if target == "stdout" {
-		return []InstallResult{{
-			Target:  "stdout",
-			DryRun:  opts.DryRun,
-			Content: string(content),
-		}}, nil
+		results := make([]InstallResult, 0, len(skillNames))
+		for _, sk := range skillNames {
+			content, err := ReadNamedTemplate(assets, sk)
+			if err != nil {
+				return nil, err
+			}
+			results = append(results, InstallResult{
+				Skill:   sk,
+				Target:  "stdout",
+				DryRun:  opts.DryRun,
+				Content: string(content),
+			})
+		}
+		return results, nil
 	}
 
 	home := strings.TrimSpace(opts.Home)
@@ -80,28 +129,35 @@ func Install(assets fs.FS, opts InstallOptions) ([]InstallResult, error) {
 		targets = []string{target}
 	}
 
-	results := make([]InstallResult, 0, len(targets))
+	results := make([]InstallResult, 0, len(targets)*len(skillNames))
 	for _, t := range targets {
-		dest, err := ResolveTargetPath(home, t)
-		if err != nil {
-			return nil, err
+		for _, sk := range skillNames {
+			content, err := ReadNamedTemplate(assets, sk)
+			if err != nil {
+				return nil, err
+			}
+			dest, err := ResolveNamedTargetPath(home, t, sk)
+			if err != nil {
+				return nil, err
+			}
+			if !opts.DryRun {
+				if existing, rErr := os.ReadFile(dest); rErr == nil && !bytes.Equal(existing, content) && !opts.Force {
+					return nil, fmt.Errorf("%s already exists with local modifications (re-run with --force to overwrite)", dest)
+				}
+				if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+					return nil, fmt.Errorf("mkdir %s: %w", filepath.Dir(dest), err)
+				}
+				if err := os.WriteFile(dest, content, 0o644); err != nil {
+					return nil, fmt.Errorf("write %s: %w", dest, err)
+				}
+			}
+			results = append(results, InstallResult{
+				Skill:  sk,
+				Target: t,
+				Path:   dest,
+				DryRun: opts.DryRun,
+			})
 		}
-		if !opts.DryRun {
-			if existing, rErr := os.ReadFile(dest); rErr == nil && !bytes.Equal(existing, content) && !opts.Force {
-				return nil, fmt.Errorf("%s already exists with local modifications (re-run with --force to overwrite)", dest)
-			}
-			if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-				return nil, fmt.Errorf("mkdir %s: %w", filepath.Dir(dest), err)
-			}
-			if err := os.WriteFile(dest, content, 0o644); err != nil {
-				return nil, fmt.Errorf("write %s: %w", dest, err)
-			}
-		}
-		results = append(results, InstallResult{
-			Target: t,
-			Path:   dest,
-			DryRun: opts.DryRun,
-		})
 	}
 	return results, nil
 }

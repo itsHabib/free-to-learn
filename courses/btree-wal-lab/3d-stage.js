@@ -429,15 +429,16 @@ function btreeScene(s, t, api) {
   const slab = [2.6, 0.32, 1.5];
 
   api.box([0, -1.2, 0.2], [8.6, 0.12, 5.2], [0.9, 0.87, 0.82]);
-  api.box(root, slab, C.page);
-  const rootKeys = split ? [40] : [];
-  rootKeys.forEach((k, i) => api.box([root[0] + 0.6 + i * 0.4, root[1] + 0.25, root[2]], [0.3, 0.18, 0.5], C.keyNew));
-  api.box([root[0] - 0.6, root[1] + 0.25, root[2]], [0.3, 0.18, 0.5], C.key);
+  if (split) {
+    api.box(root, slab, C.page);
+    api.box([root[0] + 0.6, root[1] + 0.25, root[2]], [0.3, 0.18, 0.5], C.keyNew);
+    api.box([root[0] - 0.6, root[1] + 0.25, root[2]], [0.3, 0.18, 0.5], C.key);
+    api.beam([root[0] - 0.6, root[1] - 0.16, root[2]], [left[0], left[1] + 0.16, left[2]], 0.035, C.ink);
+  }
 
   const leftKeys = split ? [10, 20, 30] : [10, 20, 30, 40];
   api.box(left, slab, C.page);
   leftKeys.forEach((k, i) => api.box([left[0] - 0.9 + i * 0.6, left[1] + 0.25, left[2]], [0.42, 0.2, 0.7], C.key));
-  api.beam([root[0] - 0.6, root[1] - 0.16, root[2]], [left[0], left[1] + 0.16, left[2]], 0.035, C.ink);
 
   if (split) {
     const pageColor = lost ? C.zero : torn ? [0.96, 0.84, 0.8] : C.page;
@@ -447,7 +448,7 @@ function btreeScene(s, t, api) {
     api.beam([root[0] + 0.6, root[1] - 0.16, root[2]], [right[0], right[1] + 0.16, right[2]], 0.035, torn ? C.bad : C.ink);
   }
 
-  const records = split && s.wal ? ['page #2 image', 'page #1 image', 'page #0 image', 'commit'] : [];
+  const records = split && s.wal ? ['page #2 image', 'page #1 image', 'page #3 image', 'commit'] : [];
   const tapeZ = 1.65;
   api.box([0, -0.95, tapeZ], [7.4, 0.08, 0.7], C.tape);
   const grow = Math.min(1, api.since(s.stamp) / 0.9);
@@ -463,7 +464,7 @@ function btreeScene(s, t, api) {
   if (torn) api.sphere([2.6, 1.3, 0.6], 0.22 + 0.04 * Math.sin(t * 8), C.bad, { glow: 0.3 });
   if (torn) api.label([2.6, 1.3, 0.6], '⚡ Power cut', COLOR.bad);
 
-  api.label(root, split ? 'Page #0 parent: 40 → page #2' : 'Page #0 parent', COLOR.ink);
+  if (split) api.label(root, 'Page #3 parent: 40 → page #2', COLOR.ink);
   api.label(left, split ? 'Page #1 leaf: 10 20 30' : 'Page #1 leaf: 10 20 30 40 (full)', COLOR.key);
   if (split) {
     const text = lost ? 'Page #2: all zeros, 40 50 lost' : torn ? 'Page #2: torn by power cut' : phase === 'recovered' ? 'Page #2 rebuilt: 40 50' : 'Page #2 leaf: 40 50';
@@ -472,11 +473,11 @@ function btreeScene(s, t, api) {
   api.label([-1.2, -0.7, tapeZ], s.wal ? (records.length ? 'Log: 3 page images + commit' : 'Log ON: empty so far') : 'Log OFF: nothing saved', s.wal ? COLOR.ok : COLOR.ink);
 
   const cap = {
-    before: 'Leaf page #1 is full with keys 10, 20, 30, 40. Press Insert 50 to split it.',
+    before: 'Leaf page #1 is full with keys 10, 20, 30, 40. Press Insert 50 to split it and allocate page #2 and parent page #3.',
     split: s.wal
-      ? 'Split done: page #1 keeps 10, 20, 30, new page #2 holds 40, 50. The log saved a full copy of all three pages first.'
-      : 'Split done in memory: page #1 keeps 10, 20, 30, new page #2 holds 40, 50. Nothing was logged. Now pull the power.',
-    crash: s.wal ? 'Power lost mid-split. Page #2 never reached the disk. Recovery is reading the log…' : 'Power lost mid-split with the log off. The parent points at page #2, but page #2 is all zeros: keys 40 and 50 are gone.',
+      ? 'Split done: page #1 keeps 10, 20, 30, new page #2 holds 40, 50, and new parent page #3 points at both. The log saved a full copy of all three pages first.'
+      : 'Split done in memory: page #1 keeps 10, 20, 30, new page #2 holds 40, 50, and new parent page #3 points at both. Nothing was logged. Now pull the power.',
+    crash: s.wal ? 'Power lost mid-split. Page #2 never reached the disk. Recovery is reading the log…' : 'Power lost mid-split with the log off. Parent page #3 points at page #2, but page #2 is all zeros: keys 40 and 50 are gone.',
     recovered: 'Restart: recovery copied the saved page #2 image from the log back onto the disk. All five keys are readable.',
   };
   api.caption(cap[phase]);

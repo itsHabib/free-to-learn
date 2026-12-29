@@ -425,3 +425,26 @@ test('L9 capstone check is real: with checksums off a torn leaf fails the well-f
   const leaves = [...db.tree.pages.values()].filter((p) => B.pageType(p) === B.LEAF);
   assert.ok(!leaves.every(B.wellFormed), 'silent corruption must be visible to the structural check');
 });
+
+test('L1 Skydive 006/007 regression: write() returning 4096 caption and unified parent page #3 across prose, diagram, lab, and 3D stage', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const root = new URL('..', import.meta.url);
+  const [courseJs, lessonsJs, stageJs, lesson01Md] = await Promise.all([
+    readFile(new URL('course.js', root), 'utf8'),
+    readFile(new URL('lessons.js', root), 'utf8'),
+    readFile(new URL('3d-stage.js', root), 'utf8'),
+    readFile(new URL('lessons/01.md', root), 'utf8'),
+  ]);
+  const d = tornSplitDemo({ wal: false });
+  assert.equal(d.res.leftId, 1);
+  assert.equal(d.res.rightId, 2);
+  assert.equal(d.db.tree.rootId, 3);
+  assert.ok(!courseJs.includes('write() returning 0'), 'worked diagram must not say write() returning 0');
+  assert.ok(courseJs.includes('write() returning 4096'), 'worked diagram must match the 4,096-byte return');
+  assert.ok(!courseJs.includes('Page #0 (Parent)'), 'worked diagram parent must match page #3');
+  assert.ok(courseJs.includes('Page #3 (Parent)'), 'worked diagram parent must be Page #3');
+  assert.ok(!lessonsJs.includes('parent page #0') && !lessonsJs.includes('page 0 already points'), 'lesson 1 prose/lab steps must use page #3');
+  assert.ok(!stageJs.includes('Page #0 parent') && !stageJs.includes('page #0 image'), '3D stage must use page #3');
+  assert.ok(stageJs.includes('Page #3 parent: 40 → page #2'), '3D stage must label split parent as Page #3');
+  assert.ok(!lesson01Md.includes('write() returning 0'), 'markdown lesson 01 must match 4096-byte return');
+});

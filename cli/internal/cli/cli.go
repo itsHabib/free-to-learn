@@ -88,6 +88,8 @@ func RunWithStdin(assets fs.FS, args []string, stdin io.Reader, stdout, stderr i
 		return runExamples(assets, sub, rest, stdout, stderr)
 	case "skill":
 		return runSkill(assets, rest, stdout, stderr)
+	case "author":
+		return runAuthor(rest, stdout, stderr)
 	case "doctor":
 		return runDoctor(assets, rest, stdout, stderr)
 	default:
@@ -897,6 +899,7 @@ func runSkill(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 		defaultTarget = "stdout"
 	}
 	targetFlag := fsSet.String("target", defaultTarget, "agent target (claude|codex|antigravity|cursor|claude-desktop|all|stdout)")
+	skillNameFlag := fsSet.String("skill", "", "skill name (ftl|ftl-course-creator|all)")
 	homeFlag := fsSet.String("home", "", "override home directory (for testing/sandboxes)")
 	dryRunFlag := fsSet.Bool("dry-run", false, "preview target path without writing")
 	forceFlag := fsSet.Bool("force", false, "overwrite customized SKILL.md if already present")
@@ -932,12 +935,17 @@ func runSkill(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	}
 
 	if sub == "print" {
-		content, err := skill.ReadTemplate(assets)
+		name := *skillNameFlag
+		if name == "" {
+			name = "ftl"
+		}
+		content, err := skill.ReadNamedTemplate(assets, name)
 		if err != nil {
 			fmt.Fprintf(stderr, "ftl skill print: %v\n", err)
 			return 1
 		}
 		res := []skill.InstallResult{{
+			Skill:   name,
 			Target:  "stdout",
 			DryRun:  true,
 			Content: string(content),
@@ -951,10 +959,11 @@ func runSkill(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 	}
 
 	results, err := skill.Install(assets, skill.InstallOptions{
-		Target: *targetFlag,
-		Home:   *homeFlag,
-		DryRun: *dryRunFlag,
-		Force:  *forceFlag,
+		Target:    *targetFlag,
+		SkillName: *skillNameFlag,
+		Home:      *homeFlag,
+		DryRun:    *dryRunFlag,
+		Force:     *forceFlag,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "ftl skill install: %v\n", err)
@@ -971,10 +980,14 @@ func runSkill(assets fs.FS, args []string, stdout, stderr io.Writer) int {
 			fmt.Fprint(stdout, r.Content)
 			continue
 		}
+		skillLabel := r.Skill
+		if skillLabel == "" {
+			skillLabel = "ftl"
+		}
 		if r.DryRun {
-			fmt.Fprintf(stdout, "[dry-run] would install ftl SKILL.md (%s) -> %s\n", r.Target, r.Path)
+			fmt.Fprintf(stdout, "[dry-run] would install %s SKILL.md (%s) -> %s\n", skillLabel, r.Target, r.Path)
 		} else {
-			fmt.Fprintf(stdout, "Installed ftl SKILL.md (%s) -> %s\n", r.Target, r.Path)
+			fmt.Fprintf(stdout, "Installed %s SKILL.md (%s) -> %s\n", skillLabel, r.Target, r.Path)
 		}
 	}
 	return 0
@@ -1366,6 +1379,12 @@ Terminal and Studio commands:
   ftl dash [--select <slug>]  Interactive Systems Studio TUI (↑/↓/Enter/v/q)
   ftl watch [<slug>]          Recheck a lab on each save. Use --once for one report.
   ftl viz <slug>              Live domain terminal visualizer (GPU/PQC/Raft/BBR/3D)
+  ftl author <cmd>            Create, check, build, cold-read & preview your own courses:
+                                init <slug> [--template book-lab|chalkboard-seminar]
+                                check <dir> [--json]
+                                build <dir> [--out dist/] [--locales]
+                                cold-read <dir> [--out cold-read/]
+                                serve <dir> [--port 8765]
   ftl packs [status|list|pull] Inspect binary size and manage opt-in catalog packs
   ftl list [--all] [--json]   List embedded packs (--all includes the full catalog)
   ftl catalog [--json]        Browse all Free to Learn catalog courses
@@ -1379,8 +1398,8 @@ Terminal and Studio commands:
   ftl verify [--dir <target-dir>] [--json]
   ftl status [<slug>] [--json]
   ftl progress [<slug>] [--reset] [--json]
-  ftl skill install [--mcp] [--target claude|codex|antigravity|cursor|all|stdout] [--dry-run]
-  ftl skill print [--json]
+  ftl skill install [--mcp] [--target claude|codex|antigravity|cursor|all|stdout] [--skill ftl|ftl-course-creator|all] [--dry-run]
+  ftl skill print [--skill ftl|ftl-course-creator] [--json]
   ftl doctor [--json]
   ftl version [--json]
 

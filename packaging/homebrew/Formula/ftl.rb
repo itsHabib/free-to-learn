@@ -4,28 +4,28 @@
 class Ftl < Formula
   desc "Interactive systems studio, scenario exams, and tamper-locked labs"
   homepage "https://freetolearn.world"
-  version "0.4.1"
+  version "0.7.0"
   license "MIT"
 
   depends_on "node"
 
   on_macos do
     if Hardware::CPU.arm?
-      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.4.1/ftl_0.4.1_darwin_arm64.tar.gz"
-      sha256 "90398834b3d38607b0cede7484e9f670f83b8118acdf6851ec1b9f4d6562252e"
+      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.7.0/ftl_0.7.0_darwin_arm64.tar.gz"
+      sha256 "9009e8785dcb4003cf9e4926b79d070d979057e0207f0d7bacba79b4f51bd465"
     else
-      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.4.1/ftl_0.4.1_darwin_amd64.tar.gz"
-      sha256 "92790d7ce8e18c747d5a15dfc0385c648564f8bec3df354932ce8d3d060f9b1f"
+      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.7.0/ftl_0.7.0_darwin_amd64.tar.gz"
+      sha256 "32fdc19b49abda069455fb465853d1475b6258a159f86f52acfcfc225587c623"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
-      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.4.1/ftl_0.4.1_linux_arm64.tar.gz"
-      sha256 "f4b96b2420ff32a963e842c07d776f00cdc503c7eb6f708fc05da0022caaa93c"
+      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.7.0/ftl_0.7.0_linux_arm64.tar.gz"
+      sha256 "9a1d168d55ef51371270d4e55c2df6f20689605e7766c4651dbdf0519e9f1589"
     else
-      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.4.1/ftl_0.4.1_linux_amd64.tar.gz"
-      sha256 "3b0f5f621e24f38e9dce61b64866558947a85c7d1d2790706f7f889846dbc1b9"
+      url "https://github.com/itsHabib/free-to-learn/releases/download/v0.7.0/ftl_0.7.0_linux_amd64.tar.gz"
+      sha256 "52c63756e1e4f8c519aa2554947fe967255ac3eb011a92c84e1c3dbb0ea5a7f9"
     end
   end
 
@@ -35,15 +35,22 @@ class Ftl < Formula
 
   test do
     ENV["FTL_HOME"] = (testpath/".ftl").to_s
-    assert_match "0.4.1", shell_output("#{bin}/ftl version")
+    assert_match "0.7.0", shell_output("#{bin}/ftl version")
 
     output = shell_output("#{bin}/ftl list")
     assert_match "post-quantum-cryptography", output
     assert_match "rule-lab-masterclass", output
     assert_match "one-file-world", output
+    assert_match "ocean-lab", output
+    assert_match "replay-booth", output
+    assert_match "living-coast", output
 
     catalog_out = shell_output("#{bin}/ftl catalog")
-    assert_match "43 total Free to Learn courses", catalog_out
+    assert_match "50 total Free to Learn courses", catalog_out
+
+    author_dir = testpath/"ring-buffer-smoke"
+    system bin/"ftl", "author", "init", "ring-buffer-smoke", "--dir", author_dir
+    system bin/"ftl", "author", "check", author_dir
 
     dash_out = shell_output("#{bin}/ftl dash --snapshot --select tiny-gpu")
     assert_match "SYSTEMS ENGINEERING STUDIO", dash_out

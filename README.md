@@ -42,6 +42,13 @@ separate from this source snapshot; Free to Learn is https://freetolearn.world/.
 
 [Changed-course CI coverage and limits](CI.md). Public setup/interface checks are distinct from full learner implementation or blind-trial evidence.
 
+## Create Your Own Course (`ftl author`)
+
+Build your own offline-ready `#FAF8F4` interactive courses using the same direct-teaching loop (real-world stakes, zero-parable openings, execution-locked state diagrams, isolated `Blob` Web Worker labs, and blind cold-read transfer checks):
+
+- **Browser Studio (zero install):** [Teach to Fish — Course Creator Studio](https://freetolearn.world/teach-to-fish.html) ([source](courses/teach-to-fish-studio))
+- **Terminal & Coding Agent (`ftl author`):** Read [CREATE-A-COURSE.md](CREATE-A-COURSE.md) for the 5-minute `ftl author init | check | build | cold-read | serve` workflow and bundled `ftl-course-creator` skill (`ftl skill install`).
+
 The connected [JIT compiler](courses/jit-compiler) and
 [live query engine](courses/live-query-engine) labs run offline with Node 22
 or newer. Each has its own starter and reader. Clone for the shared capstone,

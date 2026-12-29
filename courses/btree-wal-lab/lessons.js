@@ -51,15 +51,15 @@ export const lessons = [
       title: 'Worked Example: Splitting Leaf [10, 20, 30, 40] When Key 50 Arrives',
       steps: [
         'Start with 1 full leaf (page #1) holding 4 keys: <code>[10, 20, 30, 40]</code>.',
-        'Insert key <code>50</code>. Page #1 holds at most 4 keys, so it splits: page #1 keeps <code>[10, 20, 30]</code>, new page #2 takes <code>[40, 50]</code>, and parent page #0 adds key boundary (separator) <code>40 → page #2</code>.',
-        'All three <code>write()</code> calls return <code>4096</code>, but the OS flushes page #0 (parent) and page #1 (old leaf) first—then power cuts before page #2 hits disk.',
+        'Insert key <code>50</code>. Page #1 holds at most 4 keys, so it splits: page #1 keeps <code>[10, 20, 30]</code>, new page #2 takes <code>[40, 50]</code>, and new parent page #3 adds key boundary (separator) <code>40 → page #2</code>.',
+        'All three <code>write()</code> calls return <code>4096</code>, but the OS flushes page #3 (parent) and page #1 (old leaf) first—then power cuts before page #2 hits disk.',
         '<strong>Without WAL:</strong> Reboot follows <code>40 → page #2</code> and hits all zeros (keys 40 and 50 lost). <strong>With WAL:</strong> Recovery restores page #2 from its saved full copy (page image) in the log and all 5 keys return.',
       ],
       result: 'A write() return value of 4096 only means "4,096 bytes copied to OS RAM." Durable storage requires a log flushed ahead of the data pages.',
     },
     labIntro: 'Toggle the Write-Ahead Log between OFF and ON, then pull the power cord mid-split to inspect every page on disk.',
     labSteps: [
-      'Leave <strong>Write-ahead log</strong> on <strong>Log OFF</strong> and click <strong>⚡ Pull power mid-split</strong>. Notice page 2 is all zeros while page 0 already points to it.',
+      'Leave <strong>Write-ahead log</strong> on <strong>Log OFF</strong> and click <strong>⚡ Pull power mid-split</strong>. Notice page #2 is all zeros while parent page #3 already points to it.',
       'Switch <strong>Write-ahead log</strong> to <strong>Log ON</strong> and click <strong>⚡ Pull power mid-split</strong> again.',
       'Inspect the green log entries at the bottom: recovery restores page 2 from its saved image so all 5 keys survive.',
     ],

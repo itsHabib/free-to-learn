@@ -87,7 +87,7 @@ const interactives = {
     const show = () => {
       out.innerHTML = '';
       const d = tornSplitDemo({ wal });
-      out.append(el('p', { class: 'flip', html: `Before: one leaf, keys <b>${d.before.keys.join(', ')}</b>. Insert 50 → split: left ${d.res.leftKeys.join(',')} · right ${d.res.rightKeys.join(',')} · new parent (page ${d.db.tree.rootId}).` }));
+      out.append(el('p', { class: 'flip', html: `Before: one leaf (page ${d.res.leftId}), keys <b>${d.before.keys.join(', ')}</b>. Insert 50 → split: left ${d.res.leftKeys.join(',')} (page ${d.res.leftId}) · right ${d.res.rightKeys.join(',')} (page ${d.res.rightId}) · new parent (page ${d.db.tree.rootId}).` }));
       out.append(el('p', { class: 'flip', html: 'All three write() calls returned 4096. The OS flushed the parent and the old leaf. Power lost. The disk now holds:' }));
       out.append(pagesView(d.db, d.pages.map((p) => p.id), { expected: d.res.rightKeys, hideLsn: true }));
       const lost = d.readKeys.filter((r) => r.status !== 'ok').map((r) => r.key);
@@ -294,7 +294,7 @@ function workedDiagram(id) {
     pic.append(
       svg('text', { x: 18, y: 24, class: 'lbl' }, 'Power Cut Mid-Split: Parent Reaches Disk Before Page #2'),
       svg('rect', { x: 18, y: 40, width: 175, height: 64, rx: 6, fill: '#eef4ff', stroke: '#1d4ed8', 'stroke-width': 1.5 }),
-      svg('text', { x: 105, y: 65, 'text-anchor': 'middle', class: 'lbl mono' }, 'Page #0 (Parent)'),
+      svg('text', { x: 105, y: 65, 'text-anchor': 'middle', class: 'lbl mono' }, 'Page #3 (Parent)'),
       svg('text', { x: 105, y: 88, 'text-anchor': 'middle', class: 'lbl muted' }, '40 -> Page #2 (flushed)'),
       svg('line', { x1: 193, y1: 72, x2: 235, y2: 72, stroke: '#800000', 'stroke-width': 2 }),
       svg('rect', { x: 237, y: 40, width: 180, height: 64, rx: 6, fill: '#fdf2f2', stroke: '#800000', 'stroke-width': 1.5 }),
@@ -303,7 +303,7 @@ function workedDiagram(id) {
       svg('rect', { x: 438, y: 40, width: 184, height: 64, rx: 6, fill: '#eef6ef', stroke: '#1a6b2f', 'stroke-width': 1.5 }),
       svg('text', { x: 530, y: 65, 'text-anchor': 'middle', class: 'lbl ok' }, 'Page #2 (With WAL)'),
       svg('text', { x: 530, y: 88, 'text-anchor': 'middle', class: 'lbl ok' }, 'Rebuilt [40, 50]'),
-      svg('text', { x: 18, y: 138, class: 'lbl muted' }, 'write() returning 0 only buffers in RAM; the WAL writes the recovery receipt first.'),
+      svg('text', { x: 18, y: 138, class: 'lbl muted' }, 'write() returning 4096 only buffers in OS RAM — not durable until fsync().'),
     );
   } else if (id === 2) {
     pic.append(
@@ -587,6 +587,7 @@ function renderPage(i) {
   if (typeof window.siteAnalytics === 'function') window.siteAnalytics('lesson_viewed', 'btree-wal-lab', lslug);
   history.replaceState(null, '', idx === -1 ? '#start-here' : `#lesson-${lessons[idx].id}`);
   window.scrollTo({ top: 0, behavior: 'instant' });
+  syncBookView(idx !== -1);
 }
 
 const current = () => {
@@ -603,7 +604,68 @@ const initialPage = (() => {
   const n = m ? parseInt(m[1], 10) : 0;
   return n >= 1 && n <= lessons.length ? n - 1 : 0;
 })();
-const wantsStudio = location.hash === '#studio';
+const sideHash = isSideHash(location.hash) ? location.hash : '';
 renderPage(initialPage);
-// studio.js (loaded next) scrolls to the Watch & Poke studio when the link asked for it.
-if (wantsStudio) history.replaceState(null, '', '#studio');
+if (sideHash) {
+  history.replaceState(null, '', sideHash);
+  syncBookView(false);
+  showSideTarget();
+}
+
+function onBookHashChange() {
+  if (isSideHash(location.hash)) { syncBookView(false); showSideTarget(); return; }
+  if (location.hash === '#start-here') { renderPage(-1); return; }
+  const m = location.hash.match(/lesson-(\d+)/);
+  renderPage(m ? parseInt(m[1], 10) - 1 : 0);
+}
+window.addEventListener('hashchange', onBookHashChange);
+
+// ---------- book views: the chapters and the side lab never share one scroll ----------
+function isSideHash(hash) {
+  return /^#(explorer|studio|rung-[1-5])$/.test(hash);
+}
+
+function setBookView(side, inLesson) {
+  const sideEl = document.getElementById('explorer') || document.getElementById('studio');
+  if (!sideEl) return;
+  sideEl.hidden = !side;
+  for (const node of document.querySelectorAll('[data-book-chapter]')) node.hidden = side;
+  document.body.classList.toggle('in-lesson', !side && inLesson);
+}
+
+function buildChapterMenu(navEl) {
+  document.getElementById('chapter-menu')?.remove();
+  const buttons = [...navEl.querySelectorAll('button')];
+  if (!buttons.length) return;
+  const active = buttons.find((b) => b.getAttribute('aria-current') === 'true') || buttons[0];
+  const menu = document.createElement('details');
+  menu.id = 'chapter-menu';
+  menu.className = 'chapter-menu';
+  menu.setAttribute('data-book-chapter', '');
+  const summary = document.createElement('summary');
+  summary.textContent = active.textContent + ' ▾';
+  const list = document.createElement('div');
+  list.className = 'chapter-menu-list';
+  for (const b of buttons) list.append(chapterMenuItem(menu, b));
+  menu.append(summary, list);
+  navEl.before(menu);
+}
+
+function chapterMenuItem(menu, original) {
+  const item = document.createElement('button');
+  item.type = 'button';
+  item.textContent = original.textContent;
+  item.setAttribute('aria-current', original.getAttribute('aria-current') || 'false');
+  item.addEventListener('click', () => { menu.open = false; original.click(); });
+  return item;
+}
+
+function syncBookView(inLesson) {
+  setBookView(isSideHash(location.hash), inLesson);
+  buildChapterMenu(nav);
+}
+
+function showSideTarget() {
+  const target = document.getElementById(location.hash.slice(1));
+  if (target) target.scrollIntoView();
+}

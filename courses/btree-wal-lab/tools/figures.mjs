@@ -33,7 +33,7 @@ function buildAll() {
     const off50 = off.readKeys.find((r) => r.key === 50);
     const on40 = on.readKeys.find((r) => r.key === 40);
     const on50 = on.readKeys.find((r) => r.key === 50);
-    out['01-torn-split.svg'] = wrapSvg(420, 220, 'Mid-split crash with write() returning 0: Log off leaves an uninitialized child page while Log on restores keys 40 and 50.', [
+    out['01-torn-split.svg'] = wrapSvg(420, 220, 'Mid-split crash with write() returning 4096: Log off leaves an uninitialized child page while Log on restores keys 40 and 50.', [
       `<text x="16" y="28" font-family="Georgia,serif" font-size="16" font-weight="bold" fill="#000080">Split flush order vs. power cut</text>`,
       `<rect x="16" y="44" width="186" height="158" fill="#fff" stroke="#d9d4c7"/>`,
       `<text x="28" y="68" font-family="Tahoma,sans-serif" font-size="14" font-weight="bold" fill="#800000">Log off</text>`,

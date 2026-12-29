@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-VERSION="${FTL_VERSION:-0.4.1}"
+VERSION="${FTL_VERSION:-0.7.0}"
 REPO_SLUG="${FTL_GITHUB_REPO:-itsHabib/free-to-learn}"
 CHECKSUMS_FILE=""
 OUTPUT_PATH="$SCRIPT_DIR/Formula/ftl.rb"
@@ -129,7 +129,11 @@ class Ftl < Formula
     assert_match "living-coast", output
 
     catalog_out = shell_output("#{bin}/ftl catalog")
-    assert_match "46 total Free to Learn courses", catalog_out
+    assert_match "50 total Free to Learn courses", catalog_out
+
+    author_dir = testpath/"ring-buffer-smoke"
+    system bin/"ftl", "author", "init", "ring-buffer-smoke", "--dir", author_dir
+    system bin/"ftl", "author", "check", author_dir
 
     dash_out = shell_output("#{bin}/ftl dash --snapshot --select tiny-gpu")
     assert_match "SYSTEMS ENGINEERING STUDIO", dash_out
